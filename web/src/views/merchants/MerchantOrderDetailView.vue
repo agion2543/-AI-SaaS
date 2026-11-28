@@ -2,7 +2,7 @@
   <div class="order-detail-page">
     <PageHero
       eyebrow="ORDER RECEIPT"
-      title="订单详情 / 订单小票 / 售后"
+      title="订单详情 / 订单小票"
       :description="`订单号：${order.order_no || '-'}`"
       compact
     >
@@ -289,7 +289,18 @@
       </el-table>
     </DataPanel>
 
-    <DataPanel eyebrow="AFTERSALE" title="售后退款" description="统一查看退款状态、退款金额、确认后净额和人工处理提示。">
+    <DataPanel eyebrow="LOGS" title="内部处理记录" description="接单、完成、关闭、退款等关键动作都会沉淀为后续复盘依据。">
+      <el-timeline class="order-timeline">
+        <el-timeline-item v-for="(log, index) in order.operation_logs || []" :key="index" type="primary" :timestamp="formatTime(log.time)">
+          <strong>{{ log.text || actionLabel(log.action) }}</strong>
+          <p>{{ actionLabel(log.action) }}</p>
+        </el-timeline-item>
+      </el-timeline>
+      <el-empty v-if="!(order.operation_logs || []).length" description="暂无处理记录" />
+    </DataPanel>
+
+    <el-drawer v-model="refundDrawerVisible" title="售后退款" size="min(680px, 100%)" destroy-on-close>
+      <p class="drawer-desc">统一查看退款状态、退款金额、确认后净额和人工处理提示。</p>
       <div class="refund-dashboard">
         <div class="refund-status-card" :class="order.refund_status || 'none'">
           <span>退款状态</span>
@@ -314,7 +325,7 @@
       <div class="refund-advice">
         <strong>{{ refundAdvice.title }}</strong>
         <p>{{ refundAdvice.text }}</p>
-        <el-button type="warning" plain :disabled="!canRefund(order)" @click="openRefund">{{ refundAdvice.button }}</el-button>
+        <el-button type="warning" plain :disabled="!canRefund(order)" @click="openRefundForm">{{ refundAdvice.button }}</el-button>
       </div>
 
       <div v-if="refundLogs.length || Number(order.refunded_amount || 0) > 0" class="refund-records">
@@ -331,18 +342,10 @@
         </article>
         <p v-if="!refundLogs.length">系统已有退款金额记录，但暂无更详细的操作日志。建议补充退款原因，方便后续财务核对。</p>
       </div>
-      <el-empty v-else description="暂无退款记录" />
-    </DataPanel>
-
-    <DataPanel eyebrow="LOGS" title="内部处理记录" description="接单、完成、关闭、退款等关键动作都会沉淀为后续复盘依据。">
-      <el-timeline class="order-timeline">
-        <el-timeline-item v-for="(log, index) in order.operation_logs || []" :key="index" type="primary" :timestamp="formatTime(log.time)">
-          <strong>{{ log.text || actionLabel(log.action) }}</strong>
-          <p>{{ actionLabel(log.action) }}</p>
-        </el-timeline-item>
-      </el-timeline>
-      <el-empty v-if="!(order.operation_logs || []).length" description="暂无处理记录" />
-    </DataPanel>
+      <el-empty v-else description="该订单暂无退款记录，顾客申请售后后可在这里记录">
+        <el-button type="warning" plain :disabled="!canRefund(order)" @click="openRefundForm">记录退款</el-button>
+      </el-empty>
+    </el-drawer>
 
     <el-dialog v-model="noteDialogVisible" title="订单内部备注" width="520px">
       <el-input
@@ -416,6 +419,7 @@ const router = useRouter()
 const order = ref({})
 const noteDialogVisible = ref(false)
 const refundDialogVisible = ref(false)
+const refundDrawerVisible = ref(false)
 const refundSaving = ref(false)
 const refundIdempotencyKey = ref('')
 const refundIdempotencyPayload = ref('')
@@ -720,6 +724,10 @@ const saveNote = async () => {
 }
 
 const openRefund = () => {
+  refundDrawerVisible.value = true
+}
+
+const openRefundForm = () => {
   refundForm.full = true
   refundForm.amount_yuan = refundableAmount.value / 100
   refundForm.reason = ''
@@ -1487,6 +1495,12 @@ onMounted(load)
   border-radius: 14px;
   object-fit: cover;
   background: #eef4fb;
+}
+
+.drawer-desc {
+  margin: 0 0 16px;
+  color: #64748b;
+  line-height: 1.7;
 }
 
 .refund-dashboard {
