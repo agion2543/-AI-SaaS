@@ -193,10 +193,10 @@
           <small>适合高峰期按核对码连续处理，支付异常订单建议先进入详情核对。</small>
         </div>
         <div class="batch-actions">
-          <el-button type="primary" :disabled="!selectedReceivedRows.length" @click="batchAccept">
+          <el-button type="primary" :disabled="!selectedReceivedRows.length" :loading="batchSaving" @click="batchAccept">
             批量接单
           </el-button>
-          <el-button type="success" :disabled="!selectedAcceptedRows.length" @click="batchComplete">
+          <el-button type="success" :disabled="!selectedAcceptedRows.length" :loading="batchSaving" @click="batchComplete">
             批量完成
           </el-button>
           <el-button plain @click="batchPrint">批量打印</el-button>
@@ -212,6 +212,11 @@
         :empty-text="emptyText"
         @selection-change="handleSelectionChange"
       >
+        <template #empty>
+          <el-empty :description="emptyText">
+            <el-button type="primary" plain @click="resetFilters">清空筛选</el-button>
+          </el-empty>
+        </template>
         <el-table-column type="selection" width="46" />
         <el-table-column label="订单 / 核对码" min-width="230">
           <template #default="{ row }">
@@ -301,7 +306,17 @@
               <el-button v-if="['submitted', 'received'].includes(row.status)" size="small" type="primary" @click="acceptAndPrint(row)">接单并打印</el-button>
               <el-button v-if="['preparing', 'accepted'].includes(row.status)" size="small" type="success" @click="complete(row)">完成</el-button>
               <el-button v-if="hasRefundRisk(row)" size="small" type="warning" plain @click="goDetail(row)">售后</el-button>
-              <el-button v-if="canClose(row)" size="small" type="danger" plain @click="close(row)">关闭</el-button>
+              <el-popconfirm
+                v-if="canClose(row)"
+                title="确认关闭这笔订单吗？关闭后不再计入待接单。"
+                confirm-button-text="关闭"
+                cancel-button-text="取消"
+                @confirm="close(row)"
+              >
+                <template #reference>
+                  <el-button size="small" type="danger" plain>关闭</el-button>
+                </template>
+              </el-popconfirm>
               <el-button size="small" @click="openNote(row)">备注</el-button>
               <el-button size="small" plain @click="printReceipt(row)">打印</el-button>
             </div>
@@ -887,32 +902,43 @@ const complete = async (row) => {
   await loadOrders()
 }
 
+const batchSaving = ref(false)
+
 const batchAccept = async () => {
   const rows = [...selectedReceivedRows.value]
-  if (!rows.length) return
+  if (!rows.length || batchSaving.value) return
   await ElMessageBox.confirm(`确认批量接单 ${rows.length} 笔订单？`, '批量接单', { type: 'warning' })
-  for (const row of rows) {
-    await acceptMerchantOrder(row.id)
+  batchSaving.value = true
+  try {
+    for (const row of rows) {
+      await acceptMerchantOrder(row.id)
+    }
+    ElMessage.success(`已接单 ${rows.length} 笔订单`)
+    clearSelection()
+    await loadOrders()
+  } finally {
+    batchSaving.value = false
   }
-  ElMessage.success(`已接单 ${rows.length} 笔订单`)
-  clearSelection()
-  await loadOrders()
 }
 
 const batchComplete = async () => {
   const rows = [...selectedAcceptedRows.value]
-  if (!rows.length) return
+  if (!rows.length || batchSaving.value) return
   await ElMessageBox.confirm(`确认批量完成 ${rows.length} 笔履约中订单？`, '批量完成', { type: 'warning' })
-  for (const row of rows) {
-    await completeMerchantOrder(row.id)
+  batchSaving.value = true
+  try {
+    for (const row of rows) {
+      await completeMerchantOrder(row.id)
+    }
+    ElMessage.success(`已完成 ${rows.length} 笔订单`)
+    clearSelection()
+    await loadOrders()
+  } finally {
+    batchSaving.value = false
   }
-  ElMessage.success(`已完成 ${rows.length} 笔订单`)
-  clearSelection()
-  await loadOrders()
 }
 
 const close = async (row) => {
-  await ElMessageBox.confirm('确认关闭这笔订单吗？关闭后不再计入待接单。', '关闭订单', { type: 'warning' })
   await closeMerchantOrder(row.id)
   ElMessage.success('订单已关闭')
   await loadOrders()

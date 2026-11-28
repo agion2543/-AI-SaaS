@@ -42,3 +42,26 @@ test('finance keeps its 4 tabs and gains loading + reasoned empty states', () =>
   assert.ok(finance.includes('暂无退款记录，产生退款后出现在这里'))
   assert.ok(finance.includes('暂无结算单，平台生成结算单后出现在这里'))
 })
+
+test('Doubao P0: small confirms are Popconfirm, batch submits guard double-clicks, empties carry an action', async () => {
+  const detail = await readFile(new URL('../views/merchants/MerchantOrderDetailView.vue', import.meta.url), 'utf8')
+  // Close-order used to be a Modal; a small confirm is a Popconfirm.
+  assert.ok(orders.includes('@confirm="close(row)"'))
+  assert.ok(orders.includes('title="确认关闭这笔订单吗？关闭后不再计入待接单。"'))
+  assert.ok(detail.includes('@confirm="close"'))
+  assert.ok(detail.includes('title="确认关闭这笔订单吗？"'))
+  // High-stakes confirms stay Modal: payment check and refund.
+  assert.ok(orders.includes("ElMessageBox.confirm(confirmPaymentHtml(row), '确认收款核对'"))
+  assert.ok(detail.includes("ElMessageBox.confirm('请确认退款金额和原因。"))
+  // Batch submits cannot double-fire.
+  assert.ok(orders.includes('const batchSaving = ref(false)'))
+  assert.ok(orders.includes(':loading="batchSaving" @click="batchAccept"'))
+  assert.ok(orders.includes(':loading="batchSaving" @click="batchComplete"'))
+  // Product off-shelf had no confirm at all; now a Popconfirm.
+  assert.ok(products.includes('@confirm="disableProduct(row)"'))
+  assert.ok(products.includes('title="下架后顾客端不再展示，可随时重新上架。"'))
+  // Empty states carry a reason and a primary action.
+  assert.ok(orders.includes('<el-button type="primary" plain @click="resetFilters">清空筛选</el-button>'))
+  assert.ok(products.includes('暂无商品，先新增一个商品，顾客扫码页会实时同步展示'))
+  assert.ok(products.includes('<el-button type="primary" @click="openCreate">新增商品</el-button>'))
+})

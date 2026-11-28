@@ -202,7 +202,17 @@
             <span>辅助处理</span>
             <div>
               <el-button v-if="['submitted', 'received'].includes(order.status)" plain @click="accept">只接单不打印</el-button>
-              <el-button v-if="canClose(order)" type="danger" plain @click="close">关闭订单</el-button>
+              <el-popconfirm
+                v-if="canClose(order)"
+                title="确认关闭这笔订单吗？"
+                confirm-button-text="关闭"
+                cancel-button-text="取消"
+                @confirm="close"
+              >
+                <template #reference>
+                  <el-button type="danger" plain>关闭订单</el-button>
+                </template>
+              </el-popconfirm>
               <el-button v-if="canRefund(order)" type="warning" plain @click="openRefund">记录售后退款</el-button>
               <el-button plain @click="openNote">编辑内部备注</el-button>
             </div>
@@ -705,7 +715,6 @@ const complete = async () => {
 }
 
 const close = async () => {
-  await ElMessageBox.confirm('确认关闭这笔订单吗？', '关闭订单', { type: 'warning' })
   await closeMerchantOrder(order.value.id)
   ElMessage.success('订单已关闭')
   load()

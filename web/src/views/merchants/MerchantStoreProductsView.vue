@@ -143,9 +143,13 @@
         v-loading="loading"
         :data="visibleProducts"
         row-key="id"
-        empty-text="暂无商品"
         @selection-change="handleSelectionChange"
       >
+        <template #empty>
+          <el-empty description="暂无商品，先新增一个商品，顾客扫码页会实时同步展示">
+            <el-button type="primary" @click="openCreate">新增商品</el-button>
+          </el-empty>
+        </template>
         <el-table-column type="selection" width="44" />
         <el-table-column label="商品" min-width="280">
           <template #default="{ row }">
@@ -206,7 +210,17 @@
               <el-button size="small" @click="openEdit(row)">编辑</el-button>
               <el-button size="small" @click="moveSort(row, -10)">上移</el-button>
               <el-button size="small" @click="moveSort(row, 10)">下移</el-button>
-              <el-button v-if="row.status === 'active'" size="small" type="danger" plain @click="disableProduct(row)">下架</el-button>
+              <el-popconfirm
+                v-if="row.status === 'active'"
+                title="下架后顾客端不再展示，可随时重新上架。"
+                confirm-button-text="下架"
+                cancel-button-text="取消"
+                @confirm="disableProduct(row)"
+              >
+                <template #reference>
+                  <el-button size="small" type="danger" plain>下架</el-button>
+                </template>
+              </el-popconfirm>
               <el-button v-else size="small" type="success" plain @click="enableProduct(row)">上架</el-button>
             </div>
           </template>
@@ -908,9 +922,13 @@ const moveSort = async (row, delta) => {
 
 
 const disableProduct = async (row) => {
-  await deleteMerchantStoreProduct(row.id)
-  ElMessage.success('商品已下架')
-  await load()
+  try {
+    await deleteMerchantStoreProduct(row.id)
+    ElMessage.success('商品已下架')
+    await load()
+  } catch (err) {
+    ElMessage.error(err.response?.data?.message || '商品下架失败')
+  }
 }
 
 const enableProduct = async (row) => {
