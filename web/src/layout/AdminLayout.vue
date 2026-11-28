@@ -31,12 +31,28 @@
           </el-sub-menu>
           <template v-else>
             <div class="menu-section">{{ section.title }}</div>
-            <el-menu-item v-for="item in section.items" :key="item.path" :index="item.path">
-              <div class="menu-item">
-                <strong>{{ item.title }}</strong>
-                <span>{{ item.description }}</span>
-              </div>
-            </el-menu-item>
+            <template v-for="item in section.items" :key="item.path">
+              <el-sub-menu v-if="item.children" :index="'admin-item-submenu-' + item.path">
+                <template #title>
+                  <div class="menu-item">
+                    <strong>{{ item.title }}</strong>
+                    <span>{{ item.description }}</span>
+                  </div>
+                </template>
+                <el-menu-item v-for="child in item.children" :key="child.path" :index="child.path">
+                  <div class="menu-item">
+                    <strong>{{ child.title }}</strong>
+                    <span>{{ child.description }}</span>
+                  </div>
+                </el-menu-item>
+              </el-sub-menu>
+              <el-menu-item v-else :index="item.path">
+                <div class="menu-item">
+                  <strong>{{ item.title }}</strong>
+                  <span>{{ item.description }}</span>
+                </div>
+              </el-menu-item>
+            </template>
           </template>
         </template>
       </el-menu>
@@ -73,7 +89,7 @@ import { useAuthStore } from '../stores/auth'
 const router = useRouter()
 const authStore = useAuthStore()
 const roleName = computed(() => authStore.admin?.role?.name || '未分配角色')
-const item = (path, title, description) => ({ path, title, description })
+const item = (path, title, description, children) => ({ path, title, description, children })
 const visibleSections = computed(() => {
   const sections = []
   const isSuperAdmin = authStore.isSuperAdmin
@@ -109,8 +125,15 @@ const visibleSections = computed(() => {
   if (has('finance')) {
     const items = [
       item('/admin/packages', '平台套餐', '商家月付与年付方案'),
-      item('/admin/subscriptions', '订阅营收', '待确认、收入与到期续费'),
-      item('/admin/orders', '订单与支付', '订阅收入、顾客交易与退款'),
+      item('/admin/subscriptions', '订阅营收', '待确认、收入与到期续费', [
+        item('/admin/subscriptions/pending', '待确认收款', '订阅到账确认与人工核验'),
+        item('/admin/subscriptions/income', '收入记录', '已确认订阅收入与订单明细'),
+        item('/admin/subscriptions/expiring', '到期与续费', '7 天内到期商家与续费跟进')
+      ]),
+      item('/admin/orders', '订单与支付', '订阅收入、顾客交易与退款', [
+        item('/admin/orders', '订单与支付', '订阅收款、订单、支付与退款记录'),
+        item('/admin/orders/anomalies', '异常中心', '高风险与待核对订单处理')
+      ]),
       item('/admin/refund-reconciliations', '退款异常核对', '逾期预留、凭证与核验')
     ]
     if (isSuperAdmin) items.push(item('/admin/refund-reviews', '退款复核', '超阈值退款通过 / 拒绝与阈值'))
@@ -144,7 +167,11 @@ const visibleSections = computed(() => {
   if (has('system_admin')) {
     const items = [
       item('/admin/audit-logs', '操作审计', '审核、退款与配置变更留痕'),
-      item('/admin/system', '系统配置', '安全检查、站点和策略配置')
+      item('/admin/system', '系统配置', '站点、策略、巡检与 AI 模块', [
+        item('/admin/system/config', '系统配置', '站点名称、收款策略与公告设置'),
+        item('/admin/system/patrol', '巡检与备份', '健康摘要、巡检、备份与上线检查'),
+        item('/admin/system/ai', 'AI 模块', 'AI 接入预留，当前未接入')
+      ])
     ]
     if (isSuperAdmin) items.push(item('/admin/announcements', '平台公告', '发布系统更新、促销与价格变动'))
     if (isSuperAdmin) items.push(item('/admin/maintenance-plans', '维护计划', '排期维护窗口与在途订单安全'))

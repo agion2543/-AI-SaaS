@@ -1,0 +1,99 @@
+.finance-page {
+  display: grid;
+  gap: 20px;
+}
+
+.tips-grid,
+.metric-grid,
+.exception-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.metric-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.exception-strip {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.exception-strip button {
+  display: grid;
+  gap: 6px;
+  min-height: 104px;
+  padding: 14px;
+  text-align: left;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.exception-strip button.active {
+  border-color: #2563eb;
+  background: #eff6ff;
+  box-shadow: 0 10px 26px rgba(37, 99, 235, 0.12);
+}
+
+.exception-strip span {
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.exception-strip strong {
+  color: #0f172a;
+  font-size: 24px;
+}
+
+.exception-strip small {
+  color: #64748b;
+  line-height: 1.45;
+}
+
+.exception-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filters-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.filters-row :deep(.el-input),
+.filters-row :deep(.el-select) {
+  width: 220px;
+}
+
+.refund-alert {
+  margin-bottom: 16px;
+}
+
+@media (max-width: 1180px) {
+  .tips-grid,
+  .metric-grid,
+  .exception-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .tips-grid,
+  .metric-grid,
+  .exception-strip {
+    grid-template-columns: 1fr;
+  }
+}

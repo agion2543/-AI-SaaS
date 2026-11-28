@@ -16,12 +16,17 @@ const UserProfileView = () => import('../views/users/UserProfileView.vue')
 const PackagesView = () => import('../views/packages/PackagesView.vue')
 const UserPackagesView = () => import('../views/packages/UserPackagesView.vue')
 const OrdersView = () => import('../views/orders/OrdersView.vue')
-const SubscriptionRevenueView = () => import('../views/orders/SubscriptionRevenueView.vue')
+const OrdersAnomaliesView = () => import('../views/orders/OrdersAnomaliesView.vue')
+const SubscriptionPendingView = () => import('../views/orders/subscription-revenue/SubscriptionPendingView.vue')
+const SubscriptionIncomeView = () => import('../views/orders/subscription-revenue/SubscriptionIncomeView.vue')
+const SubscriptionExpiringView = () => import('../views/orders/subscription-revenue/SubscriptionExpiringView.vue')
 const UserOrdersView = () => import('../views/orders/UserOrdersView.vue')
 const UserPayView = () => import('../views/orders/UserPayView.vue')
 const PaymentReturnView = () => import('../views/orders/PaymentReturnView.vue')
 const CardsView = () => import('../views/cards/CardsView.vue')
-const SystemView = () => import('../views/system/SystemView.vue')
+const SystemConfigView = () => import('../views/system/system-config/SystemConfigView.vue')
+const SystemPatrolView = () => import('../views/system/system-config/SystemPatrolView.vue')
+const SystemAiView = () => import('../views/system/system-config/SystemAiView.vue')
 const PlatformCostExpensesView = () => import('../views/system/platform-cost/PlatformCostExpensesView.vue')
 const PlatformCostAiUsageView = () => import('../views/system/platform-cost/PlatformCostAiUsageView.vue')
 const PlatformCostAiBudgetView = () => import('../views/system/platform-cost/PlatformCostAiBudgetView.vue')
@@ -85,15 +90,22 @@ const routes = [
       { path: 'merchants/:id', component: MerchantDetailView },
       { path: 'users', component: UsersView },
       { path: 'packages', component: PackagesView },
-      { path: 'subscriptions', component: SubscriptionRevenueView },
+      { path: 'subscriptions', redirect: '/admin/subscriptions/pending' },
+      { path: 'subscriptions/pending', component: SubscriptionPendingView },
+      { path: 'subscriptions/income', component: SubscriptionIncomeView },
+      { path: 'subscriptions/expiring', component: SubscriptionExpiringView },
       { path: 'orders', component: OrdersView },
+      { path: 'orders/anomalies', component: OrdersAnomaliesView },
       { path: 'refund-reconciliations', component: RefundReconciliationView },
       { path: 'refund-reviews', component: RefundReviewView },
       { path: 'merchant-reviews', component: MerchantReviewView },
       { path: 'support-tickets', component: SupportTicketsView },
       { path: 'cards', component: CardsView },
       { path: 'audit-logs', component: AuditLogsView },
-      { path: 'system', component: SystemView },
+      { path: 'system', redirect: '/admin/system/config' },
+      { path: 'system/config', component: SystemConfigView },
+      { path: 'system/patrol', component: SystemPatrolView },
+      { path: 'system/ai', component: SystemAiView },
       { path: 'platform-costs', redirect: '/admin/platform-costs/expenses' },
       { path: 'platform-costs/expenses', component: PlatformCostExpensesView },
       { path: 'platform-costs/ai-usage', component: PlatformCostAiUsageView },
