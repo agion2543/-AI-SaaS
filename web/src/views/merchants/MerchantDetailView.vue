@@ -21,9 +21,33 @@
       </div>
     </section>
 
-    <section class="page-card">
-      <el-tabs v-model="activeTab">
-        <el-tab-pane label="运营概览" name="overview">
+    <section class="page-card detail-body">
+      <div class="detail-layout">
+        <el-menu :default-active="activeTab" class="detail-subnav" @select="activeTab = $event">
+          <el-menu-item index="overview">
+            <div class="menu-item"><strong>运营概览</strong><span>订阅、收款与风险</span></div>
+          </el-menu-item>
+          <el-menu-item v-if="canFinance" index="settlements">
+            <div class="menu-item"><strong>结算记录</strong><span>人工结算单</span></div>
+          </el-menu-item>
+          <el-menu-item v-if="canFinance" index="orders">
+            <div class="menu-item"><strong>门店订单</strong><span>扫码订单流水</span></div>
+          </el-menu-item>
+          <el-menu-item v-if="canFinance" index="refunds">
+            <div class="menu-item"><strong>退款记录</strong><span>退款售后留痕</span></div>
+          </el-menu-item>
+          <el-menu-item v-if="canFinance" index="subscriptionOrders">
+            <div class="menu-item"><strong>订阅记录</strong><span>套餐开通记录</span></div>
+          </el-menu-item>
+          <el-menu-item v-if="canSystem" index="audit">
+            <div class="menu-item"><strong>操作审计</strong><span>关键操作留痕</span></div>
+          </el-menu-item>
+          <el-menu-item index="followUps">
+            <div class="menu-item"><strong>跟进记录</strong><span>人工处理记录</span></div>
+          </el-menu-item>
+        </el-menu>
+        <div class="detail-content">
+          <div v-show="activeTab === 'overview'">
           <div class="grid-2">
             <div class="inner-card">
               <div class="toolbar">
@@ -149,9 +173,9 @@
               </div>
             </div>
           </section>
-        </el-tab-pane>
+          </div>
 
-        <el-tab-pane v-if="canFinance" label="结算记录" name="settlements">
+        <div v-if="canFinance" v-show="activeTab === 'settlements'">
           <div class="toolbar settlement-toolbar">
             <div>
               <h3>人工结算</h3>
@@ -203,9 +227,9 @@
               </template>
             </el-table-column>
           </el-table>
-        </el-tab-pane>
+          </div>
 
-        <el-tab-pane v-if="canFinance" label="门店订单" name="orders">
+        <div v-if="canFinance" v-show="activeTab === 'orders'">
           <div class="store-order-contact-actions">
             <span>顾客手机号默认脱敏；查看完整号码会记录审计。</span>
             <el-button v-if="canViewCustomerContact" size="small" plain :loading="storeOrderLoading" @click="toggleStoreOrderContacts">{{ showStoreOrderContacts ? '隐藏完整手机号' : '查看完整手机号' }}</el-button>
@@ -228,9 +252,9 @@
             </el-table-column>
             <el-table-column label="创建时间" min-width="170"><template #default="{ row }">{{ formatTime(row.created_at) }}</template></el-table-column>
           </el-table>
-        </el-tab-pane>
+          </div>
 
-        <el-tab-pane v-if="canFinance" label="退款记录" name="refunds">
+        <div v-if="canFinance" v-show="activeTab === 'refunds'">
           <el-table :data="merchantRefunds" empty-text="暂无退款记录">
             <el-table-column prop="refund_no" label="退款号" min-width="160" />
             <el-table-column label="关联订单" min-width="180"><template #default="{ row }">{{ row.order?.order_no || '-' }}</template></el-table-column>
@@ -241,9 +265,9 @@
             <el-table-column prop="status" label="状态" width="100" />
             <el-table-column label="时间" min-width="170"><template #default="{ row }">{{ formatTime(row.created_at) }}</template></el-table-column>
           </el-table>
-        </el-tab-pane>
+          </div>
 
-        <el-tab-pane v-if="canFinance" label="订阅记录" name="subscriptionOrders">
+        <div v-if="canFinance" v-show="activeTab === 'subscriptionOrders'">
           <el-table :data="subscriptionOrders" empty-text="暂无订阅记录">
             <el-table-column prop="order_no" label="订单号" min-width="180" />
             <el-table-column label="套餐" min-width="120"><template #default="{ row }">{{ merchantPlanName(row.merchant_plan || row.merchantPlan || {}) }}</template></el-table-column>
@@ -253,9 +277,9 @@
             <el-table-column label="付款时间" min-width="170"><template #default="{ row }">{{ formatTime(row.paid_at) }}</template></el-table-column>
             <el-table-column label="创建时间" min-width="170"><template #default="{ row }">{{ formatTime(row.created_at) }}</template></el-table-column>
           </el-table>
-        </el-tab-pane>
+          </div>
 
-        <el-tab-pane v-if="canSystem" label="操作审计" name="audit">
+        <div v-if="canSystem" v-show="activeTab === 'audit'">
           <el-table :data="auditLogs" empty-text="暂无审计记录">
             <el-table-column prop="actor_name" label="操作人" width="130" />
             <el-table-column label="动作" min-width="150"><template #default="{ row }">{{ auditActionLabel(row.action) }}</template></el-table-column>
@@ -273,9 +297,9 @@
             <el-table-column prop="ip" label="IP" width="130" />
             <el-table-column label="时间" min-width="170"><template #default="{ row }">{{ formatTime(row.created_at) }}</template></el-table-column>
           </el-table>
-        </el-tab-pane>
+          </div>
 
-        <el-tab-pane label="跟进记录" name="followUps">
+        <div v-show="activeTab === 'followUps'">
           <div class="toolbar settlement-toolbar">
             <div>
               <h3>异常工单 / 跟进记录</h3>
@@ -311,8 +335,9 @@
               </template>
             </el-table-column>
           </el-table>
-        </el-tab-pane>
-      </el-tabs>
+          </div>
+        </div>
+      </div>
     </section>
 
     <el-dialog v-if="canFinance" v-model="settlementDialogVisible" title="发起人工结算" width="760px">
@@ -936,6 +961,63 @@ onMounted(load)
   gap: 18px;
 }
 
+.detail-layout {
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+/* 左侧二级导航：沿用超管侧栏样式，缩小一号（菜单项 58px→52px，标题 15px→14px）。 */
+.detail-subnav {
+  position: sticky;
+  top: 20px;
+  padding: 10px;
+  border: none;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #07182e, #0f2747);
+}
+
+.detail-subnav :deep(.el-menu-item) {
+  height: auto;
+  min-height: 52px;
+  margin: 4px 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  color: #c7d2e5;
+  line-height: 1.2;
+}
+
+.detail-subnav :deep(.el-menu-item:hover) {
+  color: #fff !important;
+  background: rgba(37, 99, 235, .18);
+}
+
+.detail-subnav :deep(.el-menu-item.is-active) {
+  color: #fff !important;
+  background: linear-gradient(90deg, #2563eb 0%, #06b6d4 100%);
+  box-shadow: 0 14px 30px rgba(37, 99, 235, .3);
+}
+
+.detail-subnav .menu-item {
+  display: grid;
+  gap: 4px;
+  line-height: 1.2;
+}
+
+.detail-subnav .menu-item strong {
+  font-size: 14px;
+}
+
+.detail-subnav .menu-item span {
+  font-size: 12px;
+  opacity: .74;
+}
+
+.detail-content {
+  min-width: 0;
+}
+
 .hero-card,
 .toolbar,
 .hero-actions {
@@ -1272,6 +1354,14 @@ onMounted(load)
 }
 
 @media (max-width: 768px) {
+  .detail-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .detail-subnav {
+    position: static;
+  }
+
   .hero-card,
   .toolbar,
   .risk-header,
