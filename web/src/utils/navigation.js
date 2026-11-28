@@ -17,6 +17,9 @@ export const getMerchantPcActivePath = (path) => {
   if (isWithinRoute(pathname, '/merchant/stores') && pathname !== '/merchant/stores') {
     return '/merchant/stores'
   }
+  if (isWithinRoute(pathname, '/merchant/share') && pathname !== '/merchant/share') {
+    return '/merchant/share'
+  }
 
   return pathname
 }

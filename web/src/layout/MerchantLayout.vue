@@ -22,22 +22,25 @@
         <el-menu-item index="/merchant/stores" :disabled="navigationLocked">{{ text.stores }}</el-menu-item>
         <div class="menu-section">{{ text.sectionActivity }}</div>
         <el-menu-item index="/merchant/dashboard" :disabled="navigationLocked">{{ text.dashboard }}</el-menu-item>
+        <el-menu-item index="/merchant/ops-dashboard" :disabled="navigationLocked">{{ text.opsDashboard }}</el-menu-item>
+        <el-menu-item index="/merchant/ai" :disabled="navigationLocked">{{ text.ai }}</el-menu-item>
         <el-menu-item index="/merchant/promotions" :disabled="navigationLocked">{{ text.promotions }}</el-menu-item>
         <el-menu-item index="/merchant/share" :disabled="navigationLocked">{{ text.share }}</el-menu-item>
         <el-menu-item index="/merchant/coupons" :disabled="navigationLocked">{{ text.coupons }}</el-menu-item>
-        <div class="menu-section">{{ text.sectionSubscription }}</div>
-        <el-menu-item index="/merchant/subscription">{{ text.subscription }}</el-menu-item>
-        <el-sub-menu index="merchant-more">
-          <template #title>{{ text.more }}</template>
-          <el-menu-item index="/merchant/group-buy" :disabled="navigationLocked">{{ text.groupBuy }}</el-menu-item>
+        <el-sub-menu index="merchant-tools">
+          <template #title>{{ text.tools }}</template>
           <el-menu-item index="/merchant/promotion-calculator" :disabled="navigationLocked">{{ text.promotionCalculator }}</el-menu-item>
-          <el-menu-item index="/merchant/ai" :disabled="navigationLocked">{{ text.ai }}</el-menu-item>
-          <el-menu-item index="/merchant/ops-dashboard" :disabled="navigationLocked">{{ text.opsDashboard }}</el-menu-item>
+          <el-menu-item index="/merchant/group-buy" :disabled="navigationLocked">{{ text.groupBuy }}</el-menu-item>
+        </el-sub-menu>
+        <el-sub-menu index="merchant-service">
+          <template #title>{{ text.service }}</template>
           <el-menu-item index="/merchant/announcements">{{ text.announcements }}</el-menu-item>
           <el-menu-item index="/merchant/tickets">{{ text.tickets }}</el-menu-item>
           <el-menu-item index="/merchant/payment-settings" :disabled="navigationLocked">{{ text.paymentSettings }}</el-menu-item>
           <el-menu-item index="/merchant/profile" :disabled="subscriptionPaused">{{ text.profile }}</el-menu-item>
         </el-sub-menu>
+        <div class="menu-section">{{ text.sectionSubscription }}</div>
+        <el-menu-item index="/merchant/subscription">{{ text.subscription }}</el-menu-item>
       </el-menu>
 
       <div v-if="navigationLocked" class="subscription-lock">
@@ -96,7 +99,8 @@ const text = {
   sectionStores: '门店与商品',
   sectionActivity: '活动与效果报告',
   sectionSubscription: '订阅',
-  more: '更多功能',
+  tools: '经营工具',
+  service: '服务与设置',
   dashboard: '经营概览',
   stores: '门店管理',
   orders: '订单管理',
