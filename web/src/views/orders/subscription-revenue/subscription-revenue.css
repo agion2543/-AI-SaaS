@@ -1,0 +1,247 @@
+.subscription-revenue-page {
+  display: grid;
+  gap: 18px;
+}
+
+.metric-grid,
+.scope-alert,
+.confirm-result,
+.summary-strip,
+.workflow-panel,
+.split-grid {
+  display: grid;
+  gap: 14px;
+}
+
+.metric-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.manual-review-actions {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+.manual-draft-warning {
+  margin-bottom: 14px;
+}
+
+.manual-draft-order {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 18px;
+  padding: 14px;
+  border: 1px solid #fed7aa;
+  border-radius: 8px;
+  background: #fff7ed;
+}
+
+.manual-draft-order span,
+.manual-draft-order strong {
+  display: block;
+}
+
+.manual-draft-order span,
+.manual-draft-hint {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.manual-draft-order strong {
+  margin-top: 5px;
+  color: #0f172a;
+}
+
+.manual-draft-hint {
+  display: block;
+  line-height: 1.5;
+}
+
+.manual-draft-preview {
+  padding: 12px 14px;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1e3a8a;
+}
+
+.manual-draft-preview p {
+  margin: 6px 0 0;
+}
+
+.manual-review-saved {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid #fbbf24;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #78350f;
+}
+
+.manual-review-saved p {
+  margin: 8px 0 0;
+  line-height: 1.55;
+}
+
+.saved-review-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.saved-review-note {
+  margin-top: 12px;
+}
+
+.scope-alert,
+.confirm-result {
+  align-items: center;
+  border-radius: 8px;
+}
+
+.scope-alert {
+  grid-template-columns: 220px minmax(0, 1fr);
+  padding: 16px;
+  border: 1px solid #bfdbfe;
+  background: linear-gradient(90deg, #eff6ff, #ffffff);
+  color: #475569;
+}
+
+.scope-alert strong {
+  color: #0f172a;
+}
+
+.confirm-result {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  padding: 16px;
+  border: 1px solid #bbf7d0;
+  background: #f0fdf4;
+}
+
+.confirm-result span,
+.confirm-result strong,
+.confirm-result small {
+  display: block;
+}
+
+.confirm-result span {
+  color: #16a34a;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.confirm-result strong {
+  margin-top: 6px;
+  color: #0f172a;
+  font-size: 18px;
+}
+
+.confirm-result small {
+  margin-top: 4px;
+  color: #64748b;
+}
+
+.summary-strip {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.workflow-panel {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.summary-strip button {
+  min-height: 108px;
+  padding: 14px;
+  text-align: left;
+  cursor: pointer;
+  border: 1px solid #dbeafe;
+  border-radius: 8px;
+  background: #ffffff;
+  transition: 0.2s ease;
+}
+
+.summary-strip button.active {
+  border-color: #2563eb;
+  background: #eff6ff;
+  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.12);
+}
+
+.summary-strip span,
+.summary-strip strong,
+.summary-strip small {
+  display: block;
+}
+
+.summary-strip span {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.summary-strip strong {
+  margin: 8px 0 4px;
+  color: #0f172a;
+  font-size: 24px;
+}
+
+.summary-strip small {
+  color: #64748b;
+}
+
+.workflow-panel article {
+  min-height: 116px;
+  padding: 16px;
+  border: 1px solid #dbeafe;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.workflow-panel span,
+.workflow-panel strong,
+.workflow-panel p {
+  display: block;
+}
+
+.workflow-panel span {
+  color: #2563eb;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.workflow-panel strong {
+  margin-top: 8px;
+  color: #0f172a;
+  font-size: 16px;
+}
+
+.workflow-panel p {
+  margin: 8px 0 0;
+  color: #64748b;
+  line-height: 1.55;
+}
+
+.filters-row {
+  display: grid;
+  grid-template-columns: minmax(260px, 1.2fr) minmax(180px, 1fr) 180px auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.split-grid {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+}
+
+@media (max-width: 1100px) {
+  .metric-grid,
+  .scope-alert,
+  .confirm-result,
+  .summary-strip,
+  .filters-row,
+  .workflow-panel,
+  .split-grid {
+    grid-template-columns: 1fr;
+  }
+}
