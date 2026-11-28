@@ -1,0 +1,47 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+
+const view = await readFile(new URL('../views/merchants/MerchantDashboardView.vue', import.meta.url), 'utf8')
+
+test('dashboard has exactly the seven spec sections, verified against the file', () => {
+  // Appendix item 2 of the UI design spec: enumerate the 7 sections before folding.
+  const sections = [
+    '今日经营日报',
+    '今日优先动作',
+    '顾客经营资产',
+    '热销商品',
+    '低动销商品',
+    '最近订单',
+    '最近线索'
+  ]
+  for (const title of sections) {
+    assert.ok(view.includes(`title="${title}"`), `missing section: ${title}`)
+  }
+  assert.equal((view.match(/<DataPanel/g) || []).length, 7)
+})
+
+test('dashboard first screen keeps daily report, priority actions and 4 metric cards; the rest folds', () => {
+  const foldAt = view.indexOf('class="dashboard-more"')
+  assert.ok(foldAt > -1, 'missing dashboard-more fold')
+  const firstScreen = view.slice(0, foldAt)
+  const folded = view.slice(foldAt)
+  assert.ok(firstScreen.includes('title="今日经营日报"'))
+  assert.ok(firstScreen.includes('title="今日优先动作"'))
+  assert.ok(firstScreen.includes('label="今日订单"'))
+  assert.ok(firstScreen.includes('label="今日应收"'))
+  assert.ok(firstScreen.includes('label="待确认收款"'))
+  assert.ok(firstScreen.includes('label="今日净实收"'))
+  for (const title of ['顾客经营资产', '热销商品', '低动销商品', '最近订单', '最近线索']) {
+    assert.ok(!firstScreen.includes(`title="${title}"`), `${title} should be folded`)
+    assert.ok(folded.includes(`title="${title}"`), `${title} should be inside the fold`)
+  }
+  assert.ok(folded.includes('更多经营详情'))
+})
+
+test('dashboard first load shows a skeleton and tables explain their empty state', () => {
+  assert.ok(view.includes('<el-skeleton :loading="firstLoading"'))
+  assert.ok(view.includes('const firstLoading = ref(true)'))
+  assert.ok(view.includes('暂无商品销量数据，产生销量后自动出现'))
+  assert.ok(view.includes('暂无订单，顾客扫码下单后出现在这里'))
+})

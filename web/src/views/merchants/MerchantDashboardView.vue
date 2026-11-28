@@ -13,12 +13,14 @@
       </template>
     </PageHero>
 
-    <section class="metric-grid">
-      <MetricCard label="今日订单" :value="todayOrders.length" hint="只统计顾客扫码点单订单。" tone="primary" />
-      <MetricCard label="今日应收" :value="formatMoney(todayReceivableAmount)" hint="今日扫码订单账面金额，不等于已到账。" tone="primary" />
-      <MetricCard label="待确认收款" :value="formatMoney(todayUnconfirmedAmount)" hint="顾客已标记付款，需核对到账。" tone="warning" />
-      <MetricCard label="今日净实收" :value="formatMoney(todayNetIncome)" hint="今日确认实收扣除今日退款。" tone="success" />
-    </section>
+    <el-skeleton :loading="firstLoading" animated>
+      <section class="metric-grid">
+        <MetricCard label="今日订单" :value="todayOrders.length" hint="只统计顾客扫码点单订单。" tone="primary" />
+        <MetricCard label="今日应收" :value="formatMoney(todayReceivableAmount)" hint="今日扫码订单账面金额，不等于已到账。" tone="primary" />
+        <MetricCard label="待确认收款" :value="formatMoney(todayUnconfirmedAmount)" hint="顾客已标记付款，需核对到账。" tone="warning" />
+        <MetricCard label="今日净实收" :value="formatMoney(todayNetIncome)" hint="今日确认实收扣除今日退款。" tone="success" />
+      </section>
+    </el-skeleton>
 
     <section class="dashboard-cashier">
       <div class="dashboard-cashier-head">
@@ -156,7 +158,7 @@
       </button>
     </section>
 
-    <section class="main-grid">
+    <section class="main-grid single">
       <DataPanel
         eyebrow="TODAY ACTIONS"
         title="今日优先动作"
@@ -177,12 +179,16 @@
           </ActionCard>
         </div>
       </DataPanel>
+    </section>
 
-      <DataPanel
-        eyebrow="CUSTOMER ASSET"
-        title="顾客经营资产"
-        description="扫码点单不是只收钱，更重要是沉淀手机号、复购行为和可触达的顾客标签。"
-      >
+    <el-collapse class="dashboard-more">
+      <el-collapse-item title="更多经营详情：顾客资产、商品与最近订单 / 线索" name="more">
+        <section class="main-grid single">
+          <DataPanel
+            eyebrow="CUSTOMER ASSET"
+            title="顾客经营资产"
+            description="扫码点单不是只收钱，更重要是沉淀手机号、复购行为和可触达的顾客标签。"
+          >
         <div class="customer-grid">
           <div>
             <span>顾客档案</span>
@@ -210,7 +216,7 @@
         <template #actions>
           <el-button text type="primary" @click="router.push('/merchant/stores')">管理商品</el-button>
         </template>
-        <el-table :data="hotProducts" empty-text="暂无商品销量数据">
+        <el-table :data="hotProducts" empty-text="暂无商品销量数据，产生销量后自动出现">
           <el-table-column prop="name" label="商品" min-width="150" />
           <el-table-column prop="quantity" label="销量" width="90" />
           <el-table-column label="销售额" width="120">
@@ -220,7 +226,7 @@
       </DataPanel>
 
       <DataPanel eyebrow="OPTIMIZE" title="低动销商品" description="用于发现需要换图、改标题、降价或参与满减活动的商品。">
-        <el-table :data="slowProducts" empty-text="暂无低动销商品">
+        <el-table :data="slowProducts" empty-text="暂无低动销商品，商品产生销量后自动判断">
           <el-table-column prop="name" label="商品" min-width="150" />
           <el-table-column prop="quantity" label="销量" width="90" />
           <el-table-column label="建议" min-width="200">
@@ -235,7 +241,7 @@
         <template #actions>
           <el-button text type="primary" @click="router.push('/merchant/orders')">查看全部</el-button>
         </template>
-        <el-table :data="recentOrders" empty-text="暂无订单">
+        <el-table :data="recentOrders" empty-text="暂无订单，顾客扫码下单后出现在这里">
           <el-table-column prop="order_no" label="订单号" min-width="180" show-overflow-tooltip />
           <el-table-column label="金额" width="110">
             <template #default="{ row }">{{ formatMoney(orderAmount(row)) }}</template>
@@ -252,7 +258,7 @@
         <template #actions>
           <el-button text type="primary" @click="router.push('/merchant/ops-dashboard?tab=dormant')">去经营看板看沉睡顾客</el-button>
         </template>
-        <el-table :data="recentLeads" empty-text="暂无线索">
+        <el-table :data="recentLeads" empty-text="暂无线索，顾客扫码或参与裂变后出现在这里">
           <el-table-column label="称呼" min-width="100">
             <template #default="{ row }">{{ row.customer_name || '-' }}</template>
           </el-table-column>
@@ -265,6 +271,8 @@
         </el-table>
       </DataPanel>
     </section>
+      </el-collapse-item>
+    </el-collapse>
   </div>
 </template>
 
@@ -292,6 +300,7 @@ const router = useRouter()
 const authStore = useMerchantAuthStore()
 
 const loading = ref(false)
+const firstLoading = ref(true)
 const insights = ref({})
 const recentLeads = ref([])
 const orders = ref([])
@@ -755,6 +764,7 @@ const load = async ({ silent = false, notify = false } = {}) => {
     paymentConfig.value = paymentRes.data?.config || paymentRes.data || {}
     updateRefreshSnapshot(nextOrders, notify)
   } finally {
+    firstLoading.value = false
     if (!silent) loading.value = false
   }
 }
@@ -1288,6 +1298,15 @@ onUnmounted(() => {
 .main-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
+}
+
+.main-grid.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.dashboard-more {
+  display: grid;
+  gap: 14px;
 }
 
 .shortcut-card {
