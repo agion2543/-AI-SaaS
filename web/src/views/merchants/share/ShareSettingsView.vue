@@ -119,7 +119,7 @@ import { useMerchantShare } from './useMerchantShare.js'
 import ShareSubNav from './ShareSubNav.vue'
 
 const {
-  aiPrefillNote, form, save, saving, sharePublishChecks, router
+  aiPrefillNote, form, save, saving, sharePublishChecks, router, yuan, yuanToFen, defaultCopy
 } = useMerchantShare()
 </script>
 
