@@ -102,27 +102,34 @@
         <el-button text type="primary" :disabled="!selectedProducts.length" @click="batchMoveFront">选中排前</el-button>
         <el-button text type="primary" :disabled="visibleProducts.length < 2" :loading="saving" @click="reorderVisibleProducts">当前筛选重排</el-button>
       </template>
-      <div class="filter-card">
+      <div class="filter-card primary">
         <el-input v-model="filters.keyword" clearable placeholder="搜索商品名称、描述" />
         <el-select v-model="filters.category" clearable placeholder="全部分类">
           <el-option v-for="item in categoryOptions" :key="item" :label="item" :value="item" />
         </el-select>
-        <el-select v-model="filters.status" clearable placeholder="全部状态">
-          <el-option label="已上架" value="active" />
-          <el-option label="已下架" value="inactive" />
-        </el-select>
-        <el-select v-model="filters.sort" placeholder="排序方式">
-          <el-option label="排序值从小到大" value="sort_asc" />
-          <el-option label="价格从低到高" value="price_asc" />
-          <el-option label="价格从高到低" value="price_desc" />
-          <el-option label="最新创建优先" value="newest" />
-        </el-select>
-        <el-select v-model="filters.quality" clearable placeholder="运营问题">
-          <el-option label="缺少图片" value="missing_image" />
-          <el-option label="缺少描述" value="missing_description" />
-          <el-option label="排序靠后" value="sort_late" />
-        </el-select>
       </div>
+
+      <el-collapse class="filter-more">
+        <el-collapse-item title="更多筛选：状态、排序与运营问题" name="more">
+          <div class="filter-card advanced">
+            <el-select v-model="filters.status" clearable placeholder="全部状态">
+              <el-option label="已上架" value="active" />
+              <el-option label="已下架" value="inactive" />
+            </el-select>
+            <el-select v-model="filters.sort" placeholder="排序方式">
+              <el-option label="排序值从小到大" value="sort_asc" />
+              <el-option label="价格从低到高" value="price_asc" />
+              <el-option label="价格从高到低" value="price_desc" />
+              <el-option label="最新创建优先" value="newest" />
+            </el-select>
+            <el-select v-model="filters.quality" clearable placeholder="运营问题">
+              <el-option label="缺少图片" value="missing_image" />
+              <el-option label="缺少描述" value="missing_description" />
+              <el-option label="排序靠后" value="sort_late" />
+            </el-select>
+          </div>
+        </el-collapse-item>
+      </el-collapse>
 
       <div class="batch-strip">
         <div>
@@ -193,7 +200,7 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="280" fixed="right">
+        <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
             <div class="action-row">
               <el-button size="small" @click="openEdit(row)">编辑</el-button>
@@ -1208,6 +1215,19 @@ onMounted(load)
   margin-bottom: 14px;
 }
 
+.filter-card.primary {
+  grid-template-columns: minmax(240px, 1fr) 160px;
+}
+
+.filter-card.advanced {
+  grid-template-columns: 140px 170px 160px;
+  margin-bottom: 0;
+}
+
+.filter-more {
+  margin-bottom: 14px;
+}
+
 .batch-strip {
   display: flex;
   align-items: center;
@@ -1519,6 +1539,10 @@ onMounted(load)
   .filter-card {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .filter-card.advanced {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 760px) {
@@ -1527,6 +1551,7 @@ onMounted(load)
   .ops-grid,
   .launch-checks,
   .filter-card,
+  .filter-card.advanced,
   .form-grid,
   .image-row {
     grid-template-columns: 1fr;

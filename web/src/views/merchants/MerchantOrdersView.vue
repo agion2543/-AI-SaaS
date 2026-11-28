@@ -153,23 +153,30 @@
           class="keyword-input"
           @keyup.enter="reload"
         />
-        <el-select v-model="filters.store_id" clearable placeholder="全部门店" class="filter-item" @change="reload">
-          <el-option v-for="store in stores" :key="store.id" :label="store.name" :value="store.id" />
-        </el-select>
-        <el-select v-model="filters.status" clearable placeholder="全部状态" class="filter-item" @change="reload">
-          <el-option label="待支付" value="pending" />
-          <el-option label="已提交" value="submitted" />
-          <el-option label="待确认收款" value="payment_confirming" />
-          <el-option label="处理中" value="preparing" />
-          <el-option label="待接单" value="received" />
-          <el-option label="已接单" value="accepted" />
-          <el-option label="已完成" value="completed" />
-          <el-option label="已关闭" value="closed" />
-          <el-option label="支付失败" value="failed" />
-        </el-select>
         <el-button type="primary" @click="reload">查询</el-button>
         <el-button @click="resetFilters">重置</el-button>
       </div>
+
+      <el-collapse class="filter-more">
+        <el-collapse-item title="更多筛选：门店与状态" name="more">
+          <div class="filter-row">
+            <el-select v-model="filters.store_id" clearable placeholder="全部门店" class="filter-item" @change="reload">
+              <el-option v-for="store in stores" :key="store.id" :label="store.name" :value="store.id" />
+            </el-select>
+            <el-select v-model="filters.status" clearable placeholder="全部状态" class="filter-item" @change="reload">
+              <el-option label="待支付" value="pending" />
+              <el-option label="已提交" value="submitted" />
+              <el-option label="待确认收款" value="payment_confirming" />
+              <el-option label="处理中" value="preparing" />
+              <el-option label="待接单" value="received" />
+              <el-option label="已接单" value="accepted" />
+              <el-option label="已完成" value="completed" />
+              <el-option label="已关闭" value="closed" />
+              <el-option label="支付失败" value="failed" />
+            </el-select>
+          </div>
+        </el-collapse-item>
+      </el-collapse>
 
       <el-alert
         class="order-tip"
@@ -285,7 +292,7 @@
             <span v-else>-</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="320" fixed="right">
+        <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
             <div class="action-row">
               <el-button size="small" @click="goDetail(row)">详情</el-button>
@@ -1280,6 +1287,10 @@ onUnmounted(() => {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+.filter-more {
+  margin-top: 12px;
 }
 
 .refresh-strip {

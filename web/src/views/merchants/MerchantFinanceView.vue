@@ -118,7 +118,7 @@
     <DataPanel title="对账明细" description="收入、退款和结算记录集中查看，方便商家每天核账。">
       <el-tabs v-model="activeTab">
         <el-tab-pane label="收入明细" name="income">
-          <el-table :data="filteredPaidOrders" empty-text="暂无已支付扫码订单">
+          <el-table v-loading="loading" :data="filteredPaidOrders" empty-text="暂无已支付扫码订单，调整日期或门店筛选后重试">
             <el-table-column prop="order_no" label="订单号" min-width="190" />
             <el-table-column label="门店" min-width="130">
               <template #default="{ row }">{{ row.store?.name || storeName(row.store_id) }}</template>
@@ -153,7 +153,7 @@
         </el-tab-pane>
 
         <el-tab-pane :label="`异常核对 ${exceptionOrders.length}`" name="exception">
-          <el-table :data="exceptionOrders" empty-text="当前筛选内暂无异常订单">
+          <el-table v-loading="loading" :data="exceptionOrders" empty-text="当前筛选内暂无异常订单">
             <el-table-column prop="order_no" label="订单号" min-width="190" />
             <el-table-column label="异常类型" min-width="150">
               <template #default="{ row }">
@@ -193,7 +193,7 @@
             :closable="false"
             title="退款记录用于财务核对；商家收款码订单仍需在支付宝、微信或线下账户实际退款。"
           />
-          <el-table :data="filteredRefunds" empty-text="暂无退款记录">
+          <el-table v-loading="loading" :data="filteredRefunds" empty-text="暂无退款记录，产生退款后出现在这里">
             <el-table-column prop="refund_no" label="退款单号" min-width="190" />
             <el-table-column label="关联订单" min-width="190">
               <template #default="{ row }">{{ row.order?.order_no || row.order_id }}</template>
@@ -233,7 +233,7 @@
             :closable="false"
             title="结算单按净额核对：订单实付 - 已记录退款 = 净结算。商家收款码模式下，平台结算仅作对账参考。"
           />
-          <el-table :data="settlements" empty-text="暂无结算单">
+          <el-table v-loading="loading" :data="settlements" empty-text="暂无结算单，平台生成结算单后出现在这里">
             <el-table-column prop="id" label="结算ID" width="90" />
             <el-table-column label="周期" min-width="220">
               <template #default="{ row }">{{ formatDate(row.settlement_period_start) }} - {{ formatDate(row.settlement_period_end) }}</template>
