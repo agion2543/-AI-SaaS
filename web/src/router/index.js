@@ -57,7 +57,9 @@ const MerchantPromotionsView = () => import('../views/merchants/MerchantPromotio
 const MerchantPromotionCalculatorView = () => import('../views/merchants/MerchantPromotionCalculatorView.vue')
 const MerchantGroupBuyView = () => import('../views/merchants/MerchantGroupBuyView.vue')
 const MerchantCouponsView = () => import('../views/merchants/MerchantCouponsView.vue')
-const MerchantShareView = () => import('../views/merchants/MerchantShareView.vue')
+const ShareOverviewView = () => import('../views/merchants/share/ShareOverviewView.vue')
+const ShareSettingsView = () => import('../views/merchants/share/ShareSettingsView.vue')
+const ShareReviewView = () => import('../views/merchants/share/ShareReviewView.vue')
 const MerchantStoresView = () => import('../views/merchants/MerchantStoresView.vue')
 const MerchantStoreProductsView = () => import('../views/merchants/MerchantStoreProductsView.vue')
 const MerchantOrdersView = () => import('../views/merchants/MerchantOrdersView.vue')
@@ -136,7 +138,10 @@ const routes = [
           { path: 'ops-dashboard', component: MerchantOpsDashboardView, meta: { requiresMerchantAuth: true } },
           { path: 'announcements', component: MerchantAnnouncementsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
           { path: 'tickets', component: MerchantTicketsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
-          { path: 'share', component: MerchantShareView, meta: { requiresMerchantAuth: true } },
+          { path: 'share', redirect: '/merchant/share/overview', meta: { requiresMerchantAuth: true } },
+          { path: 'share/overview', component: ShareOverviewView, meta: { requiresMerchantAuth: true } },
+          { path: 'share/settings', component: ShareSettingsView, meta: { requiresMerchantAuth: true } },
+          { path: 'share/review', component: ShareReviewView, meta: { requiresMerchantAuth: true } },
           { path: 'subscription', component: MerchantSubscriptionView, meta: { requiresMerchantAuth: true, allowExpiredSubscription: true } },
           { path: 'profile', component: MerchantProfileView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
           { path: 'stores', component: MerchantStoresView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
