@@ -413,20 +413,10 @@ const marketingActions = computed(() => [
   {
     key: 'ai-review',
     label: '复盘',
-    title: 'AI 复盘功能未开放',
-    hint: 'AI 服务接入前，可查看真实活动数据但不能生成自动建议',
+    title: '去经营看板看活动复盘',
+    hint: '活动复盘、目标与实际对照都在经营看板',
     tone: 'primary',
-    go: () => router.push({
-      path: '/merchant/ai',
-      query: {
-        scenario: 'promotion_review',
-        orders: promotionSummary.value.order_count,
-        paid: promotionSummary.value.paid_count,
-        discount: centsToYuan(promotionSummary.value.discount_amount).toFixed(2),
-        revenue: centsToYuan(promotionSummary.value.revenue_amount).toFixed(2),
-        conversion: `${marketingConversionRate.value}%`
-      }
-    })
+    go: () => router.push('/merchant/ops-dashboard?tab=postmortem')
   },
   {
     key: 'share',
@@ -846,20 +836,8 @@ const handlePageChange = (nextPage) => {
   loadPromotions()
 }
 
-const reviewPromotionWithAI = (row) => {
-  const effect = promotionEffect(row)
-  router.push({
-    path: '/merchant/ai',
-    query: {
-      scenario: 'promotion_review',
-      promotion_id: row.id,
-      promotion: row.title || '',
-      orders: effect.order_count,
-      paid: effect.paid_count,
-      discount: centsToYuan(effect.discount_amount).toFixed(2),
-      revenue: centsToYuan(effect.revenue_amount).toFixed(2)
-    }
-  })
+const reviewPromotionWithAI = () => {
+  router.push('/merchant/ops-dashboard?tab=postmortem')
 }
 
 onMounted(() => {

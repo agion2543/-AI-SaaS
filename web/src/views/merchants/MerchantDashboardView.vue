@@ -103,7 +103,7 @@
       description="把今日订单、实收、退款、客单价和下一步动作汇总成商家每天能直接看的简报。"
     >
       <template #actions>
-        <el-button text type="primary" @click="openDailyAI">查看 AI 模块状态</el-button>
+        <el-button text type="primary" @click="openDailyAI">去经营看板看每日总结</el-button>
         <el-button text type="primary" @click="copyDailyReport">复制日报</el-button>
         <el-button text type="primary" @click="exportDailyReport">导出 XLSX</el-button>
       </template>
@@ -250,7 +250,7 @@
 
       <DataPanel eyebrow="LEADS" title="最近线索" description="来自扫码、裂变海报和营销活动的潜在顾客。">
         <template #actions>
-          <el-button text type="primary" @click="router.push('/merchant/ai?scenario=dormant_recall')">AI 模块状态</el-button>
+          <el-button text type="primary" @click="router.push('/merchant/ops-dashboard?tab=dormant')">去经营看板看沉睡顾客</el-button>
         </template>
         <el-table :data="recentLeads" empty-text="暂无线索">
           <el-table-column label="称呼" min-width="100">
@@ -706,25 +706,7 @@ const exportDailyReport = () => {
 }
 
 const openDailyAI = () => {
-  router.push({
-    path: '/merchant/ai',
-    query: {
-      scenario: 'daily_report',
-      source: 'dashboard',
-      auto: '1',
-      date: today.value,
-      orders: todayOrders.value.length,
-      receivable: formatMoney(todayReceivableAmount.value),
-      confirmed: formatMoney(todayPaidAmount.value),
-      unconfirmed: formatMoney(todayUnconfirmedAmount.value),
-      net: formatMoney(todayNetIncome.value),
-      refund: formatMoney(todayRefundAmount.value),
-      avg: formatMoney(todayAvgOrderAmount.value),
-      product: topProduct.value,
-      pending: statusCount.value.received || 0,
-      brief: todayBrief.value.title
-    }
-  })
+  router.push('/merchant/ops-dashboard?tab=daily')
 }
 
 const actionableCount = (list) => list.filter((item) => (

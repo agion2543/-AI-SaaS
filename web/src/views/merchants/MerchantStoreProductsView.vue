@@ -9,7 +9,7 @@
       <template #actions>
         <el-button plain @click="router.push('/merchant/stores')">返回门店管理</el-button>
         <el-button plain @click="openCustomerPreview">预览顾客端</el-button>
-        <el-button plain @click="openProductAI">AI 功能状态</el-button>
+        <el-button plain @click="openProductAI">商品体检</el-button>
         <el-button type="primary" @click="openCreate">新增商品</el-button>
       </template>
     </PageHero>
@@ -619,23 +619,7 @@ const resetQualityFilter = () => {
   filters.sort = 'sort_asc'
 }
 const openProductAI = () => {
-  router.push({
-    path: '/merchant/ai',
-    query: {
-      scenario: 'product_optimize',
-      source: 'products',
-      auto: '1',
-      store_id: storeId,
-      total: products.value.length,
-      active: activeCount.value,
-      categories: categoryOptions.value.length,
-      missing_image: missingImageCount.value,
-      missing_desc: missingDescriptionCount.value,
-      health: `${menuHealthScore.value}%`,
-      brief: launchBrief.value.title,
-      product: products.value[0]?.name || ''
-    }
-  })
+  router.push('/merchant/ops-dashboard?tab=product')
 }
 const centsToYuan = (value) => (Number(value || 0) / 100).toFixed(2)
 const yuanToCents = (value) => Math.round(Number(value || 0) * 100)

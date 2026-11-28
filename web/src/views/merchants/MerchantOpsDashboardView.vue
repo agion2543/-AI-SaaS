@@ -215,6 +215,7 @@ size="small"
 
 <script setup>
 import { onMounted, reactive, ref} from 'vue'
+import { useRoute} from 'vue-router'
 import { ElMessage} from 'element-plus'
 import {
 fetchOpsDailySummary,
@@ -450,7 +451,14 @@ else if (activeTab.value === 'dormant') loadDormant()
 else if (activeTab.value === 'suggestions') loadSuggestions()
 }
 
-onMounted(loadDaily)
+const route = useRoute()
+const opsTabs = ['daily', 'postmortem', 'product', 'dormant', 'content', 'suggestions']
+
+onMounted(() => {
+  const tab = String(route.query.tab || '')
+  if (opsTabs.includes(tab)) activeTab.value = tab
+  loadActiveTab()
+})
 </script>
 
 <style scoped>
