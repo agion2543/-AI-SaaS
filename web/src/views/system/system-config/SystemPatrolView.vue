@@ -211,7 +211,7 @@ import DataPanel from '../../../components/design/DataPanel.vue'
 import PageHero from '../../../components/design/PageHero.vue'
 
 const {
-  checking, overallType, overallLabel, overallDescription, healthSections,
+  checking, report, overallType, overallLabel, overallDescription, healthSections,
   dangerSectionCount, checks, patrolLanes, priorityItems, statusType,
   statusLabel, goAction, handlePriority, openGuide, guideFor,
   guideDialogVisible, activeGuide, loadSecurityCheck

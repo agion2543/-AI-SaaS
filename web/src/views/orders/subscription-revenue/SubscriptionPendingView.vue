@@ -313,7 +313,7 @@ const {
   canConfirmSubscription, canOpenManualReviewDraft, openManualReviewDraft,
   clearManualReviewDraft, prepareManualReviewDraft, submitManualReview,
   planName, expectedExpireText, subscriptionPaymentMarked, formatMoney,
-  formatTime, statusLabel, paymentChannelLabel
+  formatTime, statusLabel, paymentChannelLabel, workflowCards
 } = useSubscriptionRevenue()
 
 onMounted(() => {
