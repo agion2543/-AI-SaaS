@@ -149,8 +149,7 @@
       </el-table>
     </DataPanel>
 
-    <section class="chart-grid">
-      <DataPanel title="商家风险预警" description="按退款率、取消率、接单率、净额和冻结状态综合判断，优先处理高风险商家。" eyebrow="RISK">
+    <DataPanel title="商家风险预警" description="按退款率、取消率、接单率、净额和冻结状态综合判断，优先处理高风险商家。" eyebrow="RISK">
         <el-table :data="riskRows" empty-text="暂无异常商家">
           <el-table-column prop="merchant_name" label="商家" min-width="150" />
           <el-table-column label="等级" width="90">
@@ -187,80 +186,84 @@
         </el-table>
       </DataPanel>
 
-      <DataPanel title="结算与退款巡检" description="把人工结算和退款记录放在首页，方便每天核对资金与售后状态。" eyebrow="FINANCE PATROL">
-        <el-tabs>
-          <el-tab-pane label="最近结算">
-            <el-table :data="dashboard.settlement_patrol || []" empty-text="暂无结算记录">
-              <el-table-column prop="merchant_name" label="商家" min-width="130" />
-              <el-table-column prop="order_count" label="订单数" width="90" />
-              <el-table-column label="净结算" width="120">
-                <template #default="{ row }">{{ formatMoney(row.net_amount_cents) }}</template>
-              </el-table-column>
-              <el-table-column label="状态" width="100">
-                <template #default="{ row }">
-                  <el-tag :type="row.status === 'paid' ? 'success' : 'warning'">
-                    {{ row.status === 'paid' ? '已付款' : '待付款' }}
-                  </el-tag>
-                </template>
-              </el-table-column>
-            </el-table>
-          </el-tab-pane>
-          <el-tab-pane label="最近退款">
-            <el-table :data="dashboard.refund_patrol || []" empty-text="暂无退款记录">
-              <el-table-column prop="refund_no" label="退款号" min-width="160" />
-              <el-table-column prop="merchant_name" label="商家" min-width="120" />
-              <el-table-column label="金额" width="110">
-                <template #default="{ row }">{{ formatMoney(row.amount) }}</template>
-              </el-table-column>
-              <el-table-column prop="reason" label="原因" min-width="160" show-overflow-tooltip />
-            </el-table>
-          </el-tab-pane>
-        </el-tabs>
-      </DataPanel>
-    </section>
-
-    <section class="chart-grid">
-      <DataPanel title="平台商品 / 订单巡检" description="快速查看最近商品与订单，后续可接入投诉、异常支付和敏感词巡检。" eyebrow="PATROL">
-        <el-tabs>
-          <el-tab-pane label="最近商品">
-            <el-table :data="dashboard.product_patrol || []" empty-text="暂无商品">
-              <el-table-column prop="merchant_name" label="商家" min-width="120" />
-              <el-table-column prop="store_name" label="门店" min-width="120" />
-              <el-table-column prop="product_name" label="商品" min-width="140" />
-              <el-table-column label="价格" width="100">
-                <template #default="{ row }">{{ formatMoney(row.price) }}</template>
-              </el-table-column>
-              <el-table-column prop="status" label="状态" width="90" />
-            </el-table>
-          </el-tab-pane>
-          <el-tab-pane label="最近订单">
-            <el-table :data="dashboard.order_patrol || []" empty-text="暂无订单">
-              <el-table-column prop="order_no" label="订单号" min-width="180" />
-              <el-table-column prop="merchant_name" label="商家" min-width="120" />
-              <el-table-column prop="store_name" label="门店" min-width="120" />
-              <el-table-column label="金额" width="100">
-                <template #default="{ row }">{{ formatMoney(row.total_amount) }}</template>
-              </el-table-column>
-              <el-table-column prop="status" label="状态" width="100" />
-            </el-table>
-          </el-tab-pane>
-        </el-tabs>
-      </DataPanel>
-
-      <DataPanel title="最近操作审计" description="关键动作留痕，包括审核收款、开通订阅、冻结商家、退款售后等。" eyebrow="AUDIT">
-        <template #actions>
-          <el-button size="small" plain @click="router.push('/admin/audit-logs')">查看全部</el-button>
+    <el-collapse v-model="moreMetricsOpen" class="more-metrics">
+      <el-collapse-item name="more">
+        <template #title>
+          <span class="more-metrics-title">更多指标<small>结算与退款巡检 · 商品与订单巡检 · 最近操作审计</small></span>
         </template>
-        <el-table :data="dashboard.recent_audit_logs || []" empty-text="暂无审计记录">
-          <el-table-column prop="actor_name" label="操作人" width="120" />
-          <el-table-column prop="action" label="动作" min-width="150" />
-          <el-table-column prop="target_name" label="对象" min-width="150" show-overflow-tooltip />
-          <el-table-column label="时间" width="160">
-            <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
-          </el-table-column>
-        </el-table>
-      </DataPanel>
-    </section>
+        <div class="more-metrics-body">
+          <DataPanel title="结算与退款巡检" description="把人工结算和退款记录放在首页，方便每天核对资金与售后状态。" eyebrow="FINANCE PATROL">
+            <el-tabs>
+              <el-tab-pane label="最近结算">
+                <el-table :data="dashboard.settlement_patrol || []" empty-text="暂无结算记录">
+                  <el-table-column prop="merchant_name" label="商家" min-width="130" />
+                  <el-table-column prop="order_count" label="订单数" width="90" />
+                  <el-table-column label="净结算" width="120">
+                    <template #default="{ row }">{{ formatMoney(row.net_amount_cents) }}</template>
+                  </el-table-column>
+                  <el-table-column label="状态" width="100">
+                    <template #default="{ row }">
+                      <el-tag :type="row.status === 'paid' ? 'success' : 'warning'">
+                        {{ row.status === 'paid' ? '已付款' : '待付款' }}
+                      </el-tag>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </el-tab-pane>
+              <el-tab-pane label="最近退款">
+                <el-table :data="dashboard.refund_patrol || []" empty-text="暂无退款记录">
+                  <el-table-column prop="refund_no" label="退款号" min-width="160" />
+                  <el-table-column prop="merchant_name" label="商家" min-width="120" />
+                  <el-table-column label="金额" width="110">
+                    <template #default="{ row }">{{ formatMoney(row.amount) }}</template>
+                  </el-table-column>
+                  <el-table-column prop="reason" label="原因" min-width="160" show-overflow-tooltip />
+                </el-table>
+              </el-tab-pane>
+            </el-tabs>
+          </DataPanel>
+          <DataPanel title="平台商品 / 订单巡检" description="快速查看最近商品与订单，后续可接入投诉、异常支付和敏感词巡检。" eyebrow="PATROL">
+            <el-tabs>
+              <el-tab-pane label="最近商品">
+                <el-table :data="dashboard.product_patrol || []" empty-text="暂无商品">
+                  <el-table-column prop="merchant_name" label="商家" min-width="120" />
+                  <el-table-column prop="store_name" label="门店" min-width="120" />
+                  <el-table-column prop="product_name" label="商品" min-width="140" />
+                  <el-table-column label="价格" width="100">
+                    <template #default="{ row }">{{ formatMoney(row.price) }}</template>
+                  </el-table-column>
+                  <el-table-column prop="status" label="状态" width="90" />
+                </el-table>
+              </el-tab-pane>
+              <el-tab-pane label="最近订单">
+                <el-table :data="dashboard.order_patrol || []" empty-text="暂无订单">
+                  <el-table-column prop="order_no" label="订单号" min-width="180" />
+                  <el-table-column prop="merchant_name" label="商家" min-width="120" />
+                  <el-table-column prop="store_name" label="门店" min-width="120" />
+                  <el-table-column label="金额" width="100">
+                    <template #default="{ row }">{{ formatMoney(row.total_amount) }}</template>
+                  </el-table-column>
+                  <el-table-column prop="status" label="状态" width="100" />
+                </el-table>
+              </el-tab-pane>
+            </el-tabs>
+          </DataPanel>
+          <DataPanel title="最近操作审计" description="关键动作留痕，包括审核收款、开通订阅、冻结商家、退款售后等。" eyebrow="AUDIT">
+            <template #actions>
+              <el-button size="small" plain @click="router.push('/admin/audit-logs')">查看全部</el-button>
+            </template>
+            <el-table :data="dashboard.recent_audit_logs || []" empty-text="暂无审计记录">
+              <el-table-column prop="actor_name" label="操作人" width="120" />
+              <el-table-column prop="action" label="动作" min-width="150" />
+              <el-table-column prop="target_name" label="对象" min-width="150" show-overflow-tooltip />
+              <el-table-column label="时间" width="160">
+                <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
+              </el-table-column>
+            </el-table>
+          </DataPanel>
+        </div>
+      </el-collapse-item>
+    </el-collapse>
   </div>
 </template>
 
@@ -277,6 +280,7 @@ const router = useRouter()
 const now = new Date()
 const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 const loading = ref(false)
+const moreMetricsOpen = ref([])
 const dateRange = ref([today, today])
 const dashboard = ref({})
 const colors = ['#2563eb', '#16a34a', '#f97316', '#9333ea']
@@ -511,6 +515,41 @@ onMounted(load)
 .dashboard-page {
   display: grid;
   gap: 20px;
+}
+
+.more-metrics {
+  border: 1px solid #dce8f5;
+  border-radius: 18px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.more-metrics :deep(.el-collapse-item__header) {
+  padding: 0 20px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.more-metrics :deep(.el-collapse-item__content) {
+  padding: 0 20px 20px;
+}
+
+.more-metrics-body {
+  display: grid;
+  gap: 20px;
+}
+
+.more-metrics-title {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.more-metrics-title small {
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 400;
 }
 
 .metric-grid,
