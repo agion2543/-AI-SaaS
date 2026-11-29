@@ -141,6 +141,19 @@
         >
           处理退款
         </van-button>
+        <van-button
+          v-if="canWrite && canManualRefundRecord"
+          type="success"
+          plain
+          block
+          class="manual-refund-button"
+          @click="openManualRefundPopup"
+        >
+          线下已退款，登记
+        </van-button>
+        <p v-if="canWrite && canManualRefundRecord" class="manual-refund-note">
+          平台不退钱，商家线下退款后仅作登记。仅适用于顾客直接付给门店（商户收款码）的订单。
+        </p>
       </div>
     </template>
 
@@ -194,21 +207,75 @@
         />
       </div>
     </van-dialog>
+    <!-- 线下退款登记弹窗 -->
+    <van-popup
+      v-model:show="showManualRefundPopup"
+      position="bottom"
+      round
+      closeable
+    >
+      <div class="manual-refund-popup">
+        <h3 class="manual-refund-title">线下退款登记</h3>
+        <p class="manual-refund-warning">平台不退钱，商家线下退款后仅作登记。请确认已在线下把钱退给顾客；提交后只在平台记账，不会调用任何支付渠道退款。</p>
+        <p>可退金额：{{ formatCents(refundableAmountCents) }}</p>
+        <van-radio-group v-model="manualRefundFull" direction="horizontal">
+          <van-radio :name="true">全额登记</van-radio>
+          <van-radio :name="false">自定义金额</van-radio>
+        </van-radio-group>
+        <van-field
+          v-if="!manualRefundFull"
+          v-model="manualRefundAmountYuan"
+          label="登记金额（元）"
+          type="number"
+          input-align="right"
+          placeholder="请输入金额"
+        />
+        <van-field
+          v-model="manualRefundReason"
+          label="退款原因"
+          type="textarea"
+          rows="3"
+          maxlength="255"
+          show-word-limit
+          placeholder="例如：顾客现金退款，已线下退回"
+        />
+        <van-button
+          type="primary"
+          block
+          class="manual-refund-submit"
+          :loading="manualRefundSaving"
+          @click="submitManualRefund"
+        >
+          确认登记
+        </van-button>
+      </div>
+    </van-popup>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { showToast, showSuccessToast, showFailToast } from 'vant'
+import { showToast, showSuccessToast, showFailToast, showConfirmDialog } from 'vant'
 import {
   fetchMerchantOrderDetail,
   acceptMerchantOrder,
   confirmMerchantOrderPayment,
   completeMerchantOrder,
   closeMerchantOrder,
+  recordManualRefundMerchantOrder,
   refundMerchantOrder
 } from '@/api/modules'
+import {
+  buildManualRefundPayload,
+  canShowManualRefundRecord,
+  clearManualRefundIdempotency,
+  getOrCreateManualRefundIdempotency,
+  manualRefundAmountError,
+  manualRefundReasonError,
+  manualRefundSubmitMessage,
+  manualRefundableAmount
+} from '@/utils/manualRefundRecord'
 import { clearRefundIdempotency, getOrCreateRefundIdempotency } from '@/utils/refundIdempotency'
 import { formatCents } from '@/utils/productPricing'
 import { cachedMobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
@@ -229,6 +296,16 @@ const refundIdempotencyKey = ref('')
 const refundIdempotencyPayload = ref('')
 const isConfirmedPaid = computed(() => Boolean(order.value?.paid_at) && Number(order.value?.total_amount ?? order.value?.amount ?? 0) > 0)
 const canRefund = computed(() => Boolean(order.value?.can_refund))
+// 线下登记入口不依赖 can_refund：只看已付款、商户收款码渠道、订单状态与剩余可退金额。
+const canManualRefundRecord = computed(() => canShowManualRefundRecord(order.value))
+const refundableAmountCents = computed(() => manualRefundableAmount(order.value))
+const showManualRefundPopup = ref(false)
+const manualRefundFull = ref(true)
+const manualRefundAmountYuan = ref('')
+const manualRefundReason = ref('')
+const manualRefundSaving = ref(false)
+const manualRefundIdempotencyKey = ref('')
+const manualRefundIdempotencyPayload = ref('')
 
 const statusClass = computed(() => {
   const map = {
@@ -353,6 +430,73 @@ async function completeOrder() {
     loadOrder()
   } catch (e) {
     showFailToast(e.response?.data?.message || '操作失败')
+  }
+}
+
+function openManualRefundPopup() {
+  manualRefundFull.value = true
+  manualRefundAmountYuan.value = String((refundableAmountCents.value / 100).toFixed(2))
+  manualRefundReason.value = ''
+  manualRefundIdempotencyKey.value = ''
+  manualRefundIdempotencyPayload.value = ''
+  showManualRefundPopup.value = true
+}
+
+async function submitManualRefund() {
+  if (manualRefundSaving.value) return
+  const amount = manualRefundFull.value
+    ? refundableAmountCents.value
+    : Math.round(Number(manualRefundAmountYuan.value || 0) * 100)
+  const amountError = manualRefundAmountError(amount, refundableAmountCents.value)
+  if (amountError) {
+    showToast(amountError)
+    return
+  }
+  const reasonError = manualRefundReasonError(manualRefundReason.value)
+  if (reasonError) {
+    showToast(reasonError)
+    return
+  }
+  try {
+    await showConfirmDialog({
+      title: `确认登记线下退款 ${formatCents(amount)}`,
+      message: '平台不退钱，本次只登记商家已在线下退给顾客的金额。提交后仅作记账，不会调用任何支付渠道。',
+      confirmButtonText: '确认登记',
+      cancelButtonText: '返回检查'
+    })
+  } catch {
+    return
+  }
+  const requestPayload = { full: manualRefundFull.value, amount, reason: manualRefundReason.value.trim() }
+  const idempotency = getOrCreateManualRefundIdempotency(
+    orderId,
+    order.value?.order_no,
+    requestPayload,
+    manualRefundIdempotencyKey.value,
+    manualRefundIdempotencyPayload.value
+  )
+  if (idempotency.conflict) {
+    showToast('上一笔线下退款登记请求内容已改变，请保持原请求内容重试或先核对退款记录。')
+    return
+  }
+  manualRefundIdempotencyKey.value = idempotency.key
+  manualRefundIdempotencyPayload.value = idempotency.fingerprint
+  manualRefundSaving.value = true
+  try {
+    const res = await recordManualRefundMerchantOrder(orderId, buildManualRefundPayload({
+      ...requestPayload,
+      idempotencyKey: idempotency.key
+    }))
+    showSuccessToast(manualRefundSubmitMessage(res?.data))
+    clearManualRefundIdempotency(orderId)
+    manualRefundIdempotencyKey.value = ''
+    manualRefundIdempotencyPayload.value = ''
+    showManualRefundPopup.value = false
+    loadOrder()
+  } catch (e) {
+    showFailToast(e.response?.data?.message || '线下退款登记失败，请核对金额与原因后重试')
+  } finally {
+    manualRefundSaving.value = false
   }
 }
 
@@ -512,5 +656,42 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.manual-refund-button {
+  min-height: 44px;
+}
+
+.manual-refund-note {
+  margin: 0;
+  color: #969799;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.manual-refund-popup {
+  padding: 16px 16px 24px;
+  display: grid;
+  gap: 12px;
+}
+
+.manual-refund-title {
+  margin: 0;
+  font-size: 16px;
+  text-align: center;
+}
+
+.manual-refund-warning {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fff7e8;
+  color: #8a5a00;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.manual-refund-submit {
+  min-height: 44px;
 }
 </style>
