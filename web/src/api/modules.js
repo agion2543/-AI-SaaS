@@ -97,6 +97,7 @@ export const completeMerchantOrder = (id) => http.put(`/merchant/orders/${id}/co
 export const closeMerchantOrder = (id) => http.put(`/merchant/orders/${id}/close`)
 export const updateMerchantOrderNote = (id, payload) => http.put(`/merchant/orders/${id}/note`, payload)
 export const refundMerchantOrder = (id, payload) => http.post(`/merchant/orders/${id}/refund`, payload)
+export const recordManualRefundMerchantOrder = (id, payload) => http.post(`/merchant/orders/${id}/refund/manual-record`, payload)
 export const fetchMerchantPromotions = (params) => http.get('/merchant/promotions', { params })
 export const fetchMerchantGroupBuyLinks = (storeId) => http.get('/merchant/group-buy-links', { params: { store_id: storeId } })
 export const saveMerchantGroupBuyLink = (payload) => http.put('/merchant/group-buy-links', payload)

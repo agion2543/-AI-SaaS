@@ -338,6 +338,13 @@
         <el-button type="warning" plain :disabled="!canRefund(order)" @click="openRefundForm">{{ refundAdvice.button }}</el-button>
       </div>
 
+      <div class="manual-refund-record">
+        <strong>线下已退款，登记</strong>
+        <p>平台不退钱，商家线下退款后仅作登记。仅适用于顾客直接付给门店（商户收款码）的订单：先在线下把钱退给顾客，再来这里登记金额和原因。</p>
+        <el-button type="success" plain :disabled="!canManualRefundRecord" @click="openManualRefundForm">线下已退款，登记</el-button>
+        <small v-if="!canManualRefundRecord">当前订单不符合登记条件：需已付款、商户收款码渠道、状态为待接单 / 已接单 / 已完成 / 已关闭，且仍有可退金额。</small>
+      </div>
+
       <div v-if="refundLogs.length || Number(order.refunded_amount || 0) > 0" class="refund-records">
         <div class="refund-record-head">
           <span>退款记录</span>
@@ -354,8 +361,41 @@
       </div>
       <el-empty v-else description="该订单暂无退款记录，顾客申请售后后可在这里记录">
         <el-button type="warning" plain :disabled="!canRefund(order)" @click="openRefundForm">记录退款</el-button>
+        <el-button type="success" plain :disabled="!canManualRefundRecord" @click="openManualRefundForm">线下已退款，登记</el-button>
       </el-empty>
     </el-drawer>
+
+    <el-dialog v-model="manualRefundDialogVisible" title="线下退款登记" width="560px">
+      <el-alert
+        class="refund-alert"
+        type="warning"
+        show-icon
+        :closable="false"
+        title="平台不退钱，商家线下退款后仅作登记"
+        description="请确认已在线下把钱退给顾客；提交后只在平台记账，不会调用任何支付渠道退款。"
+      />
+      <el-form label-width="100px">
+        <el-form-item label="可退金额">
+          <el-input :model-value="formatMoney(refundableAmount)" disabled />
+        </el-form-item>
+        <el-form-item label="登记方式">
+          <el-radio-group v-model="manualRefundForm.full">
+            <el-radio-button :label="true">全额登记</el-radio-button>
+            <el-radio-button :label="false">自定义金额</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="!manualRefundForm.full" label="登记金额">
+          <el-input-number v-model="manualRefundForm.amount_yuan" :min="0.01" :max="refundableAmount / 100" :precision="2" />
+        </el-form-item>
+        <el-form-item label="退款原因">
+          <el-input v-model="manualRefundForm.reason" type="textarea" :rows="3" maxlength="255" show-word-limit placeholder="例如：顾客现金退款，已线下退回" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="manualRefundDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="manualRefundSaving" @click="submitManualRefund">确认登记</el-button>
+      </template>
+    </el-dialog>
 
     <el-dialog v-model="noteDialogVisible" title="订单内部备注" width="520px">
       <el-input
@@ -415,6 +455,7 @@ import {
   confirmMerchantOrderPayment,
   completeMerchantOrder,
   fetchMerchantOrderDetail,
+  recordManualRefundMerchantOrder,
   refundMerchantOrder,
   updateMerchantOrderNote
 } from '../../api/modules'
@@ -423,6 +464,15 @@ import PageHero from '../../components/design/PageHero.vue'
 import { printStoreOrderReceipt } from '../../utils/orderReceipt'
 import { merchantPaymentTimelineStage } from '../../utils/merchantPaymentTimeline'
 import { clearRefundIdempotency, getOrCreateRefundIdempotency } from '../../utils/refundIdempotency'
+import {
+  buildManualRefundPayload,
+  canShowManualRefundRecord,
+  clearManualRefundIdempotency,
+  getOrCreateManualRefundIdempotency,
+  manualRefundAmountError,
+  manualRefundReasonError,
+  manualRefundSubmitMessage
+} from '../../utils/manualRefundRecord'
 
 const route = useRoute()
 const router = useRouter()
@@ -433,8 +483,13 @@ const refundDrawerVisible = ref(false)
 const refundSaving = ref(false)
 const refundIdempotencyKey = ref('')
 const refundIdempotencyPayload = ref('')
+const manualRefundDialogVisible = ref(false)
+const manualRefundSaving = ref(false)
+const manualRefundIdempotencyKey = ref('')
+const manualRefundIdempotencyPayload = ref('')
 const noteForm = reactive({ merchant_note: '' })
 const refundForm = reactive({ full: true, amount_yuan: 0, reason: '' })
+const manualRefundForm = reactive({ full: true, amount_yuan: 0, reason: '' })
 
 const receivableAmount = computed(() => Number(order.value.total_amount ?? order.value.amount ?? 0))
 const paidAmount = computed(() => Number(order.value.paid_amount ?? order.value.total_amount ?? order.value.amount ?? 0))
@@ -449,6 +504,9 @@ const confirmedNetAmount = computed(() => {
   if (!isConfirmedPaid.value) return 0
   return Math.max(paidAmount.value - Number(order.value.refunded_amount || 0), 0)
 })
+// 线下登记入口可见条件不依赖后端 can_refund（人工确认收款的订单
+// can_refund 为 false）：只看已付款、商户收款码渠道、订单状态与剩余可退金额。
+const canManualRefundRecord = computed(() => canShowManualRefundRecord(order.value))
 const netAmountHint = computed(() => {
   if (!isConfirmedPaid.value) return '未确认收款，不计入实收'
   if (Number(order.value.refunded_amount || 0) > 0) return '已扣除退款'
@@ -779,6 +837,73 @@ const submitRefund = async () => {
     throw error
   } finally {
     refundSaving.value = false
+  }
+}
+
+const openManualRefundForm = () => {
+  manualRefundForm.full = true
+  manualRefundForm.amount_yuan = refundableAmount.value / 100
+  manualRefundForm.reason = ''
+  manualRefundIdempotencyKey.value = ''
+  manualRefundIdempotencyPayload.value = ''
+  manualRefundDialogVisible.value = true
+}
+
+const submitManualRefund = async () => {
+  const amount = manualRefundForm.full
+    ? refundableAmount.value
+    : Math.round(Number(manualRefundForm.amount_yuan || 0) * 100)
+  const amountError = manualRefundAmountError(amount, refundableAmount.value)
+  if (amountError) {
+    ElMessage.warning(amountError)
+    return
+  }
+  const reasonError = manualRefundReasonError(manualRefundForm.reason)
+  if (reasonError) {
+    ElMessage.warning(reasonError)
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      `平台不退钱，本次只登记商家已在线下退给顾客的 ${formatMoney(amount)}。提交后仅作记账，不会调用任何支付渠道。`,
+      `确认登记线下退款 ${formatMoney(amount)}`,
+      { type: 'warning', confirmButtonText: '确认登记', cancelButtonText: '返回检查' }
+    )
+  } catch {
+    return
+  }
+  if (manualRefundSaving.value) return
+  const requestPayload = { full: manualRefundForm.full, amount, reason: manualRefundForm.reason.trim() }
+  const orderID = order.value.id
+  const idempotency = getOrCreateManualRefundIdempotency(
+    orderID,
+    order.value.order_no,
+    requestPayload,
+    manualRefundIdempotencyKey.value,
+    manualRefundIdempotencyPayload.value
+  )
+  if (idempotency.conflict) {
+    ElMessage.warning('上一笔线下退款登记请求内容已改变，请保持原请求内容重试或先核对退款记录。')
+    return
+  }
+  manualRefundIdempotencyKey.value = idempotency.key
+  manualRefundIdempotencyPayload.value = idempotency.fingerprint
+  manualRefundSaving.value = true
+  try {
+    const res = await recordManualRefundMerchantOrder(orderID, buildManualRefundPayload({
+      ...requestPayload,
+      idempotencyKey: idempotency.key
+    }))
+    ElMessage.success(manualRefundSubmitMessage(res?.data))
+    clearManualRefundIdempotency(orderID)
+    manualRefundIdempotencyKey.value = ''
+    manualRefundIdempotencyPayload.value = ''
+    manualRefundDialogVisible.value = false
+    await load()
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || '线下退款登记失败，请核对金额与原因后重试')
+  } finally {
+    manualRefundSaving.value = false
   }
 }
 
@@ -1595,6 +1720,31 @@ onMounted(load)
   margin: 6px 0 0;
   color: #64748b;
   line-height: 1.6;
+}
+
+.manual-refund-record {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid #bbf7d0;
+  border-radius: 18px;
+  background: #f0fdf4;
+}
+
+.manual-refund-record strong {
+  color: #166534;
+}
+
+.manual-refund-record p {
+  margin: 0;
+  color: #475569;
+  line-height: 1.6;
+}
+
+.manual-refund-record small {
+  color: #64748b;
+  line-height: 1.5;
 }
 
 .refund-alert {
