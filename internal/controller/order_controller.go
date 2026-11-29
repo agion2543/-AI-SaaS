@@ -495,6 +495,56 @@ func (ctl *OrderController) RefundMerchantOrder(c *gin.Context) {
 	utils.Success(c, gin.H{"order": serializeMerchantOrderSummary(order), "refunded": true})
 }
 
+// RecordManualRefundMerchantOrder records an offline refund: the merchant
+// already returned the money through their own收款码 (merchant_qr) and
+// registers it here afterwards. No payment gateway is involved; above the
+// review threshold the entry waits for super-admin review instead of
+// completing immediately. The merchant can only record refunds for their
+// own orders (merchant_id comes from the token, as in RefundMerchantOrder).
+func (ctl *OrderController) RecordManualRefundMerchantOrder(c *gin.Context) {
+	merchantID, ok := currentMerchantOrderMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+
+	var req dto.RefundOrderRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	orderID := uint(atoi(c.Param("id")))
+	order, record, pendingReview, err := ctl.service.RecordManualRefundMerchantOrder(merchantID, orderID, req, c.GetUint("user_id"), "merchant", service.AuditEvent{
+		Actor: service.AuditActorFromContext(c),
+		Input: service.AuditRecordInput{Action: "merchant_order_refund_manual_record", TargetType: "order", Detail: gin.H{
+			"amount": req.Amount, "full_refund": req.Full, "reason": req.Reason,
+		}},
+	})
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	refundDTO := serializeMerchantRefunds([]model.RefundRecord{*withManualRefundOrder(record, order)})[0]
+	if pendingReview {
+		utils.Success(c, gin.H{"order": serializeMerchantOrderSummary(order), "refund": refundDTO, "refunded": false, "review_pending": true, "manual_record": true, "message": "线下退款登记已提交，等待超管复核"})
+		return
+	}
+	utils.Success(c, gin.H{"order": serializeMerchantOrderSummary(order), "refund": refundDTO, "refunded": true, "manual_record": true})
+}
+
+// withManualRefundOrder attaches the order to a refund record for
+// serialization (serializeMerchantRefunds reads the order's number and
+// store id from the embedded order).
+func withManualRefundOrder(record *model.RefundRecord, order *model.Order) *model.RefundRecord {
+	if record == nil {
+		return &model.RefundRecord{}
+	}
+	if order != nil {
+		record.Order = *order
+	}
+	return record
+}
+
 func (ctl *OrderController) RefundAdminOrder(c *gin.Context) {
 	var req dto.RefundOrderRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -564,6 +614,7 @@ func serializePendingReviewRefunds(records []model.RefundRecord) []gin.H {
 			"reason": record.Reason, "operator_id": record.OperatorID,
 			"operator_role": record.OperatorRole,
 			"status":        record.Status, "created_at": record.CreatedAt,
+			"manual_record": merchantRefundIsManualRecord(record.RawPayload),
 			"reviewer_id": record.ReviewerID, "reviewer_role": record.ReviewerRole,
 			"review_reason": record.ReviewReason, "reviewed_at": record.ReviewedAt,
 			"order": serializeAdminOrderFinanceSummary(record.Order),

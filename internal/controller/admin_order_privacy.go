@@ -121,6 +121,7 @@ func serializeAdminRefunds(records []model.RefundRecord) []gin.H {
 			"transaction_no": record.TransactionNo, "amount": record.Amount,
 			"reason": record.Reason, "operator_role": record.OperatorRole,
 			"status": record.Status, "created_at": record.CreatedAt,
+			"manual_record": merchantRefundIsManualRecord(record.RawPayload),
 			"order": serializeAdminOrderFinanceSummary(record.Order),
 		})
 	}
