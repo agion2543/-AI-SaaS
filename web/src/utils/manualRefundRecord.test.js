@@ -97,7 +97,11 @@ test('提交载荷复用退款请求字段并含 idempotency_key', () => {
 
 test('提交成功提示按 status 区分：超阈值等复核，否则登记成功', () => {
   assert.equal(manualRefundSubmitMessage({ status: 'pending_review' }), '已提交，等待超管复核')
+  // 后端实际落地的超阈值信号是顶层 review_pending（另见 refund.status）。
+  assert.equal(manualRefundSubmitMessage({ review_pending: true, refund: { status: 'pending_review' } }), '已提交，等待超管复核')
+  assert.equal(manualRefundSubmitMessage({ review_pending: true }), '已提交，等待超管复核')
   assert.equal(manualRefundSubmitMessage({ status: 'success' }), '线下退款已登记成功')
+  assert.equal(manualRefundSubmitMessage({ refunded: true, refund: { status: 'success' } }), '线下退款已登记成功')
   assert.equal(manualRefundSubmitMessage({}), '线下退款已登记成功')
 })
 

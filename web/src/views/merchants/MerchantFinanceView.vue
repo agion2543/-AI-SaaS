@@ -208,6 +208,7 @@
             <el-table-column label="渠道同步" min-width="170">
               <template #default="{ row }">
                 <div class="refund-sync-cell">
+                  <el-tag v-if="refundIsManualRecord(row)" type="warning" size="small">线下登记</el-tag>
                   <el-tag :type="refundSyncType(row)" size="small">{{ refundSyncLabel(row) }}</el-tag>
                   <small>{{ refundSyncHint(row) }}</small>
                 </div>

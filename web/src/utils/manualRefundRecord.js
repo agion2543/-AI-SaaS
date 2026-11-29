@@ -124,10 +124,15 @@ export const buildManualRefundPayload = ({ amountCents, full, reason, idempotenc
   idempotency_key: idempotencyKey
 })
 
-// 提交成功提示：超阈值时后端返回 status=pending_review，此时只是已提交
-// 待超管复核，绝不能提示“登记成功”。
+// 提交成功提示：超阈值时后端返回 review_pending=true（顶层字段；退款记录
+// 本身 status 也为 pending_review），此时只是已提交待超管复核，绝不能
+// 提示“登记成功”。
 export const manualRefundSubmitMessage = (data) =>
-  data?.status === 'pending_review' ? '已提交，等待超管复核' : '线下退款已登记成功'
+  data?.review_pending === true ||
+  data?.refund?.status === 'pending_review' ||
+  data?.status === 'pending_review'
+    ? '已提交，等待超管复核'
+    : '线下退款已登记成功'
 
 // 退款记录是否为手动登记：后端在商家退款列表与待复核列表中返回 manual_record。
 export const isManualRefundRecord = (row) => Boolean(row?.manual_record)

@@ -354,6 +354,7 @@
           <div>
             <strong>{{ log.text || '退款记录' }}</strong>
             <small>{{ actionLabel(log.action) }}</small>
+            <el-tag v-if="String(log.action || '').startsWith('refund_manual_record')" type="warning" size="small">线下登记</el-tag>
           </div>
           <span>{{ formatTime(log.time) }}</span>
         </article>
@@ -512,7 +513,7 @@ const netAmountHint = computed(() => {
   if (Number(order.value.refunded_amount || 0) > 0) return '已扣除退款'
   return '已确认收款'
 })
-const refundLogs = computed(() => (Array.isArray(order.value.operation_logs) ? order.value.operation_logs : []).filter((item) => item.action === 'refund'))
+const refundLogs = computed(() => (Array.isArray(order.value.operation_logs) ? order.value.operation_logs : []).filter((item) => ['refund', 'refund_manual_record', 'refund_manual_record_pending_review'].includes(item.action)))
 const appendLogs = computed(() => (Array.isArray(order.value.operation_logs) ? order.value.operation_logs : []).filter((item) => item.action === 'items_appended'))
 const totalQuantity = computed(() => (Array.isArray(order.value.items) ? order.value.items : []).reduce((sum, item) => sum + Number(item.quantity || 0), 0))
 const paymentMarkedAt = computed(() => logTime('customer_paid') || logTime('submitted') || '')
@@ -995,6 +996,8 @@ const actionLabel = (action) => ({
   completed: '商家已完成订单',
   closed: '订单已关闭',
   refund: '已记录退款',
+  refund_manual_record: '线下退款已登记',
+  refund_manual_record_pending_review: '线下退款登记待复核',
   note: '更新内部备注'
 }[action] || action || '处理记录')
 const logTime = (action) => {

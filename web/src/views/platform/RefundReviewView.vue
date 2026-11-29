@@ -4,7 +4,7 @@
       <div>
         <p class="eyebrow">PLATFORM FINANCE · REFUND REVIEW</p>
         <h1>退款复核</h1>
-        <p class="intro">超过复核阈值的退款需超管通过或拒绝后才能执行；通过即提交渠道执行，拒绝后退款不执行。</p>
+        <p class="intro">超过复核阈值的退款需超管通过或拒绝后才能执行；通过即提交渠道执行，拒绝后退款不执行。线下登记的退款不涉及支付网关，通过即记账。</p>
       </div>
       <div class="heading-actions">
         <el-tag effect="light" type="warning">仅超管可见</el-tag>
@@ -65,6 +65,12 @@
               <small>{{ row.order?.order_no || `订单 #${row.order_id}` }} · {{ row.order?.merchant?.name || '—' }} / {{ row.order?.store?.name || '—' }}</small>
             </template>
           </el-table-column>
+          <el-table-column label="类型" width="100">
+            <template #default="{ row }">
+              <el-tag v-if="isManualRefundRecord(row)" type="warning" size="small">线下登记</el-tag>
+              <el-tag v-else type="info" size="small">渠道退款</el-tag>
+            </template>
+          </el-table-column>
           <el-table-column label="退款金额" width="120" align="right">
             <template #default="{ row }"><strong>{{ money(row.amount) }}</strong><small>订单总额 {{ money(row.order?.total_amount) }}</small></template>
           </el-table-column>
@@ -90,8 +96,10 @@
 
       <el-drawer v-model="drawer" title="待复核退款详情" size="min(680px, 100%)" destroy-on-close>
         <div v-if="detail" class="detail-content">
-          <el-alert type="warning" :closable="false" show-icon class="evidence-alert" title="通过即提交渠道执行" description="通过后系统立即调用渠道执行退款；若渠道执行失败，复核本身可能已生效，请以待复核列表为准，不要直接重试。" />
+          <el-alert v-if="isManualRefundRecord(detail)" type="warning" :closable="false" show-icon class="evidence-alert" title="线下退款登记，不涉及支付网关，复核通过即记账" description="该笔退款是商家在线下退给顾客后做的登记，平台不退钱；通过后只记账，不会调用任何支付渠道。" />
+          <el-alert v-else type="warning" :closable="false" show-icon class="evidence-alert" title="通过即提交渠道执行" description="通过后系统立即调用渠道执行退款；若渠道执行失败，复核本身可能已生效，请以待复核列表为准，不要直接重试。" />
           <el-descriptions :column="1" border>
+            <el-descriptions-item label="登记类型">{{ isManualRefundRecord(detail) ? '线下登记' : '渠道退款' }}</el-descriptions-item>
             <el-descriptions-item label="退款申请号">{{ detail.refund_no }}</el-descriptions-item>
             <el-descriptions-item label="订单号">{{ detail.order?.order_no || '—' }} / 订单 #{{ detail.order_id }}</el-descriptions-item>
             <el-descriptions-item label="商家 / 门店">{{ detail.order?.merchant?.name || '—' }} / {{ detail.order?.store?.name || '—' }}</el-descriptions-item>
@@ -104,7 +112,7 @@
             <el-descriptions-item label="申请时间">{{ formatTime(detail.created_at) }}</el-descriptions-item>
           </el-descriptions>
           <div class="outcome-buttons">
-            <el-button type="success" :loading="acting" @click="approve(detail)">通过复核并执行退款</el-button>
+            <el-button type="success" :loading="acting" @click="approve(detail)">{{ isManualRefundRecord(detail) ? '通过复核并记账' : '通过复核并执行退款' }}</el-button>
             <el-button type="danger" plain :disabled="acting" @click="openReject(detail)">拒绝复核</el-button>
           </div>
         </div>
@@ -139,6 +147,7 @@ import {
   thresholdYuanError,
   yuanToCents
 } from '../../utils/refundReview'
+import { isManualRefundRecord } from '../../utils/manualRefundRecord'
 
 const authStore = useAuthStore()
 const isSuperAdmin = computed(() => authStore.isSuperAdmin)
@@ -194,17 +203,20 @@ const openDetail = (row) => {
 
 const approve = async (row) => {
   if (!row?.id || acting.value) return
+  const manual = isManualRefundRecord(row)
   try {
     await ElMessageBox.confirm(
-      `通过后将立即提交渠道执行退款 ${money(row.amount)}（${row.refund_no}）。若渠道执行失败，复核本身可能已生效，请以待复核列表为准。`,
-      '通过退款复核？',
-      { type: 'warning', confirmButtonText: '通过并执行退款', cancelButtonText: '返回检查' }
+      manual
+        ? `通过后该笔线下退款登记（${row.refund_no}，${money(row.amount)}）将记账，不涉及支付网关，平台不退钱。`
+        : `通过后将立即提交渠道执行退款 ${money(row.amount)}（${row.refund_no}）。若渠道执行失败，复核本身可能已生效，请以待复核列表为准。`,
+      manual ? '通过线下登记复核？' : '通过退款复核？',
+      { type: 'warning', confirmButtonText: manual ? '通过并记账' : '通过并执行退款', cancelButtonText: '返回检查' }
     )
   } catch { return }
   acting.value = true
   try {
     await reviewRefund(row.id, { approve: true })
-    ElMessage.success('已通过复核，退款已提交渠道执行')
+    ElMessage.success(manual ? '已通过复核，线下退款已记账' : '已通过复核，退款已提交渠道执行')
     drawer.value = false
     await loadList()
   } catch (error) {
@@ -231,7 +243,9 @@ const submitReject = async () => {
   const reason = rejectForm.reason.trim()
   try {
     await ElMessageBox.confirm(
-      `拒绝后该笔退款（${rejectRow.value.refund_no}，${money(rejectRow.value.amount)}）将不执行。`,
+      isManualRefundRecord(rejectRow.value)
+        ? `拒绝后该笔线下退款登记（${rejectRow.value.refund_no}，${money(rejectRow.value.amount)}）将不记账。`
+        : `拒绝后该笔退款（${rejectRow.value.refund_no}，${money(rejectRow.value.amount)}）将不执行。`,
       '拒绝退款复核？',
       { type: 'warning', confirmButtonText: '确认拒绝', cancelButtonText: '返回检查' }
     )
