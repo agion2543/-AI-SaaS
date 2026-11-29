@@ -436,13 +436,11 @@ func (s *MerchantService) OpsDormantCustomers(merchantID uint) (*OpsDormantCusto
 		var count int64
 		phones := make([]string, 0, 10)
 		for _, tr := range trades {
-			lp := tr.LastPaid.In(beijingTimeZone)
-			lastDate := time.Date(lp.Year(), lp.Month(), lp.Day(), 0, 0, 0, 0, beijingTimeZone)
-			days := int(today.Sub(lastDate).Hours() / 24)
-			if days < tier.min {
-				continue
-			}
-			if tier.max > 0 && days > tier.max {
+			// Thresholds and Beijing-calendar day count are shared with
+			// the merchant customer list (dormantTierForDays /
+			// dormantDaysSince in customer_profile.go); change one place
+			// and both stay in sync.
+			if dormantTierForDays(dormantDaysSince(tr.LastPaid, now)) != tier.key {
 				continue
 			}
 			count++

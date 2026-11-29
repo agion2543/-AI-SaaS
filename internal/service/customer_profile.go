@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"go-web-gin-health/internal/model"
+	"go-web-gin-health/internal/utils"
 )
 
 // Customer-profile materialization (v16).
@@ -166,15 +167,16 @@ func customerProfileStoreNameTx(tx *gorm.DB, order model.Order) string {
 // customerProfileListRow is one materialized profile row joined with its
 // merchant name, in the same shape CustomerProfileRow carries to callers.
 type customerProfileListRow struct {
-	CustomerPhone  string    `gorm:"column:customer_phone"`
-	MerchantID     uint      `gorm:"column:merchant_id"`
-	MerchantName   string    `gorm:"column:merchant_name"`
-	StoreName      string    `gorm:"column:store_name"`
-	OrderCount     int64     `gorm:"column:order_count"`
-	TotalAmount    int64     `gorm:"column:total_amount"`
-	DiscountAmount int64     `gorm:"column:discount_amount"`
-	LastOrderAt    time.Time `gorm:"column:last_order_at"`
-	LastStatus     string    `gorm:"column:last_status"`
+	CustomerPhone  string     `gorm:"column:customer_phone"`
+	MerchantID     uint       `gorm:"column:merchant_id"`
+	MerchantName   string     `gorm:"column:merchant_name"`
+	StoreName      string     `gorm:"column:store_name"`
+	OrderCount     int64      `gorm:"column:order_count"`
+	TotalAmount    int64      `gorm:"column:total_amount"`
+	DiscountAmount int64      `gorm:"column:discount_amount"`
+	LastOrderAt    time.Time  `gorm:"column:last_order_at"`
+	LastPaidAt     *time.Time `gorm:"column:last_paid_at"`
+	LastStatus     string     `gorm:"column:last_status"`
 }
 
 func customerProfileBaseQuery(db *gorm.DB, keyword string) *gorm.DB {
@@ -198,6 +200,7 @@ func customerProfileListSelect(query *gorm.DB) *gorm.DB {
 		customer_profiles.total_amount_cents AS total_amount,
 		customer_profiles.discount_amount_cents AS discount_amount,
 		customer_profiles.last_order_at AS last_order_at,
+		customer_profiles.last_paid_at AS last_paid_at,
 		customer_profiles.last_status AS last_status`)
 }
 
@@ -240,6 +243,7 @@ func customerProfileRowFromListRow(row customerProfileListRow) CustomerProfileRo
 		TotalAmount:    row.TotalAmount,
 		DiscountAmount: row.DiscountAmount,
 		LastOrderAt:    row.LastOrderAt,
+		LastPaidAt:     row.LastPaidAt,
 		LastStatus:     row.LastStatus,
 	}
 	out.AITag, out.AISuggestion = buildCustomerInsight(out)
@@ -252,6 +256,166 @@ func customerProfileRowsFromListRows(scanned []customerProfileListRow) []Custome
 		rows = append(rows, customerProfileRowFromListRow(item))
 	}
 	return rows
+}
+
+// --- dormant tiers (shared with OpsDormantCustomers) ---
+//
+// 沉睡分层口径与经营看板完全一致：基准是 last_paid_at（最后一次有效交易
+// 的付款时间），按北京时间自然日计天数；轻度 31–60 天、中度 61–90 天、
+// 重度 91 天以上，30 天以内不算沉睡。沉睡优先于新客/常客：新客
+// （order_count==1）与常客（order_count>=2）的划分只在 dormant_tier==""
+// 时成立，由调用方按 order_count 区分，本函数只返回沉睡档。
+// 注意 buildCustomerInsight 的 ai_tag 用另一口径（time.Since(last_order_at)
+// >= 30 天，下单时间），与本口径有 30 天缝；本批不改它，沉睡筛选与标签
+// 一律以 dormant_tier 为准。
+func dormantTierForDays(days int) string {
+	switch {
+	case days >= 91:
+		return "deep"
+	case days >= 61:
+		return "medium"
+	case days >= 31:
+		return "light"
+	default:
+		return ""
+	}
+}
+
+// dormantDaysSince counts whole Beijing calendar days between the date of
+// lastPaid (in Beijing) and today (Beijing): days = 今天(北京 00:00) −
+// last_paid_at 落在北京的日期，与 OpsDormantCustomers 逐行一致。
+func dormantDaysSince(lastPaid, now time.Time) int {
+	nowBeijing := now.In(beijingTimeZone)
+	today := time.Date(nowBeijing.Year(), nowBeijing.Month(), nowBeijing.Day(), 0, 0, 0, 0, beijingTimeZone)
+	paid := lastPaid.In(beijingTimeZone)
+	lastDate := time.Date(paid.Year(), paid.Month(), paid.Day(), 0, 0, 0, 0, beijingTimeZone)
+	return int(today.Sub(lastDate).Hours() / 24)
+}
+
+// dormantTierForPaidAt derives the dormant tier from last_paid_at. A nil
+// last_paid_at cannot occur for a materialized profile (a row only exists
+// after a valid paid trade); if one shows up it is treated as not dormant
+// rather than silently filed under a tier.
+func dormantTierForPaidAt(lastPaidAt *time.Time, now time.Time) string {
+	if lastPaidAt == nil {
+		return ""
+	}
+	return dormantTierForDays(dormantDaysSince(*lastPaidAt, now))
+}
+
+// MerchantCustomerProfileFilter is the merchant-side customer list filter.
+// DormantTier is "" (no filter) or light/medium/deep/active; any other
+// value is treated as no filter. "active" means not dormant: last_paid_at
+// within 30 days (today included), i.e. the row belongs to no dormant tier
+// (dormant_tier == ""); a nil last_paid_at counts as active too, matching
+// dormantTierForPaidAt. StoreID matches only the customer's latest order
+// store (last_store_id); 0 means no filter.
+type MerchantCustomerProfileFilter struct {
+	Keyword     string
+	DormantTier string
+	StoreID     uint
+	SortBy      string
+	SortOrder   string
+}
+
+// ListMerchantCustomers returns one merchant's own customer profiles,
+// paginated, with masked phones. merchantID always comes from the login
+// context (the handler passes it); there is no client-supplied merchant
+// parameter. Amounts are integer fen; no export, no cross-merchant totals.
+// Note: there is no customer name anywhere in the data — store orders and
+// customer_profiles carry only customer_phone (orders have no name field;
+// User.DisplayName belongs to platform membership buyers, not store
+// customers) — so keyword search matches phone / merchant name / latest
+// store name only, and the row carries no name field.
+func (s *MerchantService) ListMerchantCustomers(merchantID uint, page, pageSize int, filter MerchantCustomerProfileFilter) ([]CustomerProfileRow, int64, error) {
+	if s == nil || s.db == nil {
+		return nil, 0, errors.New("经营数据暂不可用")
+	}
+	if merchantID == 0 {
+		return nil, 0, errors.New("merchant id is required")
+	}
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 10
+	}
+	dormantFilter := strings.TrimSpace(filter.DormantTier)
+	wantTier := ""
+	hasDormantFilter := false
+	switch dormantFilter {
+	case "light", "medium", "deep":
+		wantTier = dormantFilter
+		hasDormantFilter = true
+	case "active":
+		// 非沉睡：last_paid_at 在 30 天以内（含当天），即不属于任何
+		// 沉睡档（dormant_tier == ""）；nil last_paid_at 同样归入此处。
+		wantTier = ""
+		hasDormantFilter = true
+	}
+	baseQuery := func() *gorm.DB {
+		query := customerProfileBaseQuery(s.db, filter.Keyword).
+			Where("customer_profiles.merchant_id = ?", merchantID)
+		if filter.StoreID > 0 {
+			query = query.Where("customer_profiles.last_store_id = ?", filter.StoreID)
+		}
+		return query
+	}
+	sortClause := customerProfileSortClause(filter.SortBy, filter.SortOrder)
+	now := time.Now()
+
+	// Every returned row carries its dormant tier (derived from
+	// last_paid_at) and a masked phone; there is no full-number branch.
+	toMerchantRows := func(scanned []customerProfileListRow) []CustomerProfileRow {
+		rows := customerProfileRowsFromListRows(scanned)
+		for i := range rows {
+			rows[i].DormantTier = dormantTierForPaidAt(rows[i].LastPaidAt, now)
+			rows[i].CustomerPhone = utils.MaskPhone(rows[i].CustomerPhone)
+		}
+		return rows
+	}
+
+	// dormant_tier is derived at read time from last_paid_at, so it cannot
+	// be pushed into SQL: same pattern as AdminService.ListCustomerProfiles
+	// for ai_tag/status — fetch the keyword/store-filtered, SQL-sorted rows
+	// and filter + paginate in Go. total is the post-filter count.
+	// "active" filters for rows whose derived tier is "" (not dormant).
+	if hasDormantFilter {
+		var scanned []customerProfileListRow
+		if err := customerProfileListSelect(baseQuery()).Order(sortClause).Scan(&scanned).Error; err != nil {
+			return nil, 0, err
+		}
+		rows := toMerchantRows(scanned)
+		filtered := rows[:0]
+		for _, row := range rows {
+			if row.DormantTier != wantTier {
+				continue
+			}
+			filtered = append(filtered, row)
+		}
+		rows = filtered
+		total := int64(len(rows))
+		start := (page - 1) * pageSize
+		if start >= len(rows) {
+			return []CustomerProfileRow{}, total, nil
+		}
+		end := start + pageSize
+		if end > len(rows) {
+			end = len(rows)
+		}
+		return rows[start:end], total, nil
+	}
+
+	var total int64
+	if err := baseQuery().Model(&model.CustomerProfile{}).Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var scanned []customerProfileListRow
+	if err := customerProfileListSelect(baseQuery()).
+		Order(sortClause).Offset((page - 1) * pageSize).Limit(pageSize).Scan(&scanned).Error; err != nil {
+		return nil, 0, err
+	}
+	return toMerchantRows(scanned), total, nil
 }
 
 // --- rebuild (reconciliation / backfill for tests and later ops) ---

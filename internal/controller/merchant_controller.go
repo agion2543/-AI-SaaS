@@ -328,6 +328,39 @@ func (ctl *MerchantController) Leads(c *gin.Context) {
 	utils.Success(c, gin.H{"list": serializeMerchantLeadSummaries(leads), "total": total})
 }
 
+// Customers returns the merchant-side customer list: masked phones only,
+// no export, no full-number branch. merchant_id comes from the login
+// context only — there is no merchant_id query parameter. store_id matches
+// only the customer's latest order store (last_store_id); a store that
+// does not belong to this merchant simply matches nothing. dormant_tier
+// accepts light/medium/deep/active (active = not dormant, last paid within
+// 30 days); empty or any other value means no dormant filter.
+func (ctl *MerchantController) Customers(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+
+	page, pageSize := utils.NormalizePage(atoi(c.Query("page")), atoi(c.Query("page_size")))
+	var storeID uint
+	if v := atoi(c.Query("store_id")); v > 0 {
+		storeID = uint(v)
+	}
+	rows, total, err := ctl.merchant.ListMerchantCustomers(merchantID, page, pageSize, service.MerchantCustomerProfileFilter{
+		Keyword:     c.Query("keyword"),
+		DormantTier: c.Query("dormant_tier"),
+		StoreID:     storeID,
+		SortBy:      c.Query("sort_by"),
+		SortOrder:   c.Query("sort_order"),
+	})
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"list": rows, "total": total})
+}
+
 type merchantLeadSummary struct {
 	CustomerName  string `json:"customer_name"`
 	CustomerPhone string `json:"customer_phone"`

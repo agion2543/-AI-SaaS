@@ -403,6 +403,7 @@ func Register(engine *gin.Engine, db *gorm.DB, cfg *config.Config) {
 				merchantProtected.GET("/ops-dashboard/dormant-customers", merchantCtl.OpsDormantCustomers)
 				merchantProtected.GET("/ops-dashboard/content-scripts", merchantCtl.OpsContentScripts)
 				merchantProtected.POST("/ops-dashboard/generate-suggestions", merchantCtl.GenerateOpsSuggestions)
+				merchantProtected.GET("/customers", merchantCtl.Customers)
 				merchantProtected.POST("/promotions/ai-draft", merchantCtl.GeneratePromotionDraft)
 				merchantProtected.POST("/promotions", merchantCtl.CreatePromotion)
 				merchantProtected.PUT("/promotions/:id", merchantCtl.UpdatePromotion)

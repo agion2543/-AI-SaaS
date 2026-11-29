@@ -206,17 +206,19 @@ func (s *AdminService) ListUsersFiltered(page, pageSize int, filter repository.U
 }
 
 type CustomerProfileRow struct {
-	CustomerPhone  string    `json:"customer_phone"`
-	MerchantID     uint      `json:"merchant_id"`
-	MerchantName   string    `json:"merchant_name"`
-	StoreName      string    `json:"store_name"`
-	OrderCount     int64     `json:"order_count"`
-	TotalAmount    int64     `json:"total_amount"`
-	DiscountAmount int64     `json:"discount_amount"`
-	LastOrderAt    time.Time `json:"last_order_at"`
-	LastStatus     string    `json:"last_status"`
-	AITag          string    `json:"ai_tag"`
-	AISuggestion   string    `json:"ai_suggestion"`
+	CustomerPhone  string     `json:"customer_phone"`
+	MerchantID     uint       `json:"merchant_id"`
+	MerchantName   string     `json:"merchant_name"`
+	StoreName      string     `json:"store_name"`
+	OrderCount     int64      `json:"order_count"`
+	TotalAmount    int64      `json:"total_amount"`
+	DiscountAmount int64      `json:"discount_amount"`
+	LastOrderAt    time.Time  `json:"last_order_at"`
+	LastPaidAt     *time.Time `json:"last_paid_at,omitempty"`
+	LastStatus     string     `json:"last_status"`
+	AITag          string     `json:"ai_tag"`
+	AISuggestion   string     `json:"ai_suggestion"`
+	DormantTier    string     `json:"dormant_tier"`
 }
 
 type CustomerProfileFilter struct {
