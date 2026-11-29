@@ -11,7 +11,7 @@
         <el-button plain @click="copyOrderNo">复制订单号</el-button>
         <el-button v-if="order.customer_phone" plain @click="callCustomer">联系顾客</el-button>
         <el-button type="primary" plain @click="printOrder">打印订单小票</el-button>
-        <el-button type="warning" plain :disabled="!canRefund(order)" @click="openRefund">售后退款</el-button>
+        <el-button type="warning" plain :disabled="!canRefund(order) && !canManualRefundRecord" @click="openRefund">售后退款</el-button>
       </template>
     </PageHero>
 
@@ -892,7 +892,9 @@ const submitManualRefund = async () => {
   manualRefundSaving.value = true
   try {
     const res = await recordManualRefundMerchantOrder(orderID, buildManualRefundPayload({
-      ...requestPayload,
+      amountCents: requestPayload.amount,
+      full: requestPayload.full,
+      reason: requestPayload.reason,
       idempotencyKey: idempotency.key
     }))
     ElMessage.success(manualRefundSubmitMessage(res?.data))

@@ -95,6 +95,19 @@ test('提交载荷复用退款请求字段并含 idempotency_key', () => {
   assert.equal(fullPayload.amount, 10000)
 })
 
+// 回归：调用方 requestPayload 的字段名是 amount（不是 amountCents）。
+// 2026-11-29 浏览器验证发现两处调用方用 ...requestPayload 展开后 amount 被静默丢成 0，
+// 后端一律 400「refund amount must be greater than zero」，PC 与移动端登记入口全不可用。
+// 载荷构造器须同时接受 amount；调用方也已改为显式传 amountCents。
+test('提交载荷接受调用方字段名 amount，不丢金额', () => {
+  const key = newManualRefundIdempotencyKey('ORD202611290002')
+  const requestPayload = { full: false, amount: 5000, reason: '顾客现金退款' }
+  const payload = buildManualRefundPayload({ ...requestPayload, idempotencyKey: key })
+  assert.equal(payload.amount, 5000)
+  assert.equal(payload.full, false)
+  assert.equal(payload.reason, '顾客现金退款')
+})
+
 test('提交成功提示按 status 区分：超阈值等复核，否则登记成功', () => {
   assert.equal(manualRefundSubmitMessage({ status: 'pending_review' }), '已提交，等待超管复核')
   // 后端实际落地的超阈值信号是顶层 review_pending（另见 refund.status）。

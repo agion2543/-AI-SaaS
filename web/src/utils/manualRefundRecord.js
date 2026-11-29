@@ -117,8 +117,10 @@ export const clearManualRefundIdempotency = (orderID) => {
 }
 
 // 提交载荷：复用网关退款请求字段，amount 为整数分。
-export const buildManualRefundPayload = ({ amountCents, full, reason, idempotencyKey }) => ({
-  amount: Number(amountCents || 0),
+// amountCents 为主参数名；同时接受 amount（调用方 requestPayload 的字段名），
+// 防止调用方展开 { full, amount, reason } 时金额被静默丢成 0。
+export const buildManualRefundPayload = ({ amountCents, amount, full, reason, idempotencyKey }) => ({
+  amount: Number(amountCents ?? amount ?? 0),
   full: Boolean(full),
   reason: String(reason ?? '').trim(),
   idempotency_key: idempotencyKey

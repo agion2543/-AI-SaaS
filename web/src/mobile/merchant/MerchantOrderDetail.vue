@@ -484,7 +484,9 @@ async function submitManualRefund() {
   manualRefundSaving.value = true
   try {
     const res = await recordManualRefundMerchantOrder(orderId, buildManualRefundPayload({
-      ...requestPayload,
+      amountCents: requestPayload.amount,
+      full: requestPayload.full,
+      reason: requestPayload.reason,
       idempotencyKey: idempotency.key
     }))
     showSuccessToast(manualRefundSubmitMessage(res?.data))
