@@ -60,7 +60,12 @@ func (s *OrderService) ReviewRefund(refundID uint, approve bool, reason string, 
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Preload("Store").Preload("Merchant").First(&current, reservation.OrderID).Error; err != nil {
 			return errors.New("order not found")
 		}
-		if approve && (s.alipay == nil || !s.alipay.Enabled()) {
+		// Manual records (RawPayload mode == "manual_record") were already
+		// paid back offline by the merchant: approving one finalizes it
+		// locally and must NOT require the provider or dispatch anything.
+		// Gateway refunds keep the original availability check.
+		manualRecord := refundRecordIsManualRecord(reservation.RawPayload)
+		if approve && !manualRecord && (s.alipay == nil || !s.alipay.Enabled()) {
 			return errors.New("payment provider is unavailable; the reviewed refund cannot be dispatched")
 		}
 		now := time.Now()
@@ -69,8 +74,17 @@ func (s *OrderService) ReviewRefund(refundID uint, approve bool, reason string, 
 		reservation.ReviewReason = reason
 		reservation.ReviewedAt = &now
 		if approve {
-			reservation.Status = "processing"
-			current.OperationLogs = s.appendOrderLog(current.OperationLogs, "refund_review_approved", fmt.Sprintf("超管复核通过，等待支付渠道执行退款：%s 元，退款请求号：%s", formatFen(reservation.Amount), reservation.RefundNo))
+			if manualRecord {
+				reservation.Status = "success"
+				// RawPayload stays {"mode":"manual_record"}: the record
+				// must keep proving it was an offline entry, never a
+				// provider refund.
+				current.RefundedAmount += reservation.Amount
+				current.OperationLogs = s.appendOrderLog(current.OperationLogs, "refund_review_approved", fmt.Sprintf("超管复核通过，线下退款已确认登记：%s 元，退款请求号：%s", formatFen(reservation.Amount), reservation.RefundNo))
+			} else {
+				reservation.Status = "processing"
+				current.OperationLogs = s.appendOrderLog(current.OperationLogs, "refund_review_approved", fmt.Sprintf("超管复核通过，等待支付渠道执行退款：%s 元，退款请求号：%s", formatFen(reservation.Amount), reservation.RefundNo))
+			}
 		} else {
 			reservation.Status = "review_rejected"
 			current.OperationLogs = s.appendOrderLog(current.OperationLogs, "refund_review_rejected", fmt.Sprintf("超管复核拒绝退款：%s 元，原因：%s，退款请求号：%s", formatFen(reservation.Amount), reason, reservation.RefundNo))
@@ -103,6 +117,14 @@ func (s *OrderService) ReviewRefund(refundID uint, approve bool, reason string, 
 		if err := tx.Save(&reservation).Error; err != nil {
 			return err
 		}
+		if approve && manualRecord {
+			// The record is now "success" in this transaction, so the
+			// shared recompute sees it in the SUM and folds the amount
+			// into the order exactly once.
+			if err := recomputeOrderRefundStatusTx(tx, &current); err != nil {
+				return err
+			}
+		}
 		if err := tx.Save(&current).Error; err != nil {
 			return err
 		}
@@ -122,7 +144,12 @@ func (s *OrderService) ReviewRefund(refundID uint, approve bool, reason string, 
 			event.Input.Detail["reviewer_role"] = reviewerRole
 			if approve {
 				event.Input.Detail["phase"] = "review_approved"
-				event.Input.Detail["status"] = "processing"
+				if manualRecord {
+					event.Input.Detail["status"] = "success"
+					event.Input.Detail["manual_record"] = true
+				} else {
+					event.Input.Detail["status"] = "processing"
+				}
 			} else {
 				event.Input.Detail["phase"] = "review_rejected"
 				event.Input.Detail["status"] = "review_rejected"
@@ -137,6 +164,11 @@ func (s *OrderService) ReviewRefund(refundID uint, approve bool, reason string, 
 		return nil, err
 	}
 	if !approve {
+		return &current, nil
+	}
+	if refundRecordIsManualRecord(reservation.RawPayload) {
+		// Already finalized to "success" inside the transaction above;
+		// there is no provider dispatch for an offline refund.
 		return &current, nil
 	}
 	updated, _, dispatchErr := s.dispatchReservedRefund(&current, reservation)
