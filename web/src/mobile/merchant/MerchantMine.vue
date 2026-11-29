@@ -29,6 +29,12 @@
           is-link
           to="/m/merchant/subscription"
         />
+        <van-cell
+          title="顾客列表"
+          label="查看顾客、复购与沉睡分层"
+          is-link
+          to="/m/merchant/customers"
+        />
       </van-cell-group>
     </section>
   </main>

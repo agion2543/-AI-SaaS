@@ -53,6 +53,7 @@ const MerchantDashboardView = () => import('../views/merchants/MerchantDashboard
 const MerchantProfileView = () => import('../views/merchants/MerchantProfileView.vue')
 const MerchantAIView = () => import('../views/merchants/MerchantAIView.vue')
 const MerchantOpsDashboardView = () => import('../views/merchants/MerchantOpsDashboardView.vue')
+const MerchantCustomersView = () => import('../views/merchants/MerchantCustomersView.vue')
 const MerchantPromotionsView = () => import('../views/merchants/MerchantPromotionsView.vue')
 const MerchantPromotionCalculatorView = () => import('../views/merchants/MerchantPromotionCalculatorView.vue')
 const MerchantGroupBuyView = () => import('../views/merchants/MerchantGroupBuyView.vue')
@@ -136,6 +137,7 @@ const routes = [
           { path: 'group-buy', component: MerchantGroupBuyView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
           { path: 'ai', component: MerchantAIView, meta: { requiresMerchantAuth: true } },
           { path: 'ops-dashboard', component: MerchantOpsDashboardView, meta: { requiresMerchantAuth: true } },
+          { path: 'customers', component: MerchantCustomersView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
           { path: 'announcements', component: MerchantAnnouncementsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
           { path: 'tickets', component: MerchantTicketsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
           { path: 'share', redirect: '/merchant/share/overview', meta: { requiresMerchantAuth: true } },

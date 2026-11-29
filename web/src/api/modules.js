@@ -256,6 +256,7 @@ export const createMerchantManualRedemption = (payload) => http.post('/merchant/
 export const fetchOpsDailySummary = (params) => http.get('/merchant/ops-dashboard/daily', { params })
 export const fetchOpsProductHealth = (params) => http.get('/merchant/ops-dashboard/product-health', { params })
 export const fetchOpsDormantCustomers = () => http.get('/merchant/ops-dashboard/dormant-customers')
+export const fetchMerchantCustomers = (params) => http.get('/merchant/customers', { params })
 export const fetchOpsContentScript = (params) => http.get('/merchant/ops-dashboard/content-scripts', { params })
 export const generateOpsSuggestions = () => http.post('/merchant/ops-dashboard/generate-suggestions')
 export const createMerchantCampaignPostmortem = (payload) => http.post('/merchant/campaign-postmortems', payload)

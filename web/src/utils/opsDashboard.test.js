@@ -9,6 +9,10 @@ import {
   opsSuggestionStatusLabel,
   opsNextSuggestionActions,
   opsDormantTierLabel,
+  opsDormantTierName,
+  opsDormantDraft,
+  opsCustomerSegmentLabel,
+  opsCustomerSegmentType,
   opsTodayDate,
 } from './opsDashboard.js'
 
@@ -56,4 +60,34 @@ test('dormant tier labels and today date shape', () => {
   assert.equal(opsDormantTierLabel('light'), '轻度沉睡')
   assert.equal(opsDormantTierLabel('deep'), '深度沉睡')
   assert.match(opsTodayDate(), /^\d{4}-\d{2}-\d{2}$/)
+})
+
+test('dormant tier names carry the backend day ranges', () => {
+  assert.equal(opsDormantTierName('light'), '轻度沉睡（31–60 天未到店）')
+  assert.equal(opsDormantTierName('medium'), '中度沉睡（61–90 天未到店）')
+  assert.equal(opsDormantTierName('deep'), '深度沉睡（91 天以上未到店）')
+  assert.equal(opsDormantTierName(''), '')
+  assert.equal(opsDormantTierName('nope'), '')
+})
+
+test('dormant drafts are the ops-dashboard templates, benefit left blank', () => {
+  assert.equal(opsDormantDraft('light'), '好久不见！最近店里上了新品，凭这条消息到店可享，欢迎回来尝尝。')
+  assert.equal(opsDormantDraft('medium'), '好久没见你啦，最近店里换了新菜单，凭这条消息到店可享，等你回来。')
+  assert.equal(opsDormantDraft('deep'), '很久没见了，不知道你最近怎么样。店里最近，凭这条消息到店可享，有空回来坐坐。')
+  assert.equal(opsDormantDraft(''), '')
+  // The benefit slot stays empty: no concrete offer is invented here.
+  assert.ok(!opsDormantDraft('light').includes('折'))
+  assert.ok(!opsDormantDraft('medium').includes('券'))
+  assert.ok(!opsDormantDraft('deep').includes('券'))
+})
+
+test('customer segment: dormant wins, otherwise new vs regular by order count', () => {
+  assert.equal(opsCustomerSegmentLabel({ dormant_tier: 'light', order_count: 5 }), '轻度沉睡（31–60 天未到店）')
+  assert.equal(opsCustomerSegmentLabel({ dormant_tier: 'deep', order_count: 1 }), '深度沉睡（91 天以上未到店）')
+  assert.equal(opsCustomerSegmentLabel({ dormant_tier: '', order_count: 1 }), '新客')
+  assert.equal(opsCustomerSegmentLabel({ dormant_tier: '', order_count: 2 }), '常客')
+  assert.equal(opsCustomerSegmentLabel({ dormant_tier: '', order_count: 9 }), '常客')
+  assert.equal(opsCustomerSegmentType({ dormant_tier: 'deep', order_count: 1 }), 'danger')
+  assert.equal(opsCustomerSegmentType({ dormant_tier: '', order_count: 2 }), 'success')
+  assert.equal(opsCustomerSegmentType({ dormant_tier: '', order_count: 1 }), '')
 })

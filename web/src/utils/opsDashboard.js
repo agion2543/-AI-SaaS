@@ -107,6 +107,65 @@ export function opsDormantTierLabel(tier) {
   }
 }
 
+// opsDormantTierName maps a dormant tier key to its full display name with
+// the day range, matching OpsDormantCustomers tier_name on the backend
+// (internal/service/ops_dashboard_service.go). The tier itself is always
+// backend-computed from last_paid_at in Beijing calendar days; the frontend
+// never recomputes it.
+export function opsDormantTierName(tier) {
+  switch (tier) {
+    case 'light':
+      return '轻度沉睡（31–60 天未到店）'
+    case 'medium':
+      return '中度沉睡（61–90 天未到店）'
+    case 'deep':
+      return '深度沉睡（91 天以上未到店）'
+    default:
+      return ''
+  }
+}
+
+// opsDormantDraft returns the wake-up draft template for a dormant tier,
+// verbatim from OpsDormantCustomers (internal/service/ops_dashboard_service.go).
+// It is a template only: the benefit after “可享” is deliberately left blank
+// for the merchant to fill in. Never edit this text to promise a concrete
+// benefit, and never use it to write a customer review.
+export function opsDormantDraft(tier) {
+  switch (tier) {
+    case 'light':
+      return '好久不见！最近店里上了新品，凭这条消息到店可享，欢迎回来尝尝。'
+    case 'medium':
+      return '好久没见你啦，最近店里换了新菜单，凭这条消息到店可享，等你回来。'
+    case 'deep':
+      return '很久没见了，不知道你最近怎么样。店里最近，凭这条消息到店可享，有空回来坐坐。'
+    default:
+      return ''
+  }
+}
+
+// opsCustomerSegmentLabel is the display label for one customer-list row.
+// Dormant tier (backend field) wins; only non-dormant rows split into
+// 新客 (exactly 1 paid order) / 常客 (>= 2 paid orders).
+export function opsCustomerSegmentLabel(row) {
+  const tierName = opsDormantTierName(row?.dormant_tier)
+  if (tierName) return tierName
+  return Number(row?.order_count) >= 2 ? '常客' : '新客'
+}
+
+// opsCustomerSegmentType maps a customer row to an Element Plus tag type.
+export function opsCustomerSegmentType(row) {
+  switch (row?.dormant_tier) {
+    case 'light':
+      return 'warning'
+    case 'medium':
+      return 'warning'
+    case 'deep':
+      return 'danger'
+    default:
+      return Number(row?.order_count) >= 2 ? 'success' : ''
+  }
+}
+
 // opsTodayDate returns today's date (Asia/Shanghai) as YYYY-MM-DD for the
 // daily summary date input default.
 export function opsTodayDate() {

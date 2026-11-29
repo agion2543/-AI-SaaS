@@ -103,6 +103,7 @@
           <van-grid-item icon="orders-o" text="订单" @click="$router.push('/m/merchant/orders')" />
           <van-grid-item icon="shop-o" text="商品" @click="$router.push('/m/merchant/products')" />
           <van-grid-item v-if="canWrite" icon="coupon-o" text="优惠券" @click="$router.push('/m/merchant/coupons')" />
+          <van-grid-item icon="friends-o" text="顾客" @click="$router.push('/m/merchant/customers')" />
         </van-grid>
       </div>
 

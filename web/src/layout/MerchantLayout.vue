@@ -23,6 +23,7 @@
         <div class="menu-section">{{ text.sectionActivity }}</div>
         <el-menu-item index="/merchant/dashboard" :disabled="navigationLocked">{{ text.dashboard }}</el-menu-item>
         <el-menu-item index="/merchant/ops-dashboard" :disabled="navigationLocked">{{ text.opsDashboard }}</el-menu-item>
+        <el-menu-item index="/merchant/customers" :disabled="navigationLocked">{{ text.customers }}</el-menu-item>
         <el-menu-item index="/merchant/ai" :disabled="navigationLocked">{{ text.ai }}</el-menu-item>
         <el-menu-item index="/merchant/promotions" :disabled="navigationLocked">{{ text.promotions }}</el-menu-item>
         <el-menu-item index="/merchant/share" :disabled="navigationLocked">{{ text.share }}</el-menu-item>
@@ -111,6 +112,7 @@ const text = {
   coupons: '券包 / 核销',
   ai: 'AI 经营分析',
   opsDashboard: '经营看板',
+  customers: '顾客列表',
   announcements: '平台公告',
   tickets: '我的工单',
   share: '裂变效果报告',
