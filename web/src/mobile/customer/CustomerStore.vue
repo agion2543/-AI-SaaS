@@ -474,7 +474,7 @@ onUnmounted(() => { if (tablePollTimer) window.clearInterval(tablePollTimer) })
 }
 
 .product-item {
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
 .van-card {
@@ -528,6 +528,7 @@ onUnmounted(() => { if (tablePollTimer) window.clearInterval(tablePollTimer) })
 .product-info h3 {
   margin: 0 0 8px;
   font-size: 18px;
+  font-weight: 600;
 }
 
 .product-desc {
@@ -545,7 +546,8 @@ onUnmounted(() => { if (tablePollTimer) window.clearInterval(tablePollTimer) })
 .product-price {
   font-size: 20px;
   color: #ee0a24;
-  font-weight: bold;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 
@@ -573,6 +575,6 @@ onUnmounted(() => { if (tablePollTimer) window.clearInterval(tablePollTimer) })
   justify-content: space-between;
   align-items: center;
   margin-bottom: 16px;
-  font-weight: bold;
+  font-weight: 600;
 }
 </style>

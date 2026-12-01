@@ -469,7 +469,8 @@ onMounted(async () => {
 
 .final-price {
   color: #ee0a24;
-  font-weight: bold;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   font-size: 16px;
 }
 
@@ -490,7 +491,7 @@ onMounted(async () => {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 16px;
-  font-weight: bold;
+  font-weight: 600;
   font-size: 16px;
 }
 </style>

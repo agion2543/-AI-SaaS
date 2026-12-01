@@ -510,38 +510,38 @@ onUnmounted(() => {
 }
 
 .order-status-card {
-  padding: 30px 20px;
+  padding: 32px 20px;
   text-align: center;
   color: white;
 }
 
 .status-pending {
-  background: linear-gradient(135deg, #ff976a 0%, #ed6a0c 100%);
+  background: #c2410c;
 }
 
 .status-paid,
 .status-preparing,
 .status-ready {
-  background: linear-gradient(135deg, #07c160 0%, #06ad56 100%);
+  background: #15803d;
 }
 
 .status-completed {
-  background: linear-gradient(135deg, #1989fa 0%, #096dd9 100%);
+  background: #2563eb;
 }
 
 .status-cancelled,
 .status-refunded {
-  background: linear-gradient(135deg, #999 0%, #666 100%);
+  background: #6b7280;
 }
 
 .status-icon {
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
 .status-text {
   font-size: 22px;
-  font-weight: bold;
-  margin-bottom: 5px;
+  font-weight: 600;
+  margin-bottom: 4px;
 }
 
 .status-desc {
@@ -557,11 +557,13 @@ onUnmounted(() => {
 
 .item-price {
   color: #666;
+  font-variant-numeric: tabular-nums;
 }
 
 .final-price {
   color: #ee0a24;
-  font-weight: bold;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   font-size: 16px;
 }
 
@@ -573,11 +575,12 @@ onUnmounted(() => {
   margin: 12px 16px;
   border-radius: 12px;
   font-size: 16px;
+  font-variant-numeric: tabular-nums;
 }
 
 .countdown-expired {
   margin: 12px 16px;
-  padding: 14px 16px;
+  padding: 16px;
   border-radius: 12px;
   background: #fff7e8;
   color: #8a5b13;

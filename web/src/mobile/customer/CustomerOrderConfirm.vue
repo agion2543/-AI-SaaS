@@ -450,13 +450,14 @@ onMounted(async () => {
 
 .final-price {
   color: #ee0a24;
-  font-weight: bold;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   font-size: 16px;
 }
 
 .payment-boundary-note {
   margin: 12px 16px;
-  padding: 10px 12px;
+  padding: 12px;
   border-radius: 12px;
   background: #fff7e8;
   color: #8a5a00;
@@ -477,7 +478,7 @@ onMounted(async () => {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 16px;
-  font-weight: bold;
+  font-weight: 600;
   font-size: 16px;
 }
 </style>
