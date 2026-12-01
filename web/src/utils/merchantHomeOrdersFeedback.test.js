@@ -6,7 +6,10 @@ const merchantHome = await readFile(new URL('../mobile/merchant/MerchantHome.vue
 
 test('H5 home distinguishes loading from successful zero-valued order summaries', () => {
   assert.ok(merchantHome.includes("const orderSummaryStatus = ref('loading')"))
-  assert.ok(merchantHome.includes('正在加载订单摘要…'))
+  // Loading state is a skeleton block with the shimmer sweep, not spinner text:
+  // the loading/ready distinction must survive the visual change.
+  assert.ok(merchantHome.includes('aria-label="正在加载订单摘要"'))
+  assert.ok(merchantHome.includes('motion-skeleton skeleton-bar'))
   assert.match(merchantHome, /<van-grid v-else :column="2" :border="false">/)
   assert.ok(merchantHome.includes("orderSummaryStatus.value = 'ready'"))
   assert.match(merchantHome, /<van-list v-if="orderSummaryStatus === 'ready'" finished>/)

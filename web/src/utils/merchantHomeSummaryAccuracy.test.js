@@ -7,8 +7,10 @@ const merchantGroupBuy = await readFile(new URL('../mobile/merchant/MerchantGrou
 
 test('H5 home formats API cent amounts as yuan for revenue and order cards', () => {
   assert.ok(merchantHome.includes("import { formatCents } from '@/utils/productPricing'"))
-  assert.ok(merchantHome.includes('stats.value.todayRevenue = formatCents(todayRevenue)'))
-  assert.ok(merchantHome.includes('stats.value.monthRevenue = formatCents(monthRevenue)'))
+  // Count Up keeps raw cents in stats and formats at render time, so the
+  // yuan formatting lives in the template bindings, not the assignment.
+  assert.ok(merchantHome.includes('{{ formatCents(stats.todayRevenue) }}'))
+  assert.ok(merchantHome.includes('{{ formatCents(stats.monthRevenue) }}'))
   assert.ok(merchantHome.includes('formatCents(order.total_amount ?? order.amount ?? 0)'))
   assert.ok(merchantHome.includes('收款按付款确认时间统计且未扣退款'))
 })
