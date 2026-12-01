@@ -22,6 +22,8 @@
   --space-20: 20px;
   --space-24: 24px;
   --space-32: 32px;
+  /* 动效（PC 视觉收敛批，视频 2 只取 5 种）：一条 Ease Out 曲线，微交互 150ms、入场 300ms */
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 * {
@@ -32,15 +34,19 @@ body {
   margin: 0;
   font-family: "Segoe UI", "PingFang SC", sans-serif;
   color: var(--text);
-  background:
-    radial-gradient(circle at top left, rgba(37, 99, 235, 0.14) 0%, transparent 30%),
-    radial-gradient(circle at bottom right, rgba(6, 182, 212, 0.12) 0%, transparent 26%),
-    linear-gradient(135deg, #f8fbff 0%, #eef4fb 100%);
+  /* PC 视觉收敛批：管理端底色保持中性，淡色渐变底收成纯色 --bg（token 色值未动）。 */
+  background: var(--bg);
 }
 
 a {
   color: inherit;
   text-decoration: none;
+}
+
+/* 粗体只留 600 以下层级（PC 视觉收敛批，unslop 规则）：strong/b 默认 700 收成 600。 */
+strong,
+b {
+  font-weight: 600;
 }
 
 .page-card {
@@ -54,19 +60,19 @@ a {
 .page-title {
   margin: 0 0 16px;
   font-size: 24px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
-/* 字号层级（§3.3 新增约定）：卡片/区段标题 h2 18px/700，小标题 h3 16px/700。
+/* 字号层级（§3.3 新增约定）：卡片/区段标题 h2 18px/600，小标题 h3 16px/600。
    各页裸写的 h2/h3 改页时统一收敛到该值；组件内 scoped 样式仍可覆盖。 */
 h2 {
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 h3 {
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .toolbar {
@@ -84,8 +90,9 @@ h3 {
 
 .stat-card {
   padding: 20px;
-  border-radius: 22px;
-  background: linear-gradient(145deg, #ffffff, #eef6ff);
+  border-radius: 20px;
+  /* PC 视觉收敛批：去表面渐变，收成纯色卡片底。 */
+  background: var(--panel);
   border: 1px solid var(--border);
   box-shadow: 0 14px 34px rgba(15, 39, 71, 0.06);
 }
@@ -97,7 +104,8 @@ h3 {
 
 .stat-value {
   font-size: 28px;
-  font-weight: 700;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .el-button--primary {
@@ -111,12 +119,14 @@ h3 {
   border-radius: 18px;
   overflow: hidden;
   box-shadow: inset 0 0 0 1px var(--border);
+  /* 数字一律等宽：金额、日期、计数同一屏同一格式。 */
+  font-variant-numeric: tabular-nums;
 }
 
 .el-table th.el-table__cell {
   background: #f1f6fd !important;
   color: #334155;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .el-input__wrapper,
@@ -130,4 +140,365 @@ h3 {
 .el-select__wrapper.is-focused,
 .el-textarea__inner:focus {
   box-shadow: 0 0 0 1px var(--brand) inset, 0 0 0 4px rgba(37, 99, 235, 0.1) !important;
+}
+
+/* ==========================================================================
+   PC 视觉收敛批（2026-12-01）共用规矩：页头 / 数据卡 / 筛选栏 / 表格 /
+   分页 / 空态 / 骨架屏 / 动效。Ant Design Pro PageContainer 做法按
+   Vue + Element Plus 现状转译：页头区（面包屑 + 标题 + 副标题 + 右侧
+   主操作）与内容区分离，内容统一用 .page-card，卡片间距一致。
+   ========================================================================== */
+
+/* --- 统一页头：面包屑 + 标题 + 副标题 + 右侧主操作（见 components/design/PageHeader.vue） --- */
+.page-header {
+  margin-bottom: 4px;
+}
+
+.page-header__breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.page-header__breadcrumb a {
+  color: var(--muted);
+}
+
+.page-header__breadcrumb a:hover {
+  color: var(--brand);
+}
+
+.page-header__breadcrumb [aria-current="page"] {
+  color: var(--text);
+}
+
+.page-header__sep {
+  color: #94a3b8;
+}
+
+.page-header__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.page-header__title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.page-header__subtitle {
+  margin: 8px 0 0;
+  max-width: 760px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.page-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+/* --- 数据卡片：数据密集页只用一条汇总条（一张卡放几个数字，不堆并排小卡片） --- */
+.summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+.summary-strip__item {
+  flex: 1 1 160px;
+  min-width: 0;
+  padding: 16px 20px;
+}
+
+.summary-strip__item + .summary-strip__item {
+  border-left: 1px solid var(--border);
+}
+
+.summary-strip__label {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.summary-strip__value {
+  display: block;
+  margin-top: 8px;
+  color: var(--text);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-strip__item--hero {
+  flex-grow: 1.5;
+}
+
+.summary-strip__item--hero .summary-strip__value {
+  font-size: 32px;
+}
+
+.summary-strip__hint {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (max-width: 720px) {
+  .summary-strip__item + .summary-strip__item {
+    border-left: none;
+    border-top: 1px solid var(--border);
+  }
+}
+
+/* --- 数据卡片：仪表盘页（运营总览）用 KPI 网格，第一张是主卡（跨 2 列、大数字） --- */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.kpi-card {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-height: 118px;
+  padding: 16px 20px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+.kpi-card--hero {
+  grid-column: span 2;
+}
+
+.kpi-card__label {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.kpi-card__value {
+  color: var(--text);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-card--hero .kpi-card__value {
+  font-size: 32px;
+}
+
+.kpi-card__hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (max-width: 1180px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kpi-card--hero {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 720px) {
+  .kpi-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .kpi-card--hero {
+    grid-column: auto;
+  }
+}
+
+/* --- 快捷筛选条：紧凑横排 chips（标签 + 数字 + 一句说明），不堆高卡片 --- */
+.chip-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip-strip button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 150ms var(--motion-ease), background-color 150ms var(--motion-ease);
+}
+
+.chip-strip button:hover {
+  border-color: var(--brand);
+}
+
+.chip-strip button.active {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.chip-strip span {
+  color: var(--muted);
+}
+
+.chip-strip button.active span {
+  color: var(--text);
+}
+
+.chip-strip strong {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.chip-strip small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* --- 筛选栏：统一一行、可折叠 --- */
+.filter-collapse.el-collapse {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.filter-collapse .el-collapse-item__header {
+  min-height: 56px;
+  padding: 0 20px;
+  border-bottom: none;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.filter-collapse .el-collapse-item__wrap {
+  border-top: 1px solid var(--border);
+  border-bottom: none;
+}
+
+.filter-collapse .el-collapse-item__content {
+  padding: 16px 20px 20px;
+}
+
+.filter-collapse-title small {
+  margin-left: 12px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.filter-bar .el-input,
+.filter-bar .el-select {
+  width: 220px;
+}
+
+/* --- 表格与分页：操作列 160–180px（各页在列定义里落实），分页统一右对齐 --- */
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.page-skeleton {
+  margin: 4px 0 16px;
+}
+
+/* --- 动效（只取 5 种）：Count Up（见 utils/countUp.js）、Stagger、Shimmer、Spring 按压、Ease Out --- */
+.motion-stagger-item {
+  animation: motion-fade-up 300ms var(--motion-ease) both;
+  animation-delay: var(--stagger-delay, 0ms);
+}
+
+@keyframes motion-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 骨架屏：灰底 + 高光扫过（与 el-skeleton animated 同一做法，供自定义骨架块用）。 */
+.motion-skeleton {
+  position: relative;
+  overflow: hidden;
+  background: #eef2f7;
+  border-radius: 8px;
+}
+
+.motion-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
+  animation: motion-shimmer 1.2s var(--motion-ease) infinite;
+}
+
+@keyframes motion-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* Spring：仅按压回弹 scale(0.98)、150ms。 */
+.el-button:active {
+  transform: scale(0.98);
+  transition: transform 150ms var(--motion-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-stagger-item {
+    animation: none;
+  }
+
+  .motion-skeleton::after {
+    animation: none;
+  }
+
+  .el-button:active {
+    transform: none;
+  }
+
+  .el-button {
+    transition: none;
+  }
 }
