@@ -325,3 +325,74 @@ a {
 .modal-backdrop {
   background: rgba(0, 0, 0, 0.5);
 }
+
+/* Motion —— 取自视频 2 的 16 种动效（小刷AI全栈，2026-11-12）与 unslop 动效遍。
+   只取五项：Count Up（看板数字）、Stagger（列表入场）、Shimmer（骨架屏）、
+   Spring（仅按压回弹）、Ease Out。Spotlight、Border Beam、Magnetic、
+   Scrollytelling、3D Tilt、Text Scramble、Parallax、Marquee、Typewriter 不用。
+   原则：只用 transform / opacity；微交互 150ms、入场 300ms；一条缓动曲线；
+   尊重系统减少动态设置。 */
+:root {
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 按压回弹：唯一保留的 Spring 用法。只改 transform，不改布局属性。 */
+.van-button {
+  transition: transform 150ms var(--motion-ease);
+}
+.van-button:active {
+  transform: scale(0.98);
+}
+
+/* 列表入场：淡入 + 上升 8px，300ms，逐项延迟 50ms（--motion-i 设 0–5，超过 5 按 5 计）。 */
+@keyframes motion-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.motion-stagger-item {
+  animation: motion-rise-in 300ms var(--motion-ease) both;
+  animation-delay: calc(var(--motion-i, 0) * 50ms);
+}
+
+/* 骨架屏：底色块 + 一道白色高光扫过（transform 平移，无循环以外的动效）。 */
+.motion-skeleton {
+  position: relative;
+  overflow: hidden;
+  background: #eef0f2;
+  border-radius: 8px;
+}
+.motion-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
+  transform: translateX(-100%);
+  animation: motion-shimmer 1.2s linear infinite;
+}
+@keyframes motion-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* 尊重系统减少动态设置：全部动效停掉，骨架屏留静态底色块。 */
+@media (prefers-reduced-motion: reduce) {
+  .van-button {
+    transition: none;
+  }
+  .van-button:active {
+    transform: none;
+  }
+  .motion-stagger-item {
+    animation: none;
+  }
+  .motion-skeleton::after {
+    animation: none;
+  }
+}
