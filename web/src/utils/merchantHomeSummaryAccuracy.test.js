@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 const merchantHome = await readFile(new URL('../mobile/merchant/MerchantHome.vue', import.meta.url), 'utf8')
+const merchantGroupBuy = await readFile(new URL('../mobile/merchant/MerchantGroupBuy.vue', import.meta.url), 'utf8')
 
 test('H5 home formats API cent amounts as yuan for revenue and order cards', () => {
   assert.ok(merchantHome.includes("import { formatCents } from '@/utils/productPricing'"))
@@ -16,9 +17,12 @@ test('H5 monthly order summary does not show zero values while loading or after 
   assert.match(merchantHome, /本月订单与收款[\s\S]*?<div v-if="orderSummaryStatus === 'loading'"[\s\S]*?<div v-else-if="orderSummaryStatus === 'error'"[\s\S]*?<van-grid v-else :column="2" :gutter="10">/)
 })
 
-test('H5 group-buy metrics disclose the 100-store coverage limit and malformed store data is treated as unavailable', () => {
-  assert.ok(merchantHome.includes('最多 100 家门店'))
-  assert.ok(merchantHome.includes('门店超过 100 家时，首页不含其余门店'))
-  assert.ok(merchantHome.includes('已读取门店累计跳转点击'))
-  assert.ok(merchantHome.includes('storeListLoadFailed.value = true'))
+test('H5 group-buy metrics disclose the 100-store coverage limit on the group-buy page', () => {
+  // Phase 3: the home summary block was removed; the coverage disclosure
+  // lives on the group-buy page where the metrics are now viewed.
+  assert.ok(merchantGroupBuy.includes('最多读取 100 家'))
+  assert.ok(merchantGroupBuy.includes('超出部分不在此页显示'))
+  assert.ok(merchantGroupBuy.includes('累计跳转点击'))
+  assert.ok(merchantGroupBuy.includes('点击量不代表订单或收入'))
+  assert.doesNotMatch(merchantHome, /已读取门店累计跳转点击|promotionSummary/)
 })
