@@ -1,41 +1,35 @@
 <template>
   <div class="platform-cost-page">
-    <PageHero
-      eyebrow="INCOME LEDGER"
-      title="收入台账"
-      description="平台真实收入台账；订单金额不等于收入，只有状态流转到已确认或已收款的记录才算作收入。"
-      compact
-    >
+    <PageHeader description="平台真实收入台账；订单金额不等于收入，只有状态流转到已确认或已收款的记录才算作收入。">
       <template #actions>
         <el-tag effect="light" type="warning">仅超管可见</el-tag>
         <el-button type="primary" :loading="incomeLoading" @click="loadIncomeRecords">刷新数据</el-button>
       </template>
-    </PageHero>
+    </PageHeader>
 
     <el-skeleton v-if="incomeLoading && !incomeList" :rows="4" animated />
 
-    <section v-else-if="incomeList" class="summary-grid">
-      <article class="summary-card">
-        <div class="card-label">收入记录</div>
-        <strong>{{ incomeRecordCount }} 笔</strong>
-        <p>按状态汇总见下方表格脚注；金额、类型与日期一旦登记不可再改。</p>
-      </article>
-      <article class="summary-card">
-        <div class="card-label">已收款金额</div>
-        <strong>{{ money(incomeReceivedCents) }}</strong>
-        <p>状态为已收款的记录合计。</p>
-      </article>
-      <article class="summary-card">
-        <div class="card-label">待收款金额</div>
-        <strong>{{ money(incomePendingCents) }}</strong>
-        <p>状态为待收款的记录合计。</p>
-      </article>
+    <section v-else-if="incomeList" class="summary-strip">
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">收入记录</div>
+        <strong class="summary-strip__value">{{ incomeRecordCount }} 笔</strong>
+        <p class="summary-strip__hint">按状态汇总见下方表格脚注；金额、类型与日期一旦登记不可再改。</p>
+      </div>
+      <div class="summary-strip__item summary-strip__item--hero">
+        <div class="summary-strip__label">已收款金额</div>
+        <strong class="summary-strip__value">{{ money(incomeReceivedCents) }}</strong>
+        <p class="summary-strip__hint">状态为已收款的记录合计。</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">待收款金额</div>
+        <strong class="summary-strip__value">{{ money(incomePendingCents) }}</strong>
+        <p class="summary-strip__hint">状态为待收款的记录合计。</p>
+      </div>
     </section>
 
     <DataPanel
       title="收入台账"
       description="只有状态流转到已确认或已收款的记录才算作收入；已退款与已取消不计入 MRR。"
-      eyebrow="INCOME LEDGER"
     >
 
             <el-alert
@@ -168,7 +162,7 @@
                 <template #default="{ row }">{{ row.received_date || '—' }}</template>
               </el-table-column>
               <el-table-column prop="note" label="备注" min-width="160" show-overflow-tooltip />
-              <el-table-column label="操作" min-width="150" align="center">
+              <el-table-column label="操作" width="160" align="center">
                 <template #default="{ row }">
                   <el-button v-if="incomeNextStatuses(row.status).length" type="primary" link @click="openIncomeDialog(row)">流转状态</el-button>
                   <el-button v-if="incomeCanCancel(row.status) && !row.is_cancelled" type="danger" link @click="cancelIncomeRecord(row)">取消</el-button>
@@ -233,7 +227,7 @@
 
 <script setup>
 import DataPanel from '../../../components/design/DataPanel.vue'
-import PageHero from '../../../components/design/PageHero.vue'
+import PageHeader from '../../../components/design/PageHeader.vue'
 import { usePlatformCost } from './usePlatformCost.js'
 import { computed, onMounted } from 'vue'
 

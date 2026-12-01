@@ -1,41 +1,35 @@
 <template>
   <div class="platform-cost-page">
-    <PageHero
-      eyebrow="MRR AND BREAK-EVEN"
-      title="MRR 与保本"
-      description="订阅月化收入与保本测算；测算参数一律标假设，不写入真实记录。"
-      compact
-    >
+    <PageHeader description="订阅月化收入与保本测算；测算参数一律标假设，不写入真实记录。">
       <template #actions>
         <el-tag effect="light" type="warning">仅超管可见</el-tag>
         <el-button type="primary" :loading="mrrLoading" @click="loadMRR">刷新数据</el-button>
       </template>
-    </PageHero>
+    </PageHeader>
 
     <el-skeleton v-if="mrrLoading && !mrr" :rows="4" animated />
 
-    <section v-else-if="mrr" class="summary-grid">
-      <article class="summary-card">
-        <div class="card-label">MRR（当月有效订阅月化金额之和）</div>
-        <strong>{{ money(mrr.mrr_cents) }}</strong>
-        <p>{{ mrr.formula }}</p>
-      </article>
-      <article class="summary-card">
-        <div class="card-label">计入订阅数</div>
-        <strong>{{ mrr.included_count }} 笔</strong>
-        <p>剔除：已取消 / 已退款 / 不在当月 / 状态不符 / 非订阅共 {{ (mrr.excluded_cancelled || 0) + (mrr.excluded_refunded || 0) + (mrr.excluded_out_of_period || 0) + (mrr.excluded_wrong_status || 0) + (mrr.excluded_non_subscription || 0) }} 笔。</p>
-      </article>
-      <article class="summary-card">
-        <div class="card-label">保本商家数</div>
-        <strong>{{ breakeven ? (breakeven.params_missing ? '缺参数' : breakeven.can_break_even ? `${breakeven.breakeven_merchants} 家` : '增加商家数无法保本') : '未试算' }}</strong>
-        <p>在下方“保本试算”填单商家月均收入与月变动成本后给出结论。</p>
-      </article>
+    <section v-else-if="mrr" class="summary-strip">
+      <div class="summary-strip__item summary-strip__item--hero">
+        <div class="summary-strip__label">MRR（当月有效订阅月化金额之和）</div>
+        <strong class="summary-strip__value">{{ money(mrr.mrr_cents) }}</strong>
+        <p class="summary-strip__hint">{{ mrr.formula }}</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">计入订阅数</div>
+        <strong class="summary-strip__value">{{ mrr.included_count }} 笔</strong>
+        <p class="summary-strip__hint">剔除：已取消 / 已退款 / 不在当月 / 状态不符 / 非订阅共 {{ (mrr.excluded_cancelled || 0) + (mrr.excluded_refunded || 0) + (mrr.excluded_out_of_period || 0) + (mrr.excluded_wrong_status || 0) + (mrr.excluded_non_subscription || 0) }} 笔。</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">保本商家数</div>
+        <strong class="summary-strip__value">{{ breakeven ? (breakeven.params_missing ? '缺参数' : breakeven.can_break_even ? `${breakeven.breakeven_merchants} 家` : '增加商家数无法保本') : '未试算' }}</strong>
+        <p class="summary-strip__hint">在下方“保本试算”填单商家月均收入与月变动成本后给出结论。</p>
+      </div>
     </section>
 
     <DataPanel
       title="MRR"
       description="当月有效订阅月化金额之和；年付按十二分之一摊。"
-      eyebrow="MRR"
     >
 
             <div class="period-toolbar">
@@ -64,7 +58,6 @@
     <DataPanel
       title="保本试算"
       description="假设试算：单商家数字是你输入的假设，不写入真实收入或成本记录；月固定成本取自当月已登记的固定现金费用减当月冲正。"
-      eyebrow="BREAK-EVEN"
     >
 
             <div class="scenario-notice">
@@ -125,7 +118,6 @@
 <DataPanel
         title="平台经营情景测算"
         description="手动调整月度收入与成本假设，观察规模和盈亏变化；不从实际账本回填，也不构成真实财务结果。"
-        eyebrow="SCENARIO CALCULATOR"
       >
         <div class="scenario-notice">
           <el-tag type="warning" effect="light">仅供情景测算</el-tag>
@@ -279,7 +271,7 @@
 
 <script setup>
 import DataPanel from '../../../components/design/DataPanel.vue'
-import PageHero from '../../../components/design/PageHero.vue'
+import PageHeader from '../../../components/design/PageHeader.vue'
 import { usePlatformCost } from './usePlatformCost.js'
 import { onMounted } from 'vue'
 

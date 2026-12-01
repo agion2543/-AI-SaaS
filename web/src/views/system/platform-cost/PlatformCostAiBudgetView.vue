@@ -1,16 +1,11 @@
 <template>
   <div class="platform-cost-page">
-    <PageHero
-      eyebrow="AI BUDGET AND RISK CONTROL"
-      title="AI 预算与风控"
-      description="商家预算、预算预警与紧急关闭。达到预算后按所选策略处理，后端校验，不绕过。"
-      compact
-    >
+    <PageHeader description="商家预算、预算预警与紧急关闭。达到预算后按所选策略处理，后端校验，不绕过。">
       <template #actions>
         <el-tag effect="light" type="warning">仅超管可见</el-tag>
         <el-button type="primary" :loading="aiBudgetsLoading || alertsLoading || emergencyLoading" @click="loadBudgets(); loadBudgetAlerts(); loadEmergencySwitch()">刷新数据</el-button>
       </template>
-    </PageHero>
+    </PageHeader>
 
     <el-skeleton v-if="!budgetsFirstLoaded" :rows="6" animated />
 
@@ -25,28 +20,27 @@
           :description="emergencySwitch?.switch?.reason ? `关闭原因：${emergencySwitch.switch.reason}` : '恢复后立即恢复调用。'"
         />
 
-    <section class="summary-grid">
-      <article class="summary-card">
-        <div class="card-label">已设预算商家数</div>
-        <strong>{{ aiBudgets.length }}</strong>
-        <p>无单独预算的商家适用全局默认行；全局默认也未设置时不限额。</p>
-      </article>
-      <article class="summary-card">
-        <div class="card-label">预算预警记录</div>
-        <strong>{{ alertsTotal }}</strong>
-        <p>预警在用量首次达到阈值时产生一条，不重复产生。</p>
-      </article>
-      <article class="summary-card" :class="emergencySwitch?.disabled ? 'warning' : ''">
-        <div class="card-label">AI 当前状态</div>
-        <strong>{{ emergencySwitch ? (emergencySwitch.disabled ? '已紧急关闭' : '正常开放') : '读取中' }}</strong>
-        <p>{{ emergencySwitch?.switch?.reason ? `最近一次原因：${emergencySwitch.switch.reason}` : '关闭后所有商家 AI 调用会在入口直接拒绝。' }}</p>
-      </article>
+    <section class="summary-strip">
+      <div class="summary-strip__item summary-strip__item--hero">
+        <div class="summary-strip__label">已设预算商家数</div>
+        <strong class="summary-strip__value">{{ aiBudgets.length }}</strong>
+        <p class="summary-strip__hint">无单独预算的商家适用全局默认行；全局默认也未设置时不限额。</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">预算预警记录</div>
+        <strong class="summary-strip__value">{{ alertsTotal }}</strong>
+        <p class="summary-strip__hint">预警在用量首次达到阈值时产生一条，不重复产生。</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">AI 当前状态</div>
+        <strong class="summary-strip__value">{{ emergencySwitch ? (emergencySwitch.disabled ? '已紧急关闭' : '正常开放') : '读取中' }}</strong>
+        <p class="summary-strip__hint">{{ emergencySwitch?.switch?.reason ? `最近一次原因：${emergencySwitch.switch.reason}` : '关闭后所有商家 AI 调用会在入口直接拒绝。' }}</p>
+      </div>
     </section>
 
     <DataPanel
       title="商家预算"
       description="每日 / 月度预算任一为 0 即该周期不限额。超额策略由后端在 AI 调用入口强制执行。"
-      eyebrow="MERCHANT BUDGETS"
     >
 
             <div class="ai-form-note">
@@ -134,7 +128,6 @@
     <DataPanel
       title="预算预警"
       description="用量首次达到阈值时产生一条预警，不重复产生。"
-      eyebrow="BUDGET ALERTS"
     >
 
             <div class="period-toolbar">
@@ -192,7 +185,6 @@
     <DataPanel
       title="紧急关闭"
       description="全平台紧急手段，变更会写入操作审计。日常限额请用商家预算与超额策略，不要长期依赖紧急关闭。"
-      eyebrow="EMERGENCY SWITCH"
     >
 
             <div class="ai-emergency-panel">
@@ -260,7 +252,7 @@
 
 <script setup>
 import DataPanel from '../../../components/design/DataPanel.vue'
-import PageHero from '../../../components/design/PageHero.vue'
+import PageHeader from '../../../components/design/PageHeader.vue'
 import { usePlatformCost } from './usePlatformCost.js'
 import { onMounted, ref } from 'vue'
 

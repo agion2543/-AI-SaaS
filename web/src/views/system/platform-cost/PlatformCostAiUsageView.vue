@@ -1,41 +1,35 @@
 <template>
   <div class="platform-cost-page">
-    <PageHero
-      eyebrow="AI USAGE AND BILLS"
-      title="AI 用量与账单"
-      description="用量统计、模型价格、供应商账单。估算成本来自调用记录 × 模型价格表（模型估算），与供应商实际账单严格分开；估算不是账单。"
-      compact
-    >
+    <PageHeader description="用量统计、模型价格、供应商账单。估算成本来自调用记录 × 模型价格表（模型估算），与供应商实际账单严格分开；估算不是账单。">
       <template #actions>
         <el-tag effect="light" type="warning">仅超管可见</el-tag>
         <el-button type="primary" :loading="aiStatsLoading || reconciliationLoading" @click="loadAiUsageStats(); loadModelPrices(); loadVendorBills()">刷新数据</el-button>
       </template>
-    </PageHero>
+    </PageHeader>
 
     <el-skeleton v-if="aiStatsLoading && !aiStats" :rows="5" animated />
 
-    <section v-else-if="aiStats" class="summary-grid">
-      <article class="summary-card">
-        <div class="card-label">调用次数（所选期间）</div>
-        <strong>{{ aiStats.total_requests || 0 }}</strong>
-        <p>成功 / 失败按商家、门店、模型、场景维度见下方统计表。</p>
-      </article>
-      <article class="summary-card">
-        <div class="card-label">Token 总量（所选期间）</div>
-        <strong>{{ aiStats.total_tokens || 0 }}</strong>
-        <p>输入 {{ aiStats.total_prompt_tokens || 0 }} · 输出 {{ aiStats.total_completion_tokens || 0 }} · 缓存 {{ aiStats.total_cached_tokens || 0 }}</p>
-      </article>
-      <article class="summary-card warning">
-        <div class="card-label">AI 估算成本（估算）</div>
-        <strong>{{ money(aiStats.total_estimated_cost_cents) }}（估算）</strong>
-        <p>调用记录上存的估算成本累计；不是供应商实际账单。</p>
-      </article>
+    <section v-else-if="aiStats" class="summary-strip">
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">调用次数（所选期间）</div>
+        <strong class="summary-strip__value">{{ aiStats.total_requests || 0 }}</strong>
+        <p class="summary-strip__hint">成功 / 失败按商家、门店、模型、场景维度见下方统计表。</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">Token 总量（所选期间）</div>
+        <strong class="summary-strip__value">{{ aiStats.total_tokens || 0 }}</strong>
+        <p class="summary-strip__hint">输入 {{ aiStats.total_prompt_tokens || 0 }} · 输出 {{ aiStats.total_completion_tokens || 0 }} · 缓存 {{ aiStats.total_cached_tokens || 0 }}</p>
+      </div>
+      <div class="summary-strip__item summary-strip__item--hero">
+        <div class="summary-strip__label">AI 估算成本（估算）</div>
+        <strong class="summary-strip__value">{{ money(aiStats.total_estimated_cost_cents) }}（估算）</strong>
+        <p class="summary-strip__hint">调用记录上存的估算成本累计；不是供应商实际账单。</p>
+      </div>
     </section>
 
     <DataPanel
       title="用量统计"
       description="调用记录 × 模型价格表的模型估算；估算不是账单。"
-      eyebrow="AI USAGE"
     >
 
             <div id="ai-usage-period" class="period-toolbar">
@@ -102,7 +96,6 @@
     <DataPanel
       title="模型价格表"
       description="模型输入 / 输出 / 缓存单价（元 / 百万 Token），币种固定 CNY。"
-      eyebrow="MODEL PRICES"
     >
 
             <div class="ai-form-note">
@@ -169,7 +162,7 @@
                   <el-tag :type="row.is_active ? 'success' : 'info'" effect="light">{{ row.is_active ? '在用' : '已停用' }}</el-tag>
                 </template>
               </el-table-column>
-              <el-table-column label="操作" min-width="110" align="center">
+              <el-table-column label="操作" width="160" align="center">
                 <template #default="{ row }">
                   <el-popconfirm
                     :title="row.is_active ? `停用 ${row.model}（${row.provider || '未指定供应商'}）${localDateTimeString(new Date(row.effective_from))} 生效的价格？停用后新调用不再按该价估算。` : `重新启用 ${row.model} 的该条价格？`"
@@ -192,7 +185,6 @@
     <DataPanel
       title="供应商账单"
       description="超管手工录入的供应商真实金额；与估算成本口径不同，差额仅供核对参考，不代表欠款或退款。"
-      eyebrow="VENDOR BILLS"
     >
 
             <div class="period-toolbar">
@@ -276,7 +268,7 @@
 
 <script setup>
 import DataPanel from '../../../components/design/DataPanel.vue'
-import PageHero from '../../../components/design/PageHero.vue'
+import PageHeader from '../../../components/design/PageHeader.vue'
 import { usePlatformCost } from './usePlatformCost.js'
 import { onMounted } from 'vue'
 

@@ -1,41 +1,35 @@
 <template>
   <div class="platform-cost-page">
-    <PageHero
-      eyebrow="TIME COST"
-      title="时间成本"
-      description="只记你自己的时间与平台真实收入；时间成本只计经济成本，不进现金支出。全部数据仅超管可见。"
-      compact
-    >
+    <PageHeader description="只记你自己的时间与平台真实收入；时间成本只计经济成本，不进现金支出。全部数据仅超管可见。">
       <template #actions>
         <el-tag effect="light" type="warning">仅超管可见</el-tag>
         <el-button type="primary" :loading="timeLogsLoading" @click="loadTimeLogs">刷新数据</el-button>
       </template>
-    </PageHero>
+    </PageHeader>
 
     <el-skeleton v-if="timeLogsLoading && !timeLogList" :rows="4" animated />
 
-    <section v-else-if="timeLogList" class="summary-grid">
-      <article class="summary-card">
-        <div class="card-label">时间成本记录</div>
-        <strong>{{ timeLogList?.rows?.length || 0 }} 笔</strong>
-        <p>只追加不改不删；金额由服务端按小时数 × 参考小时价值算出。</p>
-      </article>
-      <article class="summary-card">
-        <div class="card-label">合计小时</div>
-        <strong>{{ hoursFromScaled(timeLogList?.total_hours_scaled || 0) }} 小时</strong>
-        <p>服务端合计口径；下方表格列示最近 50 条记录。</p>
-      </article>
-      <article class="summary-card">
-        <div class="card-label">经济成本</div>
-        <strong>{{ money(timeLogList?.total_amount_cents || 0) }}</strong>
-        <p>时间成本只计经济成本，不进现金支出。</p>
-      </article>
+    <section v-else-if="timeLogList" class="summary-strip">
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">时间成本记录</div>
+        <strong class="summary-strip__value">{{ timeLogList?.rows?.length || 0 }} 笔</strong>
+        <p class="summary-strip__hint">只追加不改不删；金额由服务端按小时数 × 参考小时价值算出。</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">合计小时</div>
+        <strong class="summary-strip__value">{{ hoursFromScaled(timeLogList?.total_hours_scaled || 0) }} 小时</strong>
+        <p class="summary-strip__hint">服务端合计口径；下方表格列示最近 50 条记录。</p>
+      </div>
+      <div class="summary-strip__item summary-strip__item--hero">
+        <div class="summary-strip__label">经济成本</div>
+        <strong class="summary-strip__value">{{ money(timeLogList?.total_amount_cents || 0) }}</strong>
+        <p class="summary-strip__hint">时间成本只计经济成本，不进现金支出。</p>
+      </div>
     </section>
 
     <DataPanel
       title="时间成本"
       description="只记你自己的时间；金额由服务端按（小时数 × 参考小时价值）算出，参考小时价值由你自填，系统不推断真实工资。"
-      eyebrow="TIME COST"
     >
 
             <el-alert
@@ -129,7 +123,7 @@
 
 <script setup>
 import DataPanel from '../../../components/design/DataPanel.vue'
-import PageHero from '../../../components/design/PageHero.vue'
+import PageHeader from '../../../components/design/PageHeader.vue'
 import { usePlatformCost } from './usePlatformCost.js'
 import { onMounted } from 'vue'
 

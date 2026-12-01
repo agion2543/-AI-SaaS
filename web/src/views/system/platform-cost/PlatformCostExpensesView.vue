@@ -1,16 +1,11 @@
 <template>
   <div class="platform-cost-page">
-    <PageHero
-      eyebrow="PLATFORM EXPENSES"
-      title="平台支出"
-      description="登记已发生的平台费用，核对费用与冲正；费用按发生日归期，冲正按冲正日抵减，不回溯原费用期间。"
-      compact
-    >
+    <PageHeader description="登记已发生的平台费用，核对费用与冲正；费用按发生日归期，冲正按冲正日抵减，不回溯原费用期间。">
       <template #actions>
         <el-tag effect="light" type="warning">仅超管可见</el-tag>
         <el-button type="primary" :loading="loading" @click="loadOverview">刷新数据</el-button>
       </template>
-    </PageHero>
+    </PageHeader>
 
     <el-alert
       v-if="error"
@@ -40,22 +35,22 @@
           <el-button type="primary" plain :loading="loading" @click="loadOverview">查看期间</el-button>
           <span class="currency-hint">金额单位：人民币 CNY</span>
         </div>
-      <section class="summary-grid">
-        <article class="summary-card">
-          <div class="card-label">订阅净实收（所选期间）</div>
-          <strong>{{ money(selectedPeriod.subscription_net_received_cents) }}</strong>
-          <p>已确认订阅到账 {{ money(selectedPeriod.subscription_gross_received_cents) }}，已确认退款 {{ money(selectedPeriod.subscription_confirmed_refunds_cents) }}</p>
-        </article>
-        <article class="summary-card">
-          <div class="card-label">已登记费用净额（所选期间）</div>
-          <strong>{{ selectedPeriod.actual_expense_total_cents == null ? '暂无已录入成本' : money(selectedPeriod.actual_expense_total_cents) }}</strong>
-          <p>{{ selectedPeriod.actual_expense_count || 0 }} 笔费用 · {{ selectedPeriod.expense_reversal_count || 0 }} 笔冲正</p>
-        </article>
-        <article class="summary-card">
-          <div class="card-label">扣已登记成本后的差额</div>
-          <strong>{{ selectedPeriod.net_after_recorded_expenses_cents == null ? '利润暂不可算' : money(selectedPeriod.net_after_recorded_expenses_cents) }}</strong>
-          <p>订阅净实收减已登记实际费用的阶段性差额，该差额不等于利润。</p>
-        </article>
+      <section class="summary-strip">
+        <div class="summary-strip__item summary-strip__item--hero">
+          <div class="summary-strip__label">订阅净实收（所选期间）</div>
+          <strong class="summary-strip__value">{{ money(selectedPeriod.subscription_net_received_cents) }}</strong>
+          <p class="summary-strip__hint">已确认订阅到账 {{ money(selectedPeriod.subscription_gross_received_cents) }}，已确认退款 {{ money(selectedPeriod.subscription_confirmed_refunds_cents) }}</p>
+        </div>
+        <div class="summary-strip__item">
+          <div class="summary-strip__label">已登记费用净额（所选期间）</div>
+          <strong class="summary-strip__value">{{ selectedPeriod.actual_expense_total_cents == null ? '暂无已录入成本' : money(selectedPeriod.actual_expense_total_cents) }}</strong>
+          <p class="summary-strip__hint">{{ selectedPeriod.actual_expense_count || 0 }} 笔费用 · {{ selectedPeriod.expense_reversal_count || 0 }} 笔冲正</p>
+        </div>
+        <div class="summary-strip__item">
+          <div class="summary-strip__label">扣已登记成本后的差额</div>
+          <strong class="summary-strip__value">{{ selectedPeriod.net_after_recorded_expenses_cents == null ? '利润暂不可算' : money(selectedPeriod.net_after_recorded_expenses_cents) }}</strong>
+          <p class="summary-strip__hint">订阅净实收减已登记实际费用的阶段性差额，该差额不等于利润。</p>
+        </div>
       </section>
 
 <el-alert
@@ -69,7 +64,6 @@
         <DataPanel
           title="登记已发生的平台费用"
           description="只录已经发生、可核验的支出；金额以分保存，固定币种为 CNY。"
-          eyebrow="ACTUAL EXPENSE ENTRY"
         >
           <el-form id="expense-entry-form" class="expense-form" label-position="top" @submit.prevent="submitExpense">
             <div class="form-row two-col">
@@ -154,7 +148,6 @@
         <DataPanel
           title="本期已登记费用"
           description="按原费用发生日列示；原费用及期间不回写。可分次冲正，但累计金额不超过原费用。"
-          eyebrow="RECORDED COSTS"
         >
           <el-table v-if="selectedPeriod.expense_rows?.length" :data="selectedPeriod.expense_rows" row-key="id" stripe class="expense-table">
             <el-table-column prop="expense_date" label="日期" min-width="112" />
@@ -200,7 +193,6 @@
 <DataPanel
         title="本期费用冲正"
         description="按每笔冲正发生日列示；支持分次部分抵减，累计不超过原费用，不修改原始记录。"
-        eyebrow="EXPENSE REVERSALS"
       >
         <el-table v-if="selectedPeriod.expense_reversal_rows?.length" :data="selectedPeriod.expense_reversal_rows" row-key="id" stripe class="expense-table">
           <el-table-column prop="reversal_date" label="冲正日期" min-width="112" />
@@ -222,7 +214,6 @@
 <DataPanel
         title="费用按类按月统计"
         description="按费用发生月 × 分类 × 固定/变动汇总；现金与经济两列可重叠（一条费用可同时是现金成本与经济成本），冲正按冲正日期单列到月，不并入分类行。"
-        eyebrow="EXPENSE BY CATEGORY AND MONTH"
       >
         <div class="period-toolbar">
           <el-date-picker v-model="expenseStatsStartMonth" type="month" format="YYYY-MM" value-format="YYYY-MM" placeholder="开始月份" />
@@ -262,7 +253,6 @@
 <DataPanel
         title="核算口径与当前结论"
         description="先把能对账的收入算准；没有凭证的数据保持未知，不以 0 代替。"
-        eyebrow="ACCOUNTING BASIS"
       >
         <div class="basis-grid">
           <article class="basis-item income">
@@ -344,7 +334,7 @@
 
 <script setup>
 import DataPanel from '../../../components/design/DataPanel.vue'
-import PageHero from '../../../components/design/PageHero.vue'
+import PageHeader from '../../../components/design/PageHeader.vue'
 import { usePlatformCost } from './usePlatformCost.js'
 import { onMounted } from 'vue'
 
