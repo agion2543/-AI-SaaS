@@ -189,7 +189,7 @@ const formatTime = (value) => value ? String(value).replace('T', ' ').slice(0, 1
 }
 
 .ticket-item {
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
 .ticket-header {
@@ -201,16 +201,17 @@ const formatTime = (value) => value ? String(value).replace('T', ' ').slice(0, 1
 .ticket-header strong {
   flex: 1;
   font-size: 14px;
+  font-weight: 600;
 }
 
 .ticket-meta {
-  margin-top: 6px;
+  margin-top: 8px;
   color: #969799;
   font-size: 12px;
 }
 
 .ticket-reply {
-  margin-top: 6px;
+  margin-top: 8px;
   color: #323233;
   font-size: 13px;
   line-height: 1.6;
@@ -224,7 +225,8 @@ const formatTime = (value) => value ? String(value).replace('T', ' ').slice(0, 1
 
 .ticket-detail h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: 18px;
+  font-weight: 600;
   line-height: 1.5;
 }
 </style>
