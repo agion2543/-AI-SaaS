@@ -396,3 +396,16 @@ a {
     animation: none;
   }
 }
+
+/* 商品卡片同一套规矩（顾客端门面与商家端共用）：缩略图圆角、标题 500、价格与结算栏金额等宽数字。 */
+.van-card__thumb {
+  border-radius: 8px;
+  overflow: hidden;
+}
+.van-card__title {
+  font-weight: 500;
+}
+.van-card__price,
+.van-submit-bar__price {
+  font-variant-numeric: tabular-nums;
+}
