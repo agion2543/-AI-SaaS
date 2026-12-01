@@ -1,7 +1,10 @@
 <template>
   <div class="order-detail-page">
+    <nav class="page-crumb" aria-label="面包屑">
+      <span>订单</span><i>/</i><router-link to="/merchant/orders">订单管理</router-link><i>/</i><span class="current">订单详情</span>
+    </nav>
     <PageHero
-      eyebrow="ORDER RECEIPT"
+      eyebrow="订单"
       title="订单详情 / 订单小票"
       :description="`订单号：${order.order_no || '-'}`"
       compact
@@ -17,7 +20,7 @@
 
     <section class="transaction-brief" :class="briefTone">
       <div class="brief-main">
-        <span>ORDER NEXT STEP</span>
+        <span>下一步</span>
         <strong>{{ nextStep.title }}</strong>
         <p>{{ nextStep.text }}</p>
       </div>
@@ -49,7 +52,7 @@
 
     <section v-if="order.status === 'payment_confirming'" class="payment-check-board">
       <div class="payment-check-main">
-        <span>PAYMENT VERIFY</span>
+        <span>核对收款</span>
         <strong>先核对到账，再确认收款</strong>
         <p>顾客已点击“我已付款”。请打开商家的支付宝/微信收款账户，核对应收金额、订单核对码和顾客手机号，确认到账后再点击确认收款。</p>
       </div>
@@ -115,7 +118,7 @@
 
 
     <section class="receipt-grid">
-      <DataPanel eyebrow="SUMMARY" title="订单小票" description="用于商家核对顾客、门店、应收、收款状态、优惠和退款。">
+      <DataPanel eyebrow="汇总" title="订单小票" description="用于商家核对顾客、门店、应收、收款状态、优惠和退款。">
         <div class="status-row">
           <el-tag size="large" :type="statusType(order.status)">{{ statusLabel(order.status) }}</el-tag>
           <el-tag size="large" :type="refundType(order.refund_status)">{{ refundLabel(order.refund_status) }}</el-tag>
@@ -177,7 +180,7 @@
         </div>
       </DataPanel>
 
-      <DataPanel eyebrow="ACTIONS" title="订单处理" description="商家可以在这里完成接单、履约完成、关闭订单和内部备注。">
+      <DataPanel eyebrow="处理" title="订单处理" description="商家可以在这里完成接单、履约完成、关闭订单和内部备注。">
         <div class="handler-card">
           <span>{{ nextStep.label }}</span>
           <strong>{{ nextStep.title }}</strong>
@@ -226,7 +229,7 @@
     </section>
 
     <section class="content-grid">
-      <DataPanel eyebrow="TIMELINE" title="订单进度" description="按交易流程展示订单当前所在阶段。">
+      <DataPanel eyebrow="进度" title="订单进度" description="按交易流程展示订单当前所在阶段。">
         <el-timeline class="order-timeline">
           <el-timeline-item v-for="item in timeline" :key="item.status" :type="timelineType(item)" :timestamp="item.time">
             <strong>{{ item.title }}</strong>
@@ -235,7 +238,7 @@
         </el-timeline>
       </DataPanel>
 
-      <DataPanel eyebrow="NOTES" title="备注信息" description="区分顾客备注和商家内部备注，避免履约信息遗漏。">
+      <DataPanel eyebrow="备注" title="备注信息" description="区分顾客备注和商家内部备注，避免履约信息遗漏。">
         <div class="note-grid">
           <div>
             <span>顾客备注</span>
@@ -252,14 +255,14 @@
     <section v-if="appendLogs.length" class="append-board">
       <div class="append-head">
         <div>
-          <span>APPEND ITEMS</span>
+          <span>追加商品</span>
           <strong>顾客追加了 {{ appendLogs.length }} 轮商品</strong>
           <p>商品明细已合并到当前订单金额；下方记录用于商家核对哪些内容是后续追加的。</p>
         </div>
         <el-button plain type="primary" @click="printOrder">打印含追加记录小票</el-button>
       </div>
       <div class="append-list">
-        <article v-for="(log, index) in appendLogs" :key="`append-${index}`">
+        <article v-for="(log, index) in appendLogs" :key="`append-${index}`" class="motion-stagger-item" :style="{ '--stagger-delay': Math.min(index, 4) * 50 + 'ms' }">
           <b>第 {{ index + 1 }} 轮追加</b>
           <p>{{ log.text || '顾客追加商品' }}</p>
           <small>{{ formatTime(log.time) }}</small>
@@ -267,12 +270,17 @@
       </div>
     </section>
 
-    <DataPanel eyebrow="ITEMS" title="商品明细" description="商品以创建订单时的快照为准，后续商品改价不会影响历史订单。">
+    <DataPanel eyebrow="商品" title="商品明细" description="商品以创建订单时的快照为准，后续商品改价不会影响历史订单。">
       <div class="items-summary">
         <span>共 {{ (order.items || []).length }} 个商品条目 / {{ totalQuantity }} 件</span>
         <strong>应收 {{ formatMoney(receivableAmount) }}</strong>
       </div>
-      <el-table :data="order.items || []" class="items-table" empty-text="暂无商品明细">
+      <el-table :data="order.items || []" class="items-table">
+        <template #empty>
+          <el-empty description="暂无商品明细">
+            <el-button type="primary" @click="router.push('/merchant/orders')">返回订单列表</el-button>
+          </el-empty>
+        </template>
         <el-table-column label="商品" min-width="220">
           <template #default="{ row }">
             <div class="product-cell">
@@ -299,14 +307,16 @@
       </el-table>
     </DataPanel>
 
-    <DataPanel eyebrow="LOGS" title="内部处理记录" description="接单、完成、关闭、退款等关键动作都会沉淀为后续复盘依据。">
+    <DataPanel eyebrow="记录" title="内部处理记录" description="接单、完成、关闭、退款等关键动作都会沉淀为后续复盘依据。">
       <el-timeline class="order-timeline">
         <el-timeline-item v-for="(log, index) in order.operation_logs || []" :key="index" type="primary" :timestamp="formatTime(log.time)">
           <strong>{{ log.text || actionLabel(log.action) }}</strong>
           <p>{{ actionLabel(log.action) }}</p>
         </el-timeline-item>
       </el-timeline>
-      <el-empty v-if="!(order.operation_logs || []).length" description="暂无处理记录" />
+      <el-empty v-if="!(order.operation_logs || []).length" description="暂无处理记录">
+        <el-button type="primary" @click="router.push('/merchant/orders')">返回订单列表</el-button>
+      </el-empty>
     </DataPanel>
 
     <el-drawer v-model="refundDrawerVisible" title="售后退款" size="min(680px, 100%)" destroy-on-close>
@@ -1023,50 +1033,46 @@ onMounted(load)
   display: grid;
   gap: 16px;
 }
+.page-crumb { display: flex; gap: 8px; align-items: center; color: #94a3b8; font-size: 12px; }
+.page-crumb a { color: #94a3b8; }
+.page-crumb a:hover { color: #2563eb; }
+.page-crumb i { font-style: normal; color: #cbd5e1; }
+.page-crumb .current { color: #0f172a; font-weight: 600; }
 
 .transaction-brief {
   display: grid;
   grid-template-columns: minmax(260px, 1fr) minmax(0, 1.6fr) auto;
-  gap: 14px;
+  gap: 16px;
   align-items: stretch;
-  padding: 18px 20px;
+  padding: 20px;
   border: 1px solid #dbeafe;
-  border-radius: 22px;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(37, 99, 235, 0.1), transparent 32%),
-    #ffffff;
-  box-shadow: 0 14px 36px rgba(15, 39, 71, 0.07);
+  border-radius: 16px;
+  background: #fff;
 }
 
 .transaction-brief.primary {
   border-color: #93c5fd;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(37, 99, 235, 0.16), transparent 32%),
-    #eff6ff;
+  background: #eff6ff;
 }
 
 .transaction-brief.success {
   border-color: #bbf7d0;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(22, 163, 74, 0.12), transparent 32%),
-    #ecfdf5;
+  background: #ecfdf5;
 }
 
 .transaction-brief.warning,
 .transaction-brief.refund {
   border-color: #fed7aa;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(249, 115, 22, 0.14), transparent 32%),
-    #fff7ed;
+  background: #fff7ed;
 }
 
 .brief-main,
 .brief-metrics div {
   min-height: 104px;
-  padding: 14px;
+  padding: 16px;
   border: 1px solid rgba(203, 213, 225, 0.82);
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.78);
+  border-radius: 12px;
+  background: #fff;
 }
 
 .brief-main span,
@@ -1082,14 +1088,13 @@ onMounted(load)
 .brief-metrics span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  font-weight: 600;
 }
 
 .brief-main strong {
   margin-top: 6px;
   color: #0f2747;
-  font-size: 22px;
+  font-size: 20px;
   line-height: 1.25;
 }
 
@@ -1102,14 +1107,15 @@ onMounted(load)
 .brief-metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
 }
 
 .brief-metrics strong {
   margin-top: 7px;
   color: #0f2747;
-  font-size: 18px;
+  font-size: 16px;
   line-height: 1.25;
+  font-variant-numeric: tabular-nums;
 }
 
 .brief-metrics small {
@@ -1121,14 +1127,14 @@ onMounted(load)
 .brief-actions {
   display: grid;
   align-content: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 136px;
 }
 
 .fulfillment-strip {
   display: grid;
   grid-template-columns: 1.1fr repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  gap: 16px;
 }
 
 .pickup-focus,
@@ -1136,16 +1142,13 @@ onMounted(load)
   min-height: 118px;
   padding: 16px;
   border: 1px solid #dbeafe;
-  border-radius: 18px;
+  border-radius: 16px;
   background: #ffffff;
-  box-shadow: 0 10px 26px rgba(15, 39, 71, 0.06);
 }
 
 .pickup-focus {
   border-color: #93c5fd;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(37, 99, 235, 0.14), transparent 36%),
-    #eff6ff;
+  background: #eff6ff;
 }
 
 .fulfillment-card.highlight {
@@ -1166,31 +1169,33 @@ onMounted(load)
 .fulfillment-card span {
   color: #64748b;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .pickup-focus strong {
   margin-top: 6px;
   color: #0f2747;
-  font-size: 42px;
+  font-size: 36px;
   line-height: 1;
   letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .pickup-focus strong.table-number {
   margin-top: 0;
   margin-bottom: 8px;
   color: #b45309;
-  font-size: 20px;
+  font-size: 18px;
   letter-spacing: 0;
 }
 
 .fulfillment-card strong {
   margin-top: 8px;
   color: #0f2747;
-  font-size: 18px;
+  font-size: 16px;
   line-height: 1.3;
   word-break: break-all;
+  font-variant-numeric: tabular-nums;
 }
 
 .pickup-focus small,
@@ -1208,15 +1213,12 @@ onMounted(load)
 .payment-check-board {
   display: grid;
   grid-template-columns: minmax(260px, 0.95fr) minmax(0, 1.45fr) minmax(220px, 0.7fr);
-  gap: 14px;
+  gap: 16px;
   align-items: stretch;
-  padding: 18px 20px;
+  padding: 20px;
   border: 1px solid #fbbf24;
-  border-radius: 22px;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(245, 158, 11, 0.14), transparent 34%),
-    linear-gradient(135deg, #fffbeb, #ffffff);
-  box-shadow: 0 16px 38px rgba(146, 64, 14, 0.1);
+  border-radius: 16px;
+  background: #fffbeb;
 }
 
 .payment-check-main span,
@@ -1235,14 +1237,13 @@ onMounted(load)
 .payment-check-note span {
   color: #d97706;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  font-weight: 600;
 }
 
 .payment-check-main strong {
   margin-top: 6px;
   color: #78350f;
-  font-size: 22px;
+  font-size: 20px;
   line-height: 1.25;
 }
 
@@ -1255,15 +1256,15 @@ onMounted(load)
 .payment-check-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
 }
 
 .payment-check-grid div,
 .payment-check-note {
-  padding: 13px;
+  padding: 12px;
   border: 1px solid #fde68a;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.82);
+  border-radius: 12px;
+  background: #fff;
 }
 
 .payment-check-grid div.amount {
@@ -1275,14 +1276,15 @@ onMounted(load)
 .payment-check-note strong {
   margin-top: 6px;
   color: #0f2747;
-  font-size: 18px;
+  font-size: 16px;
   line-height: 1.3;
   word-break: break-all;
 }
 
 .payment-check-grid div.amount strong {
   color: #b45309;
-  font-size: 24px;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
 }
 
 .payment-check-grid small {
@@ -1298,7 +1300,7 @@ onMounted(load)
 .payment-check-actions {
   display: grid;
   align-content: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 
@@ -1307,7 +1309,7 @@ onMounted(load)
 .content-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.7fr) minmax(320px, 0.9fr);
-  gap: 14px;
+  gap: 16px;
   align-items: start;
 }
 
@@ -1315,25 +1317,23 @@ onMounted(load)
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .kitchen-check {
   display: grid;
   grid-template-columns: 130px 120px 1fr;
-  gap: 10px;
-  margin-bottom: 12px;
+  gap: 12px;
+  margin-bottom: 16px;
 }
 
 .kitchen-check div,
 .handler-card,
 .items-summary {
-  padding: 13px;
+  padding: 12px;
   border: 1px solid #bfdbfe;
-  border-radius: 16px;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(37, 99, 235, 0.1), transparent 34%),
-    #eff6ff;
+  border-radius: 12px;
+  background: #eff6ff;
 }
 
 .kitchen-check span,
@@ -1342,14 +1342,14 @@ onMounted(load)
   display: block;
   color: #2563eb;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .kitchen-check strong {
   display: block;
   margin-top: 6px;
   color: #0f2747;
-  font-size: 18px;
+  font-size: 16px;
   line-height: 1.35;
   word-break: break-all;
 }
@@ -1357,20 +1357,20 @@ onMounted(load)
 .summary-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
 }
 
 .summary-item {
   min-height: 82px;
-  padding: 13px;
+  padding: 12px;
   border: 1px solid #e5edf9;
-  border-radius: 16px;
+  border-radius: 12px;
   background: #f8fbff;
 }
 
 .summary-item.highlight {
   border-color: #93c5fd;
-  background: linear-gradient(135deg, #eff6ff, #dbeafe);
+  background: #eff6ff;
 }
 
 .summary-item span,
@@ -1384,19 +1384,20 @@ onMounted(load)
   display: block;
   margin-top: 7px;
   color: #0f2747;
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1.35;
+  font-variant-numeric: tabular-nums;
 }
 
 .action-stack {
   display: grid;
-  gap: 10px;
+  gap: 12px;
 }
 
 .primary-action-group,
 .secondary-action-group {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   padding: 12px;
   border: 1px solid #dbeafe;
   border-radius: 8px;
@@ -1407,7 +1408,7 @@ onMounted(load)
 .secondary-action-group span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 600;
 }
 
 .primary-action-group strong {
@@ -1433,7 +1434,7 @@ onMounted(load)
 .fulfillment-checklist {
   display: grid;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 16px;
 }
 
 .fulfillment-checklist div {
@@ -1460,7 +1461,7 @@ onMounted(load)
   border-radius: 999px;
   color: #2563eb;
   background: #dbeafe;
-  font-weight: 900;
+  font-weight: 600;
   flex: 0 0 auto;
 }
 
@@ -1489,10 +1490,10 @@ onMounted(load)
 }
 
 .process-tip {
-  margin-top: 14px;
+  margin-top: 16px;
   padding: 14px;
   border: 1px solid #bbf7d0;
-  border-radius: 16px;
+  border-radius: 12px;
   background: #ecfdf5;
   color: #0f766e;
 }
@@ -1512,22 +1513,19 @@ onMounted(load)
 }
 
 .note-grid div {
-  padding: 14px;
+  padding: 16px;
   border: 1px solid #e5edf9;
-  border-radius: 16px;
+  border-radius: 12px;
   background: #f8fbff;
 }
 
 .append-board {
   display: grid;
   gap: 12px;
-  padding: 16px 18px;
+  padding: 16px 20px;
   border: 1px solid #bfdbfe;
-  border-radius: 20px;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(37, 99, 235, 0.1), transparent 34%),
-    #ffffff;
-  box-shadow: 0 14px 34px rgba(15, 39, 71, 0.06);
+  border-radius: 16px;
+  background: #fff;
 }
 
 .append-head {
@@ -1546,14 +1544,13 @@ onMounted(load)
 .append-head span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  font-weight: 600;
 }
 
 .append-head strong {
   margin-top: 6px;
   color: #0f2747;
-  font-size: 20px;
+  font-size: 18px;
 }
 
 .append-head p {
@@ -1565,13 +1562,13 @@ onMounted(load)
 .append-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 10px;
+  gap: 12px;
 }
 
 .append-list article {
   padding: 12px;
   border: 1px solid #dbeafe;
-  border-radius: 16px;
+  border-radius: 12px;
   background: #f8fbff;
 }
 
@@ -1611,8 +1608,9 @@ onMounted(load)
 
 .items-summary strong {
   color: #0f2747;
-  font-size: 18px;
+  font-size: 16px;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .product-cell {
@@ -1651,30 +1649,24 @@ onMounted(load)
 .refund-status-card,
 .refund-metric {
   min-height: 112px;
-  padding: 15px;
+  padding: 16px;
   border: 1px solid #e5edf9;
-  border-radius: 18px;
+  border-radius: 12px;
   background: #f8fbff;
 }
 
 .refund-status-card {
-  background:
-    radial-gradient(circle at 100% 0%, rgba(37, 99, 235, 0.12), transparent 34%),
-    linear-gradient(135deg, #eff6ff, #ffffff);
+  background: #eff6ff;
 }
 
 .refund-status-card.partial {
   border-color: #fed7aa;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(249, 115, 22, 0.13), transparent 34%),
-    #fff7ed;
+  background: #fff7ed;
 }
 
 .refund-status-card.full {
   border-color: #bbf7d0;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(22, 163, 74, 0.12), transparent 34%),
-    #ecfdf5;
+  background: #ecfdf5;
 }
 
 .refund-status-card span,
@@ -1689,8 +1681,9 @@ onMounted(load)
   display: block;
   margin-top: 7px;
   color: #0f2747;
-  font-size: 22px;
+  font-size: 20px;
   line-height: 1.2;
+  font-variant-numeric: tabular-nums;
 }
 
 .refund-status-card p {
@@ -1701,7 +1694,7 @@ onMounted(load)
 
 .refund-metric.highlight {
   border-color: #93c5fd;
-  background: linear-gradient(135deg, #eff6ff, #e0f2fe);
+  background: #eff6ff;
 }
 
 .refund-advice {
@@ -1709,10 +1702,10 @@ onMounted(load)
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-top: 12px;
-  padding: 14px;
+  margin-top: 16px;
+  padding: 16px;
   border: 1px solid #bfdbfe;
-  border-radius: 18px;
+  border-radius: 12px;
   background: #f8fbff;
 }
 
@@ -1730,10 +1723,10 @@ onMounted(load)
 .manual-refund-record {
   display: grid;
   gap: 8px;
-  margin-top: 12px;
-  padding: 14px;
+  margin-top: 16px;
+  padding: 16px;
   border: 1px solid #bbf7d0;
-  border-radius: 18px;
+  border-radius: 12px;
   background: #f0fdf4;
 }
 
@@ -1759,10 +1752,10 @@ onMounted(load)
 .refund-records {
   display: grid;
   gap: 8px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
   padding: 12px;
   border: 1px solid #fed7aa;
-  border-radius: 16px;
+  border-radius: 12px;
   background: #fff7ed;
 }
 
