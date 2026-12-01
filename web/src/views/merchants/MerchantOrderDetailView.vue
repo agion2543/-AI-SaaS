@@ -34,9 +34,9 @@
         </div>
       </div>
       <div class="brief-actions">
-        <el-button v-if="canConfirmReceipt" type="warning" @click="confirmPayment">已核对到账，确认收款</el-button>
-        <el-button v-if="['submitted', 'received'].includes(order.status)" type="primary" @click="acceptAndPrint">接单并打印</el-button>
-        <el-button v-if="['accepted', 'preparing'].includes(order.status) && canCompleteOrder" type="success" @click="complete">完成订单</el-button>
+        <el-button v-if="canConfirmReceipt" type="warning" :loading="confirmPaymentSaving" @click="confirmPayment">已核对到账，确认收款</el-button>
+        <el-button v-if="['submitted', 'received'].includes(order.status)" type="primary" :loading="acceptSaving" @click="acceptAndPrint">接单并打印</el-button>
+        <el-button v-if="['accepted', 'preparing'].includes(order.status) && canCompleteOrder" type="success" :loading="completeSaving" @click="complete">完成订单</el-button>
         <el-button v-if="canRefund(order)" type="warning" plain @click="openRefund">记录退款</el-button>
         <el-button plain @click="printOrder">打印小票</el-button>
       </div>
@@ -75,7 +75,7 @@
         <strong>{{ order.customer_note || '无特殊备注' }}</strong>
       </div>
       <div class="payment-check-actions">
-        <el-button type="warning" size="large" @click="confirmPayment">已核对到账，确认收款</el-button>
+        <el-button type="warning" size="large" :loading="confirmPaymentSaving" @click="confirmPayment">已核对到账，确认收款</el-button>
         <el-button size="large" :disabled="!order.customer_phone" @click="callCustomer">联系顾客</el-button>
         <el-button size="large" plain @click="copyText(order.order_no, '订单号已复制')">复制订单号</el-button>
       </div>
@@ -187,16 +187,16 @@
         <div class="action-stack">
           <div class="primary-action-group">
             <span>推荐主动作</span>
-            <el-button v-if="order.status === 'payment_confirming'" type="warning" size="large" @click="confirmPayment">已核对到账，确认收款</el-button>
-            <el-button v-else-if="['submitted', 'received'].includes(order.status)" type="primary" size="large" @click="acceptAndPrint">接单并打印小票</el-button>
-            <el-button v-else-if="['accepted', 'preparing'].includes(order.status) && canConfirmReceipt" type="warning" size="large" @click="confirmPayment">先核对到账，再完成履约</el-button>
-            <el-button v-else-if="['accepted', 'preparing'].includes(order.status) && canCompleteOrder" type="success" size="large" @click="complete">履约完成，标记完成</el-button>
+            <el-button v-if="order.status === 'payment_confirming'" type="warning" size="large" :loading="confirmPaymentSaving" @click="confirmPayment">已核对到账，确认收款</el-button>
+            <el-button v-else-if="['submitted', 'received'].includes(order.status)" type="primary" size="large" :loading="acceptSaving" @click="acceptAndPrint">接单并打印小票</el-button>
+            <el-button v-else-if="['accepted', 'preparing'].includes(order.status) && canConfirmReceipt" type="warning" size="large" :loading="confirmPaymentSaving" @click="confirmPayment">先核对到账，再完成履约</el-button>
+            <el-button v-else-if="['accepted', 'preparing'].includes(order.status) && canCompleteOrder" type="success" size="large" :loading="completeSaving" @click="complete">履约完成，标记完成</el-button>
             <strong v-else>{{ primaryActionFallback }}</strong>
           </div>
           <div class="secondary-action-group">
             <span>辅助处理</span>
             <div>
-              <el-button v-if="['submitted', 'received'].includes(order.status)" plain @click="accept">只接单不打印</el-button>
+              <el-button v-if="['submitted', 'received'].includes(order.status)" plain :loading="acceptSaving" @click="accept">只接单不打印</el-button>
               <el-popconfirm
                 v-if="canClose(order)"
                 title="确认关闭这笔订单吗？"
@@ -465,6 +465,7 @@ import {
 import DataPanel from '../../components/design/DataPanel.vue'
 import PageHeader from '../../components/design/PageHeader.vue'
 import { printStoreOrderReceipt } from '../../utils/orderReceipt'
+import { createSubmitGuard } from '../../utils/submitGuard'
 import { merchantPaymentTimelineStage } from '../../utils/merchantPaymentTimeline'
 import { clearRefundIdempotency, getOrCreateRefundIdempotency } from '../../utils/refundIdempotency'
 import {
@@ -490,6 +491,14 @@ const manualRefundDialogVisible = ref(false)
 const manualRefundSaving = ref(false)
 const manualRefundIdempotencyKey = ref('')
 const manualRefundIdempotencyPayload = ref('')
+// 订单操作防重复提交：与线下退款提交同一模式（进行中标志 + finally 复位），
+// 每操作一个独立 guard，互不阻塞；ref 同时驱动按钮 :loading。
+const confirmPaymentSaving = ref(false)
+const acceptSaving = ref(false)
+const completeSaving = ref(false)
+const confirmPaymentGuard = createSubmitGuard(confirmPaymentSaving)
+const acceptGuard = createSubmitGuard(acceptSaving)
+const completeGuard = createSubmitGuard(completeSaving)
 const noteForm = reactive({ merchant_note: '' })
 const refundForm = reactive({ full: true, amount_yuan: 0, reason: '' })
 const manualRefundForm = reactive({ full: true, amount_yuan: 0, reason: '' })
@@ -740,9 +749,11 @@ const load = async () => {
 }
 
 const accept = async () => {
-  await acceptMerchantOrder(order.value.id)
-  ElMessage.success('订单已接单')
-  load()
+  await acceptGuard.run(async () => {
+    await acceptMerchantOrder(order.value.id)
+    ElMessage.success('订单已接单')
+    load()
+  })
 }
 
 const confirmPayment = async () => {
@@ -756,9 +767,11 @@ const confirmPayment = async () => {
   } catch {
     return
   }
-  await confirmMerchantOrderPayment(order.value.id)
-  ElMessage.success('已确认收款')
-  load()
+  await confirmPaymentGuard.run(async () => {
+    await confirmMerchantOrderPayment(order.value.id)
+    ElMessage.success('已确认收款')
+    load()
+  })
 }
 
 const acceptAndPrint = async () => {
@@ -770,9 +783,11 @@ const acceptAndPrint = async () => {
 }
 
 const complete = async () => {
-  await completeMerchantOrder(order.value.id)
-  ElMessage.success('订单已完成')
-  load()
+  await completeGuard.run(async () => {
+    await completeMerchantOrder(order.value.id)
+    ElMessage.success('订单已完成')
+    load()
+  })
 }
 
 const close = async () => {

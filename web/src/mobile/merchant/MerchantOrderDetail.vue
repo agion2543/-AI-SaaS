@@ -104,6 +104,7 @@
           v-if="canWrite && order.status === 'payment_confirming'"
           type="warning"
           block
+          :loading="confirmPaymentSaving"
           @click="confirmPayment"
         >
           核实到账后，确认收款
@@ -112,6 +113,7 @@
           v-if="canWrite && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid || Number(order.total_amount ?? order.amount ?? 0) === 0)"
           type="primary"
           block
+          :loading="acceptSaving"
           @click="acceptOrder"
         >
           接单
@@ -129,6 +131,7 @@
           v-if="canWrite && ['accepted', 'preparing'].includes(order.status)"
           type="success"
           block
+          :loading="completeSaving"
           @click="completeOrder"
         >
           完成订单
@@ -277,6 +280,7 @@ import {
   manualRefundableAmount
 } from '@/utils/manualRefundRecord'
 import { clearRefundIdempotency, getOrCreateRefundIdempotency } from '@/utils/refundIdempotency'
+import { createSubmitGuard } from '@/utils/submitGuard'
 import { formatCents } from '@/utils/productPricing'
 import { cachedMobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
 
@@ -306,6 +310,14 @@ const manualRefundReason = ref('')
 const manualRefundSaving = ref(false)
 const manualRefundIdempotencyKey = ref('')
 const manualRefundIdempotencyPayload = ref('')
+// 订单操作防重复提交：与线下退款提交同一模式（进行中标志 + finally 复位），
+// 每操作一个独立 guard，互不阻塞；ref 同时驱动按钮 :loading。
+const confirmPaymentSaving = ref(false)
+const acceptSaving = ref(false)
+const completeSaving = ref(false)
+const confirmPaymentGuard = createSubmitGuard(confirmPaymentSaving)
+const acceptGuard = createSubmitGuard(acceptSaving)
+const completeGuard = createSubmitGuard(completeSaving)
 
 const statusClass = computed(() => {
   const map = {
@@ -386,23 +398,27 @@ function callCustomer() {
 }
 
 async function acceptOrder() {
-  try {
-    await acceptMerchantOrder(orderId)
-    showSuccessToast('已接单')
-    loadOrder()
-  } catch (e) {
-    showFailToast(e.response?.data?.message || '操作失败')
-  }
+  await acceptGuard.run(async () => {
+    try {
+      await acceptMerchantOrder(orderId)
+      showSuccessToast('已接单')
+      loadOrder()
+    } catch (e) {
+      showFailToast(e.response?.data?.message || '操作失败')
+    }
+  })
 }
 
 async function confirmPayment() {
-  try {
-    await confirmMerchantOrderPayment(orderId)
-    showSuccessToast('已确认收款')
-    loadOrder()
-  } catch (e) {
-    showFailToast(e.response?.data?.message || '操作失败')
-  }
+  await confirmPaymentGuard.run(async () => {
+    try {
+      await confirmMerchantOrderPayment(orderId)
+      showSuccessToast('已确认收款')
+      loadOrder()
+    } catch (e) {
+      showFailToast(e.response?.data?.message || '操作失败')
+    }
+  })
 }
 
 function confirmReject() {
@@ -424,13 +440,15 @@ async function doReject() {
 }
 
 async function completeOrder() {
-  try {
-    await completeMerchantOrder(orderId)
-    showSuccessToast('订单已完成')
-    loadOrder()
-  } catch (e) {
-    showFailToast(e.response?.data?.message || '操作失败')
-  }
+  await completeGuard.run(async () => {
+    try {
+      await completeMerchantOrder(orderId)
+      showSuccessToast('订单已完成')
+      loadOrder()
+    } catch (e) {
+      showFailToast(e.response?.data?.message || '操作失败')
+    }
+  })
 }
 
 function openManualRefundPopup() {
