@@ -131,7 +131,9 @@
       </div>
     </template>
 
-    <van-empty v-else description="订单不存在" />
+    <van-empty v-else description="订单不存在">
+      <van-button size="small" type="primary" plain @click="goBack">返回</van-button>
+    </van-empty>
   </div>
 </template>
 
@@ -569,14 +571,14 @@ onUnmounted(() => {
   padding: 16px;
   background: #fff;
   margin: 12px 16px;
-  border-radius: 8px;
+  border-radius: 12px;
   font-size: 16px;
 }
 
 .countdown-expired {
   margin: 12px 16px;
   padding: 14px 16px;
-  border-radius: 8px;
+  border-radius: 12px;
   background: #fff7e8;
   color: #8a5b13;
   font-size: 14px;

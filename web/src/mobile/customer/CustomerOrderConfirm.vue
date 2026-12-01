@@ -457,7 +457,7 @@ onMounted(async () => {
 .payment-boundary-note {
   margin: 12px 16px;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: 12px;
   background: #fff7e8;
   color: #8a5a00;
   font-size: 13px;

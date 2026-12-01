@@ -140,7 +140,9 @@
             @click="showProductDetail(p)"
           />
         </div>
-        <van-empty v-else-if="searchKeyword && searched" description="未找到相关商品" />
+        <van-empty v-else-if="searchKeyword && searched" description="未找到相关商品">
+          <van-button size="small" type="primary" plain @click="clearSearch">清除搜索</van-button>
+        </van-empty>
       </div>
     </van-popup>
 
@@ -382,6 +384,12 @@ function onSearch() {
   searched.value = true
 }
 
+function clearSearch() {
+  searchKeyword.value = ''
+  searchResults.value = []
+  searched.value = false
+}
+
 // 加载数据
 async function loadStoreData() {
   loading.value = true
@@ -460,17 +468,17 @@ onUnmounted(() => { if (tablePollTimer) window.clearInterval(tablePollTimer) })
 
 .product-list {
   flex: 1;
-  padding: 0 8px 8px;
+  padding: 0 12px 12px;
   overflow-y: auto;
   height: calc(100vh - 130px);
 }
 
 .product-item {
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
 .van-card {
-  border-radius: 8px;
+  border-radius: 12px;
 }
 
 .cart-badge {
@@ -542,7 +550,7 @@ onUnmounted(() => { if (tablePollTimer) window.clearInterval(tablePollTimer) })
 
 
 .product-pricing {
-  margin: 8px 16px 0;
+  margin: 8px 0 0;
   color: #806217;
   font-size: 12px;
   line-height: 1.5;

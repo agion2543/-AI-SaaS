@@ -453,8 +453,8 @@ onMounted(async () => {
 }
 
 .cart-item {
-  margin: 8px;
-  border-radius: 8px;
+  margin: 12px 12px 0;
+  border-radius: 12px;
 }
 
 .remark-group,
