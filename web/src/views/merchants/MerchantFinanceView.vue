@@ -1,7 +1,10 @@
 <template>
   <div class="finance-page">
+    <nav class="page-crumb" aria-label="面包屑">
+      <span>订单</span><i>/</i><span class="current">财务对账</span>
+    </nav>
     <PageHero
-      eyebrow="FINANCE CENTER"
+      eyebrow="订单"
       title="财务对账"
       description="只处理顾客扫码点单经营流水，商家订阅费用不计入本页；应收、待付款、待确认、实收和退款口径与订单中心保持一致。"
       compact
@@ -21,41 +24,56 @@
           <p>{{ reconcileBrief.content }}</p>
         </div>
         <div class="focus-actions">
+          <el-button plain @click="setTodayReconcile">今日核账</el-button>
           <el-button plain @click="activeTab = 'exception'">看待核对</el-button>
           <el-button plain @click="activeTab = 'settlement'">看结算单</el-button>
           <el-button type="primary" plain @click="exportIncomeXlsx">导出当前账单</el-button>
         </div>
       </div>
 
-      <div class="finance-lanes">
-        <button
-          v-for="item in financeLanes"
-          :key="item.key"
-          type="button"
-          :class="['finance-lane', item.tone]"
-          @click="item.go"
-        >
-          <span>{{ item.label }}</span>
-          <strong>{{ item.title }}</strong>
-          <small>{{ item.hint }}</small>
-        </button>
+      <div class="summary-strip">
+        <div class="summary-strip__item summary-strip__item--hero">
+          <span class="summary-strip__label">今日核账净实收</span>
+          <strong class="summary-strip__value">{{ formatMoney(netIncome) }}</strong>
+          <p class="summary-strip__hint">净实收；{{ unconfirmedOrders.length }} 笔待确认收款</p>
+        </div>
+        <div class="summary-strip__item">
+          <span class="summary-strip__label">异常核对</span>
+          <strong class="summary-strip__value">{{ exceptionOrders.length }} 笔</strong>
+          <p class="summary-strip__hint">{{ exceptionOrders.length ? '待支付、待确认、退款或待结算需要复核' : '当前筛选范围无异常' }}</p>
+        </div>
+        <div class="summary-strip__item">
+          <span class="summary-strip__label">导出明细</span>
+          <strong class="summary-strip__value">{{ filteredPaidOrders.length }} 笔</strong>
+          <p class="summary-strip__hint">导出当前筛选范围收入明细，便于每日留档</p>
+        </div>
+        <div class="summary-strip__item">
+          <span class="summary-strip__label">结算参考</span>
+          <strong class="summary-strip__value">{{ formatMoney(settlementSummary?.pending_net_amount) }}</strong>
+          <p class="summary-strip__hint">{{ pendingSettlementOrders.length }} 笔订单待进入结算</p>
+        </div>
       </div>
 
-      <el-collapse class="finance-more">
+      <el-collapse class="filter-collapse">
         <el-collapse-item title="展开查看核账金额明细" name="metrics">
-          <div class="focus-metrics">
-            <div v-for="item in primaryMetrics" :key="item.label" :class="['focus-metric', item.tone]">
-              <span>{{ item.label }}</span>
-              <strong>{{ item.value }}</strong>
-              <small>{{ item.hint }}</small>
+          <div class="summary-strip">
+            <div v-for="item in primaryMetrics" :key="item.label" class="summary-strip__item">
+              <span class="summary-strip__label">{{ item.label }}</span>
+              <strong class="summary-strip__value">{{ item.value }}</strong>
+              <p class="summary-strip__hint">{{ item.hint }}</p>
             </div>
           </div>
         </el-collapse-item>
       </el-collapse>
     </section>
 
-    <DataPanel title="筛选条件" description="财务页主要用于核对和导出；今日经营趋势、待处理提醒请在经营看板查看。导出 XLSX 时会沿用当前筛选结果。">
-      <div class="filters-row">
+    <el-collapse v-model="filterOpen" class="filter-collapse">
+      <el-collapse-item name="filters">
+        <template #title>
+          <span class="filter-collapse-title">筛选条件<small>{{ filterRangeLabel }}</small></span>
+        </template>
+        <p class="filter-note">财务页主要用于核对和导出；今日经营趋势、待处理提醒请在经营看板查看。导出 XLSX 时会沿用当前筛选结果。</p>
+        <div class="filter-bar">
         <el-date-picker
           v-model="filters.dateRange"
           type="daterange"
@@ -87,38 +105,44 @@
         </el-select>
         <el-button type="primary" plain @click="load">查询</el-button>
         <el-button @click="resetFilters">重置</el-button>
-      </div>
-    </DataPanel>
+        </div>
+      </el-collapse-item>
+    </el-collapse>
 
     <DataPanel title="结算进度" description="展示平台与商家之间的人工结算状态，不包含商家订阅 SaaS 费用。">
-      <section class="settlement-summary">
-        <div>
-          <span>待结算订单</span>
-          <strong>{{ settlementSummary.pending_order_count || 0 }} 笔</strong>
-          <small>已接单/已完成但未生成结算单</small>
+      <div class="summary-strip">
+        <div class="summary-strip__item">
+          <span class="summary-strip__label">待结算订单</span>
+          <strong class="summary-strip__value">{{ settlementSummary.pending_order_count || 0 }} 笔</strong>
+          <p class="summary-strip__hint">已接单/已完成但未生成结算单</p>
         </div>
-        <div>
-          <span>待结算实付</span>
-          <strong>{{ formatMoney(settlementSummary.pending_order_amount) }}</strong>
-          <small>未归集订单的顾客实付金额</small>
+        <div class="summary-strip__item">
+          <span class="summary-strip__label">待结算实付</span>
+          <strong class="summary-strip__value">{{ formatMoney(settlementSummary.pending_order_amount) }}</strong>
+          <p class="summary-strip__hint">未归集订单的顾客实付金额</p>
         </div>
-        <div>
-          <span>待结算退款</span>
-          <strong>{{ formatMoney(settlementSummary.pending_refund_amount) }}</strong>
-          <small>未归集订单中已发生的退款</small>
+        <div class="summary-strip__item">
+          <span class="summary-strip__label">待结算退款</span>
+          <strong class="summary-strip__value">{{ formatMoney(settlementSummary.pending_refund_amount) }}</strong>
+          <p class="summary-strip__hint">未归集订单中已发生的退款</p>
         </div>
-        <div>
-          <span>待结算净额</span>
-          <strong>{{ formatMoney(settlementSummary.pending_net_amount) }}</strong>
-          <small>平台后续应结给商家的参考金额</small>
+        <div class="summary-strip__item">
+          <span class="summary-strip__label">待结算净额</span>
+          <strong class="summary-strip__value">{{ formatMoney(settlementSummary.pending_net_amount) }}</strong>
+          <p class="summary-strip__hint">平台后续应结给商家的参考金额</p>
         </div>
-      </section>
+      </div>
     </DataPanel>
 
     <DataPanel title="对账明细" description="收入、退款和结算记录集中查看，方便商家每天核账。">
       <el-tabs v-model="activeTab">
         <el-tab-pane label="收入明细" name="income">
-          <el-table v-loading="loading" :data="filteredPaidOrders" empty-text="暂无已支付扫码订单，调整日期或门店筛选后重试">
+          <el-table v-loading="loading" :data="filteredPaidOrders">
+            <template #empty>
+              <el-empty description="暂无已支付扫码订单，调整日期或门店筛选后重试">
+                <el-button type="primary" @click="resetFilters">重置筛选</el-button>
+              </el-empty>
+            </template>
             <el-table-column prop="order_no" label="订单号" min-width="190" />
             <el-table-column label="门店" min-width="130">
               <template #default="{ row }">{{ row.store?.name || storeName(row.store_id) }}</template>
@@ -153,7 +177,12 @@
         </el-tab-pane>
 
         <el-tab-pane :label="`异常核对 ${exceptionOrders.length}`" name="exception">
-          <el-table v-loading="loading" :data="exceptionOrders" empty-text="当前筛选内暂无异常订单">
+          <el-table v-loading="loading" :data="exceptionOrders">
+            <template #empty>
+              <el-empty description="当前筛选内暂无异常订单">
+                <el-button type="primary" @click="resetFilters">重置筛选</el-button>
+              </el-empty>
+            </template>
             <el-table-column prop="order_no" label="订单号" min-width="190" />
             <el-table-column label="异常类型" min-width="150">
               <template #default="{ row }">
@@ -177,7 +206,7 @@
                 <el-tag :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="110">
+            <el-table-column label="操作" width="160">
               <template #default="{ row }">
                 <el-button size="small" type="primary" plain @click="router.push(`/merchant/orders/${row.id}`)">核对</el-button>
               </template>
@@ -193,7 +222,12 @@
             :closable="false"
             title="退款记录用于财务核对；商家收款码订单仍需在支付宝、微信或线下账户实际退款。"
           />
-          <el-table v-loading="loading" :data="filteredRefunds" empty-text="暂无退款记录，产生退款后出现在这里">
+          <el-table v-loading="loading" :data="filteredRefunds">
+            <template #empty>
+              <el-empty description="暂无退款记录，产生退款后出现在这里">
+                <el-button type="primary" @click="router.push('/merchant/orders')">去订单管理</el-button>
+              </el-empty>
+            </template>
             <el-table-column prop="refund_no" label="退款单号" min-width="190" />
             <el-table-column label="关联订单" min-width="190">
               <template #default="{ row }">{{ row.order?.order_no || row.order_id }}</template>
@@ -234,7 +268,12 @@
             :closable="false"
             title="结算单按净额核对：订单实付 - 已记录退款 = 净结算。商家收款码模式下，平台结算仅作对账参考。"
           />
-          <el-table v-loading="loading" :data="settlements" empty-text="暂无结算单，平台生成结算单后出现在这里">
+          <el-table v-loading="loading" :data="settlements">
+            <template #empty>
+              <el-empty description="暂无结算单，平台生成结算单后出现在这里">
+                <el-button type="primary" @click="load">刷新财务</el-button>
+              </el-empty>
+            </template>
             <el-table-column prop="id" label="结算ID" width="90" />
             <el-table-column label="周期" min-width="220">
               <template #default="{ row }">{{ formatDate(row.settlement_period_start) }} - {{ formatDate(row.settlement_period_end) }}</template>
@@ -288,6 +327,7 @@ import { exportRowsToXlsx } from '../../utils/xlsx'
 const router = useRouter()
 const loading = ref(false)
 const activeTab = ref('income')
+const filterOpen = ref(['filters'])
 const orders = ref([])
 const refunds = ref([])
 const stores = ref([])
@@ -358,40 +398,6 @@ const primaryMetrics = computed(() => [
     value: formatMoney(netIncome.value),
     hint: '确认实收 - 已记录退款',
     tone: 'success'
-  }
-])
-const financeLanes = computed(() => [
-  {
-    key: 'today',
-    label: '今日核账',
-    title: formatMoney(netIncome.value),
-    hint: `净实收；${unconfirmedOrders.value.length} 笔待确认收款`,
-    tone: unconfirmedOrders.value.length ? 'warning' : 'success',
-    go: setTodayReconcile
-  },
-  {
-    key: 'exception',
-    label: '异常核对',
-    title: `${exceptionOrders.value.length} 笔`,
-    hint: exceptionOrders.value.length ? '待支付、待确认、退款或待结算需要复核' : '当前筛选范围无异常',
-    tone: exceptionOrders.value.length ? 'warning' : 'muted',
-    go: setExceptionReconcile
-  },
-  {
-    key: 'export',
-    label: '导出明细',
-    title: `${filteredPaidOrders.value.length} 笔`,
-    hint: '导出当前筛选范围收入明细，便于每日留档',
-    tone: 'primary',
-    go: exportIncomeXlsx
-  },
-  {
-    key: 'settlement',
-    label: '结算参考',
-    title: formatMoney(settlementSummary.value?.pending_net_amount),
-    hint: `${pendingSettlementOrders.value.length} 笔订单待进入结算`,
-    tone: pendingSettlementOrders.value.length ? 'warning' : 'muted',
-    go: setSettlementReference
   }
 ])
 const reconcileShortcuts = computed(() => [
@@ -483,16 +489,6 @@ function setTodayReconcile() {
   applyPeriodMode()
   filters.status = ''
   activeTab.value = unconfirmedOrders.value.length ? 'exception' : 'income'
-}
-
-function setExceptionReconcile() {
-  activeTab.value = 'exception'
-  filters.status = ''
-}
-
-function setSettlementReference() {
-  activeTab.value = 'settlement'
-  filters.status = ''
 }
 
 const applyPeriodMode = () => {
@@ -718,15 +714,19 @@ onMounted(() => {
   display: grid;
   gap: 16px;
 }
+.page-crumb { display: flex; gap: 8px; align-items: center; color: #94a3b8; font-size: 12px; }
+.page-crumb i { font-style: normal; color: #cbd5e1; }
+.page-crumb .current { color: #0f172a; font-weight: 600; }
+.filter-note { margin: 0 0 12px; color: #64748b; font-size: 13px; line-height: 1.6; }
+.filter-bar :deep(.el-date-editor) { width: 360px; flex: none; }
 
 .reconcile-focus {
   display: grid;
   gap: 16px;
-  padding: 18px 20px;
+  padding: 20px;
   border: 1px solid #dbeafe;
-  border-radius: 24px;
+  border-radius: 16px;
   background: #ffffff;
-  box-shadow: 0 16px 40px rgba(15, 39, 71, 0.08);
 }
 
 .focus-head {
@@ -738,30 +738,20 @@ onMounted(() => {
 
 .focus-head span,
 .focus-head strong,
-.focus-head p,
-.focus-metric span,
-.focus-metric strong,
-.focus-metric small,
-.finance-lane span,
-.finance-lane strong,
-.finance-lane small,
-.queue-card span,
-.queue-card strong,
-.queue-card small {
+.focus-head p {
   display: block;
 }
 
 .focus-head span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  font-weight: 600;
 }
 
 .focus-head strong {
   margin-top: 6px;
   color: #0f2747;
-  font-size: 24px;
+  font-size: 20px;
   line-height: 1.25;
 }
 
@@ -775,197 +765,8 @@ onMounted(() => {
 .focus-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 12px;
   justify-content: flex-end;
-}
-
-.finance-lanes {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.finance-lane {
-  min-height: 112px;
-  padding: 15px;
-  text-align: left;
-  cursor: pointer;
-  border: 1px solid #dbeafe;
-  border-radius: 16px;
-  background: #f8fbff;
-  transition: 0.2s ease;
-}
-
-.finance-lane:hover {
-  transform: translateY(-1px);
-  border-color: #93c5fd;
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08);
-}
-
-.finance-lane span {
-  color: #2563eb;
-  font-size: 12px;
-  font-weight: 900;
-}
-
-.finance-lane strong {
-  margin: 8px 0 6px;
-  color: #0f2747;
-  font-size: 22px;
-  line-height: 1.15;
-}
-
-.finance-lane small {
-  color: #64748b;
-  line-height: 1.45;
-}
-
-.finance-lane.success {
-  border-color: #bbf7d0;
-  background: #ecfdf5;
-}
-
-.finance-lane.warning {
-  border-color: #fed7aa;
-  background: #fff7ed;
-}
-
-.finance-lane.primary {
-  border-color: #bfdbfe;
-  background: #eff6ff;
-}
-
-.finance-lane.muted {
-  opacity: 0.84;
-}
-
-.finance-more {
-  border: 1px solid #dbeafe;
-  border-radius: 14px;
-  overflow: hidden;
-  background: #ffffff;
-}
-
-.focus-metrics {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.focus-metric {
-  min-height: 104px;
-  padding: 15px;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  background: #f8fafc;
-}
-
-.focus-metric span,
-.queue-card span {
-  color: #64748b;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.focus-metric strong,
-.queue-card strong {
-  margin: 8px 0 5px;
-  color: #0f172a;
-  font-size: 22px;
-  line-height: 1.15;
-}
-
-.focus-metric small,
-.queue-card small {
-  color: #64748b;
-  line-height: 1.45;
-}
-
-.focus-metric.primary,
-.queue-card.primary {
-  border-color: #bfdbfe;
-  background: #eff6ff;
-}
-
-.focus-metric.success,
-.queue-card.success {
-  border-color: #bbf7d0;
-  background: #ecfdf5;
-}
-
-.focus-metric.warning,
-.queue-card.warning {
-  border-color: #fed7aa;
-  background: #fff7ed;
-}
-
-.focus-metric.danger,
-.queue-card.danger {
-  border-color: #fecaca;
-  background: #fef2f2;
-}
-
-.focus-metric.muted,
-.queue-card.muted {
-  opacity: 0.82;
-}
-
-.focus-queue {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.queue-card {
-  min-height: 96px;
-  padding: 14px;
-  text-align: left;
-  cursor: pointer;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  background: #f8fafc;
-  transition: 0.2s ease;
-}
-
-.queue-card:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08);
-}
-
-.filters-row {
-  display: grid;
-  grid-template-columns: minmax(280px, 1.4fr) repeat(3, minmax(150px, 1fr)) auto auto;
-  gap: 10px;
-  align-items: center;
-}
-
-.settlement-summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.settlement-summary div {
-  min-height: 92px;
-  padding: 14px;
-  border: 1px solid #dce8f5;
-  border-radius: 16px;
-  background: linear-gradient(135deg, #f8fbff, #eef7ff);
-}
-
-.settlement-summary span,
-.settlement-summary small {
-  display: block;
-  color: #64748b;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.settlement-summary strong {
-  display: block;
-  margin: 8px 0 4px;
-  color: #0f172a;
-  font-size: 22px;
 }
 
 .refund-ledger-alert {
@@ -987,19 +788,6 @@ onMounted(() => {
 }
 
 @media (max-width: 1280px) {
-  .finance-lanes,
-  .focus-queue {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .focus-metrics {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .filters-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .focus-head {
     align-items: flex-start;
     flex-direction: column;
@@ -1007,16 +795,6 @@ onMounted(() => {
 
   .focus-actions {
     justify-content: flex-start;
-  }
-}
-
-@media (max-width: 900px) {
-  .finance-lanes,
-  .focus-metrics,
-  .focus-queue,
-  .settlement-summary,
-  .filters-row {
-    grid-template-columns: 1fr;
   }
 }
 </style>
