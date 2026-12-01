@@ -1,18 +1,15 @@
 <template>
   <div class="finance-page">
-    <PageHero
-      eyebrow="ORDER EXCEPTIONS"
-      title="异常中心"
-      description="集中处理高风险与待核对订单：已付款待核对、支付失败、待接单、退款售后与待结算。处理建议仅作提示，退款与跟进仍走原有流程。"
-      compact
-    >
+    <PageHeader description="集中处理高风险与待核对订单：已付款待核对、支付失败、待接单、退款售后与待结算。处理建议仅作提示，退款与跟进仍走原有流程。">
       <template #actions>
         <el-button plain @click="goSubscriptionRevenue">订阅营收管理</el-button>
         <el-button type="primary" :loading="loading" @click="load">刷新</el-button>
       </template>
-    </PageHero>
+    </PageHeader>
 
-    <section class="exception-strip">
+    <el-skeleton v-if="loading && !exceptionOrders.length" :rows="6" animated class="page-skeleton" />
+    <template v-else>
+    <section class="chip-strip">
       <button
         v-for="item in exceptionQuickFilters"
         :key="item.value || 'all'"
@@ -26,8 +23,12 @@
       </button>
     </section>
 
-<DataPanel title="筛选条件" description="按时间、关键词、订单类型和状态查看平台订单财务。">
-      <div class="filters-row">
+    <el-collapse v-model="filtersOpen" class="filter-collapse">
+      <el-collapse-item name="filters">
+        <template #title>
+          <span class="filter-collapse-title">筛选条件<small>按时间、关键词、订单类型和状态查看平台订单财务。</small></span>
+        </template>
+      <div class="filter-bar">
         <el-date-picker
           v-model="filters.dateRange"
           type="daterange"
@@ -63,7 +64,8 @@
         </el-select>
         <el-button @click="resetFilters">重置</el-button>
       </div>
-    </DataPanel>
+      </el-collapse-item>
+    </el-collapse>
 
     <DataPanel title="异常订单" description="按风险优先展示；筛选条件与订单财务页共用同一份订单数据。">
       <el-table :data="exceptionOrders" empty-text="暂无异常订单">
@@ -97,7 +99,7 @@
                   <el-table-column label="创建时间" min-width="170">
                     <template #default="{ row }">{{ formatTime(row.created_at) }}</template>
                   </el-table-column>
-                  <el-table-column label="操作" width="210" fixed="right">
+                  <el-table-column label="操作" width="170" fixed="right">
                     <template #default="{ row }">
                       <div class="table-actions">
                         <el-button size="small" type="primary" plain :disabled="!merchantID(row)" @click="createExceptionFollowUp(row)">跟进</el-button>
@@ -107,6 +109,7 @@
                   </el-table-column>
                 </el-table>
     </DataPanel>
+    </template>
 
     <el-dialog v-model="refundDialogVisible" title="订单售后退款" width="520px">
       <el-alert
@@ -145,10 +148,10 @@
 </template>
 
 <script setup>
-import { onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useOrders } from './useOrders.js'
 import DataPanel from '../../components/design/DataPanel.vue'
-import PageHero from '../../components/design/PageHero.vue'
+import PageHeader from '../../components/design/PageHeader.vue'
 
 const {
   loading, refundDialogVisible, refundSaving, refundOrder, refundableAmount,
@@ -157,6 +160,9 @@ const {
   merchantID, createExceptionFollowUp, canRefund, openRefund, submitRefund,
   goSubscriptionRevenue, formatMoney, formatTime, statusLabel, statusType
 } = useOrders()
+
+// 筛选栏默认展开，可折叠（共用 .filter-collapse）。
+const filtersOpen = ref(['filters'])
 
 onMounted(() => {
   load()

@@ -1,20 +1,16 @@
 <template>
   <div class="finance-page">
-  <div class="finance-page">
-    <PageHero
-      eyebrow="PLATFORM FINANCE"
-      title="订单财务"
-      description="统一审查平台订阅收入、顾客扫码交易流水、支付记录和退款售后记录。订阅确认到账统一进入订阅营收管理处理，避免和顾客订单混在一起。"
-      compact
-    >
+    <PageHeader description="统一审查平台订阅收入、顾客扫码交易流水、支付记录和退款售后记录。订阅确认到账统一进入订阅营收管理处理，避免和顾客订单混在一起。">
       <template #actions>
         <el-button plain @click="goSubscriptionRevenue">订阅营收管理</el-button>
         <el-button v-if="auth.hasPermission('customer_contact_view')" plain :loading="loading" @click="toggleCustomerContact">{{ includeContact ? '隐藏完整联系方式' : '查看完整联系方式' }}</el-button>
         <el-button v-if="auth.hasPermission('customer_order_export')" plain :loading="exporting" @click="exportOrdersXlsx">导出订单 XLSX</el-button>
         <el-button type="primary" :loading="loading" @click="load">刷新</el-button>
       </template>
-    </PageHero>
+    </PageHeader>
 
+    <el-skeleton v-if="loading && !filteredOrders.length && !pendingSubscriptionOrders.length" :rows="6" animated class="page-skeleton" />
+    <template v-else>
     <section class="tips-grid">
       <ActionCard
         label="资金口径"
@@ -36,8 +32,12 @@
       />
     </section>
 
-    <DataPanel title="筛选条件" description="按时间、关键词、订单类型和状态查看平台订单财务。">
-      <div class="filters-row">
+    <el-collapse v-model="filtersOpen" class="filter-collapse">
+      <el-collapse-item name="filters">
+        <template #title>
+          <span class="filter-collapse-title">筛选条件<small>按时间、关键词、订单类型和状态查看平台订单财务。</small></span>
+        </template>
+      <div class="filter-bar">
         <el-date-picker
           v-model="filters.dateRange"
           type="daterange"
@@ -73,16 +73,33 @@
         </el-select>
         <el-button @click="resetFilters">重置</el-button>
       </div>
-    </DataPanel>
+      </el-collapse-item>
+    </el-collapse>
 
-    <section class="metric-grid">
-      <MetricCard label="平台订阅收入" :value="formatMoney(platformSubscriptionIncome)" hint="商家月付/年付已支付订单。" tone="primary" />
-      <MetricCard label="顾客交易流水" :value="formatMoney(customerTradeIncome)" hint="顾客扫码点单已支付金额。" tone="success" />
-      <MetricCard label="售后退款" :value="formatMoney(totalRefunded)" hint="系统记录的退款金额。" tone="warning" />
-      <MetricCard label="顾客交易净额" :value="formatMoney(customerTradeNet)" hint="交易流水减退款，用于商家结算参考。" tone="cyan" />
+    <section class="summary-strip">
+      <div class="summary-strip__item summary-strip__item--hero">
+        <div class="summary-strip__label">平台订阅收入</div>
+        <strong class="summary-strip__value">{{ formatMoney(platformSubscriptionIncome) }}</strong>
+        <p class="summary-strip__hint">商家月付/年付已支付订单。</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">顾客交易流水</div>
+        <strong class="summary-strip__value">{{ formatMoney(customerTradeIncome) }}</strong>
+        <p class="summary-strip__hint">顾客扫码点单已支付金额。</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">售后退款</div>
+        <strong class="summary-strip__value">{{ formatMoney(totalRefunded) }}</strong>
+        <p class="summary-strip__hint">系统记录的退款金额。</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">顾客交易净额</div>
+        <strong class="summary-strip__value">{{ formatMoney(customerTradeNet) }}</strong>
+        <p class="summary-strip__hint">交易流水减退款，用于商家结算参考。</p>
+      </div>
     </section>
 
-    <section class="exception-strip">
+    <section class="chip-strip">
       <button
         v-for="item in exceptionQuickFilters"
         :key="item.value || 'all'"
@@ -124,7 +141,7 @@
             <el-table-column label="创建时间" min-width="170">
               <template #default="{ row }">{{ formatTime(row.created_at) }}</template>
             </el-table-column>
-            <el-table-column label="操作" width="150" fixed="right">
+            <el-table-column label="操作" width="160" fixed="right">
               <template #default="{ row }">
                 <el-button
                   size="small"
@@ -173,7 +190,7 @@
             <el-table-column label="支付时间" min-width="170">
               <template #default="{ row }">{{ formatTime(row.paid_at) }}</template>
             </el-table-column>
-            <el-table-column label="操作" width="210" fixed="right">
+            <el-table-column label="操作" width="170" fixed="right">
               <template #default="{ row }">
                 <div class="table-actions">
                   <el-button
@@ -217,7 +234,7 @@
             <el-table-column label="创建时间" min-width="170">
               <template #default="{ row }">{{ formatTime(row.created_at) }}</template>
             </el-table-column>
-            <el-table-column label="售后" width="120" fixed="right">
+            <el-table-column label="售后" width="160" fixed="right">
               <template #default="{ row }">
                 <el-button size="small" :disabled="!canRefund(row.order || {})" @click="openRefund(row.order)">退款</el-button>
               </template>
@@ -251,6 +268,7 @@
         </el-tab-pane>
       </el-tabs>
     </DataPanel>
+    </template>
 
     <el-dialog v-model="refundDialogVisible" title="订单售后退款" width="520px">
       <el-alert
@@ -286,16 +304,14 @@
       </template>
     </el-dialog>
   </div>
-  </div>
 </template>
 
 <script setup>
-import { onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useOrders } from './useOrders.js'
 import ActionCard from '../../components/design/ActionCard.vue'
 import DataPanel from '../../components/design/DataPanel.vue'
-import MetricCard from '../../components/design/MetricCard.vue'
-import PageHero from '../../components/design/PageHero.vue'
+import PageHeader from '../../components/design/PageHeader.vue'
 import { refundRecordStatusLabel, refundRecordStatusType } from '../../utils/refundReview'
 
 const {
@@ -310,6 +326,9 @@ const {
   orderTypeLabel, statusLabel, statusType, paymentStatusLabel,
   paymentStatusType, paymentChannelLabel, refundLabel, refundType
 } = useOrders()
+
+// 筛选栏默认展开，可折叠（共用 .filter-collapse）。
+const filtersOpen = ref(['filters'])
 
 onMounted(() => {
   load()
