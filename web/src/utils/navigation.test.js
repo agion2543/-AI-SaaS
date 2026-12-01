@@ -87,6 +87,7 @@ test('H5 AI page stays under home while product management selects the third tab
   assert.equal(getMerchantMobileActiveTab('/m/merchant/mine'), 3)
   assert.equal(getMerchantMobileActiveTab('/m/merchant/settings'), 3)
   assert.equal(getMerchantMobileActiveTab('/m/merchant/subscription'), 3)
+  assert.equal(getMerchantMobileActiveTab('/m/merchant/tickets'), 3)
 })
 
 test('affected PC and H5 routes remain declared', () => {

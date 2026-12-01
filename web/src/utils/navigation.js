@@ -46,7 +46,9 @@ export const getMerchantMobileActiveTab = (path) => {
   if (
     isWithinRoute(pathname, '/m/merchant/mine') ||
     isWithinRoute(pathname, '/m/merchant/settings') ||
-    isWithinRoute(pathname, '/m/merchant/subscription')
+    isWithinRoute(pathname, '/m/merchant/subscription') ||
+    // Tickets entry lives on the Mine page, so the tickets page highlights 我的.
+    isWithinRoute(pathname, '/m/merchant/tickets')
   ) return 3
 
   // Keep a visible selection for future secondary merchant pages.
