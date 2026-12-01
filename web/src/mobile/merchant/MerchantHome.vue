@@ -55,8 +55,11 @@
           <span class="stats-scope">快捷参考</span>
         </div>
         <p class="stats-note">按商家全部门店当前读取的最多 20 笔订单记录汇总（非全量）；订单数按创建时间，收款按付款确认时间统计且未扣退款；不含外部团购平台订单与核销数据。</p>
-        <div v-if="orderSummaryStatus === 'loading'" class="order-summary-state" role="status">
-          <van-loading size="18px">正在加载订单摘要…</van-loading>
+        <div v-if="orderSummaryStatus === 'loading'" class="skeleton-grid" role="status" aria-label="正在加载订单摘要">
+          <div class="motion-skeleton skeleton-bar"></div>
+          <div class="motion-skeleton skeleton-bar"></div>
+          <div class="motion-skeleton skeleton-bar"></div>
+          <div class="motion-skeleton skeleton-bar"></div>
         </div>
         <div v-else-if="orderSummaryStatus === 'error'" class="order-summary-state order-summary-error" role="alert">
           <span>订单摘要加载失败，暂时无法确认统计数据。</span>
@@ -71,7 +74,7 @@
           </van-grid-item>
           <van-grid-item>
             <div class="stat-item">
-              <div class="stat-value text-primary">{{ stats.todayRevenue }}</div>
+              <div class="stat-value text-primary">{{ formatCents(stats.todayRevenue) }}</div>
               <div class="stat-label">今日确认收款</div>
             </div>
           </van-grid-item>
@@ -121,11 +124,12 @@
             <van-empty description="暂无待处理订单" />
           </div>
           <van-card
-            v-for="order in pendingOrders"
+            v-for="(order, index) in pendingOrders"
             :key="order.id"
             :title="`订单号: ${order.order_no}`"
             :desc="`${order.items?.length || 0} 件商品`"
-            class="order-card"
+            class="order-card motion-stagger-item"
+            :style="{ '--motion-i': Math.min(index, 5) }"
             @click="viewOrder(order.id)"
           >
             <template #tags>
@@ -165,8 +169,9 @@
             </template>
           </van-card>
         </van-list>
-        <div v-else-if="orderSummaryStatus === 'loading'" class="pending-order-state" role="status">
-          正在加载待处理订单…
+        <div v-else-if="orderSummaryStatus === 'loading'" class="skeleton-list" role="status" aria-label="正在加载待处理订单">
+          <div class="motion-skeleton skeleton-row"></div>
+          <div class="motion-skeleton skeleton-row"></div>
         </div>
         <div v-else class="pending-order-state" role="alert">
           订单加载失败，无法确认是否有待处理订单。
@@ -186,8 +191,9 @@
       <!-- 本月订单与收款概览 -->
       <div class="overview-section">
         <div class="section-title">本月订单与收款</div>
-        <div v-if="orderSummaryStatus === 'loading'" class="order-summary-state" role="status">
-          正在加载本月订单与收款…
+        <div v-if="orderSummaryStatus === 'loading'" class="skeleton-grid" role="status" aria-label="正在加载本月订单与收款">
+          <div class="motion-skeleton skeleton-bar"></div>
+          <div class="motion-skeleton skeleton-bar"></div>
         </div>
         <div v-else-if="orderSummaryStatus === 'error'" class="order-summary-state order-summary-error" role="alert">
           订单摘要加载失败，请点击上方重试。
@@ -201,7 +207,7 @@
           </van-grid-item>
           <van-grid-item>
             <div class="overview-card">
-              <div class="overview-value text-primary">{{ stats.monthRevenue }}</div>
+              <div class="overview-value text-primary">{{ formatCents(stats.monthRevenue) }}</div>
               <div class="overview-label">本月确认收款</div>
             </div>
           </van-grid-item>
@@ -241,6 +247,7 @@ import {
 } from '@/api/modules'
 import { mobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
 import { formatCents } from '@/utils/productPricing'
+import { animateCountUp } from '@/utils/countUp'
 
 const router = useRouter()
 
@@ -251,11 +258,11 @@ const orders = ref([])
 const orderSummaryStatus = ref('loading')
 const stats = ref({
   todayOrders: 0,
-  todayRevenue: '0.00',
+  todayRevenue: 0,
   pendingOrders: 0,
   refundRequests: 0,
   monthOrders: 0,
-  monthRevenue: '0.00',
+  monthRevenue: 0,
   totalProducts: 0
 })
 const showRejectDialog = ref(false)
@@ -277,6 +284,22 @@ const canWrite = computed(() => mobileSubscriptionActions(subscriptionState.valu
 const pendingOrders = computed(() => {
   return orders.value.filter(o => ['pending', 'failed', 'payment_confirming', 'submitted', 'received'].includes(o.status)).slice(0, 5)
 })
+
+// Count Up：六个看板数字 300ms 内从当前值滚动到新值（Ease Out）。
+// 刷新（接单/确认收款后重算）也一样滚动；减少动态设置时 animateCountUp 直接跳到目标值。
+const statCancelFns = []
+function animateStatsTo(targets) {
+  statCancelFns.forEach((cancel) => cancel())
+  statCancelFns.length = 0
+  for (const [key, target] of Object.entries(targets)) {
+    const from = Number(stats.value[key]) || 0
+    statCancelFns.push(animateCountUp({
+      from,
+      to: target,
+      onUpdate: (value) => { stats.value[key] = Math.round(value) }
+    }))
+  }
+}
 const isConfirmedPaid = (order) => Boolean(order?.paid_at) && Number(order.total_amount ?? order.amount ?? 0) > 0
 
 function getOrderType(status) {
@@ -419,12 +442,7 @@ async function loadOrders() {
       }
     })
 
-    stats.value.todayOrders = todayOrders
-    stats.value.todayRevenue = formatCents(todayRevenue)
-    stats.value.pendingOrders = pendingOrders
-    stats.value.refundRequests = refundRequests
-    stats.value.monthOrders = monthOrders
-    stats.value.monthRevenue = formatCents(monthRevenue)
+    animateStatsTo({ todayOrders, todayRevenue, pendingOrders, refundRequests, monthOrders, monthRevenue })
     orderSummaryStatus.value = 'ready'
   } catch (e) {
     console.error('加载订单失败:', e)
@@ -497,6 +515,12 @@ onMounted(async () => {
 .group-buy-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; margin-top: 12px; padding: 12px 0 0; border: 0; border-top: 1px solid #eef2f3; background: none; color: #646566; font-size: 12px; line-height: 1.5; text-align: left; cursor: pointer; }
 .order-summary-state, .pending-order-state { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px 8px; color: #969799; font-size: 12px; line-height: 1.5; text-align: center; }
 .order-summary-error { flex-wrap: wrap; color: #b44b3d; }
+
+/* 骨架屏占位：与对应内容同尺寸，Shimmer 高光在 mobile.css 的 .motion-skeleton 里。 */
+.skeleton-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.skeleton-bar { height: 56px; }
+.skeleton-list { display: grid; gap: 12px; }
+.skeleton-row { height: 88px; }
 
 .stat-item {
   text-align: center;
