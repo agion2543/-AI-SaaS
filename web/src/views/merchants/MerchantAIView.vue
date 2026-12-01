@@ -1,23 +1,27 @@
 <template>
   <div class="ai-page">
-    <section class="ai-cockpit">
-      <div class="cockpit-copy">
-        <div class="eyebrow">AI OPERATING COPILOT</div>
-        <h1>AI 生成工具</h1>
-        <p>
-          只做两件事：生成裂变海报草稿和短视频脚本。
-          经营效果（每日总结、商品体检、复盘、建议执行）统一在经营看板查看，本页不再另算一份数。
-        </p>
-        <div class="cockpit-actions">
-          <el-button class="ghost-button" @click="load">刷新分析</el-button>
+    <section class="page-card page-head">
+      <nav class="page-crumb" aria-label="面包屑">
+        <span>商家工作台</span><i>/</i><span>活动与效果报告</span><i>/</i><span class="current">AI 经营分析</span>
+      </nav>
+      <div class="page-head-main">
+        <div>
+          <h1>AI 经营分析</h1>
+          <p>
+            只做两件事：生成裂变海报草稿和短视频脚本。
+            经营效果（每日总结、商品体检、复盘、建议执行）统一在经营看板查看，本页不再另算一份数。
+          </p>
+        </div>
+        <div class="head-actions">
+          <el-button plain @click="load">刷新分析</el-button>
           <el-button type="primary" :disabled="!canUseAI" :loading="copyLoading" @click="generateMarketingCopy('referral_poster')">生成海报草稿</el-button>
-          <el-button type="success" :disabled="!canUseAI" :loading="videoLoading" @click="generateVideoScript">生成短视频脚本</el-button>
+          <el-button plain :disabled="!canUseAI" :loading="videoLoading" @click="generateVideoScript">生成短视频脚本</el-button>
         </div>
       </div>
 
-      <div class="quota-orb" :class="quotaStatus">
+      <div class="quota-strip" :class="quotaStatus">
         <span>今日 AI 可用额度</span>
-        <strong>{{ aiQuota.remaining ?? 0 }}</strong>
+        <strong>{{ animatedQuota }}</strong>
         <small>/ {{ aiQuota.limit ?? 0 }} 次</small>
         <div class="quota-progress"><i :style="{ width: quotaPercent + '%' }"></i></div>
         <p>{{ quotaHint }}</p>
@@ -51,7 +55,6 @@
 
     <section class="effect-strip">
       <div>
-        <span>EFFECT DASHBOARD</span>
         <strong>经营效果去经营看板看</strong>
         <p>每日总结、活动复盘、商品体检、沉睡顾客和建议执行都在经营看板，本页只做生成工具，不再另算一份数。</p>
       </div>
@@ -68,7 +71,6 @@
         <div class="panel-card generator-card">
           <div class="section-head">
             <div>
-              <div class="eyebrow dark">{{ studioConfig.eyebrow }}</div>
               <h2>{{ studioConfig.title }}</h2>
               <p>{{ studioConfig.description }}</p>
             </div>
@@ -111,7 +113,6 @@
         <div class="panel-card result-card">
           <div class="section-head compact">
             <div>
-              <div class="eyebrow dark">AI OUTPUT</div>
               <h2>生成结果</h2>
             </div>
             <el-tag v-if="aiResult.provider">{{ aiResult.fallback ? '模板兜底' : aiResult.provider }}</el-tag>
@@ -122,7 +123,7 @@
             <span>预估成本：{{ formatCost(aiResult.estimated_cost_cents) }}</span>
           </div>
           <div v-if="structuredOutput.length" class="structured-output">
-            <article v-for="item in structuredOutput" :key="item.key">
+            <article v-for="(item, index) in structuredOutput" :key="item.key" class="stagger-item" :style="{ '--stagger-delay': Math.min(index, 4) * 50 + 'ms' }">
               <span>{{ item.label }}</span>
               <strong>{{ item.title }}</strong>
               <p>{{ item.text }}</p>
@@ -137,16 +138,22 @@
             <pre>{{ aiResult.content }}</pre>
             <div class="inline-actions">
               <el-button type="primary" @click="copyText(aiResult.content)">{{ studioConfig.copyAction }}</el-button>
-              <el-button v-if="studioConfig.showPromotionActions" type="success" :loading="generating" @click="createPromotionFromAI">一键生成活动草稿</el-button>
+              <el-button v-if="studioConfig.showPromotionActions" plain :loading="generating" @click="createPromotionFromAI">一键生成活动草稿</el-button>
               <el-button v-if="studioConfig.showPromotionActions" plain @click="prefillPromotionFromStructured()">填入活动表单</el-button>
               <el-button v-if="studioConfig.showShareActions" plain @click="prefillShareFromStructured()">填入海报设置</el-button>
               <el-button v-if="studioConfig.showSocialPack" @click="copySocialPack(aiResult.content)">复制朋友圈素材</el-button>
               <el-button v-if="studioConfig.showCouponLink" @click="router.push('/merchant/coupons')">查看券包核销</el-button>
             </div>
           </div>
+          <div v-else-if="copyLoading" class="sk-list">
+            <div class="sk sk-line"></div>
+            <div class="sk sk-line"></div>
+            <div class="sk sk-line"></div>
+          </div>
           <div v-else class="empty-result">
             <strong>等待生成 AI 方案</strong>
             <p>选择场景后，系统会结合经营数据生成一份可执行的营销动作。</p>
+            <el-button type="primary" :disabled="!canUseAI" :loading="copyLoading" @click="generateMarketingCopy()">生成裂变方案</el-button>
           </div>
         </div>
       </div>
@@ -156,7 +163,6 @@
       <div class="panel-card video-card">
         <div class="section-head">
           <div>
-            <div class="eyebrow dark">SHORT VIDEO SCRIPT</div>
             <h2>AI 短视频营销脚本</h2>
             <p>生成手机就能拍的短视频脚本，适合抖音、视频号、小红书和快手。</p>
           </div>
@@ -192,7 +198,6 @@
       <div class="panel-card">
         <div class="section-head compact">
           <div>
-            <div class="eyebrow dark">VIDEO RESULT</div>
             <h2>短视频脚本结果</h2>
           </div>
         </div>
@@ -209,9 +214,15 @@
             <el-button @click="router.push('/merchant/share/settings')">去裂变海报</el-button>
           </div>
         </div>
+        <div v-else-if="videoLoading" class="sk-list">
+          <div class="sk sk-line"></div>
+          <div class="sk sk-line"></div>
+          <div class="sk sk-line"></div>
+        </div>
         <div v-else class="empty-result">
           <strong>还没有生成脚本</strong>
           <p>填写主题和卖点后，AI 会输出开头钩子、分镜、口播和发布标题。</p>
+          <el-button type="primary" :disabled="!canUseAI" :loading="videoLoading" @click="generateVideoScript">生成短视频脚本</el-button>
         </div>
       </div>
 
@@ -229,6 +240,7 @@ import {
   generateMerchantAIMarketingCopy,
   generateMerchantPromotionDraft
 } from '../../api/modules'
+import { animateCountUp } from '../../utils/countUp'
 
 const router = useRouter()
 const route = useRoute()
@@ -277,6 +289,17 @@ const quotaHint = computed(() => {
   if (quotaStatus.value === 'warning') return `已使用 ${aiQuota.value.used ?? 0} 次，接近今日额度，建议优先生成最需要落地的内容。`
   return `已使用 ${aiQuota.value.used ?? 0} 次，当前套餐今日额度正常。`
 })
+// 额度数字 Count Up 入场（300ms，复用 utils/countUp.js）。
+const animatedQuota = ref(0)
+let quotaCountUpCancel = null
+watch(() => aiQuota.value.remaining, (to) => {
+  if (quotaCountUpCancel) quotaCountUpCancel()
+  quotaCountUpCancel = animateCountUp({
+    from: 0,
+    to: Number(to || 0),
+    onUpdate: (value) => { animatedQuota.value = Math.round(value) },
+  })
+})
 const structuredOutput = computed(() => {
   if (Array.isArray(aiResult.value.structured) && aiResult.value.structured.length) {
     return aiResult.value.structured
@@ -300,7 +323,6 @@ const effectScenarioTabs = {
 }
 
 const studioConfig = computed(() => ({
-  eyebrow: 'AI REFERRAL STUDIO',
   title: 'AI 裂变海报方案',
   description: '围绕分享海报、好友券和复购奖励生成可编辑文案，方便回填到裂变设置。',
   scenarioLabel: '裂变场景',
@@ -717,177 +739,47 @@ watch(() => route.query.scenario, (scenario) => {
 
 <style scoped>
 .ai-page {
-  width: min(100%, 1680px);
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  width: min(100%, 1440px);
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
 }
+.ai-page :deep(.el-button) { transition: transform 150ms var(--motion-ease); }
+.ai-page :deep(.el-button:active) { transform: scale(0.98); }
 
-.ai-cockpit {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 330px;
-  gap: 24px;
-  min-height: 260px;
-  padding: 30px;
-  overflow: hidden;
-  border: 1px solid rgba(147, 197, 253, 0.34);
-  border-radius: 32px;
-  background:
-    radial-gradient(circle at 72% 16%, rgba(56, 189, 248, 0.42), transparent 28%),
-    radial-gradient(circle at 8% 88%, rgba(37, 99, 235, 0.35), transparent 32%),
-    linear-gradient(135deg, #061a33 0%, #0f4da8 56%, #06b6d4 100%);
-  box-shadow: 0 28px 70px rgba(15, 39, 71, 0.18);
-  color: #fff;
-}
-
-.ai-cockpit::after {
-  content: "";
-  position: absolute;
-  inset: 18px;
-  border-radius: 26px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  pointer-events: none;
-}
-
-.cockpit-copy,
-.quota-orb {
-  position: relative;
-  z-index: 1;
-}
-
-.cockpit-copy {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  max-width: 840px;
-}
-
-.eyebrow {
-  color: #a7f3d0;
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-}
-
-.eyebrow.dark {
-  color: #2563eb;
-}
-
-.cockpit-copy h1 {
-  margin: 12px 0;
-  font-size: clamp(32px, 4vw, 54px);
-  line-height: 1.05;
-  letter-spacing: -0.06em;
-}
-
-.cockpit-copy p {
-  max-width: 760px;
-  margin: 0;
-  color: rgba(255, 255, 255, 0.78);
-  font-size: 16px;
-  line-height: 1.9;
-}
-
-.cockpit-actions,
+.page-card { padding: 20px; border: 1px solid #dce8f5; border-radius: 16px; background: #fff; }
+.page-head { display: grid; gap: 12px; }
+.page-crumb { display: flex; gap: 8px; align-items: center; color: #94a3b8; font-size: 12px; }
+.page-crumb i { font-style: normal; color: #cbd5e1; }
+.page-crumb .current { color: #0f172a; font-weight: 600; }
+.page-head-main { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.page-head h1 { margin: 0; font-size: 20px; font-weight: 600; }
+.page-head p { margin: 8px 0 0; color: #64748b; font-size: 13px; line-height: 1.6; }
+.head-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: flex-end; }
+.quota-strip { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 16px; border-top: 1px solid #e2e8f0; }
+.quota-strip span { color: #64748b; font-size: 13px; }
+.quota-strip strong { font-size: 28px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.quota-strip small { color: #2563eb; font-weight: 600; }
+.quota-strip p { margin: 0; color: #64748b; font-size: 13px; }
+.quota-strip.warning strong { color: #b45309; }
+.quota-strip.exhausted strong { color: #b91c1c; }
+.quota-progress { flex: 1; min-width: 120px; height: 8px; overflow: hidden; border-radius: 999px; background: #e2e8f0; }
+.quota-progress i { display: block; height: 100%; border-radius: inherit; background: #2563eb; }
+.quota-strip.warning .quota-progress i { background: #f59e0b; }
+.quota-strip.exhausted .quota-progress i { background: #ef4444; }
 .form-actions,
-.inline-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.cockpit-actions {
-  margin-top: 24px;
-}
-
-.ghost-button {
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.38);
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.quota-orb {
-  align-self: stretch;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  border-radius: 28px;
-  padding: 24px;
-  background: rgba(255, 255, 255, 0.92);
-  color: #0f172a;
-  box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.08);
-}
-
-.quota-orb span,
-.metric-card span,
-.poster-card span,
-.action-card span {
-  color: #64748b;
-  font-size: 13px;
-}
-
-.quota-orb strong {
-  margin-top: 8px;
-  font-size: 64px;
-  line-height: 0.95;
-  letter-spacing: -0.07em;
-}
-
-.quota-orb small {
-  margin-top: 6px;
-  color: #2563eb;
-  font-weight: 800;
-}
-
-.quota-orb p {
-  margin: 12px 0 0;
-  color: #64748b;
-}
-
-.quota-orb.warning {
-  border: 1px solid #f59e0b;
-  background: #fffbeb;
-}
-
-.quota-orb.exhausted {
-  border: 1px solid #fecaca;
-  background: #fff1f2;
-}
-
-.quota-progress {
-  height: 8px;
-  margin-top: 14px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: #e2e8f0;
-}
-
-.quota-progress i {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #2563eb, #06b6d4);
-}
-
-.quota-orb.warning .quota-progress i {
-  background: linear-gradient(90deg, #f59e0b, #f97316);
-}
-
-.quota-orb.exhausted .quota-progress i {
-  background: linear-gradient(90deg, #ef4444, #f97316);
-}
+.inline-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 
 .ai-error-card {
   display: flex;
   justify-content: space-between;
   gap: 16px;
   align-items: center;
-  padding: 16px 18px;
+  padding: 16px 20px;
   border: 1px solid #fecaca;
-  border-radius: 8px;
+  border-radius: 12px;
   background: #fff7ed;
 }
 
@@ -900,13 +792,14 @@ watch(() => route.query.scenario, (scenario) => {
 .ai-error-card span {
   color: #ea580c;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 600;
 }
 
 .ai-error-card strong {
   margin-top: 6px;
   color: #0f172a;
   font-size: 18px;
+  font-weight: 600;
 }
 
 .ai-error-card p {
@@ -926,12 +819,10 @@ watch(() => route.query.scenario, (scenario) => {
   justify-content: space-between;
   gap: 16px;
   align-items: center;
-  padding: 18px 20px;
-  border: 1px solid #bfdbfe;
-  border-radius: 8px;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(14, 165, 233, 0.13), transparent 34%),
-    #eff6ff;
+  padding: 16px 20px;
+  border: 1px solid #dce8f5;
+  border-radius: 12px;
+  background: #fff;
 }
 
 .effect-strip {
@@ -939,12 +830,10 @@ watch(() => route.query.scenario, (scenario) => {
   justify-content: space-between;
   gap: 16px;
   align-items: center;
-  padding: 18px 20px;
-  border: 1px solid #bfdbfe;
-  border-radius: 8px;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(14, 165, 233, 0.13), transparent 34%),
-    #eff6ff;
+  padding: 16px 20px;
+  border: 1px solid #dce8f5;
+  border-radius: 12px;
+  background: #fff;
 }
 
 .effect-strip span,
@@ -956,13 +845,14 @@ watch(() => route.query.scenario, (scenario) => {
 .effect-strip span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 600;
 }
 
 .effect-strip strong {
   margin-top: 6px;
   color: #0f2747;
-  font-size: 20px;
+  font-size: 18px;
+  font-weight: 600;
 }
 
 .effect-strip p {
@@ -987,13 +877,14 @@ watch(() => route.query.scenario, (scenario) => {
 .scenario-context span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 600;
 }
 
 .scenario-context strong {
   margin-top: 6px;
   color: #0f2747;
-  font-size: 20px;
+  font-size: 18px;
+  font-weight: 600;
 }
 
 .scenario-context p {
@@ -1005,25 +896,24 @@ watch(() => route.query.scenario, (scenario) => {
 .metric-card,
 .panel-card {
   border: 1px solid #dce8f5;
-  border-radius: 26px;
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 18px 46px rgba(15, 39, 71, 0.07);
+  border-radius: 16px;
+  background: #fff;
 }
 
 .workbench-grid {
   display: grid;
-  gap: 18px;
+  gap: 16px;
 }
 
 .studio-row {
   display: grid;
   grid-template-columns: minmax(420px, 0.88fr) minmax(560px, 1.12fr);
-  gap: 18px;
+  gap: 16px;
   align-items: start;
 }
 
 .panel-card {
-  padding: 22px;
+  padding: 20px;
 }
 
 .assist-card {
@@ -1034,7 +924,7 @@ watch(() => route.query.scenario, (scenario) => {
   display: flex;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
 .section-head.compact {
@@ -1042,22 +932,16 @@ watch(() => route.query.scenario, (scenario) => {
 }
 
 .section-head h2 {
-  margin: 6px 0 8px;
+  margin: 0 0 8px;
   color: #0f172a;
-  font-size: 24px;
-  letter-spacing: -0.03em;
+  font-size: 18px;
+  font-weight: 600;
 }
 
 .section-head p {
   margin: 0;
   color: #64748b;
   line-height: 1.75;
-}
-
-.generator-card {
-  background:
-    radial-gradient(circle at right top, rgba(37, 99, 235, 0.08), transparent 34%),
-    #fff;
 }
 
 .form-row {
@@ -1085,13 +969,13 @@ watch(() => route.query.scenario, (scenario) => {
 }
 
 .output-meta span {
-  padding: 5px 9px;
+  padding: 4px 8px;
   border: 1px solid #dbeafe;
   border-radius: 999px;
   color: #2563eb;
   background: #eff6ff;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .output-meta.dark {
@@ -1115,7 +999,7 @@ watch(() => route.query.scenario, (scenario) => {
   min-height: 132px;
   padding: 14px;
   border: 1px solid #dbeafe;
-  border-radius: 8px;
+  border-radius: 12px;
   background: #f8fbff;
 }
 
@@ -1128,13 +1012,14 @@ watch(() => route.query.scenario, (scenario) => {
 .structured-output span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 600;
 }
 
 .structured-output strong {
   margin-top: 6px;
   color: #0f172a;
-  font-size: 17px;
+  font-size: 16px;
+  font-weight: 600;
 }
 
 .structured-output p {
@@ -1156,12 +1041,10 @@ watch(() => route.query.scenario, (scenario) => {
 
 .copy-box {
   min-height: 210px;
-  border-radius: 22px;
-  padding: 18px;
+  border-radius: 12px;
+  padding: 16px;
   color: #dbeafe;
-  background:
-    radial-gradient(circle at top right, rgba(37, 99, 235, 0.36), transparent 26%),
-    #0f172a;
+  background: #0f172a;
 }
 
 .copy-box.compact {
@@ -1185,22 +1068,40 @@ watch(() => route.query.scenario, (scenario) => {
   display: grid;
   min-height: 190px;
   place-content: center;
+  justify-items: center;
   border: 1px dashed #bfd4ef;
-  border-radius: 22px;
-  background: linear-gradient(135deg, #f8fbff, #eef6ff);
+  border-radius: 12px;
+  background: #f8fafc;
   text-align: center;
   color: #64748b;
 }
 
 .empty-result strong {
   color: #0f172a;
-  font-size: 18px;
+  font-size: 16px;
+  font-weight: 600;
 }
+
+.empty-result .el-button { margin-top: 12px; }
 
 .bottom-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
+  gap: 16px;
+}
+
+/* 骨架屏：灰底 + 高光扫过（Shimmer，1.2s）；列表入场 Stagger：淡入 + 上升 8px，300ms，50ms 错开，上限 5 个。 */
+.sk { position: relative; overflow: hidden; background: #e8edf3; border-radius: 8px; }
+.sk::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent); transform: translateX(-100%); animation: shimmer 1.2s infinite; }
+@keyframes shimmer { to { transform: translateX(100%); } }
+.sk-list { display: grid; gap: 12px; padding: 8px 0; }
+.sk-line { height: 56px; }
+.stagger-item { animation: fade-rise 300ms var(--motion-ease) both; animation-delay: var(--stagger-delay, 0ms); }
+@keyframes fade-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .stagger-item { animation: none; }
+  .sk::after { animation: none; }
+  .ai-page :deep(.el-button) { transition: none; }
 }
 
 @media (max-width: 1320px) {
@@ -1214,19 +1115,16 @@ watch(() => route.query.scenario, (scenario) => {
 }
 
 @media (max-width: 820px) {
-  .ai-cockpit,
+  .page-head-main,
   .bottom-grid,
   .form-row,
   .structured-output {
     grid-template-columns: 1fr;
   }
 
-  .ai-cockpit {
-    padding: 22px;
-  }
-
   .ai-error-card,
-  .effect-strip {
+  .effect-strip,
+  .scenario-context {
     align-items: flex-start;
     flex-direction: column;
   }
