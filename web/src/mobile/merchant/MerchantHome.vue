@@ -48,12 +48,6 @@
         />
       </van-cell-group>
 
-      <section class="activity-intro" aria-label="活动与效果概览">
-        <div class="activity-kicker">活动与效果报告</div>
-        <div class="section-title">经营与活动概览</div>
-        <p>先看系统内订单和收款摘要；外部团购跳转点击单独列示，不代表订单、付款或收入归因。</p>
-      </section>
-
       <!-- 订单统计卡片 -->
       <section class="stats-section" aria-labelledby="order-stats-title">
         <div class="stats-heading">
@@ -94,6 +88,10 @@
             </div>
           </van-grid-item>
         </van-grid>
+        <button type="button" class="group-buy-link" @click="router.push('/m/merchant/group-buy')">
+          <span>团购链接与点击 · 仅统计外部跳转，不代表订单或收入</span>
+          <van-icon name="arrow" />
+        </button>
       </section>
 
       <!-- 快捷入口 -->
@@ -104,12 +102,7 @@
           <van-grid-item icon="shop-o" text="商品" @click="$router.push('/m/merchant/products')" />
           <van-grid-item v-if="canWrite" icon="coupon-o" text="优惠券" @click="$router.push('/m/merchant/coupons')" />
           <van-grid-item icon="friends-o" text="顾客" @click="$router.push('/m/merchant/customers')" />
-        </van-grid>
-      </div>
-
-      <div v-if="canWrite" class="quick-section">
-        <div class="section-title">更多功能</div>
-        <van-grid :column="3" :gutter="10">
+          <van-grid-item icon="wap-home-o" text="门店管理" @click="$router.push('/m/merchant/stores')" />
           <van-grid-item v-if="canWrite" icon="setting-o" text="商家设置" @click="$router.push('/m/merchant/settings')" />
         </van-grid>
       </div>
@@ -215,31 +208,6 @@
         </van-grid>
       </div>
 
-      <!-- 次级外部渠道入口；仅配置官方链接和统计跳转点击，不读取平台交易 -->
-      <section class="promotion-secondary" aria-labelledby="promotion-secondary-title">
-        <div class="promotion-kicker"><van-icon name="qr" /> 外部平台跳转 · 次级入口</div>
-        <h2 id="promotion-secondary-title">团购链接与点击</h2>
-        <p class="promotion-description">按已读取的最多 100 家门店配置抖音生活服务、美团 / 大众点评官方团购链接统计外部跳转；门店超过 100 家时，首页不含其余门店。</p>
-        <div class="promotion-summary" aria-live="polite">
-          <div v-if="promotionSummary.status === 'loading'" class="promotion-summary-state">正在读取团购数据…</div>
-          <div v-else-if="promotionSummary.status === 'error'" class="promotion-summary-state">团购数据暂不可读，可进入渠道页重试</div>
-          <div v-else-if="stores.length === 0" class="promotion-summary-state">添加门店后即可配置团购入口</div>
-          <div v-else class="promotion-metrics">
-            <div class="promotion-metric">
-              <span>已配置入口</span>
-              <strong>{{ promotionSummary.configuredEntries }}<small> 个</small></strong>
-            </div>
-            <div class="promotion-metric">
-              <span>已读取门店累计跳转点击</span>
-              <strong>{{ promotionSummary.totalClicks.toLocaleString('zh-CN') }}<small> 次</small></strong>
-            </div>
-          </div>
-        </div>
-        <van-button class="promotion-button" type="primary" plain round icon="arrow" @click="router.push('/m/merchant/group-buy')">
-          管理外部团购跳转
-        </van-button>
-        <p class="promotion-disclaimer">本平台不读取团购订单、付款或核销数据；点击量不代表独立顾客数、订单、付款或收入。</p>
-      </section>
     </template>
 
     <!-- 退款弹窗 -->
@@ -269,9 +237,7 @@ import {
   fetchMerchantOrders,
   acceptMerchantOrder,
   confirmMerchantOrderPayment,
-  closeMerchantOrder,
-  fetchMerchantStores,
-  fetchMerchantGroupBuyLinks
+  closeMerchantOrder
 } from '@/api/modules'
 import { mobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
 import { formatCents } from '@/utils/productPricing'
@@ -283,9 +249,6 @@ const merchantInfo = ref({})
 const subscription = ref(null)
 const orders = ref([])
 const orderSummaryStatus = ref('loading')
-const stores = ref([])
-const storeListLoadFailed = ref(false)
-const promotionSummary = ref({ status: 'loading', configuredEntries: 0, totalClicks: 0 })
 const stats = ref({
   todayOrders: 0,
   todayRevenue: '0.00',
@@ -293,8 +256,7 @@ const stats = ref({
   refundRequests: 0,
   monthOrders: 0,
   monthRevenue: '0.00',
-  totalProducts: 0,
-  totalStores: 0
+  totalProducts: 0
 })
 const showRejectDialog = ref(false)
 const currentRejectOrderId = ref(null)
@@ -406,67 +368,12 @@ async function loadMerchantInfo() {
     return false
   }
   try {
-    const [infoRes, storesRes] = await Promise.all([
-      fetchMerchantInfo().catch(() => ({ data: {} })),
-      fetchMerchantStores({ page: 1, page_size: 100 }).catch(() => {
-        storeListLoadFailed.value = true
-        return { data: { list: [] } }
-      })
-    ])
+    const infoRes = await fetchMerchantInfo().catch(() => ({ data: {} }))
     merchantInfo.value = infoRes.data?.merchant || infoRes.data || {}
-    const storeData = storesRes?.data
-    const storeList = Array.isArray(storeData?.list) ? storeData.list : (Array.isArray(storeData) ? storeData : null)
-    if (storeList) {
-      stores.value = storeList
-    } else {
-      storeListLoadFailed.value = true
-      stores.value = []
-    }
-    stats.value.totalStores = stores.value.length
   } catch (e) {
     console.error('加载商家信息失败:', e)
   }
   return true
-}
-
-async function loadPromotionSummary() {
-  if (storeListLoadFailed.value) {
-    promotionSummary.value = { status: 'error', configuredEntries: 0, totalClicks: 0 }
-    return
-  }
-  const storeIds = stores.value
-    .map((store) => Number(store.id))
-    .filter((storeId) => Number.isSafeInteger(storeId) && storeId > 0)
-  if (storeIds.length !== stores.value.length) {
-    promotionSummary.value = { status: 'error', configuredEntries: 0, totalClicks: 0 }
-    return
-  }
-  if (storeIds.length === 0) {
-    promotionSummary.value = { status: 'ready', configuredEntries: 0, totalClicks: 0 }
-    return
-  }
-
-  try {
-    const responses = await Promise.all(storeIds.map((storeId) => fetchMerchantGroupBuyLinks(storeId)))
-    const links = responses.flatMap((response) => {
-      const list = response.data?.links
-      if (list == null) return []
-      if (!Array.isArray(list)) throw new Error('团购接口未返回有效的链接列表')
-      return list
-    })
-    const configuredEntries = links.filter((link) => Boolean(link.code)).length
-    const totalClicks = links.reduce((sum, link) => {
-      const count = Number(link.click_count)
-      if (!Number.isSafeInteger(count) || count < 0 || !Number.isSafeInteger(sum + count)) {
-        throw new Error('团购点击计数超出安全范围')
-      }
-      return sum + count
-    }, 0)
-    promotionSummary.value = { status: 'ready', configuredEntries, totalClicks }
-  } catch (error) {
-    console.error('加载团购点击摘要失败:', error)
-    promotionSummary.value = { status: 'error', configuredEntries: 0, totalClicks: 0 }
-  }
 }
 
 async function loadOrders() {
@@ -528,7 +435,7 @@ async function loadOrders() {
 onMounted(async () => {
   loading.value = true
   const canLoadBusinessData = await loadMerchantInfo()
-  if (canLoadBusinessData) await Promise.all([loadOrders(), loadPromotionSummary()])
+  if (canLoadBusinessData) await loadOrders()
   loading.value = false
 })
 </script>
@@ -541,7 +448,7 @@ onMounted(async () => {
 }
 
 .header {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: linear-gradient(135deg, #2563eb 0%, #1e40af 100%);
   padding: 20px 16px;
   color: white;
 }
@@ -556,24 +463,6 @@ onMounted(async () => {
 
 .ai-entry { margin: 12px 16px; overflow: hidden; border: 1px solid #cfe4ff; border-radius: 12px; }
 .ai-entry :deep(.van-cell) { background: #f2f8ff; }
-.activity-intro { margin: 12px 16px; padding: 16px; border-radius: 12px; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, .04); }
-.activity-kicker { margin-bottom: 6px; color: #1989fa; font-size: 11px; font-weight: 700; letter-spacing: .06em; }
-.activity-intro .section-title { margin-bottom: 6px; }
-.activity-intro p { margin: 0; color: #77868d; font-size: 12px; line-height: 1.6; }
-.promotion-secondary { margin: 12px 16px; padding: 16px; border: 1px solid #e9eff1; border-radius: 12px; background: #fff; }
-.promotion-kicker { display: flex; align-items: center; gap: 5px; color: #718087; font-size: 11px; font-weight: 700; }
-.promotion-secondary h2 { margin: 8px 0 6px; color: #25363c; font-size: 16px; line-height: 1.4; }
-.promotion-description { margin: 0; color: #718087; font-size: 12px; line-height: 1.6; }
-.promotion-summary { margin-top: 12px; padding: 11px 12px; border: 1px solid #e9eff1; border-radius: 10px; background: #f8fafb; }
-.promotion-summary-state { color: #64747a; font-size: 12px; line-height: 1.5; }
-.promotion-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.promotion-metric { display: grid; gap: 4px; min-width: 0; }
-.promotion-metric + .promotion-metric { padding-left: 12px; border-left: 1px solid #e1e8eb; }
-.promotion-metric span { color: #718087; font-size: 10px; }
-.promotion-metric strong { color: #25363c; font-size: 20px; line-height: 1.2; }
-.promotion-metric small { color: #718087; font-size: 11px; font-weight: 500; }
-.promotion-button { width: 100%; margin-top: 12px; font-weight: 700; }
-.promotion-disclaimer { margin: 9px 0 0; color: #718087; font-size: 10px; line-height: 1.5; }
 
 .user-info {
   display: flex;
@@ -605,6 +494,7 @@ onMounted(async () => {
 .stats-heading .section-title { margin-bottom: 0; }
 .stats-scope { flex: 0 0 auto; color: #85939a; font-size: 10px; }
 .stats-note { margin: 7px 0 10px; color: #7e8d94; font-size: 11px; line-height: 1.5; }
+.group-buy-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; margin-top: 12px; padding: 10px 2px 0; border: 0; border-top: 1px solid #eef2f3; background: none; color: #5b6b72; font-size: 12px; line-height: 1.5; text-align: left; cursor: pointer; }
 .order-summary-state, .pending-order-state { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px 8px; color: #7e8d94; font-size: 12px; line-height: 1.5; text-align: center; }
 .order-summary-error { flex-wrap: wrap; color: #b44b3d; }
 
@@ -619,7 +509,7 @@ onMounted(async () => {
 }
 
 .text-primary {
-  color: #1989fa;
+  color: #2563eb;
 }
 
 .text-warning {
