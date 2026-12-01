@@ -1,31 +1,20 @@
 <template>
   <div class="merchant-page">
-    <PageHero
-      eyebrow="MERCHANT OPS"
-      title="商家运营"
-      description="管理商家入驻、订阅状态、冻结状态与后台开通权限。这里是平台方日常运营商家的主工作台。"
-      compact
-    >
+    <PageHeader description="管理商家入驻、订阅状态、冻结状态与后台开通权限。这里是平台方日常运营商家的主工作台。">
       <template #actions>
         <el-button type="primary" :loading="loading" @click="load">刷新同步</el-button>
       </template>
-    </PageHero>
+    </PageHeader>
 
     <el-alert v-if="loadError" class="error-alert" type="error" show-icon :closable="false" :title="loadError" />
 
-    <section class="metric-grid">
-      <MetricCard label="商家总数" :value="merchantStats.total" hint="当前平台入驻商家数量。" tone="primary" />
-      <MetricCard label="已订阅" :value="subscribedCount" hint="订阅仍在有效期内的商家。" tone="success" />
-      <MetricCard label="高风险商家" :value="highRiskCount" hint="冻结、退款/取消偏高或支付异常。" tone="warning" />
-      <MetricCard label="收款待审" :value="paymentPendingCount" hint="未审核通过前顾客端不展示收款码。" tone="warning" />
-      <MetricCard label="未处理跟进" :value="openFollowUpCount" hint="平台运营待处理事项总数。" tone="cyan" />
-    </section>
-
-    <section class="risk-strip">
+    <section class="chip-strip">
       <button
-        v-for="item in riskQuickFilters"
+        v-for="(item, index) in riskQuickFilters"
         :key="item.value || 'all'"
         type="button"
+        class="motion-stagger-item"
+        :style="{ '--stagger-delay': `${Math.min(index * 50, 200)}ms` }"
         :class="{ active: riskFilter === item.value }"
         @click="riskFilter = item.value; search()"
       >
@@ -36,7 +25,12 @@
     </section>
 
     <DataPanel title="商家列表" description="支持搜索、状态筛选、订阅筛选、排序、冻结恢复与后台开通订阅。">
-      <div class="filter-grid">
+      <el-collapse v-model="filtersOpen" class="filter-collapse">
+        <el-collapse-item name="filters">
+          <template #title>
+            <span class="filter-collapse-title">筛选条件<small>搜索、状态、订阅、风险与排序。</small></span>
+          </template>
+      <div class="filter-bar">
         <el-input v-model="keyword" clearable placeholder="搜索商家名称或手机号" @keyup.enter="search" />
         <el-select v-model="status" clearable placeholder="商家状态" @change="search">
           <el-option label="待处理" value="pending" />
@@ -73,7 +67,11 @@
           <el-button @click="reset">重置</el-button>
         </div>
       </div>
+        </el-collapse-item>
+      </el-collapse>
 
+      <el-skeleton v-if="loading && !merchants.length" :rows="6" animated class="page-skeleton" />
+      <template v-else>
       <el-table
         v-loading="loading"
         :data="merchants"
@@ -143,7 +141,7 @@
         <el-table-column prop="created_at" label="注册时间" min-width="180" sortable="custom">
           <template #default="{ row }">{{ formatTime(row.created_at) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="380" fixed="right">
+        <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
             <div class="action-row">
               <el-button size="small" @click="goDetail(row)">详情</el-button>
@@ -153,9 +151,18 @@
               <el-button v-if="canOperate && row.status === 'active'" type="danger" plain size="small" @click="changeStatus(row, 'suspended')">
                 冻结
               </el-button>
-              <el-button v-if="canManageSubscriptions" size="small" type="success" plain @click="quickOpen(row, 'month')">开通月付</el-button>
-              <el-button v-if="canManageSubscriptions" size="small" type="success" plain @click="quickOpen(row, 'year')">开通年付</el-button>
-              <el-button v-if="canManageSubscriptions" size="small" type="warning" plain @click="openCustomDialog(row)">自定义时长</el-button>
+              <el-dropdown v-if="canManageSubscriptions" trigger="click">
+                <el-button size="small">
+                  更多<el-icon><ArrowDown /></el-icon>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item @click="quickOpen(row, 'month')">开通月付</el-dropdown-item>
+                    <el-dropdown-item @click="quickOpen(row, 'year')">开通年付</el-dropdown-item>
+                    <el-dropdown-item @click="openCustomDialog(row)">自定义时长</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
             </div>
           </template>
         </el-table-column>
@@ -173,6 +180,7 @@
           @current-change="handlePageChange"
         />
       </div>
+      </template>
     </DataPanel>
 
     <el-dialog v-model="dialogVisible" title="自定义开通 / 调整订阅" width="520px">
@@ -209,8 +217,13 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '../../stores/auth'
 import { fetchMerchants, fetchMerchantStats, openMerchantSubscription, updateMerchantStatus } from '../../api/modules'
 import DataPanel from '../../components/design/DataPanel.vue'
-import MetricCard from '../../components/design/MetricCard.vue'
-import PageHero from '../../components/design/PageHero.vue'
+import PageHeader from '../../components/design/PageHeader.vue'
+import { ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon } from 'element-plus'
+import { ArrowDown } from '@element-plus/icons-vue'
+import 'element-plus/es/components/dropdown/style/css'
+import 'element-plus/es/components/dropdown-menu/style/css'
+import 'element-plus/es/components/dropdown-item/style/css'
+import 'element-plus/es/components/icon/style/css'
 
 const merchants = ref([])
 const total = ref(0)
@@ -236,6 +249,8 @@ const page = ref(1)
 const pageSize = ref(20)
 const loading = ref(false)
 const loadError = ref('')
+// 筛选栏默认展开，可折叠（共用 .filter-collapse）。
+const filtersOpen = ref(['filters'])
 const dialogVisible = ref(false)
 const currentMerchant = ref(null)
 const savingSubscription = ref(false)
@@ -458,63 +473,8 @@ onMounted(async () => {
   gap: 20px;
 }
 
-.metric-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 18px;
-}
-
-.risk-strip {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.risk-strip button {
-  display: grid;
-  gap: 6px;
-  min-height: 104px;
-  padding: 14px;
-  text-align: left;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  background: #fff;
-  cursor: pointer;
-}
-
-.risk-strip button.active {
-  border-color: #2563eb;
-  background: #eff6ff;
-  box-shadow: 0 10px 26px rgba(37, 99, 235, 0.12);
-}
-
-.risk-strip span,
-.risk-strip small,
-.ops-cell small,
-.muted {
-  color: #64748b;
-}
-
-.risk-strip span {
-  font-size: 13px;
-  font-weight: 900;
-}
-
-.risk-strip strong {
-  color: #0f172a;
-  font-size: 24px;
-}
-
-.risk-strip small,
-.ops-cell small {
-  line-height: 1.45;
-}
-
-.filter-grid {
-  display: grid;
-  grid-template-columns: minmax(220px, 1.3fr) repeat(5, minmax(120px, 1fr)) auto;
-  gap: 10px;
-  align-items: center;
+/* 筛选折叠在 DataPanel 内，与下方表格留间距。 */
+.filter-collapse {
   margin-bottom: 16px;
 }
 
@@ -522,15 +482,18 @@ onMounted(async () => {
 .action-row,
 .name-cell {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
   align-items: center;
 }
 
-.pager {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 18px;
+.ops-cell small,
+.muted {
+  color: #64748b;
+}
+
+.ops-cell small {
+  line-height: 1.45;
 }
 
 .ops-cell {
@@ -541,7 +504,7 @@ onMounted(async () => {
 .risk-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   align-items: center;
 }
 
@@ -553,27 +516,5 @@ onMounted(async () => {
   margin-left: 12px;
   color: #64748b;
   font-size: 12px;
-}
-
-@media (max-width: 1100px) {
-  .metric-grid,
-  .risk-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .filter-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 720px) {
-  .metric-grid,
-  .risk-strip {
-    grid-template-columns: 1fr;
-  }
-
-  .filter-grid {
-    grid-template-columns: 1fr;
-  }
 }
 </style>
