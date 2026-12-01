@@ -45,7 +45,7 @@
         @load="loadList"
       >
         <van-empty v-if="rows.length === 0 && finished" description="还没有提交过工单" />
-        <div v-for="row in rows" :key="row.id" class="ticket-item">
+        <div v-for="(row, index) in rows" :key="row.id" class="ticket-item motion-stagger-item" :style="{ '--motion-i': Math.min(index, 5) }">
           <van-cell-group inset>
             <van-cell is-link @click="openDetail(row)">
               <template #title>
