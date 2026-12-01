@@ -127,6 +127,7 @@ import { mobileCustomerOrderAccessPath, saveCustomerOrderAccessToken } from '@/u
 import { clearCustomerOrderAttempt, getOrCreateCustomerOrderAttempt, readCustomerOrderAttempt } from '@/utils/customerOrderAttempt'
 import { buildCustomerOrderPayload, customerResponseList, fetchCustomerCouponsForPhone, isDevMockPaymentFlagEnabled, isValidCustomerPhone } from '@/utils/mobileCustomerOrder'
 import { describeProductPricing, getMinimumOrderQuantity, getProductUnitPrice } from '@/utils/productPricing'
+import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
 import { maintenanceBlockText } from '@/utils/maintenance'
 
 const route = useRoute()
@@ -156,7 +157,7 @@ const showCouponPicker = ref(false)
 const isDevMockPaymentEnabled = isDevMockPaymentFlagEnabled(import.meta.env)
 const isSyntheticPreview = import.meta.env.DEV && route.query.synthetic === '1'
 
-const defaultProductImg = 'https://via.placeholder.com/100x100?text=商品'
+const defaultProductImg = DEFAULT_PRODUCT_IMAGE
 
 // 计算属性
 const cartItems = computed(() => {
@@ -442,6 +443,12 @@ onMounted(async () => {
 
 .item-price {
   color: #666;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 右列全是金额与数量，等宽数字对齐。 */
+.customer-order-confirm :deep(.van-cell__value) {
+  font-variant-numeric: tabular-nums;
 }
 
 .discount-price {

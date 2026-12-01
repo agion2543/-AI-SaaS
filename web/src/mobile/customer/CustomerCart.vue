@@ -21,7 +21,7 @@
     <!-- 空购物车 -->
     <van-empty v-else-if="cartItems.length === 0" description="购物车是空的" class="empty-cart">
       <template #image>
-        <van-icon name="shopping-cart-o" size="80" color="#ccc" />
+        <van-icon name="shopping-cart-o" size="64" color="#c8c9cc" />
       </template>
       <van-button type="primary" size="small" @click="goShopping">去逛逛</van-button>
     </van-empty>
@@ -137,6 +137,7 @@ import { mobileCustomerOrderAccessPath, saveCustomerOrderAccessToken } from '@/u
 import { clearCustomerOrderAttempt, getOrCreateCustomerOrderAttempt, readCustomerOrderAttempt } from '@/utils/customerOrderAttempt'
 import { buildCustomerOrderPayload, customerResponseList, fetchCustomerCouponsForPhone, isValidCustomerPhone } from '@/utils/mobileCustomerOrder'
 import { describeProductPricing, getMinimumOrderQuantity, getProductUnitPrice } from '@/utils/productPricing'
+import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
 
 const route = useRoute()
 const router = useRouter()
@@ -155,7 +156,7 @@ const selectedCoupon = ref(null)
 const chosenCouponIndex = ref(-1)
 const showCouponPicker = ref(false)
 
-const defaultProductImg = 'https://via.placeholder.com/100x100?text=商品'
+const defaultProductImg = DEFAULT_PRODUCT_IMAGE
 
 // 计算属性
 const cartItems = computed(() => {
@@ -461,6 +462,11 @@ onMounted(async () => {
 .coupon-group,
 .price-group {
   margin: 12px 0;
+}
+
+/* 右列全是金额与数量，等宽数字对齐。 */
+.customer-cart :deep(.van-cell__value) {
+  font-variant-numeric: tabular-nums;
 }
 
 .discount-price {
