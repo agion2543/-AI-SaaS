@@ -1,47 +1,50 @@
 <template>
-  <div class="merchant-layout">
+  <div class="merchant-layout" :class="{ 'merchant-layout--collapsed': collapsed }">
     <aside class="merchant-sidebar">
       <div class="merchant-brand">
         <div class="merchant-brand-title">Merchant</div>
         <div class="merchant-brand-subtitle">{{ text.subtitle }}</div>
       </div>
+      <div class="brand-mark" aria-hidden="true">商</div>
 
       <el-menu
         router
         :mode="compactNavigation ? 'horizontal' : 'vertical'"
+        :collapse="collapsed && !isNarrow"
         :default-active="activeMenuPath"
         class="merchant-menu"
+        popper-class="layout-menu-popper"
         background-color="transparent"
         text-color="#cfe4ef"
         active-text-color="#ffffff"
       >
         <div class="menu-section">{{ text.sectionOrders }}</div>
-        <el-menu-item index="/merchant/orders" :disabled="navigationLocked">{{ text.orders }}</el-menu-item>
-        <el-menu-item index="/merchant/finance" :disabled="navigationLocked">{{ text.finance }}</el-menu-item>
+        <el-menu-item index="/merchant/orders" :disabled="navigationLocked"><el-icon class="menu-icon"><List /></el-icon><span>{{ text.orders }}</span></el-menu-item>
+        <el-menu-item index="/merchant/finance" :disabled="navigationLocked"><el-icon class="menu-icon"><Wallet /></el-icon><span>{{ text.finance }}</span></el-menu-item>
         <div class="menu-section">{{ text.sectionStores }}</div>
-        <el-menu-item index="/merchant/stores" :disabled="navigationLocked">{{ text.stores }}</el-menu-item>
+        <el-menu-item index="/merchant/stores" :disabled="navigationLocked"><el-icon class="menu-icon"><Shop /></el-icon><span>{{ text.stores }}</span></el-menu-item>
         <div class="menu-section">{{ text.sectionActivity }}</div>
-        <el-menu-item index="/merchant/dashboard" :disabled="navigationLocked">{{ text.dashboard }}</el-menu-item>
-        <el-menu-item index="/merchant/ops-dashboard" :disabled="navigationLocked">{{ text.opsDashboard }}</el-menu-item>
-        <el-menu-item index="/merchant/customers" :disabled="navigationLocked">{{ text.customers }}</el-menu-item>
-        <el-menu-item index="/merchant/ai" :disabled="navigationLocked">{{ text.ai }}</el-menu-item>
-        <el-menu-item index="/merchant/promotions" :disabled="navigationLocked">{{ text.promotions }}</el-menu-item>
-        <el-menu-item index="/merchant/share" :disabled="navigationLocked">{{ text.share }}</el-menu-item>
-        <el-menu-item index="/merchant/coupons" :disabled="navigationLocked">{{ text.coupons }}</el-menu-item>
+        <el-menu-item index="/merchant/dashboard" :disabled="navigationLocked"><el-icon class="menu-icon"><Odometer /></el-icon><span>{{ text.dashboard }}</span></el-menu-item>
+        <el-menu-item index="/merchant/ops-dashboard" :disabled="navigationLocked"><el-icon class="menu-icon"><DataBoard /></el-icon><span>{{ text.opsDashboard }}</span></el-menu-item>
+        <el-menu-item index="/merchant/customers" :disabled="navigationLocked"><el-icon class="menu-icon"><User /></el-icon><span>{{ text.customers }}</span></el-menu-item>
+        <el-menu-item index="/merchant/ai" :disabled="navigationLocked"><el-icon class="menu-icon"><DataAnalysis /></el-icon><span>{{ text.ai }}</span></el-menu-item>
+        <el-menu-item index="/merchant/promotions" :disabled="navigationLocked"><el-icon class="menu-icon"><Promotion /></el-icon><span>{{ text.promotions }}</span></el-menu-item>
+        <el-menu-item index="/merchant/share" :disabled="navigationLocked"><el-icon class="menu-icon"><Share /></el-icon><span>{{ text.share }}</span></el-menu-item>
+        <el-menu-item index="/merchant/coupons" :disabled="navigationLocked"><el-icon class="menu-icon"><Discount /></el-icon><span>{{ text.coupons }}</span></el-menu-item>
         <el-sub-menu index="merchant-tools">
-          <template #title>{{ text.tools }}</template>
+          <template #title><el-icon class="menu-icon"><Tools /></el-icon><span>{{ text.tools }}</span></template>
           <el-menu-item index="/merchant/promotion-calculator" :disabled="navigationLocked">{{ text.promotionCalculator }}</el-menu-item>
           <el-menu-item index="/merchant/group-buy" :disabled="navigationLocked">{{ text.groupBuy }}</el-menu-item>
         </el-sub-menu>
         <el-sub-menu index="merchant-service">
-          <template #title>{{ text.service }}</template>
+          <template #title><el-icon class="menu-icon"><Service /></el-icon><span>{{ text.service }}</span></template>
           <el-menu-item index="/merchant/announcements">{{ text.announcements }}</el-menu-item>
           <el-menu-item index="/merchant/tickets">{{ text.tickets }}</el-menu-item>
           <el-menu-item index="/merchant/payment-settings" :disabled="navigationLocked">{{ text.paymentSettings }}</el-menu-item>
           <el-menu-item index="/merchant/profile" :disabled="subscriptionPaused">{{ text.profile }}</el-menu-item>
         </el-sub-menu>
         <div class="menu-section">{{ text.sectionSubscription }}</div>
-        <el-menu-item index="/merchant/subscription">{{ text.subscription }}</el-menu-item>
+        <el-menu-item index="/merchant/subscription"><el-icon class="menu-icon"><Coin /></el-icon><span>{{ text.subscription }}</span></el-menu-item>
       </el-menu>
 
       <div v-if="navigationLocked" class="subscription-lock">
@@ -50,8 +53,17 @@
     </aside>
 
     <main class="merchant-main">
-      <header class="merchant-header page-card">
-        <div>
+      <header class="merchant-header">
+        <button
+          type="button"
+          class="shell-collapse-btn"
+          :aria-label="collapsed ? '展开侧边栏' : '收起侧边栏'"
+          :title="collapsed ? '展开侧边栏' : '收起侧边栏'"
+          @click="toggleSidebar"
+        >
+          <el-icon><component :is="collapsed ? Expand : Fold" /></el-icon>
+        </button>
+        <div class="header-text">
           <div class="merchant-title">{{ text.title }}</div>
           <div class="merchant-subtitle">{{ text.description }}</div>
         </div>
@@ -89,6 +101,23 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import {
+  Coin,
+  DataAnalysis,
+  DataBoard,
+  Discount,
+  Expand,
+  Fold,
+  List,
+  Odometer,
+  Promotion,
+  Service,
+  Share,
+  Shop,
+  Tools,
+  User,
+  Wallet
+} from '@element-plus/icons-vue'
 import { fetchMerchantInfo, fetchMerchantMaintenanceNotice } from '../api/modules'
 import { useMerchantAuthStore } from '../stores/merchantAuth'
 import { merchantSubscriptionAccessState } from '../utils/merchantSubscriptionState'
@@ -145,8 +174,18 @@ const maintenanceNoticeDescription = computed(() => {
   return `维护窗口（北京时间）：${notice.window_start.replace('T', ' ')} 至 ${notice.window_end.replace('T', ' ')}。可能影响：${notice.expected_impact} 商家准备事项：${notice.preparation}`
 })
 const compactNavigation = ref(false)
+/* 外壳收起：组件内状态，不持久化；窄屏（≤960px）下侧栏变顶栏，收起不生效。
+   图标只放顶级菜单项与二级菜单标题：收起态子项进弹出层显示全文，展开态
+   沿用原缩进排版；announcements/tickets 两项保持原样（测试钉住其写法）。 */
+const collapsed = ref(false)
+const isNarrow = ref(false)
 const updateNavigationMode = () => {
   compactNavigation.value = window.matchMedia('(max-width: 768px)').matches
+  isNarrow.value = window.matchMedia('(max-width: 960px)').matches
+  if (isNarrow.value) collapsed.value = false
+}
+const toggleSidebar = () => {
+  collapsed.value = !collapsed.value
 }
 
 const refreshSubscriptionState = async () => {
@@ -191,59 +230,84 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* PC 视觉收敛批·外壳对齐：ProLayout side 模式转译——侧边栏 256px（收起 64px
+   只留图标）、顶栏 48px、侧边栏满高、只滚动内容区、内容区 1440px 居中。
+   去 AI 味：外壳渐变、发光、彩色阴影全部去掉，改纯色；选中项纯色高亮。 */
 .merchant-layout {
-  display: grid;
-  grid-template-columns: 248px minmax(0, 1fr);
-  min-height: 100vh;
-  background:
-    radial-gradient(circle at top left, rgba(37, 99, 235, 0.16), transparent 24%),
-    radial-gradient(circle at bottom right, rgba(6, 182, 212, 0.12), transparent 26%),
-    linear-gradient(135deg, #f8fbff 0%, #eef4fb 100%);
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--bg);
 }
 
 .merchant-sidebar {
-  padding: 24px 16px;
-  background:
-    radial-gradient(circle at top, rgba(37, 99, 235, 0.28), transparent 30%),
-    linear-gradient(180deg, #07182e 0%, #0f2747 100%);
+  flex: none;
+  width: 256px;
+  height: 100vh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 24px 12px 16px;
+  background: #0f2747;
   color: #fff;
   border-right: 1px solid rgba(148, 163, 184, 0.12);
+  transition: width 150ms var(--motion-ease);
+}
+
+.merchant-layout--collapsed .merchant-sidebar {
+  width: 64px;
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .merchant-brand {
-  padding: 6px 10px 16px;
+  padding: 8px 12px 16px;
 }
 
 .merchant-brand-title {
-  font-size: 30px;
-  font-weight: 900;
-  letter-spacing: -0.04em;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .merchant-brand-subtitle {
   margin-top: 8px;
-  font-size: 13px;
+  font-size: 12px;
   color: #9ec5d8;
+}
+
+.brand-mark {
+  display: none;
+}
+
+.merchant-layout--collapsed .merchant-brand {
+  display: none;
+}
+
+.merchant-layout--collapsed .brand-mark {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 8px auto 16px;
+  border-radius: 8px;
+  background: var(--brand);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
 }
 
 .merchant-menu {
   border: none;
 }
 
-.merchant-menu :deep(.el-menu-item) {
-  height: 48px;
-  margin: 5px 0;
-  border-radius: 14px;
-  font-size: 15px;
-  font-weight: 700;
-}
-
+.merchant-menu :deep(.el-menu-item),
 .merchant-menu :deep(.el-sub-menu__title) {
   height: 48px;
-  margin: 5px 0;
-  border-radius: 14px;
+  margin: 4px 0;
+  border-radius: 8px;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
+  gap: 12px;
 }
 
 .merchant-menu :deep(.el-menu-item:hover) {
@@ -252,9 +316,18 @@ onBeforeUnmount(() => {
 }
 
 .merchant-menu :deep(.el-menu-item.is-active) {
-  background: linear-gradient(90deg, #2563eb 0%, #06b6d4 100%);
+  background: var(--brand);
   color: #ffffff !important;
-  box-shadow: 0 14px 30px rgba(37, 99, 235, 0.3);
+}
+
+.merchant-menu :deep(.el-sub-menu__title:hover) {
+  background: rgba(37, 99, 235, 0.18);
+  color: #ffffff !important;
+}
+
+.merchant-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
+  background: var(--brand);
+  color: #ffffff !important;
 }
 
 .merchant-menu :deep(.el-menu-item.is-disabled) {
@@ -263,8 +336,20 @@ onBeforeUnmount(() => {
   background: transparent !important;
 }
 
+.merchant-menu :deep(.menu-icon) {
+  flex: none;
+  font-size: 18px;
+}
+
+.merchant-layout--collapsed .merchant-menu :deep(.el-menu-item),
+.merchant-layout--collapsed .merchant-menu :deep(.el-sub-menu__title) {
+  justify-content: center;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
 .subscription-lock {
-  margin: 18px 10px 0;
+  margin: 16px 12px 0;
   padding: 12px;
   border: 1px solid rgba(125, 211, 252, 0.22);
   border-radius: 12px;
@@ -272,6 +357,10 @@ onBeforeUnmount(() => {
   color: #d7eef8;
   font-size: 13px;
   line-height: 1.6;
+}
+
+.merchant-layout--collapsed .subscription-lock {
+  display: none;
 }
 
 .pause-lock-screen {
@@ -296,49 +385,106 @@ onBeforeUnmount(() => {
 }
 
 .menu-section {
-  margin: 18px 10px 8px;
+  margin: 16px 12px 8px;
   color: #79aabd;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.14em;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+
+.merchant-layout--collapsed .menu-section {
+  display: none;
 }
 
 .merchant-main {
-  padding: 20px 24px 30px;
-  display: grid;
-  gap: 20px;
+  flex: 1;
+  min-width: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
 }
 
 .merchant-header {
+  flex: none;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 16px;
-  padding: 20px 24px;
-  border-radius: 26px;
+  gap: 12px;
+  height: 48px;
+  padding: 0 16px;
+  background: #fff;
+  border-bottom: 1px solid var(--border);
+}
+
+.header-text {
+  flex: 1;
+  min-width: 0;
 }
 
 .merchant-title {
-  font-size: 28px;
-  font-weight: 900;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .merchant-subtitle {
-  margin-top: 6px;
+  margin-top: 4px;
   color: var(--muted);
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .merchant-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   display: grid;
+  align-content: start;
   gap: 20px;
   width: 100%;
   max-width: 1440px;
   margin: 0 auto;
+  padding: 20px 24px 32px;
 }
 
 @media (max-width: 960px) {
   .merchant-layout {
-    grid-template-columns: 1fr;
+    display: block;
+    height: auto;
+    overflow: visible;
+  }
+
+  .merchant-sidebar {
+    width: auto;
+    height: auto;
+    max-height: none;
+    padding: 16px 12px;
+  }
+
+  .merchant-main {
+    display: block;
+    height: auto;
+  }
+
+  .merchant-header {
+    height: auto;
+    min-height: 48px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+  }
+
+  .shell-collapse-btn {
+    display: none;
+  }
+
+  .merchant-content {
+    overflow: visible;
+    padding: 16px 12px 24px;
   }
 }
 
@@ -405,23 +551,26 @@ onBeforeUnmount(() => {
   }
 
   .subscription-lock {
-    margin: 5px 4px 0;
-    padding: 6px 8px;
-    font-size: 11px;
+    margin: 4px 4px 0;
+    padding: 8px;
+    font-size: 12px;
     line-height: 1.35;
   }
 
   .merchant-main {
     min-width: 0;
-    padding: 10px 12px 24px;
+  }
+
+  .merchant-content {
+    padding: 12px 12px 24px;
     gap: 12px;
   }
 
   .merchant-header {
     flex-direction: column;
     align-items: flex-start;
-    padding: 14px;
-    border-radius: 18px;
+    gap: 8px;
+    padding: 12px;
   }
 
   .merchant-title {
