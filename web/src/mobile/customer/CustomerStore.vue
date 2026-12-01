@@ -82,6 +82,7 @@
                   <van-stepper
                     v-model="cart[product.id]"
                     :min="0"
+                    :default-value="0"
                     @change="(val) => updateCart(product, val)"
                     @click.stop
                   />
@@ -125,6 +126,10 @@
     <!-- 搜索弹窗 -->
     <van-popup v-model:show="showSearch" position="top" style="height: 100%; padding-top: 50px; background: #f7f8fa;">
       <div class="search-container">
+        <div class="search-header">
+          <span>搜索商品</span>
+          <van-icon name="cross" size="20" @click="showSearch = false" />
+        </div>
         <van-search
           v-model="searchKeyword"
           placeholder="搜索商品名称"
@@ -548,6 +553,20 @@ onUnmounted(() => { if (tablePollTimer) window.clearInterval(tablePollTimer) })
 
 .search-container {
   padding: 16px;
+}
+
+.search-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 4px 12px;
+  color: #323233;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.search-header :deep(.van-icon) {
+  color: #969799;
 }
 
 .search-results {
