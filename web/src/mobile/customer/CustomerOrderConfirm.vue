@@ -127,6 +127,7 @@ import { mobileCustomerOrderAccessPath, saveCustomerOrderAccessToken } from '@/u
 import { clearCustomerOrderAttempt, getOrCreateCustomerOrderAttempt, readCustomerOrderAttempt } from '@/utils/customerOrderAttempt'
 import { buildCustomerOrderPayload, customerResponseList, fetchCustomerCouponsForPhone, isDevMockPaymentFlagEnabled, isValidCustomerPhone } from '@/utils/mobileCustomerOrder'
 import { describeProductPricing, getMinimumOrderQuantity, getProductUnitPrice } from '@/utils/productPricing'
+import { loadCustomerCart } from '@/utils/customerCart'
 import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
 import { maintenanceBlockText } from '@/utils/maintenance'
 
@@ -226,13 +227,8 @@ function orderItemLabel(item) {
 }
 
 function loadCart() {
-  try {
-    if (isTableMode) return
-    const saved = localStorage.getItem(`cart_${storeId}`)
-    if (saved) { cart.value = JSON.parse(saved) }
-  } catch (e) {
-    cart.value = {}
-  }
+  if (isTableMode) return
+  cart.value = loadCustomerCart(storeId)
 }
 
 function onCouponChange(index) {

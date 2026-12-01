@@ -115,11 +115,11 @@
         </van-badge>
       </van-submit-bar>
 
-      <!-- 空购物车提示 -->
-      <van-submit-bar v-else class="empty-cart-bar">
+      <!-- Empty cart: plain div, NOT van-submit-bar (it renders an empty red button without button-text) -->
+      <div v-else class="empty-cart-bar">
         <van-icon name="shopping-cart-o" size="20" class="empty-cart-icon" />
         <span class="empty-cart-text">购物车是空的</span>
-      </van-submit-bar>
+      </div>
     </template>
 
     <!-- 搜索弹窗 -->
@@ -221,6 +221,7 @@ import { showToast, showSuccessToast } from 'vant'
 import { fetchCustomerStore, fetchCustomerStoreProducts, joinCustomerTableSession, fetchCustomerTableSession, updateCustomerTableCartItem, clearCustomerTableCart } from '@/api/modules'
 import { customerResponseList } from '@/utils/mobileCustomerOrder'
 import { describeProductPricing, getMinimumOrderQuantity, getProductPriceTiers, getProductUnitPrice } from '@/utils/productPricing'
+import { loadCustomerCart, saveCustomerCart } from '@/utils/customerCart'
 import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
 
 const route = useRoute()
@@ -365,18 +366,11 @@ async function clearCart() {
 }
 
 function saveCart() {
-  localStorage.setItem(`cart_${storeId}`, JSON.stringify(cart.value))
+  saveCustomerCart(storeId, cart.value)
 }
 
 function loadCart() {
-  try {
-    const saved = localStorage.getItem(`cart_${storeId}`)
-    if (saved) {
-      cart.value = JSON.parse(saved)
-    }
-  } catch (e) {
-    cart.value = {}
-  }
+  cart.value = loadCustomerCart(storeId)
 }
 
 function goToCart() {

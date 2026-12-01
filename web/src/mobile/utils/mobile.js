@@ -4,24 +4,26 @@
 
 // ============ 本地存储 ============
 
+import { pruneCartEntries } from '../../utils/customerCart.js'
+
 /**
- * 存储购物车
+ * 存储购物车：只持久化正整数数量，0 数量条目不写盘。
  * @param {string} storeId - 门店 ID
  * @param {object} cart - 购物车对象
  */
 export function saveCart(storeId, cart) {
-  localStorage.setItem(`cart_${storeId}`, JSON.stringify(cart))
+  localStorage.setItem(`cart_${storeId}`, JSON.stringify(pruneCartEntries(cart)))
 }
 
 /**
- * 获取购物车
+ * 获取购物车：读盘时同样剪掉 0 数量等非法条目，不再加回来。
  * @param {string} storeId - 门店 ID
  * @returns {object} 购物车对象
  */
 export function getCart(storeId) {
   try {
     const saved = localStorage.getItem(`cart_${storeId}`)
-    return saved ? JSON.parse(saved) : {}
+    return saved ? pruneCartEntries(JSON.parse(saved)) : {}
   } catch (e) {
     return {}
   }

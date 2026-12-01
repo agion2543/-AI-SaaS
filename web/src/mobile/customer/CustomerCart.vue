@@ -137,6 +137,7 @@ import { mobileCustomerOrderAccessPath, saveCustomerOrderAccessToken } from '@/u
 import { clearCustomerOrderAttempt, getOrCreateCustomerOrderAttempt, readCustomerOrderAttempt } from '@/utils/customerOrderAttempt'
 import { buildCustomerOrderPayload, customerResponseList, fetchCustomerCouponsForPhone, isValidCustomerPhone } from '@/utils/mobileCustomerOrder'
 import { describeProductPricing, getMinimumOrderQuantity, getProductUnitPrice } from '@/utils/productPricing'
+import { loadCustomerCart, saveCustomerCart } from '@/utils/customerCart'
 import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
 
 const route = useRoute()
@@ -223,14 +224,7 @@ function goShopping() {
 }
 
 function loadCart() {
-  try {
-    const saved = localStorage.getItem(`cart_${storeId}`)
-    if (saved) {
-      cart.value = JSON.parse(saved)
-    }
-  } catch (e) {
-    cart.value = {}
-  }
+  cart.value = loadCustomerCart(storeId)
 }
 
 function updateCount(item, value) {
@@ -271,7 +265,7 @@ function clearCart() {
 }
 
 function saveCart() {
-  localStorage.setItem(`cart_${storeId}`, JSON.stringify(cart.value))
+  saveCustomerCart(storeId, cart.value)
 }
 
 function onCouponChange(index) {
