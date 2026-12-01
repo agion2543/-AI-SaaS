@@ -25,8 +25,8 @@ import { useRoute } from 'vue-router'
 
 // PageContainer 页头规矩（Ant Design Pro 做法转译）：面包屑 + 标题 + 副标题 +
 // 右侧主操作。面包屑与标题跟路由走，不在各页手写。
-// 唯一事实来源是侧边菜单（layout/AdminLayout.vue 的 visibleSections），这里按
-// 路由集中映射一次。路由目前没有 meta.title（router/index.js 只有权限 meta），
+// 唯一事实来源是侧边菜单（超管端 layout/AdminLayout.vue 的 visibleSections；
+// 商家端 layout/MerchantLayout.vue 的 text），这里按路由集中映射一次。路由目前没有 meta.title（router/index.js 只有权限 meta），
 // 后续把 title 收进路由 meta 后，本组件优先读 route.meta.title，映射只作兜底。
 // 已知局限：只读账号在菜单里看到的同一路由是另一套标签（如“商家资料”），
 // 映射用的是主标签（“商家运营”）；等 title 进路由 meta 后该差异自然消失。
@@ -100,6 +100,29 @@ const ROUTE_CRUMBS = {
     { label: '系统管理' },
     { label: '系统配置', to: '/admin/system/config' },
     { label: 'AI 模块' }
+  ],
+  '/merchant/ai': [
+    { label: '活动与效果报告' },
+    { label: 'AI 经营分析', to: '/merchant/ai' }
+  ],
+  '/merchant/ops-dashboard': [
+    { label: '活动与效果报告' },
+    { label: '经营看板', to: '/merchant/ops-dashboard' }
+  ],
+  '/merchant/share/overview': [
+    { label: '活动与效果报告' },
+    { label: '裂变效果报告', to: '/merchant/share/overview' },
+    { label: '看数' }
+  ],
+  '/merchant/share/review': [
+    { label: '活动与效果报告' },
+    { label: '裂变效果报告', to: '/merchant/share/overview' },
+    { label: '复盘' }
+  ],
+  '/merchant/share/settings': [
+    { label: '活动与效果报告' },
+    { label: '裂变效果报告', to: '/merchant/share/overview' },
+    { label: '设置' }
   ]
 }
 
@@ -120,6 +143,14 @@ const crumbs = computed(() => {
       { label: '商家管理' },
       { label: '商家运营', to: '/admin/merchants' },
       { label: props.title || '商家详情' }
+    ]
+  }
+  // 商家订单详情：/merchant/orders/:id，末级固定“订单详情”。
+  if (path.startsWith('/merchant/orders/')) {
+    return [
+      { label: '订单' },
+      { label: '订单管理', to: '/merchant/orders' },
+      { label: '订单详情' }
     ]
   }
   return props.title ? [{ label: props.title }] : []

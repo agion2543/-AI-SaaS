@@ -7,48 +7,16 @@
 .share-page :deep(.el-button:active) { transform: scale(0.98); }
 .share-page :deep(.el-table) { font-variant-numeric: tabular-nums; }
 
-.share-hero {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 20px;
-  border: 1px solid #dce8f5;
-  border-radius: 16px;
-  background: #fff;
-}
-.page-crumb { display: flex; gap: 8px; align-items: center; color: #94a3b8; font-size: 12px; }
-.page-crumb i { font-style: normal; color: #cbd5e1; }
-.page-crumb .current { color: #0f172a; font-weight: 600; }
-
-.share-hero h1,
 .panel-card h2 {
   margin: 0;
 }
 
-.share-hero h1 {
-  font-size: 20px;
-  font-weight: 600;
-}
-
-.hero-copy {
-  max-width: 760px;
-  margin: 8px 0 0;
-  color: #64748b;
-  line-height: 1.6;
-}
-
-.hero-actions,
 .panel-title,
 .form-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-
-.hero-actions {
-  flex-wrap: wrap;
-  justify-content: flex-end;
 }
 
 .ai-copy-actions {
@@ -505,7 +473,6 @@
 }
 
 @media (max-width: 720px) {
-  .share-hero,
   .panel-title {
     flex-direction: column;
     align-items: flex-start;
@@ -522,32 +489,6 @@
   }
 }
 
-.share-subhead {
-  display: grid;
-  gap: 6px;
-  padding: 20px;
-  border: 1px solid #dce8f5;
-  border-radius: 16px;
-  background: #fff;
-}
-
-.share-subhead h1 {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 600;
-  color: #0f172a;
-}
-
-.share-subhead p {
-  margin: 0;
-  color: #64748b;
-  line-height: 1.7;
-}
-
-/* 列表入场 Stagger：淡入 + 上升 8px，300ms，50ms 错开，上限 5 个。 */
-.stagger-item { animation: fade-rise 300ms var(--motion-ease) both; animation-delay: var(--stagger-delay, 0ms); }
-@keyframes fade-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) {
-  .stagger-item { animation: none; }
   .share-page :deep(.el-button) { transition: none; }
 }

@@ -1,17 +1,10 @@
 <template>
 <div class="ops-dashboard">
-<section class="page-card page-head">
-<nav class="page-crumb" aria-label="面包屑">
-<span>活动与效果报告</span><i>/</i><span class="current">经营看板</span>
-</nav>
-<div class="page-head-main">
-<div>
-<h1>经营看板</h1>
-<p>用真实订单、商品、顾客和活动数据出日报、做复盘、给建议。数字只按系统记录与商家自填分开标注，未接入的外部数据不写成 0。</p>
-</div>
+<PageHeader title="经营看板" description="用真实订单、商品、顾客和活动数据出日报、做复盘、给建议。数字只按系统记录与商家自填分开标注，未接入的外部数据不写成 0。">
+<template #actions>
 <el-button type="primary" @click="loadActiveTab">刷新</el-button>
-</div>
-</section>
+</template>
+</PageHeader>
 
 <el-tabs v-model="activeTab" class="page-card tabs" @tab-change="loadActiveTab">
 <el-tab-pane label="每日总结" name="daily">
@@ -20,12 +13,12 @@
 <el-button @click="loadDaily">查询</el-button>
 </div>
 <div v-if="dailyLoading" class="daily-skeleton">
-<div class="sk sk-chart"></div>
-<div class="sk-col">
-<div class="sk sk-num"></div>
-<div class="sk sk-num"></div>
-<div class="sk sk-num"></div>
-<div class="sk sk-num"></div>
+<div class="motion-skeleton" style="min-height: 232px"></div>
+<div class="skeleton-stack">
+<div class="motion-skeleton" style="min-height: 48px"></div>
+<div class="motion-skeleton" style="min-height: 48px"></div>
+<div class="motion-skeleton" style="min-height: 48px"></div>
+<div class="motion-skeleton" style="min-height: 48px"></div>
 </div>
 </div>
 <div v-else-if="daily" class="daily-body">
@@ -75,10 +68,10 @@
 </el-tab-pane>
 
 <el-tab-pane label="活动复盘" name="postmortem">
-<div v-if="postmortemLoading" class="sk-list">
-<div class="sk sk-line"></div>
-<div class="sk sk-line"></div>
-<div class="sk sk-line"></div>
+<div v-if="postmortemLoading" class="skeleton-stack">
+<div class="motion-skeleton" style="height: 56px"></div>
+<div class="motion-skeleton" style="height: 56px"></div>
+<div class="motion-skeleton" style="height: 56px"></div>
 </div>
 <div v-else>
 <div v-if="!postmortems.length" class="empty-state">
@@ -86,7 +79,7 @@
 <p>先给活动设目标，活动结束后来这里生成复盘。</p>
 <el-button type="primary" @click="loadPostmortems">重新加载</el-button>
 </div>
-<article v-for="(row, index) in postmortems" :key="row.id" class="postmortem stagger-item" :style="{ '--stagger-delay': Math.min(index, 4) * 50 + 'ms' }">
+<article v-for="(row, index) in postmortems" :key="row.id" class="postmortem motion-stagger-item" :style="{ '--stagger-delay': Math.min(index, 4) * 50 + 'ms' }">
 <header>
 <strong>{{ row.campaign_type === 'promotion' ? '优惠活动' : '分享裂变' }} #{{ row.campaign_id }}</strong>
 <span>{{ row.period_start }} ~ {{ row.period_end }}</span>
@@ -161,10 +154,10 @@
 <el-button @click="loadProductHealth">刷新</el-button>
 <small class="hint">按 order_items 明细汇总，来源：{{ health?.source || '系统记录' }}</small>
 </div>
-<div v-if="healthLoading" class="sk-list">
-<div class="sk sk-line"></div>
-<div class="sk sk-line"></div>
-<div class="sk sk-line"></div>
+<div v-if="healthLoading" class="skeleton-stack">
+<div class="motion-skeleton" style="height: 56px"></div>
+<div class="motion-skeleton" style="height: 56px"></div>
+<div class="motion-skeleton" style="height: 56px"></div>
 </div>
 <div v-else-if="!health?.rows?.length" class="empty-state">
 <strong>窗口期内暂无商品销售数据</strong>
@@ -186,14 +179,14 @@
 </el-tab-pane>
 
 <el-tab-pane label="沉睡顾客" name="dormant">
-<div v-if="dormantLoading" class="sk-list">
-<div class="sk sk-line"></div>
-<div class="sk sk-line"></div>
-<div class="sk sk-line"></div>
+<div v-if="dormantLoading" class="skeleton-stack">
+<div class="motion-skeleton" style="height: 56px"></div>
+<div class="motion-skeleton" style="height: 56px"></div>
+<div class="motion-skeleton" style="height: 56px"></div>
 </div>
 <div v-else-if="dormant" class="dormant-body">
 <p class="hint">按最后一次有效交易的距今天数分层；手机号仅展示打码抽样。唤醒草稿是模板文案，供商家自己发给顾客，内权益由商家填写。</p>
-<div v-for="(tier, index) in dormant.tiers" :key="tier.tier" class="tier-card stagger-item" :style="{ '--stagger-delay': Math.min(index, 4) * 50 + 'ms' }">
+<div v-for="(tier, index) in dormant.tiers" :key="tier.tier" class="tier-card motion-stagger-item" :style="{ '--stagger-delay': Math.min(index, 4) * 50 + 'ms' }">
 <header>
 <strong>{{ tier.tier_name }}</strong>
 <span>{{ tier.count }} 人</span>
@@ -251,17 +244,17 @@
 <el-button type="primary" :loading="generatingSuggestions" @click="generateSuggestions">从数据生成建议</el-button>
 <small class="hint">按商品体检、沉睡分层与复盘偏差生成待办；重复点击不会重复生成。</small>
 </div>
-<div v-if="suggestionsLoading" class="sk-list">
-<div class="sk sk-line"></div>
-<div class="sk sk-line"></div>
-<div class="sk sk-line"></div>
+<div v-if="suggestionsLoading" class="skeleton-stack">
+<div class="motion-skeleton" style="height: 56px"></div>
+<div class="motion-skeleton" style="height: 56px"></div>
+<div class="motion-skeleton" style="height: 56px"></div>
 </div>
 <div v-else-if="!suggestions.length" class="empty-state">
 <strong>暂无建议</strong>
 <p>点“从数据生成建议”，按商品体检、沉睡分层与复盘偏差生成待办。</p>
 <el-button type="primary" :loading="generatingSuggestions" @click="generateSuggestions">从数据生成建议</el-button>
 </div>
-<article v-for="(row, index) in suggestions" :key="row.id" class="suggestion stagger-item" :style="{ '--stagger-delay': Math.min(index, 4) * 50 + 'ms' }">
+<article v-for="(row, index) in suggestions" :key="row.id" class="suggestion motion-stagger-item" :style="{ '--stagger-delay': Math.min(index, 4) * 50 + 'ms' }">
 <header>
 <strong>{{ row.title }}</strong>
 <el-tag :type="row.status === 'executed' ? 'success' : row.status === 'ignored' ? 'info' : row.status === 'adopted' ? '' : 'warning'">{{ opsSuggestionStatusLabel(row.status) }}</el-tag>
@@ -306,6 +299,7 @@ updateMerchantSuggestionExecution,
 } from '../../api/modules'
 import { formatCents } from '../../utils/aiCostControl'
 import { animateCountUp } from '../../utils/countUp'
+import PageHeader from '../../components/design/PageHeader.vue'
 import {
 opsDeviationText,
 opsDeviationType,
@@ -577,13 +571,6 @@ onMounted(() => {
 .ops-dashboard :deep(.el-button:active) { transform: scale(0.98); }
 .ops-dashboard :deep(.el-table) { font-variant-numeric: tabular-nums; }
 .page-card { padding: 20px; border: 1px solid #dce8f5; border-radius: 16px; background: #fff; }
-.page-head { display: grid; gap: 12px; }
-.page-crumb { display: flex; gap: 8px; align-items: center; color: #94a3b8; font-size: 12px; }
-.page-crumb i { font-style: normal; color: #cbd5e1; }
-.page-crumb .current { color: #0f172a; font-weight: 600; }
-.page-head-main { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-.page-head h1 { margin: 0; font-size: 20px; font-weight: 600; }
-.page-head p { margin: 8px 0 0; color: #64748b; font-size: 13px; line-height: 1.6; }
 .tabs { padding-top: 8px; }
 .tab-tools { display: flex; gap: 12px; align-items: center; margin: 8px 0 16px; flex-wrap: wrap; }
 .hint { color: #94a3b8; font-size: 12px; }
@@ -591,16 +578,7 @@ onMounted(() => {
 .empty-state strong { font-size: 16px; font-weight: 600; }
 .empty-state p { margin: 0; color: #64748b; font-size: 13px; }
 .empty-note { margin: 0; color: #94a3b8; font-size: 13px; }
-/* 骨架屏：灰底 + 高光扫过（Shimmer，1.2s）；减少动态时静止。 */
-.sk { position: relative; overflow: hidden; background: #e8edf3; border-radius: 8px; }
-.sk::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent); transform: translateX(-100%); animation: shimmer 1.2s infinite; }
-@keyframes shimmer { to { transform: translateX(100%); } }
-.sk-list { display: grid; gap: 12px; padding: 8px 0; }
-.sk-line { height: 56px; }
 .daily-skeleton { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: 16px; margin-bottom: 16px; }
-.sk-col { display: grid; gap: 12px; }
-.sk-chart { min-height: 232px; }
-.sk-num { min-height: 48px; }
 /* 首屏仪表盘：主图表（渠道交易额）+ 大数字列。 */
 .daily-hero { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: 16px; margin-bottom: 16px; align-items: stretch; }
 .daily-chart { padding: 20px; border: 1px solid #dce8f5; border-radius: 12px; background: #fff; }
@@ -652,15 +630,10 @@ onMounted(() => {
 .suggestion-actions { display: flex; gap: 12px; align-items: center; margin-top: 8px; }
 .effect-row { margin-top: 8px; }
 .dormant-body .hint { margin: 0 0 4px; }
-/* 列表入场 Stagger：淡入 + 上升 8px，300ms，50ms 错开，上限 5 个。 */
-.stagger-item { animation: fade-rise 300ms var(--motion-ease) both; animation-delay: var(--stagger-delay, 0ms); }
-@keyframes fade-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 900px) {
   .daily-hero, .daily-skeleton { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .stagger-item { animation: none; }
-  .sk::after { animation: none; }
   .ops-dashboard :deep(.el-button) { transition: none; }
 }
 </style>

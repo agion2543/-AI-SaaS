@@ -1,13 +1,7 @@
 <template>
   <div class="share-page">
-    <nav class="page-crumb" aria-label="面包屑">
-      <span>活动与效果报告</span><i>/</i><span>裂变效果报告</span><i>/</i><span class="current">设置</span>
-    </nav>
+    <PageHeader title="裂变效果 · 设置" description="裂变活动开关、海报文案与奖励券规则；保存后顾客端立即按新海报展示。AI 海报草稿填入后只在这里提示。" />
     <ShareSubNav active="settings" />
-    <section class="share-subhead">
-      <h1>裂变效果 · 设置</h1>
-      <p>裂变活动开关、海报文案与奖励券规则；保存后顾客端立即按新海报展示。AI 海报草稿填入后只在这里提示。</p>
-    </section>
 
     <section v-if="aiPrefillNote" class="ai-prefill-note">
       <div>
@@ -117,6 +111,7 @@
 <script setup>
 import { useMerchantShare } from './useMerchantShare.js'
 import ShareSubNav from './ShareSubNav.vue'
+import PageHeader from '../../../components/design/PageHeader.vue'
 
 const {
   aiPrefillNote, form, save, saving, sharePublishChecks, router, yuan, yuanToFen, defaultCopy

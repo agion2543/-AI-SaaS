@@ -438,6 +438,12 @@ h3 {
   margin: 4px 0 16px;
 }
 
+/* 骨架屏：多条占位条的纵向排列（与 .motion-skeleton 配合用）。 */
+.skeleton-stack {
+  display: grid;
+  gap: 12px;
+}
+
 /* --- 动效（只取 5 种）：Count Up（见 utils/countUp.js）、Stagger、Shimmer、Spring 按压、Ease Out --- */
 .motion-stagger-item {
   animation: motion-fade-up 300ms var(--motion-ease) both;

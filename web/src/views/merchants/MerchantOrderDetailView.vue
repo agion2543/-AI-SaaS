@@ -1,14 +1,6 @@
 <template>
   <div class="order-detail-page">
-    <nav class="page-crumb" aria-label="面包屑">
-      <span>订单</span><i>/</i><router-link to="/merchant/orders">订单管理</router-link><i>/</i><span class="current">订单详情</span>
-    </nav>
-    <PageHero
-      eyebrow="订单"
-      title="订单详情 / 订单小票"
-      :description="`订单号：${order.order_no || '-'}`"
-      compact
-    >
+    <PageHeader title="订单详情 / 订单小票" :description="`订单号：${order.order_no || '-'}`">
       <template #actions>
         <el-button plain @click="router.push('/merchant/orders')">返回订单列表</el-button>
         <el-button plain @click="copyOrderNo">复制订单号</el-button>
@@ -16,7 +8,7 @@
         <el-button type="primary" plain @click="printOrder">打印订单小票</el-button>
         <el-button type="warning" plain :disabled="!canRefund(order) && !canManualRefundRecord" @click="openRefund">售后退款</el-button>
       </template>
-    </PageHero>
+    </PageHeader>
 
     <section class="transaction-brief" :class="briefTone">
       <div class="brief-main">
@@ -471,7 +463,7 @@ import {
   updateMerchantOrderNote
 } from '../../api/modules'
 import DataPanel from '../../components/design/DataPanel.vue'
-import PageHero from '../../components/design/PageHero.vue'
+import PageHeader from '../../components/design/PageHeader.vue'
 import { printStoreOrderReceipt } from '../../utils/orderReceipt'
 import { merchantPaymentTimelineStage } from '../../utils/merchantPaymentTimeline'
 import { clearRefundIdempotency, getOrCreateRefundIdempotency } from '../../utils/refundIdempotency'
@@ -1033,11 +1025,6 @@ onMounted(load)
   display: grid;
   gap: 16px;
 }
-.page-crumb { display: flex; gap: 8px; align-items: center; color: #94a3b8; font-size: 12px; }
-.page-crumb a { color: #94a3b8; }
-.page-crumb a:hover { color: #2563eb; }
-.page-crumb i { font-style: normal; color: #cbd5e1; }
-.page-crumb .current { color: #0f172a; font-weight: 600; }
 
 .transaction-brief {
   display: grid;

@@ -1,24 +1,14 @@
 <template>
   <div class="ai-page">
-    <section class="page-card page-head">
-      <nav class="page-crumb" aria-label="面包屑">
-        <span>活动与效果报告</span><i>/</i><span class="current">AI 经营分析</span>
-      </nav>
-      <div class="page-head-main">
-        <div>
-          <h1>AI 经营分析</h1>
-          <p>
-            只做两件事：生成裂变海报草稿和短视频脚本。
-            经营效果（每日总结、商品体检、复盘、建议执行）统一在经营看板查看，本页不再另算一份数。
-          </p>
-        </div>
-        <div class="head-actions">
-          <el-button plain @click="load">刷新分析</el-button>
-          <el-button type="primary" :disabled="!canUseAI" :loading="copyLoading" @click="generateMarketingCopy('referral_poster')">生成海报草稿</el-button>
-          <el-button plain :disabled="!canUseAI" :loading="videoLoading" @click="generateVideoScript">生成短视频脚本</el-button>
-        </div>
-      </div>
+    <PageHeader title="AI 经营分析" description="只做两件事：生成裂变海报草稿和短视频脚本。经营效果（每日总结、商品体检、复盘、建议执行）统一在经营看板查看，本页不再另算一份数。">
+      <template #actions>
+        <el-button plain @click="load">刷新分析</el-button>
+        <el-button type="primary" :disabled="!canUseAI" :loading="copyLoading" @click="generateMarketingCopy('referral_poster')">生成海报草稿</el-button>
+        <el-button plain :disabled="!canUseAI" :loading="videoLoading" @click="generateVideoScript">生成短视频脚本</el-button>
+      </template>
+    </PageHeader>
 
+    <section class="page-card">
       <div class="quota-strip" :class="quotaStatus">
         <span>今日 AI 可用额度</span>
         <strong>{{ animatedQuota }}</strong>
@@ -123,7 +113,7 @@
             <span>预估成本：{{ formatCost(aiResult.estimated_cost_cents) }}</span>
           </div>
           <div v-if="structuredOutput.length" class="structured-output">
-            <article v-for="(item, index) in structuredOutput" :key="item.key" class="stagger-item" :style="{ '--stagger-delay': Math.min(index, 4) * 50 + 'ms' }">
+            <article v-for="(item, index) in structuredOutput" :key="item.key" class="motion-stagger-item" :style="{ '--stagger-delay': Math.min(index, 4) * 50 + 'ms' }">
               <span>{{ item.label }}</span>
               <strong>{{ item.title }}</strong>
               <p>{{ item.text }}</p>
@@ -145,10 +135,10 @@
               <el-button v-if="studioConfig.showCouponLink" @click="router.push('/merchant/coupons')">查看券包核销</el-button>
             </div>
           </div>
-          <div v-else-if="copyLoading" class="sk-list">
-            <div class="sk sk-line"></div>
-            <div class="sk sk-line"></div>
-            <div class="sk sk-line"></div>
+          <div v-else-if="copyLoading" class="skeleton-stack">
+            <div class="motion-skeleton" style="height: 56px"></div>
+            <div class="motion-skeleton" style="height: 56px"></div>
+            <div class="motion-skeleton" style="height: 56px"></div>
           </div>
           <div v-else class="empty-result">
             <strong>等待生成 AI 方案</strong>
@@ -214,10 +204,10 @@
             <el-button @click="router.push('/merchant/share/settings')">去裂变海报</el-button>
           </div>
         </div>
-        <div v-else-if="videoLoading" class="sk-list">
-          <div class="sk sk-line"></div>
-          <div class="sk sk-line"></div>
-          <div class="sk sk-line"></div>
+        <div v-else-if="videoLoading" class="skeleton-stack">
+          <div class="motion-skeleton" style="height: 56px"></div>
+          <div class="motion-skeleton" style="height: 56px"></div>
+          <div class="motion-skeleton" style="height: 56px"></div>
         </div>
         <div v-else class="empty-result">
           <strong>还没有生成脚本</strong>
@@ -241,6 +231,7 @@ import {
   generateMerchantPromotionDraft
 } from '../../api/modules'
 import { animateCountUp } from '../../utils/countUp'
+import PageHeader from '../../components/design/PageHeader.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -750,15 +741,7 @@ watch(() => route.query.scenario, (scenario) => {
 .ai-page :deep(.el-button:active) { transform: scale(0.98); }
 
 .page-card { padding: 20px; border: 1px solid #dce8f5; border-radius: 16px; background: #fff; }
-.page-head { display: grid; gap: 12px; }
-.page-crumb { display: flex; gap: 8px; align-items: center; color: #94a3b8; font-size: 12px; }
-.page-crumb i { font-style: normal; color: #cbd5e1; }
-.page-crumb .current { color: #0f172a; font-weight: 600; }
-.page-head-main { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-.page-head h1 { margin: 0; font-size: 20px; font-weight: 600; }
-.page-head p { margin: 8px 0 0; color: #64748b; font-size: 13px; line-height: 1.6; }
-.head-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: flex-end; }
-.quota-strip { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 16px; border-top: 1px solid #e2e8f0; }
+.quota-strip { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .quota-strip span { color: #64748b; font-size: 13px; }
 .quota-strip strong { font-size: 28px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 .quota-strip small { color: #2563eb; font-weight: 600; }
@@ -1090,17 +1073,7 @@ watch(() => route.query.scenario, (scenario) => {
   gap: 16px;
 }
 
-/* 骨架屏：灰底 + 高光扫过（Shimmer，1.2s）；列表入场 Stagger：淡入 + 上升 8px，300ms，50ms 错开，上限 5 个。 */
-.sk { position: relative; overflow: hidden; background: #e8edf3; border-radius: 8px; }
-.sk::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent); transform: translateX(-100%); animation: shimmer 1.2s infinite; }
-@keyframes shimmer { to { transform: translateX(100%); } }
-.sk-list { display: grid; gap: 12px; padding: 8px 0; }
-.sk-line { height: 56px; }
-.stagger-item { animation: fade-rise 300ms var(--motion-ease) both; animation-delay: var(--stagger-delay, 0ms); }
-@keyframes fade-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) {
-  .stagger-item { animation: none; }
-  .sk::after { animation: none; }
   .ai-page :deep(.el-button) { transition: none; }
 }
 
@@ -1115,7 +1088,6 @@ watch(() => route.query.scenario, (scenario) => {
 }
 
 @media (max-width: 820px) {
-  .page-head-main,
   .bottom-grid,
   .form-row,
   .structured-output {

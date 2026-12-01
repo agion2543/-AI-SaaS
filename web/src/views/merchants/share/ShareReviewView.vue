@@ -1,13 +1,7 @@
 <template>
   <div class="share-page">
-    <nav class="page-crumb" aria-label="面包屑">
-      <span>活动与效果报告</span><i>/</i><span>裂变效果报告</span><i>/</i><span class="current">复盘</span>
-    </nav>
+    <PageHeader title="裂变效果 · 复盘" description="AI 活动效果复盘与一键可用营销动作；数字口径以看数页为准，不在这里另算一份。" />
     <ShareSubNav active="review" />
-    <section class="share-subhead">
-      <h1>裂变效果 · 复盘</h1>
-      <p>AI 活动效果复盘与一键可用营销动作；数字口径以看数页为准，不在这里另算一份。</p>
-    </section>
 
     <section class="review-grid">
       <el-card class="panel-card review-card" shadow="never">
@@ -92,7 +86,7 @@
           </div>
         </template>
         <div class="action-list">
-          <article v-for="(action, index) in displayActionCards" :key="action.title" class="action-card stagger-item" :style="{ '--stagger-delay': Math.min(index, 4) * 50 + 'ms' }">
+          <article v-for="(action, index) in displayActionCards" :key="action.title" class="action-card motion-stagger-item" :style="{ '--stagger-delay': Math.min(index, 4) * 50 + 'ms' }">
             <span>{{ action.type }}</span>
             <h3>{{ action.title }}</h3>
             <p>{{ action.text }}</p>
@@ -118,6 +112,7 @@
 <script setup>
 import { useMerchantShare } from './useMerchantShare.js'
 import ShareSubNav from './ShareSubNav.vue'
+import PageHeader from '../../../components/design/PageHeader.vue'
 
 const {
   shareReview, reviewTagType, percentText, yuan, executingAction,

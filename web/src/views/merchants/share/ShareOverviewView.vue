@@ -1,18 +1,7 @@
 <template>
   <div class="share-page">
-    <nav class="page-crumb" aria-label="面包屑">
-      <span>活动与效果报告</span><i>/</i><span>裂变效果报告</span><i>/</i><span class="current">看数</span>
-    </nav>
-    <ShareSubNav active="overview" />
-
-    <section class="share-hero">
-      <div>
-        <h1>裂变效果 · 看数</h1>
-        <p class="hero-copy">
-          查看分享码请求、奖励券状态与系统记录的关联收款订单；以下计数口径与日期范围请以说明为准。
-        </p>
-      </div>
-      <div class="hero-actions">
+    <PageHeader title="裂变效果 · 看数" description="查看分享码请求、奖励券状态与系统记录的关联收款订单；以下计数口径与日期范围请以说明为准。">
+      <template #actions>
         <el-date-picker
           v-model="dateRange"
           type="daterange"
@@ -27,8 +16,9 @@
           {{ config.enabled ? '活动已开启' : '活动未开启' }}
         </el-tag>
         <el-button @click="load">刷新数据</el-button>
-      </div>
-    </section>
+      </template>
+    </PageHeader>
+    <ShareSubNav active="overview" />
     <el-skeleton :loading="firstLoading" animated>
     <section class="key-strip">
       <div class="key-featured">
@@ -182,6 +172,7 @@
 import { reactive, watch } from 'vue'
 import { useMerchantShare } from './useMerchantShare.js'
 import ShareSubNav from './ShareSubNav.vue'
+import PageHeader from '../../../components/design/PageHeader.vue'
 import { animateCountUp } from '../../../utils/countUp'
 
 const {
