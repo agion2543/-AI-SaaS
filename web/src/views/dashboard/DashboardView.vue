@@ -1,11 +1,6 @@
 <template>
   <div class="dashboard-page">
-    <PageHero
-      eyebrow="SAAS OPERATIONS"
-      title="平台运营总览"
-      description="默认展示今日数据，可切换任意时间段，统一查看平台订阅收入、顾客交易流水、退款、商家排行、结算与审计。"
-      compact
-    >
+    <PageHeader description="默认展示今日数据，可切换任意时间段，统一查看平台订阅收入、顾客交易流水、退款、商家排行、结算与审计。">
       <template #actions>
         <el-date-picker
           v-model="dateRange"
@@ -19,17 +14,26 @@
         <el-button type="primary" :loading="loading" @click="load">查看</el-button>
         <el-button plain @click="useToday">今日</el-button>
       </template>
-    </PageHero>
+    </PageHeader>
 
-    <section class="metric-grid">
-      <MetricCard
-        v-for="item in cards"
+    <el-skeleton v-if="loading && !Object.keys(dashboard).length" :rows="6" animated class="page-skeleton" />
+    <template v-else>
+    <section class="kpi-grid">
+      <article class="kpi-card kpi-card--hero motion-stagger-item" style="--stagger-delay: 0ms">
+        <div class="kpi-card__label">时间段净额</div>
+        <strong class="kpi-card__value">{{ formatMoney(heroNetDisplay) }}</strong>
+        <p class="kpi-card__hint">当前筛选时间段收入净额 · {{ rangeText }}</p>
+      </article>
+      <article
+        v-for="(item, index) in cards"
         :key="item.label"
-        :label="item.label"
-        :value="item.value"
-        :hint="item.hint"
-        :tone="item.tone"
-      />
+        class="kpi-card motion-stagger-item"
+        :style="{ '--stagger-delay': `${Math.min((index + 1) * 50, 200)}ms` }"
+      >
+        <div class="kpi-card__label">{{ item.label }}</div>
+        <strong class="kpi-card__value">{{ item.value }}</strong>
+        <p class="kpi-card__hint">{{ item.hint }}</p>
+      </article>
     </section>
 
     <section class="action-strip">
@@ -62,7 +66,7 @@
     </section>
 
     <section class="chart-grid">
-      <DataPanel title="平台收入结构" :description="`当前统计周期：${rangeText}`" eyebrow="REVENUE MIX">
+      <DataPanel title="平台收入结构" :description="`当前统计周期：${rangeText}`">
         <div class="donut-wrap">
           <div class="donut" :style="{ background: revenueDonutGradient }">
             <div class="donut-hole">
@@ -90,7 +94,7 @@
         </div>
       </DataPanel>
 
-      <DataPanel title="收入趋势" description="按日展示商家订阅收入与顾客扫码交易流水趋势。" eyebrow="TREND">
+      <DataPanel title="收入趋势" description="按日展示商家订阅收入与顾客扫码交易流水趋势。">
         <div class="bar-chart">
           <div v-for="item in trendBars" :key="item.date" class="bar-item">
             <div class="bar-value">{{ formatCompactMoney(item.total) }}</div>
@@ -100,7 +104,9 @@
             </div>
             <div class="bar-label">{{ shortDate(item.date) }}</div>
           </div>
-          <el-empty v-if="!trendBars.length" description="暂无趋势数据" />
+          <el-empty v-if="!trendBars.length" description="暂无趋势数据">
+            <el-button type="primary" @click="useToday">查看今日</el-button>
+          </el-empty>
         </div>
       </DataPanel>
     </section>
@@ -108,7 +114,7 @@
     <DataPanel
       title="商家经营排行"
       description="默认展示前 20 名，按交易额和订单数排序，帮助平台快速识别高价值商家与经营异常。"
-      eyebrow="MERCHANT RANKING"
+     
     >
       <el-table :data="merchantOpsRows" empty-text="暂无商家经营数据">
         <el-table-column label="排名" width="80">
@@ -149,7 +155,7 @@
       </el-table>
     </DataPanel>
 
-    <DataPanel title="商家风险预警" description="按退款率、取消率、接单率、净额和冻结状态综合判断，优先处理高风险商家。" eyebrow="RISK">
+    <DataPanel title="商家风险预警" description="按退款率、取消率、接单率、净额和冻结状态综合判断，优先处理高风险商家。">
         <el-table :data="riskRows" empty-text="暂无异常商家">
           <el-table-column prop="merchant_name" label="商家" min-width="150" />
           <el-table-column label="等级" width="90">
@@ -178,7 +184,7 @@
           <el-table-column label="处理建议" min-width="200">
             <template #default="{ row }">{{ riskAdvice(row) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="100" fixed="right">
+          <el-table-column label="操作" width="160" fixed="right">
             <template #default="{ row }">
               <el-button size="small" text type="primary" @click="router.push(`/admin/merchants/${row.merchant_id}`)">跟进</el-button>
             </template>
@@ -192,7 +198,7 @@
           <span class="more-metrics-title">更多指标<small>结算与退款巡检 · 商品与订单巡检 · 最近操作审计</small></span>
         </template>
         <div class="more-metrics-body">
-          <DataPanel title="结算与退款巡检" description="把人工结算和退款记录放在首页，方便每天核对资金与售后状态。" eyebrow="FINANCE PATROL">
+          <DataPanel title="结算与退款巡检" description="把人工结算和退款记录放在首页，方便每天核对资金与售后状态。">
             <el-tabs>
               <el-tab-pane label="最近结算">
                 <el-table :data="dashboard.settlement_patrol || []" empty-text="暂无结算记录">
@@ -222,7 +228,7 @@
               </el-tab-pane>
             </el-tabs>
           </DataPanel>
-          <DataPanel title="平台商品 / 订单巡检" description="快速查看最近商品与订单，后续可接入投诉、异常支付和敏感词巡检。" eyebrow="PATROL">
+          <DataPanel title="平台商品 / 订单巡检" description="快速查看最近商品与订单，后续可接入投诉、异常支付和敏感词巡检。">
             <el-tabs>
               <el-tab-pane label="最近商品">
                 <el-table :data="dashboard.product_patrol || []" empty-text="暂无商品">
@@ -248,7 +254,7 @@
               </el-tab-pane>
             </el-tabs>
           </DataPanel>
-          <DataPanel title="最近操作审计" description="关键动作留痕，包括审核收款、开通订阅、冻结商家、退款售后等。" eyebrow="AUDIT">
+          <DataPanel title="最近操作审计" description="关键动作留痕，包括审核收款、开通订阅、冻结商家、退款售后等。">
             <template #actions>
               <el-button size="small" plain @click="router.push('/admin/audit-logs')">查看全部</el-button>
             </template>
@@ -264,6 +270,7 @@
         </div>
       </el-collapse-item>
     </el-collapse>
+    </template>
   </div>
 </template>
 
@@ -273,8 +280,8 @@ import { useRouter } from 'vue-router'
 import { fetchDashboard } from '../../api/modules'
 import ActionCard from '../../components/design/ActionCard.vue'
 import DataPanel from '../../components/design/DataPanel.vue'
-import MetricCard from '../../components/design/MetricCard.vue'
-import PageHero from '../../components/design/PageHero.vue'
+import PageHeader from '../../components/design/PageHeader.vue'
+import { animateCountUp } from '../../utils/countUp'
 
 const router = useRouter()
 const now = new Date()
@@ -284,6 +291,17 @@ const moreMetricsOpen = ref([])
 const dateRange = ref([today, today])
 const dashboard = ref({})
 const colors = ['#2563eb', '#16a34a', '#f97316', '#9333ea']
+// 主卡数字 Count Up 入场（300ms，复用 utils/countUp.js）。
+const heroNetDisplay = ref(0)
+let heroNetCancel = null
+const animateHeroNet = () => {
+  heroNetCancel?.()
+  heroNetCancel = animateCountUp({
+    from: 0,
+    to: rangeNetRevenue.value,
+    onUpdate: (value) => { heroNetDisplay.value = value }
+  })
+}
 
 const load = async () => {
   loading.value = true
@@ -291,6 +309,7 @@ const load = async () => {
     const [start, end] = dateRange.value?.length === 2 ? dateRange.value : [today, today]
     const res = await fetchDashboard({ start_date: start, end_date: end })
     dashboard.value = res.data || {}
+    animateHeroNet()
   } finally {
     loading.value = false
   }
@@ -317,12 +336,11 @@ const rangeText = computed(() => {
 const rangeRevenue = computed(() => Number(dashboard.value.range_revenue || 0))
 
 const cards = computed(() => [
-  { label: '商家总数', value: dashboard.value.merchant_count || 0, hint: '平台入驻商家规模', tone: 'primary' },
-  { label: '平台订阅收入', value: formatMoney(dashboard.value.platform_subscription_revenue), hint: '商家 SaaS 月付/年付收入', tone: 'primary' },
-  { label: '顾客交易流水', value: formatMoney(dashboard.value.customer_trade_revenue), hint: '顾客扫码点单支付流水', tone: 'success' },
-  { label: '累计退款金额', value: formatMoney(dashboard.value.total_refund_amount), hint: '售后退款留痕金额', tone: 'warning' },
-  { label: '顾客交易净额', value: formatMoney(dashboard.value.customer_trade_net), hint: '顾客流水 - 退款金额', tone: 'cyan' },
-  { label: '时间段净额', value: formatMoney(dashboard.value.range_net_revenue), hint: '当前筛选时间段收入净额', tone: '' }
+  { label: '商家总数', value: dashboard.value.merchant_count || 0, hint: '平台入驻商家规模' },
+  { label: '平台订阅收入', value: formatMoney(dashboard.value.platform_subscription_revenue), hint: '商家 SaaS 月付/年付收入' },
+  { label: '顾客交易流水', value: formatMoney(dashboard.value.customer_trade_revenue), hint: '顾客扫码点单支付流水' },
+  { label: '累计退款金额', value: formatMoney(dashboard.value.total_refund_amount), hint: '售后退款留痕金额' },
+  { label: '顾客交易净额', value: formatMoney(dashboard.value.customer_trade_net), hint: '顾客流水 - 退款金额' }
 ])
 
 const actionCards = computed(() => [
@@ -527,7 +545,7 @@ onMounted(load)
 .more-metrics :deep(.el-collapse-item__header) {
   padding: 0 20px;
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 600;
   color: #0f172a;
 }
 
@@ -552,7 +570,6 @@ onMounted(load)
   font-weight: 400;
 }
 
-.metric-grid,
 .chart-grid,
 .action-strip {
   display: grid;
@@ -580,8 +597,7 @@ onMounted(load)
 .risk-summary-card span {
   color: #64748b;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  font-weight: 600;
 }
 
 .risk-summary-card strong {
@@ -594,7 +610,7 @@ onMounted(load)
   margin: 0;
   color: #1e293b;
   font-size: 14px;
-  font-weight: 900;
+  font-weight: 600;
 }
 
 .risk-summary-card small {
@@ -626,10 +642,6 @@ onMounted(load)
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-.metric-grid {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
 .chart-grid {
@@ -737,11 +749,10 @@ onMounted(load)
 .bar-label {
   color: #475569;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 @media (max-width: 860px) {
-  .metric-grid,
   .chart-grid,
   .action-strip,
   .risk-overview {
@@ -755,7 +766,6 @@ onMounted(load)
 }
 
 @media (min-width: 861px) and (max-width: 1380px) {
-  .metric-grid,
   .risk-overview {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
