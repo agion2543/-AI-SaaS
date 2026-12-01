@@ -2,7 +2,7 @@
   <div class="customer-store">
     <!-- 顶部导航 -->
     <van-nav-bar
-      :title="storeInfo.name || '门店'"
+      title="点单"
       left-arrow
       fixed
       placeholder
@@ -37,6 +37,16 @@
         scrollable
       />
 
+      <!-- 门店门面：店名 + 真实信息（地址/营业时间有才显示）+ 商品数 -->
+      <header class="store-hero">
+        <h1 class="store-hero-name">{{ storeInfo.name || '门店' }}</h1>
+        <p class="store-hero-meta">
+          <span v-if="storeInfo.address">{{ storeInfo.address }}</span>
+          <span v-if="storeInfo.business_hours">{{ storeInfo.business_hours }}</span>
+          <span>共 {{ products.length }} 件商品</span>
+        </p>
+      </header>
+
       <!-- 分类 + 商品列表 -->
       <div class="store-content">
         <!-- 左侧分类 -->
@@ -51,12 +61,11 @@
 
         <!-- 右侧商品 -->
         <div class="product-list">
-          <van-cell-group inset>
-            <div
-              v-for="product in filteredProducts"
-              :key="product.id"
-              class="product-item"
-            >
+          <div
+            v-for="product in filteredProducts"
+            :key="product.id"
+            class="product-item"
+          >
               <van-card
                 :price="formatPrice(getProductUnitPrice(product, cart[product.id] || getMinimumOrderQuantity(product)))"
                 :title="product.name"
@@ -65,9 +74,9 @@
                 @click="showProductDetail(product)"
               >
                 <template #tags>
-                  <van-tag v-if="getProductMinimum(product) > 1" type="warning">{{ getProductMinimum(product) }} 起订</van-tag>
-                  <van-tag v-if="getProductPriceTiers(product).length" type="primary">阶梯价</van-tag>
-                  <van-tag v-if="product.discount" type="success">立减{{ product.discount }}元</van-tag>
+                  <van-tag v-if="getProductMinimum(product) > 1" type="warning" plain>{{ getProductMinimum(product) }} 起订</van-tag>
+                  <van-tag v-if="getProductPriceTiers(product).length" type="primary" plain>阶梯价</van-tag>
+                  <van-tag v-if="product.discount" type="success" plain>立减{{ product.discount }}元</van-tag>
                 </template>
                 <template #num>
                   <van-stepper
@@ -79,7 +88,6 @@
                 </template>
               </van-card>
             </div>
-          </van-cell-group>
 
           <van-empty
             v-if="filteredProducts.length === 0"
@@ -209,6 +217,7 @@ import { showToast, showSuccessToast } from 'vant'
 import { fetchCustomerStore, fetchCustomerStoreProducts, joinCustomerTableSession, fetchCustomerTableSession, updateCustomerTableCartItem, clearCustomerTableCart } from '@/api/modules'
 import { customerResponseList } from '@/utils/mobileCustomerOrder'
 import { describeProductPricing, getMinimumOrderQuantity, getProductPriceTiers, getProductUnitPrice } from '@/utils/productPricing'
+import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
 
 const route = useRoute()
 const router = useRouter()
@@ -237,7 +246,7 @@ const currentProduct = ref(null)
 const addCount = ref(1)
 const showCartPopup = ref(false)
 
-const defaultProductImg = 'https://via.placeholder.com/100x100?text=商品'
+const defaultProductImg = DEFAULT_PRODUCT_IMAGE
 
 // 计算属性
 const filteredProducts = computed(() => {
@@ -453,6 +462,34 @@ onUnmounted(() => { if (tablePollTimer) window.clearInterval(tablePollTimer) })
   justify-content: center;
   min-height: 50vh;
   gap: 16px;
+}
+
+.store-hero {
+  padding: 20px 16px 12px;
+  background: #fff;
+}
+
+.store-hero-name {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #323233;
+}
+
+.store-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 8px 0 0;
+  color: #969799;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.store-hero-meta span + span::before {
+  content: '·';
+  margin: 0 6px;
+  color: #c8c9cc;
 }
 
 .store-content {
