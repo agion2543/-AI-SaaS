@@ -97,7 +97,7 @@
       <!-- 快捷入口 -->
       <div class="quick-section">
         <div class="section-title">日常管理</div>
-        <van-grid :column="3" :gutter="10">
+        <van-grid :column="3" :gutter="10" icon-size="18">
           <van-grid-item icon="orders-o" text="订单" @click="$router.push('/m/merchant/orders')" />
           <van-grid-item icon="shop-o" text="商品" @click="$router.push('/m/merchant/products')" />
           <van-grid-item v-if="canWrite" icon="coupon-o" text="优惠券" @click="$router.push('/m/merchant/coupons')" />
@@ -448,7 +448,7 @@ onMounted(async () => {
 }
 
 .header {
-  background: linear-gradient(135deg, #2563eb 0%, #1e40af 100%);
+  background: #2563eb;
   padding: 20px 16px;
   color: white;
 }
@@ -462,7 +462,7 @@ onMounted(async () => {
 .readonly-banner { display: grid; gap: 8px; margin: 12px 16px; padding: 12px; border: 1px solid #f0d49b; border-radius: 12px; color: #80591b; background: #fff8e8; font-size: 12px; line-height: 1.5; }
 
 .ai-entry { margin: 12px 16px; overflow: hidden; border: 1px solid #cfe4ff; border-radius: 12px; }
-.ai-entry :deep(.van-cell) { background: #f2f8ff; }
+.ai-entry :deep(.van-cell) { background: #fff; }
 
 .user-info {
   display: flex;
@@ -472,7 +472,7 @@ onMounted(async () => {
 
 .user-name {
   font-size: 18px;
-  font-weight: bold;
+  font-weight: 600;
   margin-bottom: 4px;
 }
 
@@ -492,10 +492,10 @@ onMounted(async () => {
 }
 .stats-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .stats-heading .section-title { margin-bottom: 0; }
-.stats-scope { flex: 0 0 auto; color: #85939a; font-size: 10px; }
-.stats-note { margin: 7px 0 10px; color: #7e8d94; font-size: 11px; line-height: 1.5; }
-.group-buy-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; margin-top: 12px; padding: 10px 2px 0; border: 0; border-top: 1px solid #eef2f3; background: none; color: #5b6b72; font-size: 12px; line-height: 1.5; text-align: left; cursor: pointer; }
-.order-summary-state, .pending-order-state { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px 8px; color: #7e8d94; font-size: 12px; line-height: 1.5; text-align: center; }
+.stats-scope { flex: 0 0 auto; color: #969799; font-size: 10px; }
+.stats-note { margin: 8px 0 10px; color: #969799; font-size: 11px; line-height: 1.5; }
+.group-buy-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; margin-top: 12px; padding: 12px 0 0; border: 0; border-top: 1px solid #eef2f3; background: none; color: #646566; font-size: 12px; line-height: 1.5; text-align: left; cursor: pointer; }
+.order-summary-state, .pending-order-state { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px 8px; color: #969799; font-size: 12px; line-height: 1.5; text-align: center; }
 .order-summary-error { flex-wrap: wrap; color: #b44b3d; }
 
 .stat-item {
@@ -504,7 +504,8 @@ onMounted(async () => {
 
 .stat-value {
   font-size: 20px;
-  font-weight: bold;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   margin-bottom: 4px;
 }
 
@@ -522,7 +523,7 @@ onMounted(async () => {
 
 .stat-label {
   font-size: 12px;
-  color: #999;
+  color: #969799;
 }
 
 .quick-section {
@@ -534,7 +535,7 @@ onMounted(async () => {
 
 .section-title {
   font-size: 16px;
-  font-weight: bold;
+  font-weight: 600;
   margin-bottom: 12px;
 }
 
@@ -558,12 +559,13 @@ onMounted(async () => {
 
 .order-card {
   margin-bottom: 12px;
-  border-radius: 8px;
+  border-radius: 4px;
 }
 
 .order-price {
   font-size: 16px;
-  font-weight: bold;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   color: #ee0a24;
 }
 
@@ -580,19 +582,20 @@ onMounted(async () => {
 
 .overview-card {
   background: #f7f8fa;
-  border-radius: 8px;
+  border-radius: 4px;
   padding: 16px;
   text-align: center;
 }
 
 .overview-value {
   font-size: 20px;
-  font-weight: bold;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   margin-bottom: 4px;
 }
 
 .overview-label {
   font-size: 12px;
-  color: #999;
+  color: #969799;
 }
 </style>

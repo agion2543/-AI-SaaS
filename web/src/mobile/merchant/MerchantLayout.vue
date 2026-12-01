@@ -68,7 +68,7 @@ onBeforeUnmount(() => window.clearInterval(maintenanceNoticeTimer))
   background: #f7f8fa;
 }
 .maintenance-notice {
-  margin: 10px 12px 0;
+  margin: 12px 12px 0;
   padding: 12px;
   border: 1px solid #f1d59b;
   border-radius: 12px;
@@ -80,8 +80,8 @@ onBeforeUnmount(() => window.clearInterval(maintenanceNoticeTimer))
 .notice-heading {
   display: flex;
   align-items: flex-start;
-  gap: 7px;
-  margin-bottom: 5px;
+  gap: 8px;
+  margin-bottom: 4px;
   font-size: 14px;
 }
 .notice-heading :deep(.van-icon) {
