@@ -7,8 +7,6 @@ import {
   disableLowMerchantShareCampaign,
   fetchMerchantShareConfig,
   fetchMerchantShareStats,
-  generateMerchantAIReferralCopy,
-  generateMerchantAIShareReview,
   optimizeMerchantSharePoster,
   saveMerchantShareConfig
 } from '../../../api/modules'
@@ -21,9 +19,7 @@ const route = useRoute()
 const loading = ref(false)
 const firstLoading = ref(true)
 const saving = ref(false)
-const generatingCopy = ref(false)
 const creatingPromotion = ref(false)
-const reviewLoading = ref(false)
 const executingAction = ref('')
 const stats = ref({})
 const campaigns = ref([])
@@ -31,7 +27,6 @@ const coupons = ref([])
 const config = ref({})
 const aiVariants = ref([])
 const aiPrefillNote = ref('')
-const aiQuota = ref({})
 const shareReview = ref(null)
 const defaultCopy = '分享给好友，好友扫码领券下单，你也可以获得复购奖励。'
 
@@ -242,30 +237,6 @@ const save = async () => {
   }
 }
 
-const generateReferralCopy = async () => {
-  generatingCopy.value = true
-  try {
-    const bestCampaign = rankedCampaigns.value[0]
-    const payload = {
-      product_name: bestCampaign?.store?.name || '',
-      goal: `生成邀请好友查看分享活动的社群文案，不把扫码或关联收款计数表述为新增顾客或增量收入。当前有 ${stats.value.scan_count || 0} 次扫码请求、${stats.value.reward_coupon_count || 0} 张奖励券、${stats.value.conversion_count || 0} 笔已记录关联收款订单。`,
-      tone: '亲切、可信、适合本地生活商家，文案要能直接复制发布'
-    }
-    const res = await generateMerchantAIReferralCopy(payload)
-    aiVariants.value = res.data?.variants || []
-    aiQuota.value = res.data?.quota || {}
-    if (!aiVariants.value.length) {
-      ElMessage.warning('AI 已返回结果，但暂未解析到多版本文案，已保留默认模板')
-      return
-    }
-    ElMessage.success('已生成朋友圈版、社群版和短视频口播版，并消耗 1 次 AI 额度')
-  } catch (err) {
-    ElMessage.error(err.response?.data?.message || 'AI 多版本文案生成失败')
-  } finally {
-    generatingCopy.value = false
-  }
-}
-
 const applyToPoster = async (action) => {
   form.enabled = true
   form.poster_title = action.title || form.poster_title
@@ -305,24 +276,6 @@ const copyMaterialPack = async () => {
     return `${index + 1}. ${item.type}｜${item.title}\n${item.copy || item.text || ''}`
   }).join('\n\n')
   await copyText(`【${form.poster_title || '裂变营销素材包'}】\n\n${pack}`)
-}
-
-const generateShareReview = async () => {
-  reviewLoading.value = true
-  try {
-    const payload = {
-      start_date: dateRange.value?.[0],
-      end_date: dateRange.value?.[1]
-    }
-    const res = await generateMerchantAIShareReview(payload)
-    shareReview.value = res.data?.review || null
-    aiQuota.value = res.data?.quota || aiQuota.value
-    ElMessage.success('AI 活动复盘已生成，并消耗 1 次 AI 额度')
-  } catch (err) {
-    ElMessage.error(err.response?.data?.message || 'AI 活动复盘失败')
-  } finally {
-    reviewLoading.value = false
-  }
 }
 
 const executeReviewAction = async (action) => {
@@ -406,14 +359,14 @@ const couponStatusType = (status) => {
 onMounted(load)
 
   return {
-    loading, firstLoading, saving, generatingCopy, creatingPromotion, reviewLoading,
+    loading, firstLoading, saving, creatingPromotion,
     executingAction, stats, campaigns, coupons, config, aiVariants, aiPrefillNote,
-    aiQuota, shareReview, defaultCopy, dateRange, form, yuan, yuanToFen, fenToYuan,
+    shareReview, defaultCopy, dateRange, form, yuan, yuanToFen, fenToYuan,
     couponUsageRate, rankedCampaigns, funnelSteps, actionCards, sharePublishChecks,
     displayActionCards, formatDate, applyConfig, applyAIShareDraft,
     buildSharePublishChecks, confirmSharePublishChecks, load, save,
-    generateReferralCopy, applyToPoster, createPromotionFromAction, copyMaterialPack,
-    generateShareReview, executeReviewAction, trimText, copyText, percent, ratio,
+    applyToPoster, createPromotionFromAction, copyMaterialPack,
+    executeReviewAction, trimText, copyText, percent, ratio,
     percentText, reviewTagType, formatTime, ownerTypeLabel, couponStatusLabel,
     couponStatusType, router, route
   }

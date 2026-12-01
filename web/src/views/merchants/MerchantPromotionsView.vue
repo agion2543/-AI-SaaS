@@ -164,15 +164,6 @@
 
     <el-dialog v-model="dialogVisible" :title="editingId ? '编辑优惠活动' : '新增优惠活动'" width="680px">
       <el-form label-position="top">
-        <div v-if="aiReviewNote" class="ai-review-note">
-          <div>
-            <span>AI 复盘建议</span>
-            <strong>可根据建议调整门槛、优惠力度、有效期或活动状态</strong>
-          </div>
-          <pre>{{ aiReviewNote }}</pre>
-          <el-button size="small" plain @click="aiReviewNote = ''">收起建议</el-button>
-        </div>
-
         <div v-if="aiPrefillNote" class="ai-review-note">
           <div>
             <span>AI 表单草稿</span>
@@ -314,7 +305,6 @@ const page = ref(1)
 const pageSize = 10
 const editingId = ref(null)
 const showAiDraftTip = ref(false)
-const aiReviewNote = ref('')
 const aiPrefillNote = ref('')
 const form = reactive({
   store_id: null,
@@ -629,9 +619,6 @@ const openRouteEditPromotion = () => {
   if (!editId || dialogVisible.value) return
   const target = promotions.value.find((item) => Number(item.id) === editId)
   if (!target) return
-  aiReviewNote.value = route.query.ai_review === '1'
-    ? (sessionStorage.getItem('ai_promotion_review_note') || '')
-    : ''
   openEdit(target)
   router.replace('/merchant/promotions')
 }
@@ -834,10 +821,6 @@ const removePromotion = async (row) => {
 const handlePageChange = (nextPage) => {
   page.value = nextPage
   loadPromotions()
-}
-
-const reviewPromotionWithAI = () => {
-  router.push('/merchant/ops-dashboard?tab=postmortem')
 }
 
 onMounted(() => {
