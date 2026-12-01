@@ -2,7 +2,7 @@
   <div class="ai-page">
     <section class="page-card page-head">
       <nav class="page-crumb" aria-label="面包屑">
-        <span>商家工作台</span><i>/</i><span>活动与效果报告</span><i>/</i><span class="current">AI 经营分析</span>
+        <span>活动与效果报告</span><i>/</i><span class="current">AI 经营分析</span>
       </nav>
       <div class="page-head-main">
         <div>

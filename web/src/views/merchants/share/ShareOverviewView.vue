@@ -1,7 +1,7 @@
 <template>
   <div class="share-page">
     <nav class="page-crumb" aria-label="面包屑">
-      <span>商家工作台</span><i>/</i><span>活动与效果报告</span><i>/</i><span>裂变效果报告</span><i>/</i><span class="current">看数</span>
+      <span>活动与效果报告</span><i>/</i><span>裂变效果报告</span><i>/</i><span class="current">看数</span>
     </nav>
     <ShareSubNav active="overview" />
 

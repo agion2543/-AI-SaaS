@@ -2,7 +2,7 @@
 <div class="ops-dashboard">
 <section class="page-card page-head">
 <nav class="page-crumb" aria-label="面包屑">
-<span>商家工作台</span><i>/</i><span>活动与效果报告</span><i>/</i><span class="current">经营看板</span>
+<span>活动与效果报告</span><i>/</i><span class="current">经营看板</span>
 </nav>
 <div class="page-head-main">
 <div>
