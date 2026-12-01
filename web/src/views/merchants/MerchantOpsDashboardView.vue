@@ -1,8 +1,7 @@
 <template>
 <div class="ops-dashboard">
-<section class="page-card hero">
+<section class="page-card page-head">
 <div>
-<div class="eyebrow">AI OPS DASHBOARD</div>
 <h1>经营看板</h1>
 <p>用真实订单、商品、顾客和活动数据出日报、做复盘、给建议。数字只按系统记录与商家自填分开标注，未接入的外部数据不写成 0。</p>
 </div>
@@ -15,46 +14,84 @@
 <el-date-picker v-model="dailyDate" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" @change="loadDaily" />
 <el-button @click="loadDaily">查询</el-button>
 </div>
-<div v-if="dailyLoading" class="empty-hint">加载中…</div>
-<div v-else-if="daily" class="daily-body">
-<div class="stat-grid">
-<div class="stat"><span>交易额</span><strong>{{ formatCents(daily.trade_amount_cents)}}</strong><small>来源：{{ daily.trade_source}}</small></div>
-<div class="stat"><span>订单数</span><strong>{{ daily.order_count}}</strong><small>有效交易（已收款且金额大于 0）</small></div>
-<div class="stat"><span>退款</span><strong>{{ formatCents(daily.refund_amount_cents)}}</strong><small>净额 {{ formatCents(daily.net_amount_cents)}}</small></div>
-<div class="stat"><span>新顾客</span><strong>{{ daily.new_customers}}</strong><small>当日首次有效交易的手机号</small></div>
+<div v-if="dailyLoading" class="daily-skeleton">
+<div class="sk sk-chart"></div>
+<div class="sk-col">
+<div class="sk sk-num"></div>
+<div class="sk sk-num"></div>
+<div class="sk sk-num"></div>
+<div class="sk sk-num"></div>
 </div>
+</div>
+<div v-else-if="daily" class="daily-body">
+<section class="daily-hero">
+<div class="daily-chart">
+<header>
+<h2>当日渠道交易额</h2>
+<small>按渠道汇总，来源：系统记录</small>
+</header>
+<div v-if="daily.by_channel?.length" class="chart-bars">
+<div v-for="row in daily.by_channel" :key="row.channel_name" class="chart-row">
+<span class="chart-label">{{ row.channel_name }}</span>
+<div class="chart-track"><i :style="{ width: channelBarWidth(row) + '%' }"></i></div>
+<strong class="chart-value">{{ formatCents(row.amount_cents) }}</strong>
+<small>{{ row.order_count }} 单</small>
+</div>
+</div>
+<p v-else class="empty-note">当日暂无渠道交易记录。</p>
+</div>
+<div class="daily-numbers">
+<div class="big-number"><span>交易额</span><strong>{{ formatCents(animated.trade) }}</strong><small>来源：{{ daily.trade_source }}</small></div>
+<div class="big-number"><span>订单数</span><strong>{{ animated.orders }}</strong><small>有效交易（已收款且金额大于 0）</small></div>
+<div class="big-number"><span>退款</span><strong>{{ formatCents(animated.refund) }}</strong><small>净额 {{ formatCents(daily.net_amount_cents) }}</small></div>
+<div class="big-number"><span>新顾客</span><strong>{{ animated.customers }}</strong><small>当日首次有效交易的手机号</small></div>
+</div>
+</section>
 <el-table :data="daily.by_channel" style="width: 100%">
 <el-table-column prop="channel_name" label="渠道" />
 <el-table-column prop="order_count" label="订单数" width="100" />
 <el-table-column label="交易额" width="160">
-<template #default="{ row}">{{ formatCents(row.amount_cents)}}</template>
+<template #default="{ row }">{{ formatCents(row.amount_cents) }}</template>
 </el-table-column>
 <el-table-column prop="source" label="来源" width="120" />
 </el-table>
 <div class="manual-block">
 <strong>抖音团购手工核销</strong>
-<span>核销 {{ daily.manual_redemption_count}} 笔 / {{ formatCents(daily.manual_redemption_amount_cents)}}</span>
-<small>来源：{{ daily.manual_redemption_source}}（来客核销后人工登记）</small>
-<p>{{ daily.douyin_note}}</p>
+<span>核销 {{ daily.manual_redemption_count }} 笔 / {{ formatCents(daily.manual_redemption_amount_cents) }}</span>
+<small>来源：{{ daily.manual_redemption_source }}（来客核销后人工登记）</small>
+<p>{{ daily.douyin_note }}</p>
 </div>
+</div>
+<div v-else class="empty-state">
+<strong>当日总结暂无数据</strong>
+<p>所选日期可能还没有有效交易，或数据尚未生成。</p>
+<el-button type="primary" @click="loadDaily">重新加载</el-button>
 </div>
 </el-tab-pane>
 
 <el-tab-pane label="活动复盘" name="postmortem">
-<div v-if="postmortemLoading" class="empty-hint">加载中…</div>
+<div v-if="postmortemLoading" class="sk-list">
+<div class="sk sk-line"></div>
+<div class="sk sk-line"></div>
+<div class="sk sk-line"></div>
+</div>
 <div v-else>
-<div v-if="!postmortems.length" class="empty-hint">暂无复盘。先给活动设目标，活动结束后来这里生成复盘。</div>
-<article v-for="row in postmortems" :key="row.id" class="postmortem">
+<div v-if="!postmortems.length" class="empty-state">
+<strong>暂无复盘</strong>
+<p>先给活动设目标，活动结束后来这里生成复盘。</p>
+<el-button type="primary" @click="loadPostmortems">重新加载</el-button>
+</div>
+<article v-for="(row, index) in postmortems" :key="row.id" class="postmortem stagger-item" :style="{ '--stagger-delay': Math.min(index, 4) * 50 + 'ms' }">
 <header>
-<strong>{{ row.campaign_type === 'promotion'? '优惠活动': '分享裂变'}} #{{ row.campaign_id}}</strong>
-<span>{{ row.period_start}} ~ {{ row.period_end}}</span>
-<el-tag :type="opsDeviationType(row.actual_amount_cents, row.target_amount_cents)">{{ opsDeviationText(row.actual_amount_cents, row.target_amount_cents)}}</el-tag>
+<strong>{{ row.campaign_type === 'promotion' ? '优惠活动' : '分享裂变' }} #{{ row.campaign_id }}</strong>
+<span>{{ row.period_start }} ~ {{ row.period_end }}</span>
+<el-tag :type="opsDeviationType(row.actual_amount_cents, row.target_amount_cents)">{{ opsDeviationText(row.actual_amount_cents, row.target_amount_cents) }}</el-tag>
 </header>
 <div class="compare">
-<span>目标：{{ row.target_orders}} 单 / {{ formatCents(row.target_amount_cents)}}</span>
-<span>实际：{{ row.actual_orders}} 单 / {{ formatCents(row.actual_amount_cents)}} / 新客 {{ row.actual_new_customers}} 人</span>
+<span>目标：{{ row.target_orders }} 单 / {{ formatCents(row.target_amount_cents) }}</span>
+<span>实际：{{ row.actual_orders }} 单 / {{ formatCents(row.actual_amount_cents) }} / 新客 {{ row.actual_new_customers }} 人</span>
 </div>
-<p v-if="row.conclusion">{{ row.conclusion}}</p>
+<p v-if="row.conclusion">{{ row.conclusion }}</p>
 <small>实际值由系统按冻结交易口径统计后快照落库，生成后不再重算。</small>
 </article>
 </div>
@@ -75,17 +112,20 @@
 </el-form>
 
 <el-divider>活动目标</el-divider>
-<div v-if="!targets.length" class="empty-hint">暂无目标。</div>
+<div v-if="!targets.length" class="empty-state">
+<strong>暂无目标</strong>
+<p>先在下方填一个活动目标，复盘时按目标对比实际。</p>
+</div>
 <el-table v-else :data="targets" style="width: 100%">
 <el-table-column label="活动" width="140">
-<template #default="{ row}">{{ row.campaign_type === 'promotion'? '优惠活动': '分享裂变'}} #{{ row.campaign_id}}</template>
+<template #default="{ row }">{{ row.campaign_type === 'promotion' ? '优惠活动' : '分享裂变' }} #{{ row.campaign_id }}</template>
 </el-table-column>
 <el-table-column label="周期" width="210">
-<template #default="{ row}">{{ row.period_start}} ~ {{ row.period_end}}</template>
+<template #default="{ row }">{{ row.period_start }} ~ {{ row.period_end }}</template>
 </el-table-column>
 <el-table-column prop="target_orders" label="目标单数" width="90" />
 <el-table-column label="目标交易额" width="130">
-<template #default="{ row}">{{ formatCents(row.target_amount_cents)}}</template>
+<template #default="{ row }">{{ formatCents(row.target_amount_cents) }}</template>
 </el-table-column>
 <el-table-column prop="target_new_customers" label="目标新客" width="90" />
 </el-table>
@@ -114,41 +154,58 @@
 <el-option :value="90" label="近 90 天" />
 </el-select>
 <el-button @click="loadProductHealth">刷新</el-button>
-<small class="hint">按 order_items 明细汇总，来源：{{ health?.source || '系统记录'}}</small>
+<small class="hint">按 order_items 明细汇总，来源：{{ health?.source || '系统记录' }}</small>
 </div>
-<div v-if="healthLoading" class="empty-hint">加载中…</div>
-<div v-else-if="!health?.rows?.length" class="empty-hint">窗口期内暂无商品销售数据。</div>
+<div v-if="healthLoading" class="sk-list">
+<div class="sk sk-line"></div>
+<div class="sk sk-line"></div>
+<div class="sk sk-line"></div>
+</div>
+<div v-else-if="!health?.rows?.length" class="empty-state">
+<strong>窗口期内暂无商品销售数据</strong>
+<p>换一个更长的时间窗口，或等有订单后再查看。</p>
+<el-button type="primary" @click="loadProductHealth">重新加载</el-button>
+</div>
 <el-table v-else :data="health.rows" style="width: 100%">
 <el-table-column prop="product_name" label="商品" />
 <el-table-column prop="quantity" label="销量" width="80" />
 <el-table-column label="交易额" width="130">
-<template #default="{ row}">{{ formatCents(row.amount_cents)}}</template>
+<template #default="{ row }">{{ formatCents(row.amount_cents) }}</template>
 </el-table-column>
 <el-table-column prop="last_sold_at" label="最后售出" width="120" />
 <el-table-column label="体检" width="100">
-<template #default="{ row}"><el-tag :type="opsProductStatusType(row.status)">{{ row.status_name}}</el-tag></template>
+<template #default="{ row }"><el-tag :type="opsProductStatusType(row.status)">{{ row.status_name }}</el-tag></template>
 </el-table-column>
 <el-table-column prop="suggestion" label="建议" min-width="260" />
 </el-table>
 </el-tab-pane>
 
 <el-tab-pane label="沉睡顾客" name="dormant">
-<div v-if="dormantLoading" class="empty-hint">加载中…</div>
+<div v-if="dormantLoading" class="sk-list">
+<div class="sk sk-line"></div>
+<div class="sk sk-line"></div>
+<div class="sk sk-line"></div>
+</div>
 <div v-else-if="dormant" class="dormant-body">
 <p class="hint">按最后一次有效交易的距今天数分层；手机号仅展示打码抽样。唤醒草稿是模板文案，供商家自己发给顾客，内权益由商家填写。</p>
-<div v-for="tier in dormant.tiers" :key="tier.tier" class="tier-card">
+<div v-for="(tier, index) in dormant.tiers" :key="tier.tier" class="tier-card stagger-item" :style="{ '--stagger-delay': Math.min(index, 4) * 50 + 'ms' }">
 <header>
-<strong>{{ tier.tier_name}}</strong>
-<span>{{ tier.count}} 人</span>
+<strong>{{ tier.tier_name }}</strong>
+<span>{{ tier.count }} 人</span>
 </header>
-<small v-if="tier.sample_phones?.length">抽样：{{ tier.sample_phones.join('、')}}</small>
+<small v-if="tier.sample_phones?.length">抽样：{{ tier.sample_phones.join('、') }}</small>
 <small v-else>本层暂无顾客。</small>
-<p>{{ tier.draft}}</p>
+<p>{{ tier.draft }}</p>
 <div class="tier-actions">
-<el-tag type="info">{{ tier.draft_source}}</el-tag>
+<el-tag type="info">{{ tier.draft_source }}</el-tag>
 <el-button size="small" @click="copyText(tier.draft)">复制草稿</el-button>
 </div>
 </div>
+</div>
+<div v-else class="empty-state">
+<strong>沉睡顾客数据暂未加载</strong>
+<p>可能是接口暂时不可用，重新加载一次试试。</p>
+<el-button type="primary" @click="loadDormant">重新加载</el-button>
 </div>
 </el-tab-pane>
 
@@ -163,19 +220,23 @@
 <el-button type="primary" :loading="scriptLoading" @click="loadContentScript">生成脚本</el-button>
 <small class="hint">只写商家自己账号的宣传脚本，不写顾客评价、不编销量价格。</small>
 </div>
-<div v-if="!script" class="empty-hint">选一个场景，点“生成脚本”。</div>
+<div v-if="!script" class="empty-state">
+<strong>还没有生成脚本</strong>
+<p>选一个场景，点“生成脚本”，按模板或模型生成一份可直接用的脚本。</p>
+<el-button type="primary" :loading="scriptLoading" @click="loadContentScript">生成脚本</el-button>
+</div>
 <div v-else class="script-body">
 <header>
-<strong>{{ script.title}}</strong>
+<strong>{{ script.title }}</strong>
 <el-tag v-if="script.fallback" type="warning">模板兜底</el-tag>
 <el-tag v-else type="success">模型生成</el-tag>
-<small>来源：{{ script.source}}</small>
+<small>来源：{{ script.source }}</small>
 </header>
-<p class="hook">{{ script.hook}}</p>
+<p class="hook">{{ script.hook }}</p>
 <ol>
-<li v-for="(line, i) in script.lines" :key="i">{{ line}}</li>
+<li v-for="(line, i) in script.lines" :key="i">{{ line }}</li>
 </ol>
-<p class="caption">发布文案：{{ script.caption}}</p>
+<p class="caption">发布文案：{{ script.caption }}</p>
 <el-button size="small" @click="copyText(script.lines.join('\n') + '\n' + script.caption)">复制脚本</el-button>
 </div>
 </el-tab-pane>
@@ -185,27 +246,35 @@
 <el-button type="primary" :loading="generatingSuggestions" @click="generateSuggestions">从数据生成建议</el-button>
 <small class="hint">按商品体检、沉睡分层与复盘偏差生成待办；重复点击不会重复生成。</small>
 </div>
-<div v-if="suggestionsLoading" class="empty-hint">加载中…</div>
-<div v-else-if="!suggestions.length" class="empty-hint">暂无建议。点“从数据生成建议”，按数据生成待办。</div>
-<article v-for="row in suggestions" :key="row.id" class="suggestion">
+<div v-if="suggestionsLoading" class="sk-list">
+<div class="sk sk-line"></div>
+<div class="sk sk-line"></div>
+<div class="sk sk-line"></div>
+</div>
+<div v-else-if="!suggestions.length" class="empty-state">
+<strong>暂无建议</strong>
+<p>点“从数据生成建议”，按商品体检、沉睡分层与复盘偏差生成待办。</p>
+<el-button type="primary" :loading="generatingSuggestions" @click="generateSuggestions">从数据生成建议</el-button>
+</div>
+<article v-for="(row, index) in suggestions" :key="row.id" class="suggestion stagger-item" :style="{ '--stagger-delay': Math.min(index, 4) * 50 + 'ms' }">
 <header>
-<strong>{{ row.title}}</strong>
-<el-tag :type="row.status === 'executed'? 'success': row.status === 'ignored'? 'info': row.status === 'adopted'? '': 'warning'">{{ opsSuggestionStatusLabel(row.status)}}</el-tag>
+<strong>{{ row.title }}</strong>
+<el-tag :type="row.status === 'executed' ? 'success' : row.status === 'ignored' ? 'info' : row.status === 'adopted' ? '' : 'warning'">{{ opsSuggestionStatusLabel(row.status) }}</el-tag>
 </header>
-<p>{{ row.content_snapshot}}</p>
-<small>来源：{{ row.source}} · 生成时间 {{ row.created_at}}</small>
+<p>{{ row.content_snapshot }}</p>
+<small>来源：{{ row.source }} · 生成时间 {{ row.created_at }}</small>
 <div v-if="row.status === 'adopted'" class="effect-row">
 <el-input v-model="effectNotes[row.id]" placeholder="执行后填一句效果，例如：已上架第二件半价，三天多卖 12 单（效果由商家填写）" />
 </div>
 <div class="suggestion-actions">
 <el-button
 v-for="action in opsNextSuggestionActions(row.status)"
- :key="action.status"
+:key="action.status"
 size="small"
- :type="action.status === 'adopted'? 'primary': ''"
+:type="action.status === 'adopted' ? 'primary' : ''"
 @click="updateSuggestion(row, action.status)"
->{{ action.label}}</el-button>
-<small v-if="row.effect_note">效果：{{ row.effect_note}}</small>
+>{{ action.label }}</el-button>
+<small v-if="row.effect_note">效果：{{ row.effect_note }}</small>
 </div>
 </article>
 </el-tab-pane>
@@ -214,9 +283,9 @@ size="small"
 </template>
 
 <script setup>
-import { onMounted, reactive, ref} from 'vue'
-import { useRoute} from 'vue-router'
-import { ElMessage} from 'element-plus'
+import { onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import {
 fetchOpsDailySummary,
 fetchOpsProductHealth,
@@ -230,7 +299,8 @@ createMerchantCampaignPostmortem,
 fetchMerchantSuggestionExecutions,
 updateMerchantSuggestionExecution,
 } from '../../api/modules'
-import { formatCents} from '../../utils/aiCostControl'
+import { formatCents } from '../../utils/aiCostControl'
+import { animateCountUp } from '../../utils/countUp'
 import {
 opsDeviationText,
 opsDeviationType,
@@ -262,6 +332,37 @@ const suggestionsLoading = ref(false)
 const generatingSuggestions = ref(false)
 const effectNotes = reactive({})
 
+// 看板大数字的 Count Up 入场值（分/个，模板里再用 formatCents 统一成 ¥ 格式）。
+const animated = reactive({ trade: 0, orders: 0, refund: 0, customers: 0 })
+let countUpCancels = []
+const animateDailyNumbers = () => {
+  countUpCancels.forEach((cancel) => cancel())
+  countUpCancels = []
+  if (!daily.value) return
+  const targets = [
+    ['trade', Number(daily.value.trade_amount_cents || 0)],
+    ['orders', Number(daily.value.order_count || 0)],
+    ['refund', Number(daily.value.refund_amount_cents || 0)],
+    ['customers', Number(daily.value.new_customers || 0)],
+  ]
+  targets.forEach(([key, to]) => {
+    countUpCancels.push(animateCountUp({
+      from: 0,
+      to,
+      onUpdate: (value) => { animated[key] = Math.round(value) },
+    }))
+  })
+}
+watch(daily, animateDailyNumbers)
+
+// 主图表：渠道交易额横条，按当日最大渠道归一化；只用 by_channel 已有数据，不新增口径。
+const channelBarWidth = (row) => {
+  const rows = daily.value?.by_channel || []
+  const max = Math.max(...rows.map((item) => Number(item.amount_cents || 0)), 0)
+  if (!max) return 0
+  return Math.round((Number(row.amount_cents || 0) / max) * 100)
+}
+
 const postmortemForm = reactive({
 campaign_type: 'promotion',
 campaign_id: null,
@@ -284,7 +385,7 @@ const fail = (err, fallback) => ElMessage.error(err?.response?.data?.message || 
 const loadDaily = async () => {
 dailyLoading.value = true
 try {
-const res = await fetchOpsDailySummary({ date: dailyDate.value})
+const res = await fetchOpsDailySummary({ date: dailyDate.value })
 daily.value = res?.data || null
 } catch (err) {
 fail(err, '加载每日总结失败')
@@ -297,8 +398,8 @@ const loadPostmortems = async () => {
 postmortemLoading.value = true
 try {
 const [pmRes, targetRes] = await Promise.all([
-fetchMerchantCampaignPostmortems({ page_size: 20}),
-fetchMerchantCampaignTargets({ page_size: 20}),
+fetchMerchantCampaignPostmortems({ page_size: 20 }),
+fetchMerchantCampaignTargets({ page_size: 20 }),
 ])
 postmortems.value = pmRes?.data?.rows || []
 targets.value = targetRes?.data?.rows || []
@@ -310,13 +411,13 @@ postmortemLoading.value = false
 }
 
 const generatePostmortem = async () => {
-if (!postmortemForm.campaign_id ||!postmortemForm.period_start ||!postmortemForm.period_end) {
+if (!postmortemForm.campaign_id || !postmortemForm.period_start || !postmortemForm.period_end) {
 ElMessage.warning('请先填活动 ID 与复盘周期')
 return
 }
 generatingPostmortem.value = true
 try {
-await createMerchantCampaignPostmortem({...postmortemForm})
+await createMerchantCampaignPostmortem({ ...postmortemForm })
 ElMessage.success('复盘快照已生成')
 await loadPostmortems()
 } catch (err) {
@@ -327,7 +428,7 @@ generatingPostmortem.value = false
 }
 
 const saveTarget = async () => {
-if (!targetForm.campaign_id ||!targetForm.period_start ||!targetForm.period_end) {
+if (!targetForm.campaign_id || !targetForm.period_start || !targetForm.period_end) {
 ElMessage.warning('请先填活动 ID 与目标周期')
 return
 }
@@ -354,7 +455,7 @@ savingTarget.value = false
 const loadProductHealth = async () => {
 healthLoading.value = true
 try {
-const res = await fetchOpsProductHealth({ days: healthDays.value})
+const res = await fetchOpsProductHealth({ days: healthDays.value })
 health.value = res?.data || null
 } catch (err) {
 fail(err, '加载商品体检失败')
@@ -378,7 +479,7 @@ dormantLoading.value = false
 const loadContentScript = async () => {
 scriptLoading.value = true
 try {
-const res = await fetchOpsContentScript({ scenario: scriptScenario.value})
+const res = await fetchOpsContentScript({ scenario: scriptScenario.value })
 script.value = res?.data || null
 } catch (err) {
 fail(err, '生成脚本失败')
@@ -390,7 +491,7 @@ scriptLoading.value = false
 const loadSuggestions = async () => {
 suggestionsLoading.value = true
 try {
-const res = await fetchMerchantSuggestionExecutions({ page_size: 20})
+const res = await fetchMerchantSuggestionExecutions({ page_size: 20 })
 suggestions.value = res?.data?.rows || []
 } catch (err) {
 fail(err, '加载建议失败')
@@ -403,8 +504,8 @@ const generateSuggestions = async () => {
 generatingSuggestions.value = true
 try {
 const res = await generateOpsSuggestions()
-const created = res?.data?.created?? 0
-const skipped = res?.data?.skipped?? 0
+const created = res?.data?.created ?? 0
+const skipped = res?.data?.skipped ?? 0
 ElMessage.success(`已生成 ${created} 条建议，跳过 ${skipped} 条重复建议`)
 await loadSuggestions()
 } catch (err) {
@@ -416,7 +517,7 @@ generatingSuggestions.value = false
 
 const updateSuggestion = async (row, status) => {
 try {
-const payload = { status}
+const payload = { status }
 if (status === 'executed' && effectNotes[row.id]) {
 payload.effect_note = effectNotes[row.id]
 }
@@ -462,49 +563,95 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.ops-dashboard{display:grid;gap:18px}
-.page-card{padding:20px;border:1px solid #dce8f5;border-radius:18px;background:#fff}
-.hero{display:flex;justify-content:space-between;align-items:center;gap:16px}
-.eyebrow{color:#2563eb;font-size:12px;font-weight:900;letter-spacing:.14em}
-.hero h1{margin:6px 0;font-size:24px}
-.hero p{margin:0;color:#64748b;font-size:13px;line-height:1.6}
-.tabs{padding-top:6px}
-.tab-tools{display:flex;gap:10px;align-items:center;margin:6px 0 14px;flex-wrap:wrap}
-.hint{color:#94a3b8;font-size:12px}
-.empty-hint{color:#94a3b8;font-size:13px;text-align:center;padding:12px 0}
-.stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
-.stat{display:grid;gap:4px;padding:14px;border:1px solid #e2e8f0;border-radius:12px}
-.stat span{color:#64748b;font-size:12px}
-.stat strong{font-size:20px}
-.stat small{color:#94a3b8;font-size:11px}
-.manual-block{display:grid;gap:6px;margin-top:14px;padding:14px;border:1px solid #fef3c7;border-radius:12px;background:#fffbeb;font-size:13px}
-.manual-block p{margin:0;color:#64748b;font-size:12px;line-height:1.6}
-.postmortem{padding:14px 0;border-top:1px solid #e2e8f0}
-.postmortem:first-child{border-top:0}
-.postmortem header{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.postmortem header strong{flex:1}
-.postmortem.compare{display:flex;gap:18px;flex-wrap:wrap;margin:8px 0;color:#334155;font-size:13px}
-.postmortem p{margin:6px 0;color:#334155;font-size:13px;line-height:1.7}
-.postmortem small{color:#94a3b8;font-size:12px}
-.inline-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px;margin-top:8px}
-.target-form{margin-top:14px}
-.tier-card{display:grid;gap:8px;padding:16px;margin-top:12px;border:1px solid #e2e8f0;border-radius:12px}
-.tier-card header{display:flex;justify-content:space-between;align-items:center}
-.tier-card p{margin:0;color:#334155;font-size:13px;line-height:1.7}
-.tier-card small{color:#64748b;font-size:12px}
-.tier-actions{display:flex;gap:10px;align-items:center}
-.script-body{display:grid;gap:10px}
-.script-body header{display:flex;gap:10px;align-items:center}
-.script-body.hook{font-weight:700;color:#1e293b}
-.script-body ol{margin:0;padding-left:20px;color:#334155;font-size:13px;line-height:1.9}
-.script-body.caption{color:#64748b;font-size:13px}
-.suggestion{padding:14px 0;border-top:1px solid #e2e8f0}
-.suggestion:first-child{border-top:0}
-.suggestion header{display:flex;gap:10px;align-items:center}
-.suggestion header strong{flex:1}
-.suggestion p{margin:8px 0;color:#334155;font-size:13px;line-height:1.7;white-space:pre-wrap}
-.suggestion small{color:#94a3b8;font-size:12px}
-.suggestion-actions{display:flex;gap:10px;align-items:center;margin-top:8px}
-.effect-row{margin-top:8px}
-.dormant-body.hint{margin:0 0 4px}
+.ops-dashboard {
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  display: grid;
+  gap: 16px;
+}
+.ops-dashboard :deep(.el-button) { transition: transform 150ms var(--motion-ease); }
+.ops-dashboard :deep(.el-button:active) { transform: scale(0.98); }
+.ops-dashboard :deep(.el-table) { font-variant-numeric: tabular-nums; }
+.page-card { padding: 20px; border: 1px solid #dce8f5; border-radius: 16px; background: #fff; }
+.page-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.page-head h1 { margin: 0; font-size: 20px; font-weight: 600; }
+.page-head p { margin: 8px 0 0; color: #64748b; font-size: 13px; line-height: 1.6; }
+.tabs { padding-top: 8px; }
+.tab-tools { display: flex; gap: 12px; align-items: center; margin: 8px 0 16px; flex-wrap: wrap; }
+.hint { color: #94a3b8; font-size: 12px; }
+.empty-state { display: grid; gap: 8px; justify-items: center; padding: 32px 16px; text-align: center; }
+.empty-state strong { font-size: 16px; font-weight: 600; }
+.empty-state p { margin: 0; color: #64748b; font-size: 13px; }
+.empty-note { margin: 0; color: #94a3b8; font-size: 13px; }
+/* 骨架屏：灰底 + 高光扫过（Shimmer，1.2s）；减少动态时静止。 */
+.sk { position: relative; overflow: hidden; background: #e8edf3; border-radius: 8px; }
+.sk::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent); transform: translateX(-100%); animation: shimmer 1.2s infinite; }
+@keyframes shimmer { to { transform: translateX(100%); } }
+.sk-list { display: grid; gap: 12px; padding: 8px 0; }
+.sk-line { height: 56px; }
+.daily-skeleton { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: 16px; margin-bottom: 16px; }
+.sk-col { display: grid; gap: 12px; }
+.sk-chart { min-height: 232px; }
+.sk-num { min-height: 48px; }
+/* 首屏仪表盘：主图表（渠道交易额）+ 大数字列。 */
+.daily-hero { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: 16px; margin-bottom: 16px; align-items: stretch; }
+.daily-chart { padding: 20px; border: 1px solid #dce8f5; border-radius: 12px; background: #fff; }
+.daily-chart header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 16px; }
+.daily-chart h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.daily-chart header small { color: #94a3b8; font-size: 12px; }
+.chart-bars { display: grid; gap: 12px; }
+.chart-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; }
+.chart-label { color: #334155; font-size: 13px; }
+.chart-track { height: 8px; border-radius: 999px; background: #e8edf3; overflow: hidden; }
+.chart-track i { display: block; height: 100%; border-radius: inherit; background: #2563eb; }
+.chart-value { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chart-row small { color: #94a3b8; font-size: 12px; white-space: nowrap; }
+.daily-numbers { display: grid; gap: 12px; }
+.big-number { display: grid; gap: 4px; padding: 16px; border: 1px solid #dce8f5; border-radius: 12px; background: #fff; }
+.big-number span { color: #64748b; font-size: 13px; }
+.big-number strong { font-size: 32px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.big-number small { color: #94a3b8; font-size: 12px; }
+.manual-block { display: grid; gap: 8px; margin-top: 16px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; font-size: 13px; }
+.manual-block p { margin: 0; color: #64748b; font-size: 12px; line-height: 1.6; }
+.manual-block small { color: #94a3b8; font-size: 12px; }
+.postmortem { padding: 16px 0; border-top: 1px solid #e2e8f0; }
+.postmortem:first-child { border-top: 0; }
+.postmortem header { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.postmortem header strong { flex: 1; font-weight: 600; }
+.postmortem .compare { display: flex; gap: 16px; flex-wrap: wrap; margin: 8px 0; color: #334155; font-size: 13px; }
+.postmortem p { margin: 8px 0; color: #334155; font-size: 13px; line-height: 1.7; }
+.postmortem small { color: #94a3b8; font-size: 12px; }
+.inline-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; margin-top: 8px; }
+.target-form { margin-top: 16px; }
+.tier-card { display: grid; gap: 8px; padding: 16px; margin-top: 12px; border: 1px solid #e2e8f0; border-radius: 12px; }
+.tier-card header { display: flex; justify-content: space-between; align-items: center; }
+.tier-card header strong { font-weight: 600; }
+.tier-card p { margin: 0; color: #334155; font-size: 13px; line-height: 1.7; }
+.tier-card small { color: #64748b; font-size: 12px; }
+.tier-actions { display: flex; gap: 12px; align-items: center; }
+.script-body { display: grid; gap: 12px; }
+.script-body header { display: flex; gap: 12px; align-items: center; }
+.script-body header strong { font-weight: 600; }
+.script-body .hook { font-weight: 600; color: #1e293b; }
+.script-body ol { margin: 0; padding-left: 20px; color: #334155; font-size: 13px; line-height: 1.9; }
+.script-body .caption { color: #64748b; font-size: 13px; }
+.suggestion { padding: 16px 0; border-top: 1px solid #e2e8f0; }
+.suggestion:first-child { border-top: 0; }
+.suggestion header { display: flex; gap: 12px; align-items: center; }
+.suggestion header strong { flex: 1; font-weight: 600; }
+.suggestion p { margin: 8px 0; color: #334155; font-size: 13px; line-height: 1.7; white-space: pre-wrap; }
+.suggestion small { color: #94a3b8; font-size: 12px; }
+.suggestion-actions { display: flex; gap: 12px; align-items: center; margin-top: 8px; }
+.effect-row { margin-top: 8px; }
+.dormant-body .hint { margin: 0 0 4px; }
+/* 列表入场 Stagger：淡入 + 上升 8px，300ms，50ms 错开，上限 5 个。 */
+.stagger-item { animation: fade-rise 300ms var(--motion-ease) both; animation-delay: var(--stagger-delay, 0ms); }
+@keyframes fade-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 900px) {
+  .daily-hero, .daily-skeleton { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stagger-item { animation: none; }
+  .sk::after { animation: none; }
+  .ops-dashboard :deep(.el-button) { transition: none; }
+}
 </style>
