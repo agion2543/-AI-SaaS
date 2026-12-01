@@ -11,7 +11,7 @@
 
 .health-summary article {
   min-height: 118px;
-  padding: 18px;
+  padding: 20px;
   border: 1px solid #dbeafe;
   border-radius: 8px;
   background: #ffffff;
@@ -42,7 +42,7 @@
 .health-summary span {
   color: #64748b;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .health-summary strong {
@@ -65,7 +65,7 @@
 .patrol-lanes,
 .priority-list {
   display: grid;
-  gap: 18px;
+  gap: 20px;
 }
 
 .check-grid,
@@ -84,7 +84,7 @@
   justify-content: space-between;
   gap: 12px;
   min-height: 138px;
-  padding: 18px;
+  padding: 20px;
   border: 1px solid #dbeafe;
   border-radius: 8px;
   background: #ffffff;
@@ -116,7 +116,7 @@
 .patrol-lanes span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 600;
 }
 
 .patrol-lanes strong {
@@ -142,7 +142,7 @@
 .priority-list article {
   display: flex;
   justify-content: space-between;
-  gap: 14px;
+  gap: 16px;
   align-items: flex-start;
   min-height: 112px;
   padding: 16px;
@@ -175,7 +175,7 @@
 }
 
 .check-card {
-  padding: 18px;
+  padding: 20px;
   border: 1px solid #dbeafe;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.94);
@@ -185,7 +185,7 @@
 .health-card {
   display: grid;
   gap: 12px;
-  padding: 18px;
+  padding: 20px;
   border: 1px solid #dbeafe;
   border-radius: 8px;
   background: #ffffff;
@@ -207,23 +207,23 @@
 
 .check-card.pass {
   border-color: #bbf7d0;
-  background: linear-gradient(135deg, #f0fdf4, #ffffff);
+  background: #f0fdf4;
 }
 
 .check-card.warning {
   border-color: #fde68a;
-  background: linear-gradient(135deg, #fffbeb, #ffffff);
+  background: #fffbeb;
 }
 
 .check-card.danger {
   border-color: #fecaca;
-  background: linear-gradient(135deg, #fff1f2, #ffffff);
+  background: #fff1f2;
 }
 
 .check-head,
 .guide-title {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
 }
 
@@ -259,7 +259,7 @@
 
 .health-metrics div {
   min-height: 86px;
-  padding: 10px;
+  padding: 12px;
   border: 1px solid #e5edf9;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.78);
@@ -306,7 +306,7 @@
 
 .guide-steps {
   margin: 12px 0 0;
-  padding-left: 22px;
+  padding-left: 24px;
   color: #334155;
   line-height: 1.9;
 }
@@ -314,7 +314,7 @@
 .command-list {
   display: grid;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 
 code {
@@ -330,19 +330,19 @@ code {
 }
 
 .config-alert {
-  margin-bottom: 18px;
+  margin-bottom: 20px;
 }
 
 .config-qr-line {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
 }
 
 .platform-qr-status {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
   width: 100%;
   padding: 12px;
@@ -374,7 +374,7 @@ code {
 }
 .ai-scaffold-grid article {
   min-height: 150px;
-  padding: 17px;
+  padding: 16px;
   border: 1px solid #dbeafe;
   border-radius: 8px;
   background: #f8fbff;
@@ -386,7 +386,7 @@ code {
 .ai-scaffold-grid span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 600;
 }
 .ai-scaffold-grid strong {
   margin-top: 8px;
@@ -400,8 +400,8 @@ code {
   line-height: 1.65;
 }
 .ai-scaffold-footer {
-  margin-top: 14px;
-  padding: 15px 17px;
+  margin-top: 16px;
+  padding: 16px 16px;
   border-left: 4px solid #2563eb;
   border-radius: 0 8px 8px 0;
   background: #eff6ff;
@@ -413,7 +413,7 @@ code {
 .ai-status-card,
 .ai-env-card,
 .ai-provider-grid article {
-  padding: 18px;
+  padding: 20px;
   border: 1px solid #dbeafe;
   border-radius: 8px;
   background: #ffffff;
@@ -451,7 +451,7 @@ code {
 .ai-provider-grid span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 600;
 }
 
 .ai-status-card strong,
@@ -474,11 +474,11 @@ code {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 
 .ai-env-card pre {
-  margin: 10px 0 0;
+  margin: 12px 0 0;
   padding: 12px;
   overflow: auto;
   color: #dbeafe;
@@ -505,7 +505,7 @@ code {
 .ai-usage-head {
   display: flex;
   justify-content: space-between;
-  gap: 14px;
+  gap: 16px;
   align-items: flex-start;
 }
 
@@ -524,11 +524,11 @@ code {
 .ai-scenario-list span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 600;
 }
 
 .ai-usage-head strong {
-  margin-top: 6px;
+  margin-top: 8px;
   color: #0f2747;
   font-size: 20px;
 }
@@ -536,7 +536,7 @@ code {
 .ai-usage-head p,
 .ai-usage-grid small,
 .ai-scenario-list small {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   color: #64748b;
   line-height: 1.55;
 }
@@ -545,11 +545,11 @@ code {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 
 .ai-usage-grid article {
-  padding: 14px;
+  padding: 16px;
   border: 1px solid #e2e8f0;
   border-radius: 8px;
   background: #ffffff;
@@ -566,7 +566,7 @@ code {
 }
 
 .ai-usage-grid strong {
-  margin-top: 6px;
+  margin-top: 8px;
   color: #0f2747;
   font-size: 22px;
 }
@@ -576,7 +576,7 @@ code {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 
 .ai-policy-panel {
@@ -590,7 +590,7 @@ code {
 .ai-policy-head {
   display: flex;
   justify-content: space-between;
-  gap: 14px;
+  gap: 16px;
   align-items: flex-start;
 }
 
@@ -603,23 +603,23 @@ code {
 .ai-policy-head span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 600;
 }
 
 .ai-policy-head strong {
-  margin-top: 6px;
+  margin-top: 8px;
   color: #0f2747;
   font-size: 20px;
 }
 
 .ai-policy-head p {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   color: #64748b;
   line-height: 1.55;
 }
 
 .ai-policy-form {
-  margin-top: 14px;
+  margin-top: 16px;
 }
 
 .ai-policy-grid {
@@ -632,12 +632,12 @@ code {
   display: flex;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 12px;
 }
 
 .ai-provider-grid code {
   display: block;
-  margin-top: 10px;
+  margin-top: 12px;
   font-size: 12px;
 }
 

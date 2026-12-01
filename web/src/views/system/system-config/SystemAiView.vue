@@ -1,17 +1,12 @@
 <template>
   <div class="system-page">
-    <PageHero
-      eyebrow="AI MODULES"
-      title="AI 模块"
-      description="AI 经营模块管理位置；当前未接入，默认禁用，不连接模型、不收集凭据。"
-      compact
-    >
+    <PageHeader description="AI 经营模块管理位置；当前未接入，默认禁用，不连接模型、不收集凭据。">
       <template #actions>
         <el-tag type="warning" effect="light">未接入 · 默认禁用</el-tag>
       </template>
-    </PageHero>
+    </PageHeader>
 
-<DataPanel title="AI 经营模块管理（框架预留）" description="管理端预留 provider 接入、功能/权限策略、调用审计与成本观察位置；目前默认禁用，不连接模型、不收集凭据，也不展示模拟调用统计。" eyebrow="AI OPERATIONS · NOT CONNECTED">
+    <DataPanel title="AI 经营模块管理（框架预留）" description="管理端预留 provider 接入、功能/权限策略、调用审计与成本观察位置；目前默认禁用，不连接模型、不收集凭据，也不展示模拟调用统计。">
       <template #actions>
         <el-tag type="warning" effect="light">未接入 · 默认禁用</el-tag>
       </template>
@@ -55,7 +50,7 @@
 
 <script setup>
 import DataPanel from '../../../components/design/DataPanel.vue'
-import PageHero from '../../../components/design/PageHero.vue'
+import PageHeader from '../../../components/design/PageHeader.vue'
 </script>
 
 <style scoped src="./system-config.css"></style>

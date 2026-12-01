@@ -1,13 +1,8 @@
 <template>
   <div class="system-page">
-    <PageHero
-      eyebrow="SYSTEM CONFIG"
-      title="系统配置"
-      description="站点名称、收款策略说明、备案信息、平台收款码和公告设置，以及商家维护公告。"
-      compact
-    />
+    <PageHeader description="站点名称、收款策略说明、备案信息、平台收款码和公告设置，以及商家维护公告。" />
 
-<DataPanel title="系统配置" description="站点名称、收款策略说明、备案信息和公告设置。" eyebrow="SYSTEM CONFIG">
+    <DataPanel title="系统配置" description="站点名称、收款策略说明、备案信息和公告设置。">
       <template #actions>
         <el-button type="primary" @click="save">保存配置</el-button>
       </template>
@@ -71,7 +66,7 @@
       </el-form>
     </DataPanel>
 
-<DataPanel title="商家维护公告" description="提前告知商家计划更新或维护窗口、可能影响和准备事项。" eyebrow="MAINTENANCE NOTICE">
+    <DataPanel title="商家维护公告" description="提前告知商家计划更新或维护窗口、可能影响和准备事项。">
       <template #actions>
         <el-button type="primary" :loading="maintenanceNoticeSaving" @click="saveMaintenanceNotice">保存公告</el-button>
       </template>
@@ -110,7 +105,7 @@
 import { onMounted } from 'vue'
 import { useSystemConfig } from './useSystemConfig.js'
 import DataPanel from '../../../components/design/DataPanel.vue'
-import PageHero from '../../../components/design/PageHero.vue'
+import PageHeader from '../../../components/design/PageHeader.vue'
 
 const {
   form, save, uploadingQr, pendingPlatformQrUploads, uploadPlatformQr,

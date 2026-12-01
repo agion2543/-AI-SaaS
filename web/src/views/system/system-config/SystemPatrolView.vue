@@ -1,16 +1,11 @@
 <template>
   <div class="system-page">
-    <PageHero
-      eyebrow="OPS HEALTH CENTER"
-      title="运营健康中心"
-      description="每天查看交易、退款、结算、商家运营、部署配置和 AI 接入状态；这里只做摘要和处理入口，不重复商家运营和订单列表。"
-      compact
-    >
+    <PageHeader description="每天查看交易、退款、结算、商家运营、部署配置和 AI 接入状态；这里只做摘要和处理入口，不重复商家运营和订单列表。">
       <template #actions>
         <el-tag size="large" :type="overallType">{{ overallLabel }}</el-tag>
         <el-button type="primary" :loading="checking" @click="loadSecurityCheck">重新检查</el-button>
       </template>
-    </PageHero>
+    </PageHeader>
 
     <section class="health-summary">
       <article :class="['health-overall', report.overall_status]">
@@ -51,7 +46,6 @@
 <DataPanel
       title="今日优先处理"
       description="把运行风险和配置风险合并成一张待处理清单，平台每天打开先看这里。"
-      eyebrow="TODAY ACTIONS"
     >
       <div class="priority-list" v-if="priorityItems.length">
         <article v-for="item in priorityItems" :key="`${item.source}-${item.key}`" :class="item.status">
@@ -63,13 +57,14 @@
           <el-button size="small" type="primary" plain @click="handlePriority(item)">{{ item.actionText }}</el-button>
         </article>
       </div>
-      <el-empty v-else description="当前没有需要优先处理的风险项" />
+      <el-empty v-else description="当前没有需要优先处理的风险项">
+        <el-button type="primary" :loading="checking" @click="loadSecurityCheck">重新检查</el-button>
+      </el-empty>
     </DataPanel>
 
 <DataPanel
       title="运行风险巡检"
       description="只展示摘要、严重程度和跳转入口；具体商家、订单、结算仍回到对应业务页面处理。"
-      eyebrow="DAILY OPS PATROL"
     >
       <div class="health-grid">
         <article v-for="section in healthSections" :key="section.key" class="health-card" :class="section.status">
@@ -96,7 +91,6 @@
 <DataPanel
       title="上线与系统配置检查"
       description="这部分保留为生产配置、密钥、支付、备份、限流、跨域和日志审计检查。"
-      eyebrow="CONFIG CHECK"
     >
       <div class="check-grid">
       <article v-for="item in checks" :key="item.key" class="check-card" :class="item.status">
@@ -114,7 +108,6 @@
 <DataPanel
       title="后续优化方向"
       description="围绕真实商用继续推进：支付收款边界、部署迁移、顾客下单链路和商品管理补齐。"
-      eyebrow="NEXT PRIORITIES"
     >
       <div class="ai-grid">
         <ActionCard
@@ -141,7 +134,6 @@
 <DataPanel
       title="生产配置修复向导"
       description="按优先级处理危险项：先改默认密码和密钥，再处理生产域名、支付回调、AI 配置、备份与日志。"
-      eyebrow="FIX WIZARD"
     >
       <el-collapse accordion>
         <el-collapse-item v-for="item in checks" :key="`guide-${item.key}`" :name="item.key">
@@ -162,7 +154,7 @@
       </el-collapse>
     </DataPanel>
 
-<DataPanel title="数据库备份脚本入口" description="当前系统没有采集计划任务、备份成功、文件校验或恢复演练记录；这里展示脚本文件不代表已配置、已执行或可恢复。请在实际部署环境独立核实。" eyebrow="BACKUP">
+    <DataPanel title="数据库备份脚本入口" description="当前系统没有采集计划任务、备份成功、文件校验或恢复演练记录；这里展示脚本文件不代表已配置、已执行或可恢复。请在实际部署环境独立核实。">
       <div class="script-grid">
         <ActionCard
           label="Runbook"
@@ -208,7 +200,7 @@ import { onMounted } from 'vue'
 import { useSystemConfig } from './useSystemConfig.js'
 import ActionCard from '../../../components/design/ActionCard.vue'
 import DataPanel from '../../../components/design/DataPanel.vue'
-import PageHero from '../../../components/design/PageHero.vue'
+import PageHeader from '../../../components/design/PageHeader.vue'
 
 const {
   checking, report, overallType, overallLabel, overallDescription, healthSections,
