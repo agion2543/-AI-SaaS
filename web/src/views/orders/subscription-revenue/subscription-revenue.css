@@ -1,38 +1,30 @@
 .subscription-revenue-page {
   display: grid;
-  gap: 18px;
+  gap: 20px;
 }
 
-.metric-grid,
 .scope-alert,
-.confirm-result,
-.summary-strip,
-.workflow-panel,
-.split-grid {
+.confirm-result {
   display: grid;
-  gap: 14px;
-}
-
-.metric-grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
 }
 
 .manual-review-actions {
   display: grid;
   justify-items: start;
-  gap: 6px;
+  gap: 8px;
 }
 
 .manual-draft-warning {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .manual-draft-order {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin: 14px 0 18px;
-  padding: 14px;
+  gap: 12px;
+  margin: 16px 0 20px;
+  padding: 16px;
   border: 1px solid #fed7aa;
   border-radius: 8px;
   background: #fff7ed;
@@ -50,7 +42,7 @@
 }
 
 .manual-draft-order strong {
-  margin-top: 5px;
+  margin-top: 4px;
   color: #0f172a;
 }
 
@@ -60,7 +52,7 @@
 }
 
 .manual-draft-preview {
-  padding: 12px 14px;
+  padding: 12px 16px;
   border: 1px solid #bfdbfe;
   border-radius: 8px;
   background: #eff6ff;
@@ -68,12 +60,12 @@
 }
 
 .manual-draft-preview p {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
 }
 
 .manual-review-saved {
-  margin-top: 14px;
-  padding: 14px 16px;
+  margin-top: 16px;
+  padding: 16px 16px;
   border: 1px solid #fbbf24;
   border-radius: 8px;
   background: #fffbeb;
@@ -89,7 +81,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
 }
 
 .saved-review-note {
@@ -106,7 +98,7 @@
   grid-template-columns: 220px minmax(0, 1fr);
   padding: 16px;
   border: 1px solid #bfdbfe;
-  background: linear-gradient(90deg, #eff6ff, #ffffff);
+  background: #eff6ff;
   color: #475569;
 }
 
@@ -130,11 +122,11 @@
 .confirm-result span {
   color: #16a34a;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 600;
 }
 
 .confirm-result strong {
-  margin-top: 6px;
+  margin-top: 8px;
   color: #0f172a;
   font-size: 18px;
 }
@@ -144,104 +136,59 @@
   color: #64748b;
 }
 
-.summary-strip {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+@media (max-width: 1100px) {
+  .scope-alert,
+  .confirm-result {
+    grid-template-columns: 1fr;
+  }
+
+  .steps-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .steps-strip li + li {
+    border-left: none;
+    border-top: 1px solid #dce8f5;
+  }
 }
 
-.workflow-panel {
+/* 流程指引：一条横排步骤条（一张卡内三段），不堆三张小卡片。 */
+.steps-strip {
+  display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.summary-strip button {
-  min-height: 108px;
-  padding: 14px;
-  text-align: left;
-  cursor: pointer;
-  border: 1px solid #dbeafe;
-  border-radius: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   background: #ffffff;
-  transition: 0.2s ease;
+  border: 1px solid #dce8f5;
+  border-radius: 16px;
 }
 
-.summary-strip button.active {
-  border-color: #2563eb;
-  background: #eff6ff;
-  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.12);
+.steps-strip li {
+  padding: 16px 20px;
 }
 
-.summary-strip span,
-.summary-strip strong,
-.summary-strip small {
+.steps-strip li + li {
+  border-left: 1px solid #dce8f5;
+}
+
+.steps-strip span {
   display: block;
-}
-
-.summary-strip span {
-  color: #64748b;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.summary-strip strong {
-  margin: 8px 0 4px;
-  color: #0f172a;
-  font-size: 24px;
-}
-
-.summary-strip small {
-  color: #64748b;
-}
-
-.workflow-panel article {
-  min-height: 116px;
-  padding: 16px;
-  border: 1px solid #dbeafe;
-  border-radius: 8px;
-  background: #ffffff;
-}
-
-.workflow-panel span,
-.workflow-panel strong,
-.workflow-panel p {
-  display: block;
-}
-
-.workflow-panel span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 600;
 }
 
-.workflow-panel strong {
+.steps-strip strong {
+  display: block;
   margin-top: 8px;
   color: #0f172a;
   font-size: 16px;
 }
 
-.workflow-panel p {
+.steps-strip p {
   margin: 8px 0 0;
   color: #64748b;
   line-height: 1.55;
-}
-
-.filters-row {
-  display: grid;
-  grid-template-columns: minmax(260px, 1.2fr) minmax(180px, 1fr) 180px auto;
-  gap: 10px;
-  align-items: center;
-}
-
-.split-grid {
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-}
-
-@media (max-width: 1100px) {
-  .metric-grid,
-  .scope-alert,
-  .confirm-result,
-  .summary-strip,
-  .filters-row,
-  .workflow-panel,
-  .split-grid {
-    grid-template-columns: 1fr;
-  }
+  font-size: 13px;
 }

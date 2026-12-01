@@ -86,9 +86,9 @@ export function useSubscriptionRevenue() {
     { label: '即将到期', value: 'expiring', count: expiringMerchants.value.length, hint: '7 天内需续费跟进' }
   ])
   const workflowCards = [
-    { label: 'STEP 1', title: '商家生成付款单', text: '商家端选择月付、年付或技术支持版后，生成平台收款码订阅订单。' },
-    { label: 'STEP 2', title: '平台核对到账', text: '平台只核对自有支付宝或微信账户是否到账，不处理顾客和商家的门店交易款。' },
-    { label: 'STEP 3', title: '确认并开通', text: '点击确认到账后，系统记录订阅收入，并自动开通或续期商家工作台。' }
+    { label: '第 1 步', title: '商家生成付款单', text: '商家端选择月付、年付或技术支持版后，生成平台收款码订阅订单。' },
+    { label: '第 2 步', title: '平台核对到账', text: '平台只核对自有支付宝或微信账户是否到账，不处理顾客和商家的门店交易款。' },
+    { label: '第 3 步', title: '确认并开通', text: '点击确认到账后，系统记录订阅收入，并自动开通或续期商家工作台。' }
   ]
 
   const loadExpiringMerchants = async () => {

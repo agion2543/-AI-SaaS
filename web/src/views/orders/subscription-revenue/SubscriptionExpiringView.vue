@@ -1,19 +1,24 @@
 <template>
   <div class="subscription-revenue-page">
-    <PageHero
-      eyebrow="SUBSCRIPTION REVENUE"
-      title="到期与续费"
-      description="7 天内到期的订阅商家，适合提前提醒续费，避免商家端功能中断。"
-      compact
-    >
+    <PageHeader description="7 天内到期的订阅商家，适合提前提醒续费，避免商家端功能中断。">
       <template #actions>
         <el-button type="primary" :loading="loading" @click="load">刷新</el-button>
       </template>
-    </PageHero>
+    </PageHeader>
 
-    <section class="metric-grid">
-      <MetricCard label="7 天内到期" :value="expiringMerchants.length" hint="建议提前跟进续费。" tone="orange" />
-      <MetricCard label="订阅中商家" :value="activeMerchantCount" hint="当前仍在有效期内的商家。" tone="success" />
+    <el-skeleton v-if="loading && !expiringMerchants.length" :rows="5" animated class="page-skeleton" />
+    <template v-else>
+    <section class="summary-strip">
+      <div class="summary-strip__item summary-strip__item--hero">
+        <div class="summary-strip__label">7 天内到期</div>
+        <strong class="summary-strip__value">{{ expiringMerchants.length }}</strong>
+        <p class="summary-strip__hint">建议提前跟进续费。</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">订阅中商家</div>
+        <strong class="summary-strip__value">{{ activeMerchantCount }}</strong>
+        <p class="summary-strip__hint">当前仍在有效期内的商家。</p>
+      </div>
     </section>
 
 <DataPanel title="即将到期商家" description="7 天内到期的订阅商家，适合提前提醒续费。">
@@ -30,6 +35,7 @@
           </el-table-column>
         </el-table>
       </DataPanel>
+    </template>
   </div>
 </template>
 
@@ -37,8 +43,7 @@
 import { onMounted } from 'vue'
 import { useSubscriptionRevenue } from './useSubscriptionRevenue.js'
 import DataPanel from '../../../components/design/DataPanel.vue'
-import MetricCard from '../../../components/design/MetricCard.vue'
-import PageHero from '../../../components/design/PageHero.vue'
+import PageHeader from '../../../components/design/PageHeader.vue'
 
 const {
   loading, activeMerchantCount, expiringMerchants, load, formatTime

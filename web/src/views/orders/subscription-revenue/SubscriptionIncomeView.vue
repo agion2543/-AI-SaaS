@@ -1,24 +1,37 @@
 <template>
   <div class="subscription-revenue-page">
-    <PageHero
-      eyebrow="SUBSCRIPTION REVENUE"
-      title="收入记录"
-      description="已确认的平台 SaaS 订阅收入与当前筛选范围内的全部订阅订单明细。顾客扫码交易流水不在这里处理。"
-      compact
-    >
+    <PageHeader description="已确认的平台 SaaS 订阅收入与当前筛选范围内的全部订阅订单明细。顾客扫码交易流水不在这里处理。">
       <template #actions>
         <el-button type="primary" :loading="loading" @click="load">刷新</el-button>
       </template>
-    </PageHero>
+    </PageHeader>
 
-    <section class="metric-grid">
-      <MetricCard label="已确认订阅收入" :value="formatMoney(confirmedIncome)" hint="按既有 paid 订单口径；人工核验另列、不计入此数。" tone="primary" />
-      <MetricCard label="订阅中商家" :value="activeMerchantCount" hint="当前仍在有效期内的商家。" tone="success" />
-      <MetricCard label="订阅订单" :value="filteredSubscriptionOrders.length" hint="当前筛选范围内的订阅订单数。" tone="cyan" />
+    <el-skeleton v-if="loading && !paidOrders.length && !filteredSubscriptionOrders.length" :rows="5" animated class="page-skeleton" />
+    <template v-else>
+    <section class="summary-strip">
+      <div class="summary-strip__item summary-strip__item--hero">
+        <div class="summary-strip__label">已确认订阅收入</div>
+        <strong class="summary-strip__value">{{ formatMoney(confirmedIncome) }}</strong>
+        <p class="summary-strip__hint">按既有 paid 订单口径；人工核验另列、不计入此数。</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">订阅中商家</div>
+        <strong class="summary-strip__value">{{ activeMerchantCount }}</strong>
+        <p class="summary-strip__hint">当前仍在有效期内的商家。</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">订阅订单</div>
+        <strong class="summary-strip__value">{{ filteredSubscriptionOrders.length }}</strong>
+        <p class="summary-strip__hint">当前筛选范围内的订阅订单数。</p>
+      </div>
     </section>
 
-<DataPanel title="筛选条件" description="只筛选商家订阅订单，用于平台营收核对和续费跟进。">
-      <div class="filters-row">
+    <el-collapse v-model="filtersOpen" class="filter-collapse">
+      <el-collapse-item name="filters">
+        <template #title>
+          <span class="filter-collapse-title">筛选条件<small>只筛选商家订阅订单，用于平台营收核对和续费跟进。</small></span>
+        </template>
+      <div class="filter-bar">
         <el-date-picker
           v-model="dateRange"
           type="daterange"
@@ -39,7 +52,8 @@
         </el-select>
         <el-button @click="resetFilters">重置</el-button>
       </div>
-    </DataPanel>
+      </el-collapse-item>
+    </el-collapse>
 
 <DataPanel title="已确认订阅收入" description="用于核对平台 SaaS 订阅营收。">
         <el-table :data="paidOrders" empty-text="暂无已确认订阅收入">
@@ -106,15 +120,18 @@
         </el-table-column>
       </el-table>
     </DataPanel>
+    </template>
   </div>
 </template>
 
 <script setup>
-import { onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useSubscriptionRevenue } from './useSubscriptionRevenue.js'
 import DataPanel from '../../../components/design/DataPanel.vue'
-import MetricCard from '../../../components/design/MetricCard.vue'
-import PageHero from '../../../components/design/PageHero.vue'
+import PageHeader from '../../../components/design/PageHeader.vue'
+
+// 筛选栏默认展开，可折叠（共用 .filter-collapse）。
+const filtersOpen = ref(['filters'])
 
 const {
   loading, activeMerchantCount, dateRange, keyword, statusFilter,

@@ -1,21 +1,30 @@
 <template>
   <div class="subscription-revenue-page">
-    <PageHero
-      eyebrow="SUBSCRIPTION REVENUE"
-      title="待确认收款"
-      description="订阅到账确认的主操作页：待确认订阅收款、已过期未付款静态码订单与人工核验。确认到账后会把订阅订单改为已确认收入，并同步开通或续期商家工作台。"
-      compact
-    >
+    <PageHeader description="订阅到账确认的主操作页：待确认订阅收款、已过期未付款静态码订单与人工核验。确认到账后会把订阅订单改为已确认收入，并同步开通或续期商家工作台。">
       <template #actions>
         <el-button v-if="auth.hasPermission('customer_order_export')" plain :loading="exporting" @click="exportRevenue">导出订阅账单</el-button>
         <el-button type="primary" :loading="loading" @click="load">刷新</el-button>
       </template>
-    </PageHero>
+    </PageHeader>
 
-    <section class="metric-grid">
-      <MetricCard label="待确认收款" :value="formatMoney(pendingAmount)" :hint="`${pendingOrders.length} 笔待平台核对`" tone="warning" />
-      <MetricCard label="已过期未付款" :value="expiredUnpaidOrders.length" hint="静态码订单，待人工核对实际到账" tone="orange" />
-      <MetricCard label="人工核验记录" :value="manualReviews.length" hint="独立台账，不计入已确认收入" tone="primary" />
+    <el-skeleton v-if="loading && !pendingOrders.length && !expiredUnpaidOrders.length && !manualReviewedOrders.length" :rows="5" animated class="page-skeleton" />
+    <template v-else>
+    <section class="summary-strip">
+      <div class="summary-strip__item summary-strip__item--hero">
+        <div class="summary-strip__label">待确认收款</div>
+        <strong class="summary-strip__value">{{ formatMoney(pendingAmount) }}</strong>
+        <p class="summary-strip__hint">{{ pendingOrders.length }} 笔待平台核对</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">已过期未付款</div>
+        <strong class="summary-strip__value">{{ expiredUnpaidOrders.length }}</strong>
+        <p class="summary-strip__hint">静态码订单，待人工核对实际到账</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">人工核验记录</div>
+        <strong class="summary-strip__value">{{ manualReviews.length }}</strong>
+        <p class="summary-strip__hint">独立台账，不计入已确认收入</p>
+      </div>
     </section>
 
     <section class="scope-alert">
@@ -37,16 +46,20 @@
       <el-button plain @click="lastConfirmed = null">收起</el-button>
     </section>
 
-    <section class="workflow-panel">
-      <article v-for="item in workflowCards" :key="item.title">
+    <ol class="steps-strip">
+      <li v-for="item in workflowCards" :key="item.title">
         <span>{{ item.label }}</span>
         <strong>{{ item.title }}</strong>
         <p>{{ item.text }}</p>
-      </article>
-    </section>
+      </li>
+    </ol>
 
-<DataPanel title="筛选条件" description="只筛选商家订阅订单，用于平台营收核对和续费跟进。">
-      <div class="filters-row">
+    <el-collapse v-model="filtersOpen" class="filter-collapse">
+      <el-collapse-item name="filters">
+        <template #title>
+          <span class="filter-collapse-title">筛选条件<small>只筛选商家订阅订单，用于平台营收核对和续费跟进。</small></span>
+        </template>
+      <div class="filter-bar">
         <el-date-picker
           v-model="dateRange"
           type="daterange"
@@ -67,7 +80,8 @@
         </el-select>
         <el-button @click="resetFilters">重置</el-button>
       </div>
-    </DataPanel>
+      </el-collapse-item>
+    </el-collapse>
 
 <DataPanel title="待确认订阅收款" description="这里是订阅到账确认的主操作页。订单财务只做总审查，顾客扫码订单不会在这里确认。">
       <el-alert
@@ -167,7 +181,7 @@
         <el-table-column label="创建时间" min-width="170">
           <template #default="{ row }">{{ formatTime(row.created_at) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="220" fixed="right">
+        <el-table-column label="操作" width="170" fixed="right">
           <template #default="{ row }">
             <el-button
               v-if="canConfirmSubscription(row)"
@@ -218,6 +232,8 @@
       </el-table>
       <el-alert class="saved-review-note" type="info" :closable="false" show-icon>该标签记录的是管理员对外部凭证的核验声明；系统没有访问或验证外部凭证，也不代表支付渠道回调、自动收款或渠道确认。此区与已确认收入分开，金额不进入渠道确认收入合计。</el-alert>
     </DataPanel>
+
+    </template>
 
     <el-dialog
       v-model="manualReviewDraftVisible"
@@ -294,14 +310,15 @@
 </template>
 
 <script setup>
-import { onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useSubscriptionRevenue } from './useSubscriptionRevenue.js'
 import DataPanel from '../../../components/design/DataPanel.vue'
-import MetricCard from '../../../components/design/MetricCard.vue'
-import PageHero from '../../../components/design/PageHero.vue'
+import PageHeader from '../../../components/design/PageHeader.vue'
 import { useAuthStore } from '../../../stores/auth'
 
 const auth = useAuthStore()
+// 筛选栏默认展开，可折叠（共用 .filter-collapse）。
+const filtersOpen = ref(['filters'])
 const {
   loading, exporting, confirmingOrderId, pendingOrders, expiredUnpaidOrders,
   pendingSnapshotReviewCount, manualReviewedOrders, pendingAmount,
