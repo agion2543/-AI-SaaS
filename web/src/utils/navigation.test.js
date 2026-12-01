@@ -132,3 +132,45 @@ test('affected PC and H5 routes remain declared', () => {
   assert.ok(pcMerchantLayout.includes('<el-menu-item index="/merchant/announcements">{{ text.announcements }}</el-menu-item>'))
   assert.ok(pcMerchantLayout.includes('<el-menu-item index="/merchant/tickets">{{ text.tickets }}</el-menu-item>'))
 })
+
+test('PageHeader titles live in route meta, not in per-page title props', async () => {
+  const header = await readFile(new URL('../components/design/PageHeader.vue', import.meta.url), 'utf8')
+  // Precedence: dynamic prop first, then route meta.title, then crumb map.
+  assert.ok(header.includes('props.title || route.meta?.title'))
+  const migrated = [
+    ["path: 'dashboard', component: DashboardView", '运营总览'],
+    ["path: 'merchants', component: MerchantsView", '商家运营'],
+    ["path: 'subscriptions/pending', component: SubscriptionPendingView", '待确认收款'],
+    ["path: 'subscriptions/income', component: SubscriptionIncomeView", '收入记录'],
+    ["path: 'subscriptions/expiring', component: SubscriptionExpiringView", '到期与续费'],
+    ["path: 'orders', component: OrdersView", '订单与支付'],
+    ["path: 'orders/anomalies', component: OrdersAnomaliesView", '异常中心'],
+    ["path: 'system/config', component: SystemConfigView", '系统配置'],
+    ["path: 'system/patrol', component: SystemPatrolView", '巡检与备份'],
+    ["path: 'system/ai', component: SystemAiView", 'AI 模块'],
+    ["path: 'platform-costs/expenses', component: PlatformCostExpensesView", '平台支出'],
+    ["path: 'platform-costs/ai-usage', component: PlatformCostAiUsageView", 'AI 用量与账单'],
+    ["path: 'platform-costs/ai-budget', component: PlatformCostAiBudgetView", 'AI 预算与风控'],
+    ["path: 'platform-costs/time-logs', component: PlatformCostTimeLogsView", '时间成本'],
+    ["path: 'platform-costs/income', component: PlatformCostIncomeView", '收入台账'],
+    ["path: 'platform-costs/mrr', component: PlatformCostMrrView", 'MRR 与保本'],
+    ["path: 'ai', component: MerchantAIView", 'AI 经营分析'],
+    ["path: 'ops-dashboard', component: MerchantOpsDashboardView", '经营看板'],
+    ["path: 'share/overview', component: ShareOverviewView", '裂变效果 · 看数'],
+    ["path: 'share/settings', component: ShareSettingsView", '裂变效果 · 设置'],
+    ["path: 'share/review', component: ShareReviewView", '裂变效果 · 复盘'],
+    ["path: 'orders/:id', component: MerchantOrderDetailView", '订单详情 / 订单小票']
+  ]
+  for (const [route, title] of migrated) {
+    assert.ok(pcRoutes.includes(route), `route missing: ${route}`)
+    assert.ok(pcRoutes.includes(`title: '${title}'`), `route meta.title missing: ${route} -> ${title}`)
+  }
+  // Static titles must not also be passed as props (props.title shadows meta).
+  for (const view of [
+    'ShareOverviewView', 'ShareReviewView', 'ShareSettingsView',
+    'MerchantOpsDashboardView', 'MerchantAIView', 'MerchantOrderDetailView'
+  ]) {
+    const source = await readFile(new URL(`../views/merchants/${view === 'ShareOverviewView' || view === 'ShareReviewView' || view === 'ShareSettingsView' ? 'share/' : ''}${view}.vue`, import.meta.url), 'utf8')
+    assert.doesNotMatch(source, /<PageHeader[^>]*\btitle="/, `${view} still passes a static title prop`)
+  }
+})

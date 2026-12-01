@@ -1,6 +1,6 @@
 <template>
   <div class="order-detail-page">
-    <PageHeader title="订单详情 / 订单小票" :description="`订单号：${order.order_no || '-'}`">
+    <PageHeader :description="`订单号：${order.order_no || '-'}`">
       <template #actions>
         <el-button plain @click="router.push('/merchant/orders')">返回订单列表</el-button>
         <el-button plain @click="copyOrderNo">复制订单号</el-button>

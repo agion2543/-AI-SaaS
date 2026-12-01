@@ -1,6 +1,6 @@
 <template>
   <div class="share-page">
-    <PageHeader title="裂变效果 · 看数" description="查看分享码请求、奖励券状态与系统记录的关联收款订单；以下计数口径与日期范围请以说明为准。">
+    <PageHeader description="查看分享码请求、奖励券状态与系统记录的关联收款订单；以下计数口径与日期范围请以说明为准。">
       <template #actions>
         <el-date-picker
           v-model="dateRange"

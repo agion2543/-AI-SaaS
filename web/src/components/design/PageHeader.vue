@@ -25,11 +25,12 @@ import { useRoute } from 'vue-router'
 
 // PageContainer 页头规矩（Ant Design Pro 做法转译）：面包屑 + 标题 + 副标题 +
 // 右侧主操作。面包屑与标题跟路由走，不在各页手写。
-// 唯一事实来源是侧边菜单（超管端 layout/AdminLayout.vue 的 visibleSections；
-// 商家端 layout/MerchantLayout.vue 的 text），这里按路由集中映射一次。路由目前没有 meta.title（router/index.js 只有权限 meta），
-// 后续把 title 收进路由 meta 后，本组件优先读 route.meta.title，映射只作兜底。
+// 标题事实来源是路由 meta.title（router/index.js，静态标题已收进 meta，
+// 各页不再传 title prop）；只有动态标题才传 prop（如商家详情传商家名，
+// prop 优先于 meta）。面包屑目前仍是这里的 ROUTE_CRUMBS 集中映射，
+// 后续把面包屑也收进路由 meta 后可删掉该映射。
 // 已知局限：只读账号在菜单里看到的同一路由是另一套标签（如“商家资料”），
-// 映射用的是主标签（“商家运营”）；等 title 进路由 meta 后该差异自然消失。
+// 映射用的是主标签（“商家运营”）；等面包屑进路由 meta 后该差异自然消失。
 const ROUTE_CRUMBS = {
   '/admin/dashboard': [
     { label: '平台总览' },
@@ -156,6 +157,6 @@ const crumbs = computed(() => {
   return props.title ? [{ label: props.title }] : []
 })
 
-// 路由 meta.title 优先（后续迁移路径），其次是传入的标题，最后是映射末级。
+// 动态标题 prop 优先，其次路由 meta.title，最后是面包屑映射末级。
 const title = computed(() => props.title || route.meta?.title || crumbs.value[crumbs.value.length - 1]?.label || '')
 </script>

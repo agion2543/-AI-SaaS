@@ -1,6 +1,6 @@
 <template>
 <div class="ops-dashboard">
-<PageHeader title="经营看板" description="用真实订单、商品、顾客和活动数据出日报、做复盘、给建议。数字只按系统记录与商家自填分开标注，未接入的外部数据不写成 0。">
+<PageHeader description="用真实订单、商品、顾客和活动数据出日报、做复盘、给建议。数字只按系统记录与商家自填分开标注，未接入的外部数据不写成 0。">
 <template #actions>
 <el-button type="primary" @click="loadActiveTab">刷新</el-button>
 </template>

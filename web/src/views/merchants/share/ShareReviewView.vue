@@ -1,6 +1,6 @@
 <template>
   <div class="share-page">
-    <PageHeader title="裂变效果 · 复盘" description="AI 活动效果复盘与一键可用营销动作；数字口径以看数页为准，不在这里另算一份。" />
+    <PageHeader description="AI 活动效果复盘与一键可用营销动作；数字口径以看数页为准，不在这里另算一份。" />
     <ShareSubNav active="review" />
 
     <section class="review-grid">

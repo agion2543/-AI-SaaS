@@ -1,6 +1,6 @@
 <template>
   <div class="ai-page">
-    <PageHeader title="AI 经营分析" description="只做两件事：生成裂变海报草稿和短视频脚本。经营效果（每日总结、商品体检、复盘、建议执行）统一在经营看板查看，本页不再另算一份数。">
+    <PageHeader description="只做两件事：生成裂变海报草稿和短视频脚本。经营效果（每日总结、商品体检、复盘、建议执行）统一在经营看板查看，本页不再另算一份数。">
       <template #actions>
         <el-button plain @click="load">刷新分析</el-button>
         <el-button type="primary" :disabled="!canUseAI" :loading="copyLoading" @click="generateMarketingCopy('referral_poster')">生成海报草稿</el-button>

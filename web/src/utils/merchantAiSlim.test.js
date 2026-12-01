@@ -7,9 +7,11 @@ const dashboardView = await readFile(new URL('../views/merchants/MerchantDashboa
 const promotionsView = await readFile(new URL('../views/merchants/MerchantPromotionsView.vue', import.meta.url), 'utf8')
 const productsView = await readFile(new URL('../views/merchants/MerchantStoreProductsView.vue', import.meta.url), 'utf8')
 const opsView = await readFile(new URL('../views/merchants/MerchantOpsDashboardView.vue', import.meta.url), 'utf8')
+const routes = await readFile(new URL('../router/index.js', import.meta.url), 'utf8')
 
 test('AI page is a generation-tools page: only poster draft and video script generators', () => {
-  assert.ok(aiView.includes('AI 经营分析'))
+  // Page title lives in route meta now, not a title prop on the view.
+  assert.ok(routes.includes("path: 'ai', component: MerchantAIView, meta: { requiresMerchantAuth: true, title: 'AI 经营分析' }"))
   assert.ok(aiView.includes('AI 裂变海报方案'))
   assert.ok(aiView.includes('AI 短视频营销脚本'))
   assert.ok(aiView.includes('generateMarketingCopy'))
