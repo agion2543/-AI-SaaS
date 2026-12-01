@@ -101,10 +101,29 @@ func (s *ShareService) GetActivityConfig(merchantID uint) (*model.ShareActivityC
 		ValidDays:               30,
 		Status:                  "active",
 	}
-	if err := s.db.Create(&config).Error; err != nil {
+	if err := s.createActivityConfig(&config); err != nil {
 		return nil, err
 	}
 	return &config, nil
+}
+
+// createActivityConfig inserts a default config. If a concurrent first-open
+// already inserted the row for this merchant, the INSERT hits the unique key
+// on merchant_id (MySQL 1062); the winner's row is re-read and returned
+// instead of surfacing the duplicate-key error.
+func (s *ShareService) createActivityConfig(config *model.ShareActivityConfig) error {
+	if err := s.db.Create(config).Error; err != nil {
+		if !isUniqueConstraintError(err) {
+			return err
+		}
+		var existing model.ShareActivityConfig
+		if err := s.db.Where("merchant_id = ?", config.MerchantID).First(&existing).Error; err != nil {
+			return err
+		}
+		*config = existing
+		return nil
+	}
+	return nil
 }
 
 func (s *ShareService) UpdateActivityConfig(merchantID uint, req ShareActivityConfigRequest) (*model.ShareActivityConfig, error) {
