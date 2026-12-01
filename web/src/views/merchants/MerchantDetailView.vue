@@ -1,25 +1,21 @@
 <template>
   <div class="detail-stack">
-    <section class="page-card hero-card">
-      <div>
-        <el-button text class="back-button" @click="router.push('/admin/merchants')">返回商家列表</el-button>
-        <div class="eyebrow">MERCHANT OPS DESK</div>
-        <h2 class="page-title">{{ merchant.name || '商家详情' }}</h2>
-        <p class="page-desc">集中处理订阅、收款审核、人工结算、订单流水、退款售后、风险备注和操作审计。</p>
-      </div>
-      <div class="hero-actions">
-        <el-tag size="large" :type="statusType(merchant.status)">{{ statusLabel(merchant.status) }}</el-tag>
-        <el-button type="primary" :loading="loading" @click="load">刷新档案</el-button>
-      </div>
-    </section>
+    <el-skeleton v-if="loading && !merchant.id" :rows="8" animated class="page-skeleton" />
+    <template v-else>
+      <PageHeader :title="merchant.name || '商家详情'" description="集中处理订阅、收款审核、人工结算、订单流水、退款售后、风险备注和操作审计。">
+        <template #actions>
+          <el-tag size="large" :type="statusType(merchant.status)">{{ statusLabel(merchant.status) }}</el-tag>
+          <el-button type="primary" :loading="loading" @click="load">刷新档案</el-button>
+        </template>
+      </PageHeader>
 
-    <section class="summary-grid">
-      <div v-for="item in summaryCards" :key="item.label" class="summary-card" :class="item.className">
-        <span>{{ item.label }}</span>
-        <strong>{{ item.value }}</strong>
-        <small>{{ item.hint }}</small>
-      </div>
-    </section>
+      <section class="summary-strip">
+        <div v-for="item in summaryCards" :key="item.label" class="summary-strip__item" :class="{ 'summary-strip__item--hero': item.label === '近期交易额' }">
+          <span class="summary-strip__label">{{ item.label }}</span>
+          <strong class="summary-strip__value">{{ item.value }}</strong>
+          <small class="summary-strip__hint">{{ item.hint }}</small>
+        </div>
+      </section>
 
     <section class="page-card detail-body">
       <div class="detail-layout">
@@ -220,7 +216,7 @@
               </template>
             </el-table-column>
             <el-table-column label="付款时间" min-width="170"><template #default="{ row }">{{ formatTime(row.paid_at) }}</template></el-table-column>
-            <el-table-column label="操作" width="240" fixed="right">
+            <el-table-column label="操作" width="170" fixed="right">
               <template #default="{ row }">
                 <el-button size="small" @click="downloadSettlement(row)">导出</el-button>
                 <el-button v-if="row.status === 'pending'" size="small" type="success" @click="markSettlementPaid(row)">标记已付款</el-button>
@@ -328,7 +324,7 @@
             <el-table-column label="创建时间" width="160">
               <template #default="{ row }">{{ formatTime(row.created_at) }}</template>
             </el-table-column>
-            <el-table-column label="操作" width="110" fixed="right">
+            <el-table-column label="操作" width="160" fixed="right">
               <template #default="{ row }">
                 <el-button v-if="canOperate && row.status !== 'closed'" size="small" text type="success" @click="closeFollowUp(row)">标记处理</el-button>
                 <el-button v-else-if="canOperate" size="small" text @click="reopenFollowUp(row)">重新打开</el-button>
@@ -339,6 +335,7 @@
         </div>
       </div>
     </section>
+    </template>
 
     <el-dialog v-if="canFinance" v-model="settlementDialogVisible" title="发起人工结算" width="760px">
       <section class="settlement-stats compact">
@@ -434,9 +431,10 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '../../stores/auth'
+import PageHeader from '../../components/design/PageHeader.vue'
 import {
   createAdminMerchantSettlement,
   createAdminMerchantFollowUp,
@@ -462,7 +460,6 @@ import {
 } from '../../api/modules'
 
 const route = useRoute()
-const router = useRouter()
 const authStore = useAuthStore()
 const canFinance = computed(() => authStore.isSuperAdmin || authStore.hasPermission('finance'))
 const canOperate = computed(() => authStore.isSuperAdmin || authStore.hasPermission('operations'))
@@ -637,12 +634,12 @@ const paymentReviewTip = computed(() => {
 })
 
 const summaryCards = computed(() => [
-  { label: '联系人手机号', value: merchant.value.contact_phone || '-', hint: '商家注册联系人', className: '' },
-  { label: '订阅状态', value: subscriptionStatusLabel.value, hint: formatTime(merchant.value.subscription_expire_at || merchant.value.subscription_expired_at), className: subscriptionValid.value ? 'success' : 'warning' },
-  { label: '门店数量', value: stores.value.length, hint: '当前商家门店', className: '' },
-  { label: '近期订单', value: storeOrders.value.length, hint: '最近门店订单', className: '' },
-  { label: '近期交易额', value: formatMoney(storeOrderAmount.value), hint: '顾客扫码订单实付', className: 'success' },
-  { label: '退款金额', value: formatMoney(refundedAmount.value), hint: '当前商家退款留痕', className: 'warning' }
+  { label: '联系人手机号', value: merchant.value.contact_phone || '-', hint: '商家注册联系人' },
+  { label: '订阅状态', value: subscriptionStatusLabel.value, hint: formatTime(merchant.value.subscription_expire_at || merchant.value.subscription_expired_at) },
+  { label: '门店数量', value: stores.value.length, hint: '当前商家门店' },
+  { label: '近期订单', value: storeOrders.value.length, hint: '最近门店订单' },
+  { label: '近期交易额', value: formatMoney(storeOrderAmount.value), hint: '顾客扫码订单实付' },
+  { label: '退款金额', value: formatMoney(refundedAmount.value), hint: '当前商家退款留痕' }
 ])
 
 const load = async () => {
@@ -958,7 +955,7 @@ onMounted(load)
 <style scoped>
 .detail-stack {
   display: grid;
-  gap: 18px;
+  gap: 20px;
 }
 
 .detail-layout {
@@ -968,14 +965,14 @@ onMounted(load)
   align-items: start;
 }
 
-/* 左侧二级导航：沿用超管侧栏样式，缩小一号（菜单项 58px→52px，标题 15px→14px）。 */
+/* 左侧二级导航：深色纯色底 + 白字，缩小一号（菜单项 58px→52px，标题 15px→14px）。 */
 .detail-subnav {
   position: sticky;
   top: 20px;
-  padding: 10px;
+  padding: 12px;
   border: none;
   border-radius: 16px;
-  background: linear-gradient(180deg, #07182e, #0f2747);
+  background: #0f2747;
 }
 
 .detail-subnav :deep(.el-menu-item) {
@@ -995,8 +992,7 @@ onMounted(load)
 
 .detail-subnav :deep(.el-menu-item.is-active) {
   color: #fff !important;
-  background: linear-gradient(90deg, #2563eb 0%, #06b6d4 100%);
-  box-shadow: 0 14px 30px rgba(37, 99, 235, .3);
+  background: #2563eb;
 }
 
 .detail-subnav .menu-item {
@@ -1018,20 +1014,11 @@ onMounted(load)
   min-width: 0;
 }
 
-.hero-card,
-.toolbar,
-.hero-actions {
+.toolbar {
   display: flex;
   justify-content: space-between;
-  gap: 14px;
+  gap: 16px;
   align-items: flex-start;
-}
-
-.hero-card {
-  padding: 22px;
-  background:
-    radial-gradient(circle at top right, rgba(37, 99, 235, 0.16), transparent 32%),
-    linear-gradient(135deg, #ffffff, #f8fbff);
 }
 
 .store-order-contact-actions {
@@ -1039,68 +1026,42 @@ onMounted(load)
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   color: #64748b;
   font-size: 13px;
-}
-
-.back-button {
-  padding-left: 0;
-}
-
-.eyebrow {
-  margin-top: 8px;
-  color: #2563eb;
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.16em;
 }
 
 .page-desc,
 .toolbar p,
 .risk-desk p {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   color: #64748b;
   line-height: 1.7;
 }
 
-.summary-grid,
 .grid-2,
 .payment-grid,
 .settlement-stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 14px;
+  gap: 16px;
 }
 
-.summary-card,
 .inner-card,
 .info-list div,
 .payment-grid div,
-.settlement-stats div,
-.risk-card {
+.settlement-stats div {
   padding: 16px;
   border: 1px solid #e5edf9;
   border-radius: 14px;
   background: #f8fbff;
 }
 
-.summary-card.success {
-  background: #ecfdf5;
-  border-color: #bbf7d0;
-}
-
-.summary-card.warning {
-  background: #fffbeb;
-  border-color: #fde68a;
-}
-
 .inner-card {
   display: grid;
-  gap: 14px;
+  gap: 16px;
 }
 
-.summary-card span,
 .info-list span,
 .payment-grid span,
 .settlement-stats span {
@@ -1109,19 +1070,12 @@ onMounted(load)
   font-size: 13px;
 }
 
-.summary-card strong,
 .info-list strong,
 .payment-grid strong,
 .settlement-stats strong {
   display: block;
   margin-top: 8px;
   font-size: 20px;
-}
-
-.summary-card small {
-  display: block;
-  margin-top: 6px;
-  color: #64748b;
 }
 
 .settlement-stats div:last-child strong {
@@ -1166,10 +1120,10 @@ onMounted(load)
 
 .payment-qr-review article {
   display: grid;
-  gap: 10px;
-  padding: 14px;
+  gap: 12px;
+  padding: 16px;
   border: 1px solid #e5edf9;
-  border-radius: 14px;
+  border-radius: 12px;
   background: #ffffff;
 }
 
@@ -1177,7 +1131,7 @@ onMounted(load)
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
 }
 
 .qr-review-head strong {
@@ -1212,7 +1166,7 @@ onMounted(load)
 .risk-desk {
   display: grid;
   gap: 16px;
-  padding: 18px;
+  padding: 20px;
   border: 1px solid #e5edf9;
   border-radius: 14px;
   background: #ffffff;
@@ -1227,7 +1181,7 @@ onMounted(load)
 
 .risk-actions {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -1241,12 +1195,12 @@ onMounted(load)
 .risk-metrics {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
 }
 
 .risk-metrics div,
 .risk-panel {
-  padding: 14px;
+  padding: 16px;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
   background: #f8fbff;
@@ -1271,7 +1225,7 @@ onMounted(load)
   display: block;
   color: #64748b;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .risk-metrics strong {
@@ -1283,7 +1237,7 @@ onMounted(load)
 
 .risk-metrics small {
   display: block;
-  margin-top: 6px;
+  margin-top: 8px;
   color: #64748b;
   line-height: 1.45;
 }
@@ -1291,7 +1245,7 @@ onMounted(load)
 .risk-columns {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
-  gap: 14px;
+  gap: 16px;
 }
 
 .mini-title {
@@ -1305,13 +1259,13 @@ onMounted(load)
 .mini-title span {
   color: #64748b;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .task-list,
 .audit-list {
   display: grid;
-  gap: 10px;
+  gap: 12px;
 }
 
 .task-item,
@@ -1350,7 +1304,7 @@ onMounted(load)
 }
 
 .compact {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 @media (max-width: 768px) {
@@ -1362,7 +1316,6 @@ onMounted(load)
     position: static;
   }
 
-  .hero-card,
   .toolbar,
   .risk-header,
   .risk-columns {
