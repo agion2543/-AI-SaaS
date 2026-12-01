@@ -1,11 +1,16 @@
 <template>
 <div class="ops-dashboard">
 <section class="page-card page-head">
+<nav class="page-crumb" aria-label="面包屑">
+<span>商家工作台</span><i>/</i><span>活动与效果报告</span><i>/</i><span class="current">经营看板</span>
+</nav>
+<div class="page-head-main">
 <div>
 <h1>经营看板</h1>
 <p>用真实订单、商品、顾客和活动数据出日报、做复盘、给建议。数字只按系统记录与商家自填分开标注，未接入的外部数据不写成 0。</p>
 </div>
 <el-button type="primary" @click="loadActiveTab">刷新</el-button>
+</div>
 </section>
 
 <el-tabs v-model="activeTab" class="page-card tabs" @tab-change="loadActiveTab">
@@ -572,7 +577,11 @@ onMounted(() => {
 .ops-dashboard :deep(.el-button:active) { transform: scale(0.98); }
 .ops-dashboard :deep(.el-table) { font-variant-numeric: tabular-nums; }
 .page-card { padding: 20px; border: 1px solid #dce8f5; border-radius: 16px; background: #fff; }
-.page-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.page-head { display: grid; gap: 12px; }
+.page-crumb { display: flex; gap: 8px; align-items: center; color: #94a3b8; font-size: 12px; }
+.page-crumb i { font-style: normal; color: #cbd5e1; }
+.page-crumb .current { color: #0f172a; font-weight: 600; }
+.page-head-main { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
 .page-head h1 { margin: 0; font-size: 20px; font-weight: 600; }
 .page-head p { margin: 8px 0 0; color: #64748b; font-size: 13px; line-height: 1.6; }
 .tabs { padding-top: 8px; }
