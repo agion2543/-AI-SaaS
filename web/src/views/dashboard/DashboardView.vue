@@ -334,6 +334,8 @@ const rangeText = computed(() => {
   return `${start} 至 ${end}`
 })
 const rangeRevenue = computed(() => Number(dashboard.value.range_revenue || 0))
+// 时间段净额 = 时间段流水 − 时间段退款，与“顾客交易净额”（流水 − 退款）同一口径。
+const rangeNetRevenue = computed(() => Number(dashboard.value.range_revenue || 0) - Number(dashboard.value.range_refund_amount || 0))
 
 const cards = computed(() => [
   { label: '商家总数', value: dashboard.value.merchant_count || 0, hint: '平台入驻商家规模' },
