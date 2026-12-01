@@ -76,7 +76,6 @@
                 <template #tags>
                   <van-tag v-if="getProductMinimum(product) > 1" type="warning" plain>{{ getProductMinimum(product) }} 起订</van-tag>
                   <van-tag v-if="getProductPriceTiers(product).length" type="primary" plain>阶梯价</van-tag>
-                  <van-tag v-if="product.discount" type="success" plain>立减{{ product.discount }}元</van-tag>
                 </template>
                 <template #num>
                   <van-stepper
