@@ -1,15 +1,18 @@
 <template>
-  <div class="layout-shell">
+  <div class="layout-shell" :class="{ 'layout-shell--collapsed': collapsed }">
     <aside class="layout-sidebar">
       <div class="brand-block">
         <div class="brand">SaaS Admin</div>
         <div class="brand-subtitle">平台运营后台</div>
       </div>
+      <div class="brand-mark" aria-hidden="true">S</div>
 
       <el-menu
         router
+        :collapse="collapsed && !isNarrow"
         :default-active="$route.path"
         class="menu"
+        popper-class="layout-menu-popper"
         background-color="transparent"
         text-color="#c7d2e5"
         active-text-color="#ffffff"
@@ -17,10 +20,11 @@
         <template v-for="section in visibleSections" :key="section.title">
           <el-sub-menu v-if="section.submenu" :index="'admin-submenu-' + section.title">
             <template #title>
-              <div class="menu-item">
+              <el-icon class="menu-icon"><component :is="icons[section.icon]" /></el-icon>
+              <span class="menu-item">
                 <strong>{{ section.title }}</strong>
                 <span>{{ section.description }}</span>
-              </div>
+              </span>
             </template>
             <el-menu-item v-for="item in section.items" :key="item.path" :index="item.path">
               <div class="menu-item">
@@ -34,10 +38,11 @@
             <template v-for="item in section.items" :key="item.path">
               <el-sub-menu v-if="item.children" :index="'admin-item-submenu-' + item.path">
                 <template #title>
-                  <div class="menu-item">
+                  <el-icon class="menu-icon"><component :is="iconFor(item.path)" /></el-icon>
+                  <span class="menu-item">
                     <strong>{{ item.title }}</strong>
                     <span>{{ item.description }}</span>
-                  </div>
+                  </span>
                 </template>
                 <el-menu-item v-for="child in item.children" :key="child.path" :index="child.path">
                   <div class="menu-item">
@@ -47,10 +52,11 @@
                 </el-menu-item>
               </el-sub-menu>
               <el-menu-item v-else :index="item.path">
-                <div class="menu-item">
+                <el-icon class="menu-icon"><component :is="iconFor(item.path)" /></el-icon>
+                <span class="menu-item">
                   <strong>{{ item.title }}</strong>
                   <span>{{ item.description }}</span>
-                </div>
+                </span>
               </el-menu-item>
             </template>
           </template>
@@ -64,8 +70,17 @@
     </aside>
 
     <main class="layout-main">
-      <header class="layout-header page-card">
-        <div>
+      <header class="layout-header">
+        <button
+          type="button"
+          class="shell-collapse-btn"
+          :aria-label="collapsed ? '展开侧边栏' : '收起侧边栏'"
+          :title="collapsed ? '展开侧边栏' : '收起侧边栏'"
+          @click="toggleSidebar"
+        >
+          <el-icon><component :is="collapsed ? Expand : Fold" /></el-icon>
+        </button>
+        <div class="header-text">
           <div class="header-title">本地生活商家 AI 运营 SaaS</div>
           <div class="header-subtitle">
             {{ authStore.admin?.display_name || authStore.admin?.username || '管理员' }} · {{ roleName }}
@@ -82,13 +97,99 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import {
+  Bell,
+  Box,
+  ChatDotRound,
+  Checked,
+  CreditCard,
+  DataBoard,
+  Document,
+  Expand,
+  Files,
+  Fold,
+  Link,
+  List,
+  Lock,
+  Memo,
+  Notebook,
+  Notification,
+  Odometer,
+  Setting,
+  Shop,
+  User,
+  Wallet
+} from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
 
 const router = useRouter()
 const authStore = useAuthStore()
 const roleName = computed(() => authStore.admin?.role?.name || '未分配角色')
+
+/* 外壳收起：组件内状态，不持久化；窄屏（≤960px）下侧栏变顶栏，收起不生效。 */
+const collapsed = ref(false)
+const isNarrow = ref(false)
+const updateLayoutMode = () => {
+  isNarrow.value = window.matchMedia('(max-width: 960px)').matches
+  if (isNarrow.value) collapsed.value = false
+}
+const toggleSidebar = () => {
+  collapsed.value = !collapsed.value
+}
+onMounted(() => {
+  updateLayoutMode()
+  window.addEventListener('resize', updateLayoutMode, { passive: true })
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', updateLayoutMode)
+})
+
+/* 菜单图标：只改外壳表现——路由、标题、描述、顺序、权限逻辑一字不动。
+   收起态 64px 只留图标，图标只放顶级菜单项与二级菜单标题；子项在收起态
+   进弹出层显示全文、展开态沿用原缩进排版，故不加图标，缺省用 Document。 */
+const icons = {
+  Bell,
+  Box,
+  ChatDotRound,
+  Checked,
+  CreditCard,
+  DataBoard,
+  Document,
+  Files,
+  Link,
+  List,
+  Lock,
+  Memo,
+  Notebook,
+  Notification,
+  Odometer,
+  Setting,
+  Shop,
+  User,
+  Wallet
+}
+const menuIconByPath = {
+  '/admin/dashboard': 'Odometer',
+  '/admin/todos': 'List',
+  '/admin/merchants': 'Shop',
+  '/admin/group-buy-links': 'Link',
+  '/admin/users': 'User',
+  '/admin/packages': 'Box',
+  '/admin/subscriptions': 'Wallet',
+  '/admin/orders': 'Memo',
+  '/admin/refund-reconciliations': 'Files',
+  '/admin/refund-reviews': 'Checked',
+  '/admin/cards': 'CreditCard',
+  '/admin/audit-logs': 'Notebook',
+  '/admin/system': 'Setting',
+  '/admin/announcements': 'Notification',
+  '/admin/maintenance-plans': 'Bell',
+  '/admin/access': 'Lock'
+}
+const iconFor = path => icons[menuIconByPath[path]] || Document
+
 const item = (path, title, description, children) => ({ path, title, description, children })
 const visibleSections = computed(() => {
   const sections = []
@@ -144,6 +245,7 @@ const visibleSections = computed(() => {
     sections.push({
       title: '成本与经营',
       submenu: true,
+      icon: 'DataBoard',
       description: '平台支出、AI 用量与经营指标',
       items: [
         item('/admin/platform-costs/expenses', '平台支出', '费用录入、费用表、冲正与月度汇总'),
@@ -157,6 +259,7 @@ const visibleSections = computed(() => {
     sections.push({
       title: '审核与服务',
       submenu: true,
+      icon: 'ChatDotRound',
       description: '入驻审核与商家服务工单',
       items: [
         item('/admin/merchant-reviews', '商家入驻审核', '待审核商家通过 / 拒绝'),
@@ -191,9 +294,46 @@ const logout = () => {
 </script>
 
 <style scoped>
-.layout-shell{display:grid;grid-template-columns:272px minmax(0,1fr);min-height:100vh;background:radial-gradient(circle at top left,rgba(37,99,235,.16),transparent 24%),radial-gradient(circle at bottom right,rgba(6,182,212,.1),transparent 28%),linear-gradient(135deg,#f8fbff 0%,#eef4fb 100%)}
-.layout-sidebar{position:sticky;top:0;height:100vh;overflow:auto;padding:28px 18px;color:#fff;background:radial-gradient(circle at top,rgba(37,99,235,.25),transparent 30%),linear-gradient(180deg,#07182e 0%,#0f2747 100%)}
-.brand-block{padding:6px 10px 14px}.brand{font-size:30px;font-weight:900;letter-spacing:-.04em}.brand-subtitle{margin-top:8px;color:#9fb3d9;font-size:13px}.menu{border:none}.menu-section{margin:18px 10px 8px;color:#8fb1d9;font-size:12px;font-weight:900;letter-spacing:.14em}.menu :deep(.el-menu-item){height:58px;margin:5px 0;border-radius:14px}.menu :deep(.el-menu-item:hover){color:#fff!important;background:rgba(37,99,235,.18)}.menu :deep(.el-menu-item.is-active){color:#fff!important;background:linear-gradient(90deg,#2563eb 0%,#06b6d4 100%);box-shadow:0 14px 30px rgba(37,99,235,.3)}.menu :deep(.el-sub-menu__title){height:58px;margin:5px 0;border-radius:14px}.menu :deep(.el-sub-menu__title:hover){color:#fff!important;background:rgba(37,99,235,.18)}.menu :deep(.el-sub-menu.is-active>.el-sub-menu__title){color:#fff!important;background:linear-gradient(90deg,#2563eb 0%,#06b6d4 100%);box-shadow:0 14px 30px rgba(37,99,235,.3)}.menu-item{display:grid;gap:4px;line-height:1.2}.menu-item strong{font-size:15px}.menu-item span{font-size:12px;opacity:.74}.empty-permissions{display:grid;gap:8px;margin:14px 8px;padding:14px;border:1px solid rgba(148,163,184,.25);border-radius:12px;color:#dbeafe;font-size:13px;line-height:1.5}.empty-permissions span{color:#a9bbd4;font-size:12px}
-.layout-main{display:grid;align-content:start;gap:18px;padding:20px 24px 30px}.layout-header{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px 22px;border:1px solid #dce8f5;border-radius:26px;background:rgba(255,255,255,.94)}.header-title{font-size:28px;font-weight:900}.header-subtitle{margin-top:4px;color:#64748b;font-size:13px}.layout-content{display:grid;gap:20px;width:100%;max-width:1440px;margin:0 auto}
-@media(max-width:960px){.layout-shell{grid-template-columns:1fr}.layout-sidebar{position:static;height:auto;max-height:none}.layout-header{border-radius:18px}.layout-main{padding:14px}}
+/* PC 视觉收敛批·外壳对齐：ProLayout side 模式转译——侧边栏 256px（收起 64px
+   只留图标）、顶栏 48px、侧边栏满高、只滚动内容区、内容区 1440px 居中。
+   去 AI 味：外壳渐变、发光、彩色阴影全部去掉，改纯色；选中项纯色高亮。 */
+.layout-shell{display:flex;height:100vh;overflow:hidden;background:var(--bg)}
+.layout-sidebar{flex:none;width:256px;height:100vh;overflow-x:hidden;overflow-y:auto;padding:24px 12px 16px;color:#fff;background:#0f2747;transition:width 150ms var(--motion-ease)}
+.layout-shell--collapsed .layout-sidebar{width:64px;padding-left:0;padding-right:0}
+.brand-block{padding:8px 12px 16px}
+.brand{font-size:20px;font-weight:600;letter-spacing:-.02em}
+.brand-subtitle{margin-top:8px;color:#9fb3d9;font-size:12px}
+.brand-mark{display:none}
+.layout-shell--collapsed .brand-block{display:none}
+.layout-shell--collapsed .brand-mark{display:grid;place-items:center;width:32px;height:32px;margin:8px auto 16px;border-radius:8px;background:var(--brand);color:#fff;font-size:16px;font-weight:600}
+.menu{border:none}
+.menu-section{margin:16px 12px 8px;color:#8fb1d9;font-size:12px;font-weight:600;letter-spacing:.12em}
+.layout-shell--collapsed .menu-section{display:none}
+.menu :deep(.el-menu-item),.menu :deep(.el-sub-menu__title){height:56px;margin:4px 0;border-radius:8px;gap:12px}
+.menu :deep(.el-menu-item:hover){color:#fff!important;background:rgba(37,99,235,.18)}
+.menu :deep(.el-menu-item.is-active){color:#fff!important;background:var(--brand)}
+.menu :deep(.el-sub-menu__title:hover){color:#fff!important;background:rgba(37,99,235,.18)}
+.menu :deep(.el-sub-menu.is-active>.el-sub-menu__title){color:#fff!important;background:var(--brand)}
+.menu :deep(.menu-icon){flex:none;font-size:18px}
+.layout-shell--collapsed .menu :deep(.el-menu-item),.layout-shell--collapsed .menu :deep(.el-sub-menu__title){justify-content:center;padding-left:0!important;padding-right:0!important}
+.menu-item{display:grid;gap:4px;line-height:1.2;min-width:0}
+.menu-item strong{font-size:15px;font-weight:600}
+.menu-item span{font-size:12px;opacity:.74}
+.empty-permissions{display:grid;gap:8px;margin:16px 12px 0;padding:16px;border:1px solid rgba(148,163,184,.25);border-radius:12px;color:#dbeafe;font-size:13px;line-height:1.5}
+.empty-permissions span{color:#a9bbd4;font-size:12px}
+.layout-shell--collapsed .empty-permissions{display:none}
+.layout-main{flex:1;min-width:0;height:100vh;display:flex;flex-direction:column}
+.layout-header{flex:none;display:flex;align-items:center;gap:12px;height:48px;padding:0 16px;background:#fff;border-bottom:1px solid var(--border)}
+.header-text{flex:1;min-width:0}
+.header-title{font-size:16px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.header-subtitle{margin-top:4px;color:#64748b;font-size:12px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.layout-content{flex:1;min-height:0;overflow-y:auto;display:grid;align-content:start;gap:20px;width:100%;max-width:1440px;margin:0 auto;padding:20px 24px 32px}
+@media(max-width:960px){
+  .layout-shell{display:block;height:auto;overflow:visible}
+  .layout-sidebar{width:auto;height:auto;max-height:none;padding:16px 12px}
+  .layout-main{display:block;height:auto}
+  .layout-header{height:auto;min-height:48px;flex-wrap:wrap;padding:8px 12px}
+  .shell-collapse-btn{display:none}
+  .layout-content{overflow:visible;padding:16px 12px 24px}
+}
 </style>
