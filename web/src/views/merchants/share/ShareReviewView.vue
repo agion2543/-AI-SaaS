@@ -1,5 +1,8 @@
 <template>
   <div class="share-page">
+    <nav class="page-crumb" aria-label="面包屑">
+      <span>商家工作台</span><i>/</i><span>活动与效果报告</span><i>/</i><span>裂变效果报告</span><i>/</i><span class="current">复盘</span>
+    </nav>
     <ShareSubNav active="review" />
     <section class="share-subhead">
       <h1>裂变效果 · 复盘</h1>
@@ -11,7 +14,6 @@
         <template #header>
           <div class="panel-title">
             <div>
-              <p class="eyebrow">AI REVIEW</p>
               <h2>AI 活动效果复盘</h2>
             </div>
             <div class="ai-copy-actions">
@@ -58,7 +60,7 @@
           </div>
 
           <div class="review-execute">
-            <el-button type="success" :loading="executingAction === 'amplify'" @click="executeReviewAction('amplify')">
+            <el-button type="primary" plain :loading="executingAction === 'amplify'" @click="executeReviewAction('amplify')">
               一键加大优惠
             </el-button>
             <el-button type="primary" :loading="executingAction === 'optimize'" @click="executeReviewAction('optimize')">
@@ -69,7 +71,9 @@
             </el-button>
           </div>
         </div>
-        <el-empty v-else description="AI 服务接入前，自动复盘与建议不可用；可继续查看和管理已有活动数据。" />
+        <el-empty v-else description="AI 服务接入前，自动复盘与建议不可用；可继续查看和管理已有活动数据。">
+          <el-button type="primary" @click="router.push('/merchant/share/overview')">去看数页</el-button>
+        </el-empty>
       </el-card>
     </section>
     <section class="action-grid">
@@ -77,7 +81,6 @@
         <template #header>
           <div class="panel-title">
             <div>
-              <p class="eyebrow">ACTION PLAYBOOK</p>
               <h2>一键可用营销动作</h2>
             </div>
             <div class="ai-copy-actions">
@@ -89,7 +92,7 @@
           </div>
         </template>
         <div class="action-list">
-          <article v-for="action in displayActionCards" :key="action.title" class="action-card">
+          <article v-for="(action, index) in displayActionCards" :key="action.title" class="action-card stagger-item" :style="{ '--stagger-delay': Math.min(index, 4) * 50 + 'ms' }">
             <span>{{ action.type }}</span>
             <h3>{{ action.title }}</h3>
             <p>{{ action.text }}</p>
@@ -102,7 +105,6 @@
         </div>
         <div v-if="aiVariants.length" class="material-pack">
           <div>
-            <p class="eyebrow">MATERIAL PACK</p>
             <strong>朋友圈素材包</strong>
             <span>把三版文案合并成一份，方便发给店员、代运营或直接保存到社群素材库。</span>
           </div>
@@ -120,7 +122,7 @@ import ShareSubNav from './ShareSubNav.vue'
 const {
   shareReview, reviewTagType, percentText, yuan, executingAction,
   executeReviewAction, displayActionCards, copyText, applyToPoster, saving,
-  createPromotionFromAction, creatingPromotion, aiVariants, copyMaterialPack
+  createPromotionFromAction, creatingPromotion, aiVariants, copyMaterialPack, router
 } = useMerchantShare()
 </script>
 

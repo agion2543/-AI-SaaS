@@ -1,5 +1,8 @@
 <template>
   <div class="share-page">
+    <nav class="page-crumb" aria-label="面包屑">
+      <span>商家工作台</span><i>/</i><span>活动与效果报告</span><i>/</i><span>裂变效果报告</span><i>/</i><span class="current">设置</span>
+    </nav>
     <ShareSubNav active="settings" />
     <section class="share-subhead">
       <h1>裂变效果 · 设置</h1>
@@ -8,7 +11,6 @@
 
     <section v-if="aiPrefillNote" class="ai-prefill-note">
       <div>
-        <p class="eyebrow">AI DRAFT</p>
         <h2>AI 海报草稿已填入</h2>
         <p>{{ aiPrefillNote }}</p>
       </div>
@@ -19,7 +21,6 @@
         <template #header>
           <div class="panel-title">
             <div>
-              <p class="eyebrow">ACTIVITY SETUP</p>
               <h2>裂变活动设置</h2>
             </div>
             <el-switch v-model="form.enabled" active-text="开启" inactive-text="关闭" />
@@ -91,7 +92,6 @@
       <el-card class="panel-card preview-card" shadow="never">
         <template #header>
           <div>
-            <p class="eyebrow">POSTER PREVIEW</p>
             <h2>顾客端海报预览</h2>
           </div>
         </template>

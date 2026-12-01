@@ -1,20 +1,24 @@
 .share-page {
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
   display: grid;
-  gap: 18px;
+  gap: 16px;
 }
+.share-page :deep(.el-button) { transition: transform 150ms var(--motion-ease); }
+.share-page :deep(.el-button:active) { transform: scale(0.98); }
+.share-page :deep(.el-table) { font-variant-numeric: tabular-nums; }
 
 .share-hero {
   display: flex;
   justify-content: space-between;
-  gap: 18px;
-  padding: 28px;
-  border-radius: 28px;
-  color: #fff;
-  background:
-    radial-gradient(circle at 92% 10%, rgba(125, 211, 252, 0.45), transparent 28%),
-    linear-gradient(135deg, #09203f 0%, #2563eb 52%, #06b6d4 100%);
-  box-shadow: 0 22px 46px rgba(37, 99, 235, 0.22);
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid #dce8f5;
+  border-radius: 16px;
+  background: #fff;
 }
+.page-crumb { display: flex; gap: 8px; align-items: center; color: #94a3b8; font-size: 12px; }
+.page-crumb i { font-style: normal; color: #cbd5e1; }
+.page-crumb .current { color: #0f172a; font-weight: 600; }
 
 .share-hero h1,
 .panel-card h2 {
@@ -22,15 +26,15 @@
 }
 
 .share-hero h1 {
-  font-size: 34px;
-  letter-spacing: -0.04em;
+  font-size: 20px;
+  font-weight: 600;
 }
 
 .hero-copy {
   max-width: 760px;
-  margin: 10px 0 0;
-  color: rgba(255, 255, 255, 0.82);
-  line-height: 1.8;
+  margin: 8px 0 0;
+  color: #64748b;
+  line-height: 1.6;
 }
 
 .hero-actions,
@@ -57,58 +61,52 @@
 
 .ai-copy-actions small {
   color: #64748b;
-  font-weight: 700;
+  font-weight: 600;
 }
 
-.metric-grid,
 .insight-grid,
 .content-grid,
 .review-grid,
 .table-grid {
   display: grid;
-  gap: 14px;
+  gap: 16px;
 }
 
-.metric-grid {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+/* 看数首屏：一个主数字（关联付款金额）+ 其余 4 个数字平铺，不再 5 张同款卡并排。 */
+.key-strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid #dce8f5;
+  border-radius: 16px;
+  background: #fff;
 }
+.key-featured { display: grid; gap: 4px; align-content: center; padding-right: 16px; border-right: 1px solid #e2e8f0; }
+.key-featured span { color: #64748b; font-size: 13px; }
+.key-featured strong { font-size: 32px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.key-featured small { color: #94a3b8; font-size: 12px; }
+.key-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.key-rows div { display: grid; gap: 4px; }
+.key-rows span { color: #64748b; font-size: 13px; }
+.key-rows strong { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.key-rows small { color: #94a3b8; font-size: 12px; }
 
 .insight-grid,
 .content-grid {
   grid-template-columns: minmax(0, 1.15fr) minmax(360px, 0.85fr);
 }
 
-.metric-card,
 .panel-card {
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  border-radius: 22px;
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.06);
+  border: 1px solid #dce8f5;
+  border-radius: 16px;
+  background: #fff;
 }
-
-.metric-card {
-  padding: 18px;
-  display: grid;
-  gap: 8px;
-}
-
-.metric-card span,
-.metric-card small {
-  color: #64748b;
-}
-
-.metric-card strong {
-  font-size: 28px;
-  color: #0f172a;
-}
-
-.metric-card.accent {
-  background: linear-gradient(135deg, #ecfeff 0%, #eff6ff 100%);
-}
+.panel-card h2 { font-size: 18px; font-weight: 600; }
 
 .panel-card :deep(.el-card__header) {
   border-bottom: 1px solid rgba(148, 163, 184, 0.12);
-  padding: 18px 20px;
+  padding: 16px 20px;
 }
 
 .panel-card :deep(.el-card__body) {
@@ -120,10 +118,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 18px 20px;
-  border: 1px solid rgba(59, 130, 246, 0.22);
-  border-radius: 18px;
-  background: linear-gradient(135deg, rgba(239, 246, 255, 0.96), rgba(236, 253, 245, 0.9));
+  padding: 16px 20px;
+  border: 1px solid #bfdbfe;
+  border-radius: 12px;
+  background: #eff6ff;
 }
 
 .ai-prefill-note h2,
@@ -131,7 +129,9 @@
   margin: 0;
 }
 
-.ai-prefill-note p:not(.eyebrow) {
+.ai-prefill-note h2 { font-size: 18px; font-weight: 600; }
+
+.ai-prefill-note p {
   margin-top: 6px;
   color: #475569;
   line-height: 1.7;
@@ -140,10 +140,10 @@
 .publish-checks {
   display: grid;
   gap: 12px;
-  margin: 6px 0 14px;
+  margin: 8px 0 16px;
   padding: 14px;
   border: 1px solid rgba(148, 163, 184, 0.2);
-  border-radius: 16px;
+  border-radius: 12px;
   background: #f8fbff;
 }
 
@@ -157,6 +157,8 @@
 .check-head span {
   color: #64748b;
 }
+
+.check-head strong { font-weight: 600; }
 
 .check-list {
   display: grid;
@@ -176,7 +178,7 @@
 .check-item span {
   flex: 0 0 auto;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .check-item p {
@@ -198,18 +200,6 @@
   color: #ea580c;
 }
 
-.eyebrow {
-  margin: 0 0 6px;
-  color: #2563eb;
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.16em;
-}
-
-.eyebrow.light {
-  color: #a7f3d0;
-}
-
 .funnel {
   display: grid;
   gap: 16px;
@@ -217,7 +207,7 @@
 
 .funnel-step {
   padding: 14px;
-  border-radius: 18px;
+  border-radius: 12px;
   background: #f8fbff;
   border: 1px solid #dbeafe;
 }
@@ -231,7 +221,9 @@
 
 .funnel-main strong {
   color: #0f172a;
-  font-size: 22px;
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .funnel-step small {
@@ -248,9 +240,10 @@
 }
 
 .usage-rate {
-  font-size: 24px;
-  font-weight: 900;
+  font-size: 20px;
+  font-weight: 600;
   color: #1d4ed8;
+  font-variant-numeric: tabular-nums;
 }
 
 .usage-list {
@@ -269,6 +262,8 @@
 
 .usage-list strong {
   color: #0f172a;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .review-card {
@@ -286,12 +281,13 @@
   gap: 12px;
   flex-wrap: wrap;
   padding: 14px;
-  border-radius: 18px;
-  background: linear-gradient(135deg, #eff6ff, #f8fbff);
+  border-radius: 12px;
+  background: #eff6ff;
 }
 
 .review-decision strong {
   color: #0f172a;
+  font-weight: 600;
 }
 
 .review-panels,
@@ -305,18 +301,20 @@
 .review-actions article {
   padding: 16px;
   border: 1px solid rgba(37, 99, 235, 0.14);
-  border-radius: 18px;
+  border-radius: 12px;
   background: #fff;
 }
 
 .review-panels span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 600;
 }
 
 .review-panels h3 {
   margin: 8px 0;
+  font-size: 16px;
+  font-weight: 600;
 }
 
 .review-panels p,
@@ -329,6 +327,7 @@
   display: block;
   margin-bottom: 6px;
   color: #0f172a;
+  font-weight: 600;
 }
 
 .review-execute {
@@ -336,7 +335,7 @@
   gap: 10px;
   flex-wrap: wrap;
   padding: 14px;
-  border-radius: 18px;
+  border-radius: 12px;
   background: #f8fbff;
   border: 1px dashed rgba(37, 99, 235, 0.22);
 }
@@ -359,11 +358,9 @@
 .poster-preview {
   min-height: 420px;
   padding: 24px;
-  border-radius: 26px;
+  border-radius: 16px;
   color: #fff;
-  background:
-    radial-gradient(circle at top right, rgba(191, 219, 254, 0.5), transparent 34%),
-    linear-gradient(160deg, #0f172a 0%, #1d4ed8 56%, #06b6d4 100%);
+  background: #0f2747;
   display: grid;
   gap: 16px;
   align-content: start;
@@ -376,7 +373,8 @@
 
 .poster-preview h3 {
   margin: 0;
-  font-size: 30px;
+  font-size: 24px;
+  font-weight: 600;
 }
 
 .poster-preview p {
@@ -396,8 +394,8 @@
 }
 
 .coupon-ticket {
-  padding: 18px;
-  border-radius: 22px;
+  padding: 16px;
+  border-radius: 16px;
   background: rgba(255, 255, 255, 0.92);
   color: #0f172a;
   display: grid;
@@ -405,19 +403,21 @@
 }
 
 .coupon-ticket strong {
-  font-size: 34px;
+  font-size: 32px;
+  font-weight: 600;
   color: #2563eb;
+  font-variant-numeric: tabular-nums;
 }
 
 .qr-box {
   width: 112px;
   height: 112px;
-  border-radius: 22px;
+  border-radius: 16px;
   display: grid;
   place-items: center;
   background: #fff;
   color: #1d4ed8;
-  font-weight: 900;
+  font-weight: 600;
 }
 
 .action-list {
@@ -428,19 +428,21 @@
 
 .action-card {
   padding: 18px;
-  border-radius: 20px;
+  border-radius: 12px;
   border: 1px solid #dbeafe;
-  background: linear-gradient(135deg, #f8fbff, #eef6ff);
+  background: #f8fafc;
 }
 
 .action-card span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 600;
 }
 
 .action-card h3 {
   margin: 8px 0;
+  font-size: 16px;
+  font-weight: 600;
 }
 
 .action-card p {
@@ -463,14 +465,15 @@
   margin-top: 16px;
   padding: 16px 18px;
   border: 1px solid rgba(37, 99, 235, 0.16);
-  border-radius: 20px;
-  background: linear-gradient(135deg, #eff6ff, #f8fbff);
+  border-radius: 12px;
+  background: #eff6ff;
 }
 
 .material-pack strong {
   display: block;
   margin-bottom: 4px;
   color: #0f172a;
+  font-weight: 600;
 }
 
 .material-pack span {
@@ -478,7 +481,17 @@
 }
 
 @media (max-width: 1200px) {
-  .metric-grid,
+  .key-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .key-featured {
+    padding-right: 0;
+    padding-bottom: 16px;
+    border-right: 0;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
   .insight-grid,
   .content-grid,
   .action-list {
@@ -498,7 +511,8 @@
     align-items: flex-start;
   }
 
-  .metric-grid,
+  .key-strip,
+  .key-rows,
   .insight-grid,
   .content-grid,
   .form-row,
@@ -511,17 +525,16 @@
 .share-subhead {
   display: grid;
   gap: 6px;
-  padding: 20px 22px;
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  border-radius: 22px;
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.06);
+  padding: 20px;
+  border: 1px solid #dce8f5;
+  border-radius: 16px;
+  background: #fff;
 }
 
 .share-subhead h1 {
   margin: 0;
-  font-size: 24px;
-  letter-spacing: -0.02em;
+  font-size: 20px;
+  font-weight: 600;
   color: #0f172a;
 }
 
@@ -529,4 +542,12 @@
   margin: 0;
   color: #64748b;
   line-height: 1.7;
+}
+
+/* 列表入场 Stagger：淡入 + 上升 8px，300ms，50ms 错开，上限 5 个。 */
+.stagger-item { animation: fade-rise 300ms var(--motion-ease) both; animation-delay: var(--stagger-delay, 0ms); }
+@keyframes fade-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .stagger-item { animation: none; }
+  .share-page :deep(.el-button) { transition: none; }
 }

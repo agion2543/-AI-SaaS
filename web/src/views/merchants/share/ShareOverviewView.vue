@@ -1,11 +1,13 @@
 <template>
   <div class="share-page">
+    <nav class="page-crumb" aria-label="面包屑">
+      <span>商家工作台</span><i>/</i><span>活动与效果报告</span><i>/</i><span>裂变效果报告</span><i>/</i><span class="current">看数</span>
+    </nav>
     <ShareSubNav active="overview" />
 
     <section class="share-hero">
       <div>
-        <p class="eyebrow light">REFERRAL GROWTH</p>
-        <h1>分享活动效果</h1>
+        <h1>裂变效果 · 看数</h1>
         <p class="hero-copy">
           查看分享码请求、奖励券状态与系统记录的关联收款订单；以下计数口径与日期范围请以说明为准。
         </p>
@@ -28,32 +30,34 @@
       </div>
     </section>
     <el-skeleton :loading="firstLoading" animated>
-    <section class="metric-grid">
-      <article class="metric-card">
-        <span>分享活动数</span>
-        <strong>{{ stats.total_campaigns || 0 }}</strong>
-        <small>筛选范围内创建的活动</small>
-      </article>
-      <article class="metric-card">
-        <span>扫码请求</span>
-        <strong>{{ stats.scan_count || 0 }}</strong>
-        <small>有效分享码请求次数，不按顾客去重</small>
-      </article>
-      <article class="metric-card">
-        <span>奖励券数量</span>
-        <strong>{{ stats.reward_coupon_count || 0 }}</strong>
-        <small>筛选范围内创建的奖励券</small>
-      </article>
-      <article class="metric-card">
-        <span>关联收款订单</span>
-        <strong>{{ stats.conversion_count || 0 }}</strong>
-        <small>已记录的分享码关联收款订单数，不等于新增顾客数</small>
-      </article>
-      <article class="metric-card accent">
+    <section class="key-strip">
+      <div class="key-featured">
         <span>关联付款金额</span>
-        <strong>{{ yuan(stats.conversion_amount || 0) }}</strong>
+        <strong>{{ yuan(animated.amount) }}</strong>
         <small>记录的付款时订单金额，尚未扣除后续退款</small>
-      </article>
+      </div>
+      <div class="key-rows">
+        <div>
+          <span>分享活动数</span>
+          <strong>{{ animated.campaigns }}</strong>
+          <small>筛选范围内创建的活动</small>
+        </div>
+        <div>
+          <span>扫码请求</span>
+          <strong>{{ animated.scans }}</strong>
+          <small>有效分享码请求次数，不按顾客去重</small>
+        </div>
+        <div>
+          <span>奖励券数量</span>
+          <strong>{{ animated.coupons }}</strong>
+          <small>筛选范围内创建的奖励券</small>
+        </div>
+        <div>
+          <span>关联收款订单</span>
+          <strong>{{ animated.conversions }}</strong>
+          <small>已记录的分享码关联收款订单数，不等于新增顾客数</small>
+        </div>
+      </div>
     </section>
     </el-skeleton>
     <el-alert
@@ -68,7 +72,6 @@
         <template #header>
           <div class="panel-title">
             <div>
-              <p class="eyebrow">ACTIVITY COUNTS</p>
               <h2>分享活动计数概览</h2>
             </div>
             <el-tag type="primary" effect="plain">所选创建日期的活动</el-tag>
@@ -89,7 +92,6 @@
       <el-card class="panel-card" shadow="never">
         <template #header>
           <div>
-            <p class="eyebrow">COUPON REDEMPTION</p>
             <h2>优惠券核销概览</h2>
           </div>
         </template>
@@ -114,7 +116,6 @@
         <template #header>
           <div class="panel-title">
             <div>
-              <p class="eyebrow">RANKING</p>
               <h2>分享活动计数排行</h2>
             </div>
             <small>按已记录关联收款订单数、扫码请求数排序</small>
@@ -147,7 +148,6 @@
       <el-card class="panel-card" shadow="never">
         <template #header>
           <div>
-            <p class="eyebrow">COUPONS</p>
             <h2>最近奖励券</h2>
           </div>
         </template>
@@ -179,14 +179,38 @@
 </template>
 
 <script setup>
+import { reactive, watch } from 'vue'
 import { useMerchantShare } from './useMerchantShare.js'
 import ShareSubNav from './ShareSubNav.vue'
+import { animateCountUp } from '../../../utils/countUp'
 
 const {
   dateRange, config, load, stats, yuan, funnelSteps, couponUsageRate,
   rankedCampaigns, coupons, loading, firstLoading, formatTime, ownerTypeLabel,
   couponStatusType, couponStatusLabel, router
 } = useMerchantShare()
+
+// 关键数字 Count Up 入场（300ms，复用 utils/countUp.js）；金额仍用 yuan() 统一成 ¥ 格式。
+const animated = reactive({ campaigns: 0, scans: 0, coupons: 0, conversions: 0, amount: 0 })
+let countUpCancels = []
+watch(stats, (next) => {
+  countUpCancels.forEach((cancel) => cancel())
+  countUpCancels = []
+  const targets = [
+    ['campaigns', Number(next?.total_campaigns || 0)],
+    ['scans', Number(next?.scan_count || 0)],
+    ['coupons', Number(next?.reward_coupon_count || 0)],
+    ['conversions', Number(next?.conversion_count || 0)],
+    ['amount', Number(next?.conversion_amount || 0)],
+  ]
+  targets.forEach(([key, to]) => {
+    countUpCancels.push(animateCountUp({
+      from: 0,
+      to,
+      onUpdate: (value) => { animated[key] = Math.round(value) },
+    }))
+  })
+})
 </script>
 
 <style scoped src="./share.css"></style>

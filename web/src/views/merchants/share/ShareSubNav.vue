@@ -15,30 +15,38 @@ const router = useRouter()
 
 <style scoped>
 .share-subnav {
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
   display: flex;
   gap: 8px;
-  padding: 6px;
-  border: 1px solid rgba(148, 163, 184, 0.18);
+  padding: 4px;
+  border: 1px solid #dce8f5;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.06);
+  background: #fff;
   width: fit-content;
 }
 
 .share-subnav button {
   border: none;
   border-radius: 999px;
-  padding: 10px 22px;
+  padding: 8px 20px;
   background: transparent;
   color: #475569;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
+  transition: transform 150ms var(--motion-ease);
+}
+
+.share-subnav button:active {
+  transform: scale(0.98);
 }
 
 .share-subnav button.active {
   color: #fff;
-  background: linear-gradient(90deg, #2563eb 0%, #06b6d4 100%);
-  box-shadow: 0 10px 22px rgba(37, 99, 235, 0.3);
+  background: #2563eb;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .share-subnav button { transition: none; }
 }
 </style>
