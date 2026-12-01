@@ -508,3 +508,62 @@ h3 {
     transition: none;
   }
 }
+
+/* ==========================================================================
+   PC 视觉收敛批·外壳对齐（2026-12-01）：收起按钮与折叠子菜单弹出层。
+   弹出层 teleport 到 body，scoped 样式够不到，只能放全局；其余外壳样式
+   在 AdminLayout.vue / MerchantLayout.vue 的 scoped 样式里。
+   ========================================================================== */
+
+/* 顶栏收起切换按钮：32px 方形，静默底色，hover 浅灰。 */
+.shell-collapse-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 18px;
+  cursor: pointer;
+  transition: background-color 150ms var(--motion-ease), color 150ms var(--motion-ease);
+}
+
+.shell-collapse-btn:hover {
+  background: #f1f5f9;
+  color: var(--text);
+}
+
+.shell-collapse-btn:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* 折叠后子菜单弹出层：与深色侧边栏同色纯色底，选中项纯色品牌蓝。 */
+.layout-menu-popper .el-menu--popup {
+  min-width: 200px;
+  padding: 4px;
+  background-color: #0f2747;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 8px;
+}
+
+.layout-menu-popper .el-menu--popup .el-menu-item {
+  margin: 0;
+  border-radius: 8px;
+  color: #c7d2e5;
+}
+
+.layout-menu-popper .el-menu--popup .el-menu-item:hover {
+  color: #fff;
+  background: rgba(37, 99, 235, 0.18);
+}
+
+.layout-menu-popper .el-menu--popup .el-menu-item.is-active {
+  color: #fff;
+  background: var(--brand);
+}
