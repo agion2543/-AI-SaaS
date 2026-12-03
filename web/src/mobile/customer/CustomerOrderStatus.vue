@@ -124,13 +124,6 @@
           <van-button v-if="tableAccess" type="primary" block @click="continueAddDishes">继续加菜</van-button>
           <van-button v-else type="primary" block @click="viewStore">再来一单</van-button>
           <p v-if="isTableOrder && !tableAccess" class="add-dishes-hint">如需在同一桌继续加菜，请再次扫描桌上的二维码。</p>
-          <div v-if="order.reviewed_at" class="review-done">已提交评价，感谢反馈</div>
-          <div v-else class="review-box">
-            <div class="review-title">给商家一个评价</div>
-            <van-rate v-model="reviewRating" :size="28" />
-            <van-field v-model="reviewText" type="textarea" rows="2" maxlength="200" show-word-limit placeholder="写下真实体验，帮助商家改进（选填）" />
-            <van-button plain block :loading="reviewing" @click="rateOrder">提交评价</van-button>
-          </div>
         </template>
         <template v-else-if="['closed', 'cancelled', 'refunded'].includes(order.status)">
           <van-button type="primary" block @click="viewStore">返回门店</van-button>
@@ -149,7 +142,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast, showConfirmDialog } from 'vant'
-import { fetchCustomerOrder, markCustomerOrderPaid, retryCustomerOrderPayment, reviewCustomerOrder } from '@/api/modules'
+import { fetchCustomerOrder, markCustomerOrderPaid, retryCustomerOrderPayment } from '@/api/modules'
 import { captureCustomerOrderAccessToken, getCustomerOrderAccessToken, mobileCustomerOrderAccessPath } from '@/utils/customerOrderAccess'
 import { isCustomerOrderPaid } from '@/utils/mobileCustomerOrder'
 import { customerOrderPollIntervalMs, isCustomerOrderStatusPollable } from '@/utils/customerOrderPolling'
@@ -168,9 +161,6 @@ const order = ref(null)
 const paying = ref(false)
 const paymentConfig = ref({})
 const checkoutExpiredLocally = ref(false)
-const reviewRating = ref(5)
-const reviewText = ref('')
-const reviewing = ref(false)
 let pollTimer = null
 let pollAttempts = 0
 let orderRequestSeq = 0
@@ -498,28 +488,12 @@ function viewStore() {
   }
 }
 
-async function rateOrder() {
-  if (!orderNo.value || reviewing.value) return
-  reviewing.value = true
-  try {
-    const res = await reviewCustomerOrder(orderNo.value, { rating: reviewRating.value, review: reviewText.value.trim() })
-    order.value = res.data.order || order.value
-    showSuccessToast('评价已提交，感谢反馈')
-  } catch (e) {
-    showFailToast(e.response?.data?.message || '评价提交失败')
-  } finally {
-    reviewing.value = false
-  }
-}
-
 async function initializeOrder() {
   stopPolling()
   order.value = null
   paymentConfig.value = {}
   paying.value = false
   checkoutExpiredLocally.value = false
-  reviewRating.value = 5
-  reviewText.value = ''
   const accessToken = captureCustomerOrderAccessToken(orderNo.value, route)
   if (!accessToken) {
     await loadOrderData()
@@ -676,7 +650,4 @@ onUnmounted(() => {
   font-size: 13px;
   line-height: 1.6;
 }
-.review-box { margin-top: 12px; padding: 14px; border-radius: 12px; background: #fff; text-align: left; }
-.review-title { margin-bottom: 8px; font-weight: 600; }
-.review-done { margin-top: 12px; color: #6b7280; font-size: 14px; }
 </style>

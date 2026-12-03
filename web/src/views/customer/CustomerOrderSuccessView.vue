@@ -375,30 +375,6 @@
           </div>
         </section>
 
-        <section v-if="canReview" class="panel review-panel">
-          <div class="section-title">
-            <div>
-              <span>REVIEW</span>
-              <h2>{{ order.reviewed_at ? '我的评价' : '给商家一个评价' }}</h2>
-            </div>
-          </div>
-          <div v-if="order.reviewed_at" class="review-result">
-            <el-rate :model-value="order.customer_rating" disabled />
-            <p>{{ order.customer_review || '顾客只留下了星级评分。' }}</p>
-          </div>
-          <div v-else class="review-form">
-            <el-rate v-model="reviewForm.rating" />
-            <el-input
-              v-model="reviewForm.review"
-              type="textarea"
-              :rows="3"
-              maxlength="200"
-              show-word-limit
-              placeholder="写下你的体验，帮助商家持续改进。"
-            />
-            <el-button type="primary" :loading="reviewing" @click="submitReview">提交评价</el-button>
-          </div>
-        </section>
 
         <div class="bottom-actions">
           <el-button v-if="canRetry" type="primary" size="large" :loading="retrying" @click="retryPay">继续支付</el-button>
@@ -429,8 +405,7 @@ import {
   createCustomerOrderShare,
   fetchCustomerOrder,
   markCustomerOrderPaid,
-  retryCustomerOrderPayment,
-  reviewCustomerOrder
+  retryCustomerOrderPayment
 } from '../../api/modules'
 import { captureCustomerOrderAccessToken, customerOrderAccessLink, getCustomerOrderAccessToken, stripCustomerOrderAccessTokenFromUrl } from '../../utils/customerOrderAccess'
 import { checkoutExpiryTimestamp, isCheckoutDeadlineReached, isUnpaidCheckoutOrder } from '../../utils/customerOrderExpiry.js'
@@ -443,7 +418,6 @@ const accessError = ref('')
 const retrying = ref(false)
 const markingPaid = ref(false)
 const sharing = ref(false)
-const reviewing = ref(false)
 const order = ref({})
 const paymentConfig = ref({})
 const brokenMerchantQrs = ref({})
@@ -454,7 +428,6 @@ const payMode = ref('page')
 const qrDialogVisible = ref(false)
 const qrImageUrl = ref('')
 const shareCampaign = ref({})
-const reviewForm = ref({ rating: 5, review: '' })
 let pollTimer = null
 let pollAttempts = 0
 
@@ -490,7 +463,6 @@ const tableAccess = computed(() => isTableOrder.value ? readTableAccess(window.s
 const canContinueAddDishes = computed(() => isTableOrder.value && status.value === 'completed' && Boolean(tableAccess.value))
 const canRequestShare = computed(() => ['received', 'accepted', 'completed'].includes(status.value) && Boolean(order.value.paid_at))
 const canSharePoster = computed(() => canRequestShare.value && Boolean(shareCampaign.value.share_code))
-const canReview = computed(() => ['accepted', 'completed'].includes(status.value) && Boolean(order.value.paid_at))
 const showPaidNotice = computed(() => !paymentReviewRequired.value && ['received', 'accepted', 'completed'].includes(status.value) && Boolean(order.value.paid_at) && !isRefunded.value)
 const paymentSummary = computed(() => {
   if (paymentReviewRequired.value) {
@@ -623,7 +595,7 @@ const actionFocus = computed(() => {
   return {
     label: 'NEXT',
     title: status.value === 'completed' ? '订单已完成，欢迎再来' : '可返回门店继续浏览',
-    text: status.value === 'completed' ? '可以评价、分享领券或再次下单。' : '如订单异常，请保留订单号联系门店。',
+    text: status.value === 'completed' ? '可以分享领券或再次下单。' : '如订单异常，请保留订单号联系门店。',
     primary: 'store',
     tone: status.value === 'completed' ? 'success' : 'primary'
   }
@@ -734,8 +706,8 @@ const nextAction = computed(() => {
   if (status.value === 'completed') {
     return {
       label: '复购建议',
-      title: '订单已完成，可以评价或分享领券',
-      tip: '留下评价可帮助商家改进，分享给好友还能形成复购和裂变。'
+      title: '订单已完成，可以分享领券',
+      tip: '分享给好友还能形成复购和裂变。'
     }
   }
   return {
@@ -918,23 +890,6 @@ const ensureShareCampaign = async () => {
     // 分享海报属于增强能力，失败不影响订单状态展示。
   } finally {
     sharing.value = false
-  }
-}
-
-const submitReview = async () => {
-  if (!orderNo.value) return
-  reviewing.value = true
-  try {
-    const res = await reviewCustomerOrder(orderNo.value, {
-      rating: reviewForm.value.rating,
-      review: reviewForm.value.review.trim()
-    })
-    order.value = res.data.order || order.value
-    ElMessage.success('评价已提交，感谢反馈')
-  } catch (err) {
-    ElMessage.error(err.response?.data?.message || '评价提交失败')
-  } finally {
-    reviewing.value = false
   }
 }
 
@@ -2033,21 +1988,6 @@ onBeforeUnmount(stopPolling)
   margin-top: 12px;
 }
 
-.review-form {
-  display: grid;
-  gap: 12px;
-}
-
-.review-result {
-  padding: 14px;
-  border-radius: 18px;
-  background: #f8fbff;
-}
-
-.review-result p {
-  margin: 8px 0 0;
-  color: #64748b;
-}
 
 .bottom-actions {
   position: sticky;

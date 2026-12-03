@@ -25,7 +25,6 @@ export const appendCustomerOrderItems = (orderNo, payload) => http.post(`/custom
 export const recoverCustomerOrderAppend = (orderNo, payload) => http.post(`/customer/orders/${orderNo}/items/recover`, payload)
 export const markCustomerOrderPaid = (orderNo) => http.post(`/customer/orders/${orderNo}/paid`)
 export const retryCustomerOrderPayment = (orderNo, payload) => http.post(`/customer/orders/${orderNo}/retry`, payload)
-export const reviewCustomerOrder = (orderNo, payload) => http.post(`/customer/orders/${orderNo}/review`, payload)
 export const createCustomerOrderShare = (orderNo) => http.post(`/customer/orders/${orderNo}/share`)
 export const trackShareScan = (code) => http.post(`/share/${code}/scan`)
 export const fetchUserProfile = () => http.get('/user/profile')

@@ -647,8 +647,8 @@ const nextStep = computed(() => {
   if (order.value.status === 'completed') {
     return {
       label: '复盘动作',
-      title: '订单已完成，关注评价和复购',
-      text: '可以引导顾客评价、分享领券，并把热销商品用于下一轮活动。'
+      title: '订单已完成，关注复购',
+      text: '可以引导顾客分享领券，并把热销商品用于下一轮活动。'
     }
   }
   if (order.value.status === 'closed') {

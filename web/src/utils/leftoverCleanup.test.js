@@ -36,11 +36,14 @@ assert.match(store, /const storeId = computed\(\(\) => route\.params\.storeId\)/
 assert.match(store, /watch\(\[storeId, tableNo, tableCode\]/)
 })
 
-test('customer review entry is real and external placeholders are gone', async () => {
+test('customer review entry is removed and external placeholders are gone', async () => {
 const customer = await read('../mobile/customer/CustomerOrderStatus.vue')
-assert.match(customer, /reviewCustomerOrder/)
-assert.match(customer, /提交评价/)
-assert.doesNotMatch(customer, /评价功能开发中/)
+const customerPc = await read('../views/customer/CustomerOrderSuccessView.vue')
+const api = await read('../api/modules.js')
+for (const source of [customer, customerPc, api]) {
+assert.doesNotMatch(source, /reviewCustomerOrder/)
+assert.doesNotMatch(source, /提交评价|给商家一个评价|我的评价/)
+}
 for (const path of [
 '../mobile/merchant/MerchantHome.vue',
 '../mobile/merchant/MerchantSettings.vue',
