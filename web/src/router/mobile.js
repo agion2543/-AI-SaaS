@@ -52,7 +52,7 @@ const routes = [
       { path: 'stores', component: MerchantStores, name: 'MerchantStores', meta: { allowExpiredReadOnly: true } },
       { path: 'finance', component: MerchantFinance, name: 'MerchantFinance', meta: { allowExpiredReadOnly: true } },
       { path: 'group-buy', component: MerchantGroupBuy, name: 'MerchantGroupBuy', meta: { allowExpiredReadOnly: true } },
-      { path: 'coupons', component: MerchantCoupons, name: 'MerchantCoupons' },
+      { path: 'coupons', component: MerchantCoupons, name: 'MerchantCoupons', meta: { allowExpiredReadOnly: true } },
       { path: 'customers', component: MerchantCustomers, name: 'MerchantCustomers', meta: { allowExpiredReadOnly: true } },
       { path: 'ai', component: MerchantAI, name: 'MerchantAI' },
       { path: 'settings', component: MerchantSettings, name: 'MerchantSettings' },

@@ -33,6 +33,7 @@ func TestMerchantExpiredReadOnlyPauseLockAndRenewalRoutes(t *testing.T) {
 		&model.MembershipPackage{}, &model.Order{}, &model.MerchantSettlement{},
 		&model.PaymentRecord{}, &model.Promotion{}, &model.MerchantPaymentConfig{},
 		&model.MerchantGroupBuyLink{}, &model.MerchantGroupBuyLinkAudit{},
+		&model.CustomerProfile{}, &model.ReferralCoupon{}, &model.RefundRecord{},
 	); err != nil {
 		t.Fatalf("migrate synthetic route schema: %v", err)
 	}
@@ -85,11 +86,24 @@ func TestMerchantExpiredReadOnlyPauseLockAndRenewalRoutes(t *testing.T) {
 	if response := request(http.MethodGet, "/api/v1/merchant/group-buy-links?store_id="+strconv.FormatUint(uint64(store.ID), 10), ""); response.Code != http.StatusOK {
 		t.Fatalf("expired merchant could not read existing group-buy links: status=%d body=%s", response.Code, response.Body.String())
 	}
+	for _, path := range []string{
+		"/api/v1/merchant/customers",
+		"/api/v1/merchant/coupons",
+		"/api/v1/merchant/turnover",
+		"/api/merchant/coupons",
+	} {
+		if response := request(http.MethodGet, path, ""); response.Code != http.StatusOK {
+			t.Errorf("expired merchant could not read %s: status=%d body=%s", path, response.Code, response.Body.String())
+		}
+	}
 	for _, test := range []struct{ method, path, body string }{
 		{http.MethodPost, "/api/v1/merchant/stores", `{"name":"不应创建","contact_phone":"13800138000"}`},
 		{http.MethodPut, "/api/v1/merchant/stores/1", `{"name":"不应更新","contact_phone":"13800138000"}`},
 		{http.MethodDelete, "/api/v1/merchant/stores/1", ""},
-		{http.MethodGet, "/api/v1/merchant/coupons", ""},
+		{http.MethodPut, "/api/v1/merchant/coupons/1/redeem", `{}`},
+		{http.MethodPut, "/api/v1/merchant/coupons/1/void", `{}`},
+		{http.MethodGet, "/api/v1/merchant/ops-dashboard/daily", ""},
+		{http.MethodGet, "/api/v1/merchant/ops-dashboard/dormant-customers", ""},
 	} {
 		if response := request(test.method, test.path, test.body); response.Code != http.StatusForbidden {
 			t.Errorf("expired merchant %s %s status=%d, want 403 body=%s", test.method, test.path, response.Code, response.Body.String())
