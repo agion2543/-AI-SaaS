@@ -13,7 +13,13 @@ package main
 //
 // Usage (after cmd/schema-migrate has built the schema):
 //   APP_ENV=development MYSQL_DSN='...' go run ./cmd/seed-demo
+//   APP_ENV=development MYSQL_DSN='...' go run ./cmd/seed-demo -reanchor
+//
+// Plain reseeding is create-only and never moves existing demo dates.
+// -reanchor explicitly shifts only the fixed demo-seed rows to the current
+// demo day, preserving their relative ages and dormant tiers.
 import (
+	"flag"
 	"fmt"
 	"os"
 
@@ -32,6 +38,11 @@ func main() {
 }
 
 func run() error {
+	reanchor := flag.Bool("reanchor", false, "shift existing fixed demo-seed rows to the current demo day")
+	flag.Parse()
+	if flag.NArg() != 0 {
+		return fmt.Errorf("unexpected arguments: %v", flag.Args())
+	}
 	cfg, err := config.Load()
 	if err != nil {
 		return err
@@ -48,6 +59,15 @@ func run() error {
 		return err
 	}
 	defer sqlDB.Close()
+	if *reanchor {
+		result, err := bootstrap.ReanchorDemoMerchantDataset(db)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("demo reanchor complete: moved %d orders, %d order items, %d coupons, %d leads and %d suggestions to the current demo day. Only fixed demo-seed rows were touched.\n",
+			result.Orders, result.OrderItems, result.Coupons, result.Leads, result.Suggestions)
+		return nil
+	}
 	if err := bootstrap.SeedDemoMerchantDataset(db); err != nil {
 		return err
 	}

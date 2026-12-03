@@ -245,3 +245,62 @@ func TestMySQLDemoSeedDatasetAndOpsDashboard(t *testing.T) {
 			summaryAfter.TradeAmount, summaryAfter.OrderCount, summaryAfter.NewCustomers)
 	}
 }
+
+// TestMySQLDemoSeedReanchorMovesOldDataset verifies the explicit reanchor
+// path on real MySQL: an old demo timeline has no paid orders today, then
+// the same fixed rows move to the current demo day without duplication.
+func TestMySQLDemoSeedReanchorMovesOldDataset(t *testing.T) {
+	db := openSafeDemoSeedMySQL(t)
+	if err := seedDemoMerchantDataset(db); err != nil {
+		t.Fatalf("seed demo merchant dataset on MySQL: %v", err)
+	}
+	anchor := time.Now().In(demoBeijingLocation)
+	if _, err := reanchorDemoMerchantDatasetAt(db, anchor.AddDate(0, 0, -90)); err != nil {
+		t.Fatalf("reanchor demo dataset to old day on MySQL: %v", err)
+	}
+	var merchant model.Merchant
+	if err := db.Where("name = ?", demoCafeMerchantName).First(&merchant).Error; err != nil {
+		t.Fatalf("load demo merchant on MySQL: %v", err)
+	}
+	cfg := &config.Config{AppEnv: "test", AIEnabled: false}
+	merchantSvc := service.NewMerchantService(cfg, db)
+	today := anchor.Format("2006-01-02")
+	oldSummary, err := merchantSvc.OpsDailySummary(merchant.ID, today)
+	if err != nil {
+		t.Fatalf("daily summary for old demo seed on MySQL: %v", err)
+	}
+	if oldSummary.OrderCount != 0 || oldSummary.TradeAmount != 0 {
+		t.Fatalf("old demo seed summary orders=%d trade=%d, want 0/0", oldSummary.OrderCount, oldSummary.TradeAmount)
+	}
+	before := demoDatasetCounts(t, db)
+	result, err := reanchorDemoMerchantDatasetAt(db, anchor)
+	if err != nil {
+		t.Fatalf("reanchor old demo dataset on MySQL: %v", err)
+	}
+	if result.Orders != 16 || result.OrderItems != 28 {
+		t.Fatalf("MySQL reanchor result=%+v, want 16 orders/28 items", result)
+	}
+	after := demoDatasetCounts(t, db)
+	for key, want := range before {
+		if after[key] != want {
+			t.Errorf("MySQL reanchor changed %s count: before=%d after=%d", key, want, after[key])
+		}
+	}
+	summary, err := merchantSvc.OpsDailySummary(merchant.ID, today)
+	if err != nil {
+		t.Fatalf("daily summary after MySQL reanchor: %v", err)
+	}
+	if summary.OrderCount != 3 || summary.TradeAmount != 13600 || summary.RefundAmount != 3800 || summary.NetAmount != 9800 {
+		t.Errorf("summary after reanchor orders=%d trade=%d refund=%d net=%d, want 3/13600/3800/9800",
+			summary.OrderCount, summary.TradeAmount, summary.RefundAmount, summary.NetAmount)
+	}
+	dormant, err := merchantSvc.OpsDormantCustomers(merchant.ID)
+	if err != nil {
+		t.Fatalf("dormant customers after MySQL reanchor: %v", err)
+	}
+	for _, tier := range dormant.Tiers {
+		if tier.Count != 1 {
+			t.Errorf("dormant tier %s count=%d after reanchor, want 1", tier.Tier, tier.Count)
+		}
+	}
+}

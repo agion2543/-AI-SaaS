@@ -129,6 +129,28 @@ var demoOrders = []demoOrder{
 	{seq: 16, daysAgo: 120, hour: 11, minute: 0, phone: "13800000303", channel: model.OrderChannelStoreQR, status: "completed", items: []demoOrderItem{{"美式咖啡", 1}, {"挂耳咖啡包（5 枚）", 1}}},
 }
 
+type demoLead struct {
+	name    string
+	phone   string
+	source  string
+	status  string
+	message string
+	daysAgo int
+}
+
+// demoLeads uses the repository's real status enum
+// (new/contacted/converted). Lead C's source is store_qr: the group-buy
+// entry channel no longer exists, and the message says 扫桌码. Lead F is
+// the converted share customer (seq 8).
+var demoLeads = []demoLead{
+	{"演示顾客A", "13800000201", "store_qr", "new", "问了手冲豆子什么时候上新", 0},
+	{"演示顾客B", "13800000202", "store_qr", "new", "想订周末的靠窗位", 1},
+	{"演示顾客C", "13800000203", "store_qr", "new", "扫桌码进来的，问套餐内容", 1},
+	{"演示顾客D", "13800000204", "store_qr", "contacted", "咨询团购套餐能不能叠加优惠", 2},
+	{"演示顾客E", "13800000205", "share", "contacted", "朋友分享来的，问营业时间", 2},
+	{"演示顾客F", "13800000108", "share", "converted", "朋友分享后到店下了单", 1},
+}
+
 // demoDatasetTables lists every table the dataset writes. seedInitialData
 // runs the dataset against a development database that may be only
 // partially migrated (see initial_data_seed_test.go); a missing table
@@ -476,25 +498,7 @@ func seedDemoMerchantDataset(db *gorm.DB) error {
 	}
 
 	// --- Customer leads (idempotent by merchant + phone) ---
-	// Lead statuses use the repository's real enum (new/contacted/converted).
-	// Lead C's source is store_qr (the 2026-11-27 draft fix): the group-buy
-	// entry channel no longer exists, and the message now says 扫桌码.
-	type demoLead struct {
-		name    string
-		phone   string
-		source  string
-		status  string
-		message string
-		daysAgo int
-	}
-	leads := []demoLead{
-		{"演示顾客A", "13800000201", "store_qr", "new", "问了手冲豆子什么时候上新", 0},
-		{"演示顾客B", "13800000202", "store_qr", "new", "想订周末的靠窗位", 1},
-		{"演示顾客C", "13800000203", "store_qr", "new", "扫桌码进来的，问套餐内容", 1},
-		{"演示顾客D", "13800000204", "store_qr", "contacted", "咨询团购套餐能不能叠加优惠", 2},
-		{"演示顾客E", "13800000205", "share", "contacted", "朋友分享来的，问营业时间", 2},
-		{"演示顾客F", convertedOrder.CustomerPhone, "share", "converted", "朋友分享后到店下了单", 1},
-	}
+	leads := demoLeads
 	for _, spec := range leads {
 		created := demoDayTime(now, spec.daysAgo, 12, 0)
 		lead := model.CustomerLead{
