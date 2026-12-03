@@ -7,7 +7,10 @@ import {
   formatTableBoardDuration,
   tableBoardActionLabel,
   tableBoardCounts,
-  tableBoardStatusMeta
+  tableBoardOrders,
+  tableBoardPriorityOrder,
+  tableBoardStatusMeta,
+  tableBoardSummary
 } from './tableBoard.js'
 
 const tables = [
@@ -60,4 +63,38 @@ test('only newly appearing attention tables are highlighted', () => {
   assert.equal(tableBoardActionLabel('mark_left'), '顾客已离店')
   assert.equal(tableBoardActionLabel('finish_cleaning'), '清台完成')
   assert.equal(tableBoardActionLabel('release_table'), '释放桌台')
+})
+
+test('add-dishes table summary separates received and pending amounts', () => {
+  const table = {
+    status: 'awaiting_payment_confirmation',
+    status_label: '待核对收款',
+    order_count: 2,
+    item_count: 3,
+    received_amount: 500,
+    pending_amount: 250,
+    refunded_amount: 0,
+    cart_item_count: 0,
+    cart_amount: 0,
+    order: { id: 2, round: 2, status: 'payment_confirming' },
+    orders: [
+      { id: 2, round: 2, status: 'payment_confirming', created_at: '2026-12-03T12:10:00+08:00' },
+      { id: 1, round: 1, status: 'completed', created_at: '2026-12-03T12:00:00+08:00' }
+    ]
+  }
+  assert.deepEqual(tableBoardSummary(table), {
+    orderCount: 2,
+    itemCount: 3,
+    receivedAmount: 500,
+    pendingAmount: 250,
+    refundedAmount: 0,
+    cartItemCount: 0,
+    cartAmount: 0,
+    isAddDishes: false
+  })
+  assert.deepEqual(tableBoardOrders(table).map((order) => order.round), [1, 2])
+  assert.equal(tableBoardPriorityOrder(table).id, 2)
+  assert.equal(tableBoardStatusMeta('ordering', { ...table, status: 'ordering', status_label: '加菜中' }).label, '加菜中')
+  assert.equal(tableBoardSummary({ ...table, status: 'ordering' }).isAddDishes, true)
+  assert.equal(tableBoardActionLabel('release_table', table), '清空加菜购物车')
 })

@@ -23,6 +23,9 @@
           <el-button v-else-if="canAppendItems" plain @click="continueOrder">
             继续选购
           </el-button>
+          <el-button v-else-if="canContinueAddDishes" plain @click="continueAddDishes">
+            继续加菜
+          </el-button>
           <el-button v-else-if="['received', 'accepted'].includes(status)" plain :disabled="!contactPhone" @click="callStore">
             联系门店
           </el-button>
@@ -174,6 +177,13 @@
                 @click="continueOrder"
               >
                 继续选购
+              </el-button>
+              <el-button
+                v-else-if="actionFocus.primary === 'add_dishes'"
+                type="primary"
+                @click="continueAddDishes"
+              >
+                继续加菜
               </el-button>
               <el-button v-else type="primary" @click="backStore">返回门店</el-button>
               <el-button plain :disabled="!contactPhone" @click="callStore">联系门店</el-button>
@@ -394,6 +404,7 @@
           <el-button v-if="canRetry" type="primary" size="large" :loading="retrying" @click="retryPay">继续支付</el-button>
           <el-button v-else-if="status === 'payment_confirming'" type="primary" size="large" :loading="loading" @click="load">刷新状态</el-button>
           <el-button v-else-if="canAppendItems" type="primary" size="large" @click="continueOrder">继续选购</el-button>
+          <el-button v-else-if="canContinueAddDishes" type="primary" size="large" @click="continueAddDishes">继续加菜</el-button>
           <el-button v-else type="primary" size="large" @click="backStore">返回门店</el-button>
           <el-button size="large" :disabled="!contactPhone" @click="callStore">联系门店</el-button>
         </div>
@@ -423,6 +434,7 @@ import {
 } from '../../api/modules'
 import { captureCustomerOrderAccessToken, customerOrderAccessLink, getCustomerOrderAccessToken, stripCustomerOrderAccessTokenFromUrl } from '../../utils/customerOrderAccess'
 import { checkoutExpiryTimestamp, isCheckoutDeadlineReached, isUnpaidCheckoutOrder } from '../../utils/customerOrderExpiry.js'
+import { readTableAccess } from '../../utils/tableCustomer'
 
 const route = useRoute()
 const router = useRouter()
@@ -473,7 +485,9 @@ const pickupCode = computed(() => {
   return text ? text.slice(-4).toUpperCase() : '-'
 })
 const canRetry = computed(() => isUnpaidCheckout.value && !checkoutDeadlineReached.value && !isTableOrder.value)
-const canAppendItems = computed(() => ['submitted', 'preparing'].includes(status.value) && !order.value.paid_at && Boolean(storeId.value))
+const canAppendItems = computed(() => !isTableOrder.value && ['submitted', 'preparing'].includes(status.value) && !order.value.paid_at && Boolean(storeId.value))
+const tableAccess = computed(() => isTableOrder.value ? readTableAccess(window.sessionStorage, storeId.value, order.value.table_no) : null)
+const canContinueAddDishes = computed(() => isTableOrder.value && status.value === 'completed' && Boolean(tableAccess.value))
 const canRequestShare = computed(() => ['received', 'accepted', 'completed'].includes(status.value) && Boolean(order.value.paid_at))
 const canSharePoster = computed(() => canRequestShare.value && Boolean(shareCampaign.value.share_code))
 const canReview = computed(() => ['accepted', 'completed'].includes(status.value) && Boolean(order.value.paid_at))
@@ -588,6 +602,15 @@ const actionFocus = computed(() => {
       tone: 'primary'
     }
   }
+  if (canContinueAddDishes.value) {
+    return {
+      label: 'ADD DISHES',
+      title: '本桌正在就餐，可以继续加菜',
+      text: '加菜会生成一张新的加菜订单，商家核对收款后继续处理。',
+      primary: 'add_dishes',
+      tone: 'primary'
+    }
+  }
   if (['received', 'accepted'].includes(status.value)) {
     return {
       label: 'ORDER PROCESSING',
@@ -699,6 +722,13 @@ const nextAction = computed(() => {
       label: '当前进度',
       title: '商家正在处理订单',
       tip: '请留意门店通知，需要核对时可出示本页面订单信息。'
+    }
+  }
+  if (status.value === 'completed' && isTableOrder.value) {
+    return {
+      label: '就餐中',
+      title: canContinueAddDishes.value ? '本单已完成，可继续加菜' : '本单已完成，如需加菜请再次扫描桌码',
+      tip: '继续加菜会生成新的加菜订单；离店后由商家标记离店并完成清台。'
     }
   }
   if (status.value === 'completed') {
@@ -935,6 +965,14 @@ const stopPolling = () => {
   pollTimer = null
   pollAttempts = 0
 }
+const continueAddDishes = () => {
+  if (!tableAccess.value) return
+  router.push({
+    path: `/customer/store/${tableAccess.value.storeId}`,
+    query: { table_no: tableAccess.value.tableNo, table_code: tableAccess.value.tableCode }
+  })
+}
+
 const backStore = () => {
   if (storeId.value) router.push(`/customer/store/${storeId.value}`)
 }

@@ -281,7 +281,7 @@ func TestTableOrderingExpiredUnpaidCheckoutStaysExceptionUntilStaffReleases(t *t
 	if err != nil {
 		t.Fatalf("refresh expired shared session: %v", err)
 	}
-	if !snapshot.Locked || snapshot.Status != tableSessionLocked || len(snapshot.Items) != 1 || snapshot.CheckoutOrderNo != order.OrderNo {
+	if !snapshot.Locked || snapshot.Status != tableSessionLocked || len(snapshot.Items) != 0 || snapshot.CheckoutOrderNo != order.OrderNo {
 		t.Fatalf("expired checkout should stay locked as a board exception: %+v", snapshot)
 	}
 	var closedOrder model.Order

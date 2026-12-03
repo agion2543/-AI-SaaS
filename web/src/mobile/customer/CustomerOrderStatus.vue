@@ -121,7 +121,9 @@
           <van-button type="warning" plain block disabled>支付期限已到，正在确认订单状态</van-button>
         </template>
         <template v-else-if="order.status === 'completed'">
-          <van-button type="primary" block @click="viewStore">再来一单</van-button>
+          <van-button v-if="tableAccess" type="primary" block @click="continueAddDishes">继续加菜</van-button>
+          <van-button v-else type="primary" block @click="viewStore">再来一单</van-button>
+          <p v-if="isTableOrder && !tableAccess" class="add-dishes-hint">如需在同一桌继续加菜，请再次扫描桌上的二维码。</p>
           <van-button plain block @click="rateOrder">评价</van-button>
         </template>
         <template v-else-if="['closed', 'cancelled', 'refunded'].includes(order.status)">
@@ -146,6 +148,7 @@ import { captureCustomerOrderAccessToken, getCustomerOrderAccessToken, mobileCus
 import { isCustomerOrderPaid } from '@/utils/mobileCustomerOrder'
 import { customerOrderPollIntervalMs, isCustomerOrderStatusPollable } from '@/utils/customerOrderPolling'
 import { isCheckoutDeadlineReached, isUnpaidCheckoutOrder, remainingCheckoutTime } from '@/utils/customerOrderExpiry'
+import { readTableAccess } from '@/utils/tableCustomer'
 
 const route = useRoute()
 const router = useRouter()
@@ -169,6 +172,9 @@ const isConfirmedPaid = computed(() => isCustomerOrderPaid(order.value) && payab
 const isUnpaidCheckout = computed(() => isUnpaidCheckoutOrder(order.value))
 const checkoutDeadlineReached = computed(() => isUnpaidCheckout.value && (checkoutExpiredLocally.value || isCheckoutDeadlineReached(order.value)))
 const isTableOrder = computed(() => Number(order.value?.table_no || 0) > 0)
+const tableAccess = computed(() => isTableOrder.value
+  ? readTableAccess(window.sessionStorage, order.value?.store_id, order.value?.table_no)
+  : null)
 const isPendingMerchantQrTableOrder = computed(() => isTableOrder.value && order.value?.payment_channel === 'merchant_qr' && order.value?.status === 'pending')
 const canInitiatePayment = computed(() => isUnpaidCheckout.value && !checkoutDeadlineReached.value && !isTableOrder.value)
 const paymentStatusText = computed(() => {
@@ -467,6 +473,14 @@ function removeAccessTokenFromRoute() {
   router.replace({ path: route.path, query, hash: route.hash }).catch(() => {})
 }
 
+function continueAddDishes() {
+  if (!tableAccess.value) return
+  router.push({
+    path: `/m/store/${tableAccess.value.storeId}`,
+    query: { table_no: tableAccess.value.tableNo, table_code: tableAccess.value.tableCode }
+  })
+}
+
 function viewStore() {
   if (order.value?.store_id) {
     router.push(`/m/store/${order.value.store_id}`)
@@ -589,6 +603,7 @@ onUnmounted(() => {
   text-align: center;
 }
 
+.add-dishes-hint { margin: 0; color: #64748b; font-size: 13px; line-height: 1.6; text-align: center; }
 .action-buttons {
   padding: 16px;
   display: flex;

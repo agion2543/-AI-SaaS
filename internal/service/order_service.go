@@ -1299,6 +1299,9 @@ func (s *OrderService) CloseMerchantOrder(merchantID, orderID uint) error {
 		if err := tx.Save(&order).Error; err != nil {
 			return err
 		}
+		if err := normalizeTableSessionAfterOrderClosedTx(tx, order); err != nil {
+			return err
+		}
 		return updateCustomerProfileLastStatusTx(tx, order)
 	})
 }

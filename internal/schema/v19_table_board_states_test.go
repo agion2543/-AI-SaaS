@@ -14,9 +14,6 @@ func TestTableBoardStatesV19DefinitionIsChecksumPinned(t *testing.T) {
 	if TableBoardStatesV19Version != "schema-v19-table-board-states-20261203" {
 		t.Fatalf("v19 version=%q", TableBoardStatesV19Version)
 	}
-	if LatestVersion != TableBoardStatesV19Version {
-		t.Fatalf("LatestVersion=%q, want %q", LatestVersion, TableBoardStatesV19Version)
-	}
 	if len(tableBoardStatesV19Statements) != 2 ||
 		!strings.Contains(tableBoardStatesV19Statements[0], "DROP CHECK `chk_table_sessions_status`") ||
 		!strings.Contains(tableBoardStatesV19Statements[1], "'dining','cleaning'") {
@@ -57,8 +54,8 @@ func TestMySQLTableBoardStatesV19Migration(t *testing.T) {
 		if result, err := ApplyTableBoardStatesV19(ctx, db); err != nil || result != ResultAlready {
 			t.Fatalf("repeat exact v19 migration: result=%q err=%v", result, err)
 		}
-		if result, err := ApplyLatest(ctx, db); err != nil || result != ResultAlready {
-			t.Fatalf("latest verification after v19 upgrade: result=%q err=%v", result, err)
+		if result, err := ApplyLatest(ctx, db); err != nil || result != ResultApplied {
+			t.Fatalf("latest upgrade after v19: result=%q err=%v", result, err)
 		}
 		if countWhere(t, db, "app_schema_migrations", "version = ? AND checksum = ? AND state = 'applied'", TableBoardStatesV19Version, TableBoardStatesV19Checksum) != 1 {
 			t.Fatal("v19 ledger row is missing after upgrade")

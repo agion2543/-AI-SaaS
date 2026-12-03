@@ -16,7 +16,7 @@
 
     <template v-else>
       <van-notice-bar v-if="isTableMode" :type="tableLocked ? 'warning' : 'primary'" :scrollable="false">
-        {{ tableLabel || `${tableNo}号桌` }} · {{ tableLocked ? '该桌已有顾客结算，不能重复提交' : '共享购物车结算' }}
+        {{ tableLabel || `${tableNo}号桌` }} · {{ tableLocked ? '该桌已有订单待处理，不能重复提交' : tableAddDishes ? '继续加菜 · 本次会生成新的加菜订单' : '共享购物车结算' }}
       </van-notice-bar>
       <van-notice-bar v-if="activeMaintenancePlan" type="warning" :text="maintenanceBlockText(activeMaintenancePlan)" wrapable />
       <!-- 订单商品 -->
@@ -94,7 +94,7 @@
       <van-submit-bar
         :price="finalPrice"
         label="订单金额"
-        button-text="提交订单"
+        :button-text="tableAddDishes ? '提交加菜订单' : '提交订单'"
         :loading="submitting"
         :disabled="submitting || hasMOQViolation || (isTableMode && tableLocked) || !!activeMaintenancePlan"
         @submit="submitOrder"
@@ -130,6 +130,7 @@ import { describeProductPricing, getMinimumOrderQuantity, getProductUnitPrice } 
 import { loadCustomerCart } from '@/utils/customerCart'
 import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
 import { maintenanceBlockText } from '@/utils/maintenance'
+import { rememberTableAccess, tableSessionCustomerState } from '@/utils/tableCustomer'
 
 const route = useRoute()
 const router = useRouter()
@@ -139,6 +140,7 @@ const tableNo = Number(route.query.table_no || 0)
 const tableCode = String(route.query.table_code || '')
 const isTableMode = Number.isInteger(tableSessionId) && tableSessionId > 0 && Number.isInteger(tableNo) && tableNo > 0 && /^[a-zA-Z0-9_-]{32,64}$/.test(tableCode)
 const tableLocked = ref(false)
+const tableAddDishes = ref(false)
 const activeMaintenancePlan = ref(null)
 const tableLabel = ref("")
 const pendingCheckoutAttempt = ref(null)
@@ -387,7 +389,10 @@ async function loadData() {
     coupons.value = []
     if (isTableMode) {
       const snapshot = sessionRes?.data?.session
-      tableLocked.value = Boolean(snapshot?.locked)
+      const tableState = tableSessionCustomerState(snapshot)
+      tableLocked.value = tableState.locked
+      tableAddDishes.value = tableState.addDishes
+      rememberTableAccess(window.sessionStorage, { storeId, tableNo, tableCode })
       tableLabel.value = String(snapshot?.table_label || "")
       cart.value = Object.fromEntries((snapshot?.items || []).map(item => [String(item.product_id), Number(item.quantity)]))
     } else loadCart()

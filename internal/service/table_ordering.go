@@ -66,6 +66,8 @@ type TableSessionSnapshot struct {
 	TableLabel      string          `json:"table_label"`
 	Status          string          `json:"status"`
 	Locked          bool            `json:"locked"`
+	AddDishes       bool            `json:"add_dishes"`
+	OrderCount      int             `json:"order_count"`
 	CartVersion     uint64          `json:"cart_version"`
 	CheckoutOrderNo string          `json:"checkout_order_no,omitempty"`
 	Items           []TableCartLine `json:"items"`
@@ -230,7 +232,7 @@ func (s *TableOrderingService) JoinTableSession(req dto.JoinTableSessionRequest)
 		}
 		lookupErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("store_id = ? AND table_no = ?", req.StoreID, req.TableNo).First(&session).Error
 		if errors.Is(lookupErr, gorm.ErrRecordNotFound) {
-			session = model.TableSession{StoreID: req.StoreID, TableNo: req.TableNo, Status: tableSessionOpen}
+			session = model.TableSession{StoreID: req.StoreID, TableNo: req.TableNo, Status: tableSessionOpen, CycleNo: 1}
 			if err := tx.Create(&session).Error; err != nil {
 				return err
 			}
@@ -280,7 +282,7 @@ func (s *TableOrderingService) UpdateCartItem(sessionID uint, tableCode string, 
 		if err := s.reopenTableSessionIfOrderEnded(tx, &session); err != nil {
 			return err
 		}
-		if session.Status != tableSessionOpen {
+		if session.Status != tableSessionOpen && session.Status != tableSessionDining {
 			return errors.New(tableSessionLockedMessage(session.Status))
 		}
 		if err := s.removeUnavailableCartItems(tx, &session); err != nil {
@@ -371,7 +373,7 @@ func (s *TableOrderingService) ClearCart(sessionID uint, tableCode string) (*Tab
 		if err := s.reopenTableSessionIfOrderEnded(tx, &session); err != nil {
 			return err
 		}
-		if session.Status != tableSessionOpen {
+		if session.Status != tableSessionOpen && session.Status != tableSessionDining {
 			return errors.New(tableSessionLockedMessage(session.Status))
 		}
 		if err := tx.Where("session_id = ?", session.ID).Delete(&model.TableCartItem{}).Error; err != nil {
@@ -415,7 +417,8 @@ func (s *TableOrderingService) Checkout(sessionID uint, tableCode string, req dt
 		if err := s.reopenTableSessionIfOrderEnded(tx, &session); err != nil {
 			return err
 		}
-		if session.Status != tableSessionOpen {
+		if session.Status == tableSessionLocked || session.Status == tableSessionCleaning ||
+			(session.Status == tableSessionDining && session.CheckoutOrderID != nil && tableCheckoutCartIsEmpty(tx, session.ID)) {
 			if session.CheckoutOrderID == nil {
 				return errors.New("本桌结算状态异常，请联系门店处理")
 			}
@@ -426,6 +429,12 @@ func (s *TableOrderingService) Checkout(sessionID uint, tableCode string, req dt
 				return errors.New("本桌结算订单与门店不匹配，请联系门店处理")
 			}
 			if order.OrderNo != customerOrderNoForRequestKey(req.RequestKey) || !customerOrderAccessTokenMatches(&order, req.AccessToken) {
+				if session.Status == tableSessionCleaning {
+					return errors.New(tableSessionLockedMessage(session.Status))
+				}
+				if session.Status == tableSessionDining {
+					return errors.New("购物车为空，无法结算")
+				}
 				return errors.New("本桌已有人发起结算，请勿重复付款")
 			}
 			var detail model.TableOrderDetail
@@ -435,6 +444,15 @@ func (s *TableOrderingService) Checkout(sessionID uint, tableCode string, req dt
 			order.TableNo = detail.TableNo
 			order.TableLabel = effectiveTableLabel(detail.TableNo, tableLabelSnapshotValue(detail.TableLabelSnapshot))
 			return nil
+		}
+		if session.Status != tableSessionOpen && session.Status != tableSessionDining {
+			return errors.New(tableSessionLockedMessage(session.Status))
+		}
+		var duplicate model.Order
+		if err := tx.Select("id").Where("order_no = ?", customerOrderNoForRequestKey(req.RequestKey)).First(&duplicate).Error; err == nil {
+			return errors.New("本次结算请求已使用，请刷新购物车后重试")
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
 		}
 		var store model.Store
 		if err := tx.Preload("Merchant").First(&store, session.StoreID).Error; err != nil || store.Status != "active" || !store.IsOpen || store.Merchant.Status != "active" {
@@ -479,7 +497,15 @@ func (s *TableOrderingService) Checkout(sessionID uint, tableCode string, req dt
 			return errors.New("无法锁定桌位购物车")
 		}
 		labelSnapshot := tableLabel
-		if err := tx.Create(&model.TableOrderDetail{OrderID: order.ID, SessionID: session.ID, TableNo: session.TableNo, TableLabelSnapshot: &labelSnapshot}).Error; err != nil {
+		if err := tx.Create(&model.TableOrderDetail{
+			OrderID: order.ID, SessionID: session.ID, TableNo: session.TableNo,
+			TableLabelSnapshot: &labelSnapshot, CycleNo: effectiveTableCycle(&session),
+		}).Error; err != nil {
+			return err
+		}
+		// The submitted round is now an order, not a cart. Clearing here is
+		// what lets dining start a genuinely empty add-dishes cart later.
+		if err := tx.Where("session_id = ?", session.ID).Delete(&model.TableCartItem{}).Error; err != nil {
 			return err
 		}
 		order.TableNo = session.TableNo
@@ -636,13 +662,36 @@ func (s *TableOrderingService) authorizeTableCode(tx *gorm.DB, storeID uint, tab
 	return &table, nil
 }
 
+func tableCheckoutCartIsEmpty(tx *gorm.DB, sessionID uint) bool {
+	var count int64
+	if err := tx.Model(&model.TableCartItem{}).Where("session_id = ?", sessionID).Count(&count).Error; err != nil {
+		return false
+	}
+	return count == 0
+}
+
+// reopenTableSessionIfOrderEnded normalizes the persistent session after a
+// round ends. It never frees a dining table: only merchant mark-left plus
+// finish-cleaning can do that. A cancelled/closed/timed-out/full-refunded
+// add-dishes round returns to dining when an earlier round completed; with
+// no completed round it stays locked as a merchant-visible exception.
 func (s *TableOrderingService) reopenTableSessionIfOrderEnded(tx *gorm.DB, session *model.TableSession) error {
-	if session.Status == tableSessionOpen {
+	if session.Status == tableSessionOpen || session.Status == tableSessionCleaning {
 		return nil
 	}
+	if session.Status != tableSessionLocked && session.Status != tableSessionDining {
+		return errors.New("桌位会话结算状态异常，请联系门店处理")
+	}
+	cycleOrders, err := loadTableCycleOrders(tx, session)
+	if err != nil {
+		return err
+	}
 	if session.CheckoutOrderID == nil {
-		if session.Status == tableSessionCleaning {
-			return nil
+		if session.Status == tableSessionDining {
+			if completed := latestCompletedTableOrder(cycleOrders, 0); completed != nil {
+				session.CheckoutOrderID = &completed.ID
+				return tx.Model(session).Update("checkout_order_id", completed.ID).Error
+			}
 		}
 		return errors.New("桌位会话结算状态异常，请联系门店处理")
 	}
@@ -650,37 +699,89 @@ func (s *TableOrderingService) reopenTableSessionIfOrderEnded(tx *gorm.DB, sessi
 	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, *session.CheckoutOrderID).Error; err != nil {
 		return err
 	}
-	// A completed order means the food has been served, not that the guests
-	// have left. Normalize legacy locked sessions to dining and keep the
-	// table occupied until staff mark the guests as left and finish cleaning.
-	if session.Status == tableSessionLocked && order.Status == "completed" {
-		session.Status = tableSessionDining
-		session.CartVersion++
-		return tx.Model(session).Updates(map[string]interface{}{
-			"status":       tableSessionDining,
-			"cart_version": session.CartVersion,
-			"updated_at":   time.Now(),
-		}).Error
+	if order.OrderType != "store_order" || order.StoreID == nil || *order.StoreID != session.StoreID {
+		return errors.New("桌位会话结算状态异常，请联系门店处理")
 	}
+	// Keep the in-memory cycle list in step with the locked checkout row.
+	found := false
+	for i := range cycleOrders {
+		if cycleOrders[i].ID == order.ID {
+			cycleOrders[i] = order
+			found = true
+		}
+	}
+	if !found {
+		cycleOrders = append(cycleOrders, order)
+	}
+
 	if isUnpaidCheckoutExpired(order, time.Now()) {
 		order.Status = "closed"
 		order.OperationLogs = s.orders.appendOrderLog(order.OperationLogs, "checkout_expired", "未付款订单超过30分钟有效期，系统已关闭")
 		if err := tx.Model(&model.Order{}).Where("id = ? AND paid_at IS NULL AND status IN ?", order.ID, []string{"pending", "failed"}).Updates(map[string]interface{}{"status": order.Status, "operation_logs": order.OperationLogs}).Error; err != nil {
 			return err
 		}
+		for i := range cycleOrders {
+			if cycleOrders[i].ID == order.ID {
+				cycleOrders[i].Status = "closed"
+			}
+		}
 	}
-	// Closed/cancelled/expired orders remain visible as an exception on the
-	// merchant table board. Staff must release the table explicitly so a
-	// cancelled or timed-out table is never silently reported as available.
-	return nil
+
+	completed := latestCompletedTableOrder(cycleOrders, order.ID)
+	switch {
+	case order.Status == "completed":
+		if session.Status == tableSessionLocked {
+			if err := tx.Where("session_id = ?", session.ID).Delete(&model.TableCartItem{}).Error; err != nil {
+				return err
+			}
+			session.Status = tableSessionDining
+			session.CartVersion++
+			return tx.Model(session).Updates(map[string]interface{}{
+				"status":       tableSessionDining,
+				"cart_version": session.CartVersion,
+				"updated_at":   time.Now(),
+			}).Error
+		}
+		return nil
+	case order.Status == "closed" || order.Status == "cancelled" ||
+		(order.RefundStatus == "full" && order.Status != "completed"):
+		if completed == nil {
+			return nil
+		}
+		if err := tx.Where("session_id = ?", session.ID).Delete(&model.TableCartItem{}).Error; err != nil {
+			return err
+		}
+		session.Status = tableSessionDining
+		session.CheckoutOrderID = &completed.ID
+		session.CartVersion++
+		return tx.Model(session).Updates(map[string]interface{}{
+			"status":            tableSessionDining,
+			"checkout_order_id": completed.ID,
+			"cart_version":      session.CartVersion,
+			"updated_at":        time.Now(),
+		}).Error
+	case tableOrderIsActionable(order, time.Now()):
+		if session.Status == tableSessionDining {
+			session.Status = tableSessionLocked
+			session.CartVersion++
+			return tx.Model(session).Updates(map[string]interface{}{
+				"status":       tableSessionLocked,
+				"cart_version": session.CartVersion,
+				"updated_at":   time.Now(),
+			}).Error
+		}
+		return nil
+	default:
+		return nil
+	}
 }
 
 func tableSessionLockedMessage(status string) string {
 	switch status {
 	case tableSessionDining:
-		return "本桌顾客正在就餐，不能继续点单；如需加菜请联系门店"
+		return "本桌正在就餐，可继续加菜"
 	case tableSessionCleaning:
-		return "本桌待清台，暂不能点单；请等待门店清理完成"
+		return "本桌待清台，不能加菜；请等待门店清理完成后再扫码点单"
 	default:
 		return "本桌已有顾客发起结算，购物车已锁定，不能继续加购"
 	}
@@ -743,18 +844,24 @@ func (s *TableOrderingService) snapshotForSession(db *gorm.DB, session model.Tab
 		}
 		lines = append(lines, TableCartLine{ProductID: product.ID, Name: snapshot.Name, Price: snapshot.Price, Quantity: row.Quantity, LineAmount: lineAmount, ImageURL: snapshot.ImageURL, Description: snapshot.Description, SalesUnit: snapshot.SalesUnit, Specification: snapshot.Specification, PriceTiers: snapshot.PriceTiers})
 	}
+	orderCount := 0
+	if cycleOrders, err := loadTableCycleOrders(db, &session); err == nil {
+		orderCount = aggregateTableBoardOrders(cycleOrders, time.Now()).OrderCount
+	}
 	view := &TableSessionSnapshot{
 		ID:          session.ID,
 		StoreID:     session.StoreID,
 		TableNo:     session.TableNo,
 		TableLabel:  label,
 		Status:      session.Status,
-		Locked:      session.Status != tableSessionOpen,
+		Locked:      session.Status == tableSessionLocked || session.Status == tableSessionCleaning,
+		AddDishes:   session.Status == tableSessionDining,
+		OrderCount:  orderCount,
 		CartVersion: session.CartVersion,
 		Items:       lines,
 		UpdatedAt:   session.UpdatedAt,
 	}
-	if session.CheckoutOrderID != nil {
+	if session.CheckoutOrderID != nil && session.Status == tableSessionLocked {
 		var order model.Order
 		if err := db.Select("id", "order_no").First(&order, *session.CheckoutOrderID).Error; err == nil {
 			view.CheckoutOrderNo = order.OrderNo

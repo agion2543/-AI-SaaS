@@ -63,7 +63,7 @@ func TestMySQLSupportTicketsV18Migration(t *testing.T) {
 		if result, err := ApplySupportTicketsV18(ctx, db); err != nil || result != ResultAlready {
 			t.Fatalf("repeat exact v18 migration: result=%q err=%v", result, err)
 		}
-		// v19 is the current latest, so ApplyLatest first upgrades this
+		// v20 is the current latest, so ApplyLatest first upgrades this
 		// exact v18 schema to latest, and only then reports Already.
 		if result, err := ApplyLatest(ctx, db); err != nil || result != ResultApplied {
 			t.Fatalf("upgrade exact v18 to latest: result=%q err=%v", result, err)

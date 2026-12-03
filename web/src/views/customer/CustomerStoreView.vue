@@ -416,6 +416,7 @@ import {
   trackShareScan
 } from '../../api/modules'
 import { customerOrderAccessPath, getCustomerOrderAccessToken, saveCustomerOrderAccessToken } from '../../utils/customerOrderAccess'
+import { rememberTableAccess, tableSessionCustomerState } from '../../utils/tableCustomer'
 
 const route = useRoute()
 const router = useRouter()
@@ -457,17 +458,10 @@ let tablePollTimer = null
 const tableNo = computed(() => Number(route.query.table_no || route.query.tableNo || 0))
 const tableCode = computed(() => String(route.query.table_code || route.query.tableCode || route.query.code || '').trim())
 const isTableOrder = computed(() => tableNo.value > 0 && Boolean(tableCode.value))
-const tableSessionLocked = computed(() => Boolean(tableSession.value?.locked || ['checkout_locked', 'dining', 'cleaning'].includes(tableSession.value?.status)))
-const tableSessionStatusText = computed(() => {
-  if (tableSession.value?.status === 'dining') return '本桌顾客正在就餐，不能继续点单；如需加菜请联系门店'
-  if (tableSession.value?.status === 'cleaning') return '本桌待清台，请等待门店清理完成'
-  return tableSessionLocked.value ? '本桌已发起结算，购物车已锁定' : '同桌顾客可共同选购'
-})
-const tableSessionTagText = computed(() => {
-  if (tableSession.value?.status === 'dining') return '就餐中'
-  if (tableSession.value?.status === 'cleaning') return '待清台'
-  return tableSessionLocked.value ? '已锁定' : '可加购'
-})
+const tableSessionState = computed(() => tableSessionCustomerState(tableSession.value))
+const tableSessionLocked = computed(() => tableSessionState.value.locked)
+const tableSessionStatusText = computed(() => tableSessionState.value.statusText)
+const tableSessionTagText = computed(() => tableSessionState.value.tagText)
 const canEditTableCart = computed(() => available.value && !tableSessionLocked.value && !cartBusy.value)
 const tableNoLabel = computed(() => tableNo.value ? `桌号 ${tableNo.value}` : '桌位')
 const shareCode = computed(() => String(route.query.share_code || '').trim())
@@ -610,6 +604,7 @@ const checkoutStatusLabel = computed(() => (discountTotal.value > 0 ? '优惠已
 const checkoutStatusTitle = computed(() => {
   if (appendableActiveOrder.value) return '将追加到当前订单'
   if (isSubmitLaterMode.value) return '提交后可继续查看进度'
+  if (isTableOrder.value && tableSessionState.value.addDishes) return '提交加菜订单后使用商家收款码'
   if (isTableOrder.value) return '提交后使用商家收款码'
   return '提交后进入付款'
 })
@@ -618,6 +613,7 @@ const checkoutStatusText = computed(() => {
   if (discountTotal.value > 0) return `本单已抵扣 ${yuan(discountTotal.value)}，提交后以订单状态页金额为准。`
   if (appendableActiveOrder.value) return '本次商品会合并到同一笔未结算订单，商家端可看到追加记录。'
   if (isSubmitLaterMode.value) return '订单会先发送给商家，后续可在状态页继续结算或查看处理进度。'
+  if (isTableOrder.value && tableSessionState.value.addDishes) return '本次加菜会生成新的加菜订单；款项直接进入商家自己的支付宝或微信账户，付款后需门店人工核对，页面返回不代表已收款。'
   if (isTableOrder.value) return '款项直接进入商家自己的支付宝或微信账户；付款后需门店人工核对，页面返回不代表已收款。'
   return '请确认商品、备注和应付金额，付款成功后订单会发送给商家处理。'
 })
@@ -653,23 +649,26 @@ const checkoutDisabled = computed(() => {
 })
 const checkoutButtonText = computed(() => {
   if (!available.value) return '暂停接单'
-  if (isTableOrder.value && tableSessionLocked.value) return '本桌已有人发起结算'
+  if (isTableOrder.value && tableSessionLocked.value) return tableSession.value?.status === 'cleaning' ? '本桌待清台' : '本桌已有订单待处理'
   if (!cartItems.value.length) return '请先选商品'
   if (phoneInvalid.value) return '手机号格式不正确'
   if (selectedCoupon.value && !selectedCouponUsable.value) return '优惠券未达门槛'
   if (appendableActiveOrder.value) return '追加到当前订单'
   if (isSubmitLaterMode.value) return '提交订单'
+  if (isTableOrder.value && tableSessionState.value.addDishes) return '提交加菜订单并扫码付款'
   return isTableOrder.value ? '提交并扫码付款' : '提交并付款'
 })
 const checkoutModeTip = computed(() => {
   if (appendableActiveOrder.value) return '当前为继续追加模式，本次商品会合并到同一笔未结算订单。'
   if (isSubmitLaterMode.value) return '当前门店为先提交后结算模式，提交后可在订单状态页查看进度，后续再完成结算。'
+  if (isTableOrder.value && tableSessionState.value.addDishes) return '继续加菜会生成新的加菜订单，仍使用门店已审核的商家收款码；平台不代收，门店核对到账前不会标记为已收款。'
   if (isTableOrder.value) return '桌位订单使用门店已审核的商家收款码；平台不代收，门店核对到账前不会标记为已收款。'
   return '建议在手机上使用“跳转支付”；如果是在电脑或店内平板，可选择扫码支付。'
 })
 const checkoutConfirmText = computed(() => {
   if (appendableActiveOrder.value) return '确认后会把本次商品追加到当前订单，商家端可看到追加记录。'
   if (isSubmitLaterMode.value) return '确认后将创建订单并发送给商家；后续可在订单状态页查看进度和结算。'
+  if (isTableOrder.value && tableSessionState.value.addDishes) return '确认后将生成新的加菜订单并锁定本轮购物车；请在订单页使用商家收款码付款，并等待门店人工核对到账。'
   if (isTableOrder.value) return '确认后将锁定本桌共享购物车；请在订单页使用商家收款码付款，并等待门店人工核对到账。'
   return '确认后将创建订单并进入支付；支付成功后可在订单状态页查看接单进度。'
 })
@@ -847,6 +846,7 @@ const applyTableSnapshot = (snapshot) => {
 
 const joinTableSession = async () => {
   if (!isTableOrder.value) return
+  rememberTableAccess(window.sessionStorage, { storeId: route.params.storeId, tableNo: tableNo.value, tableCode: tableCode.value })
   try {
     const res = await joinCustomerTableSession({ store_id: Number(route.params.storeId), table_no: tableNo.value, table_code: tableCode.value })
     applyTableSnapshot(res.data.session)
@@ -862,7 +862,7 @@ const refreshTableSession = async () => {
   try {
     const res = await fetchCustomerTableSession(session.id, tableCode.value)
     const latest = res.data.session
-    if (!tableSession.value || Number(latest.cart_version || 0) !== Number(tableSession.value.cart_version || 0) || latest.locked !== tableSession.value.locked) {
+    if (!tableSession.value || Number(latest.cart_version || 0) !== Number(tableSession.value.cart_version || 0) || latest.locked !== tableSession.value.locked || latest.status !== tableSession.value.status || latest.add_dishes !== tableSession.value.add_dishes || latest.order_count !== tableSession.value.order_count) {
       applyTableSnapshot(latest)
     }
   } catch { /* intermittent polling failures are retried */ }
@@ -879,7 +879,7 @@ const stopTablePolling = () => {
 
 const mutateTableCart = (productId, action, quantity = 0) => {
   if (!isTableOrder.value) return Promise.resolve()
-  if (tableSessionLocked.value) { ElMessage.warning('本桌已有人发起结算，购物车已锁定'); return Promise.resolve() }
+  if (tableSessionLocked.value) { ElMessage.warning(tableSessionStatusText.value); return Promise.resolve() }
   const product = productById(productId)
   if (!product && action !== 'remove') return Promise.resolve()
   cartBusy.value = true

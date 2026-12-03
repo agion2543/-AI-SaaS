@@ -73,7 +73,7 @@
           type="button"
           class="table-card motion-stagger-item"
           :class="[
-            `tone-${tableBoardStatusMeta(table.status).tone}`,
+            `tone-${tableBoardStatusMeta(table.status, table).tone}`,
             { attention: table.attention, 'is-new-attention': newAttentionTables.has(table.table_no) }
           ]"
           :style="{ '--motion-i': Math.min(index, 8) }"
@@ -85,14 +85,16 @@
             <strong>{{ table.table_label || `${table.table_no}号桌` }}</strong>
             <span class="status-pill">{{ table.status_label }}</span>
           </span>
-          <span class="table-next">{{ tableBoardStatusMeta(table.status).nextAction }}</span>
+          <span class="table-next">{{ tableBoardStatusMeta(table.status, table).nextAction }}</span>
           <span class="table-meta">
             <span>{{ formatTableBoardDuration(table.occupied_since, now) }}</span>
-            <span>{{ table.item_count || 0 }} 件</span>
-            <strong>{{ formatCents(table.total_amount || 0) }}</strong>
+            <span v-if="table.order_count">{{ table.order_count }} 单 · {{ table.item_count || 0 }} 件</span>
+            <span v-else>{{ table.item_count || 0 }} 件</span>
+            <strong>已收 {{ formatCents(table.received_amount ?? table.total_amount ?? 0) }}</strong>
           </span>
-          <span v-if="table.order" class="table-order">{{ table.order.payment_status_label }} · {{ table.order.order_no }}</span>
-          <span v-else-if="table.cart_item_count" class="table-order">购物车 {{ table.cart_item_count }} 件</span>
+          <span v-if="table.pending_amount" class="table-pending">待处理 {{ formatCents(table.pending_amount) }} · 未计入已收</span>
+          <span v-if="table.order" class="table-order">第{{ table.order.round || 1 }}轮 · {{ table.order.status_label }} · {{ table.order.payment_status_label }}</span>
+          <span v-else-if="table.cart_item_count" class="table-order">{{ table.order_count ? '加菜购物车' : '购物车' }} {{ table.cart_item_count }} 件</span>
           <span v-else class="table-order muted">暂无关联订单</span>
         </button>
       </section>
@@ -116,25 +118,34 @@
       @closed="closeDetail"
     >
       <div v-if="selectedTable" class="detail-sheet">
-        <header class="detail-head" :class="`tone-${tableBoardStatusMeta(selectedTable.status).tone}`">
+        <header class="detail-head" :class="`tone-${tableBoardStatusMeta(selectedTable.status, selectedTable).tone}`">
           <div>
             <h2>{{ selectedTable.table_label }}</h2>
-            <p>{{ tableBoardStatusMeta(selectedTable.status).nextAction }}</p>
+            <p>{{ tableBoardStatusMeta(selectedTable.status, selectedTable).nextAction }}</p>
           </div>
           <span class="status-pill">{{ selectedTable.status_label }}</span>
         </header>
 
         <van-cell-group inset>
           <van-cell title="占用时长" :value="formatTableBoardDuration(selectedTable.occupied_since, now)" />
-          <van-cell title="商品件数" :value="`${selectedTable.item_count || 0} 件`" />
-          <van-cell title="桌台金额" :value="formatCents(selectedTable.total_amount || 0)" />
-          <van-cell v-if="selectedTable.cart_item_count" title="购物车" :value="`${selectedTable.cart_item_count} 件 · ${formatCents(selectedTable.cart_amount || 0)}`" />
-          <template v-if="selectedTable.order">
-            <van-cell title="订单号" :value="selectedTable.order.order_no" />
-            <van-cell title="订单状态" :value="selectedTable.order.status_label" />
-            <van-cell title="收款状态" :value="selectedTable.order.payment_status_label" />
-            <van-cell title="下单时间" :value="formatDateTime(selectedTable.order.created_at)" />
-          </template>
+          <van-cell title="有效订单" :value="`${selectedTable.order_count || 0} 单`" />
+          <van-cell title="累计件数" :value="`${selectedTable.item_count || 0} 件`" />
+          <van-cell title="累计已收" :value="formatCents(selectedTable.received_amount ?? selectedTable.total_amount ?? 0)" />
+          <van-cell title="待处理金额" :value="formatCents(selectedTable.pending_amount || 0)" />
+          <van-cell v-if="selectedTable.refunded_amount" title="已记录退款" :value="`- ${formatCents(selectedTable.refunded_amount)}`" />
+          <van-cell v-if="selectedTable.cart_item_count" :title="selectedTable.order_count ? '加菜购物车' : '购物车'" :value="`${selectedTable.cart_item_count} 件 · ${formatCents(selectedTable.cart_amount || 0)}`" />
+        </van-cell-group>
+
+        <van-cell-group v-if="selectedOrders.length" inset title="本桌订单轮次">
+          <van-cell
+            v-for="roundOrder in selectedOrders"
+            :key="roundOrder.id"
+            :title="`第${roundOrder.round || 1}轮 · ${roundOrder.status_label}`"
+            :label="`${roundOrder.payment_status_label} · ${roundOrder.item_count || 0} 件 · ${formatDateTime(roundOrder.created_at)}\n${roundOrder.order_no}`"
+            :value="formatCents(roundOrder.total_amount || 0)"
+            is-link
+            @click="router.push(`/m/merchant/orders/${roundOrder.id}`)"
+          />
         </van-cell-group>
 
         <p v-if="selectedTable.status === 'awaiting_payment_confirmation'" class="payment-note">
@@ -190,13 +201,13 @@
             :disabled="!canWrite"
             :loading="actionSaving === 'release_table'"
             @click="runTableAction('release_table')"
-          >释放桌台并清空购物车</van-button>
+          >{{ selectedTable.order_count ? '清空加菜购物车（不释放桌台）' : '释放桌台并清空购物车' }}</van-button>
           <van-button
-            v-if="selectedTable.order"
+            v-if="priorityOrder"
             plain
             block
-            @click="router.push(`/m/merchant/orders/${selectedTable.order.id}`)"
-          >查看完整订单详情</van-button>
+            @click="router.push(`/m/merchant/orders/${priorityOrder.id}`)"
+          >查看第{{ priorityOrder.round || 1 }}轮完整详情</van-button>
         </div>
       </div>
     </van-popup>
@@ -223,6 +234,8 @@ import {
   findNewTableBoardAttention,
   formatTableBoardDuration,
   tableBoardCounts,
+  tableBoardOrders,
+  tableBoardPriorityOrder,
   tableBoardStatusMeta
 } from '../../utils/tableBoard'
 
@@ -256,6 +269,8 @@ const counts = computed(() => tableBoardCounts(board.value.tables || []))
 const visibleTables = computed(() => filterTableBoardTables(board.value.tables || [], activeFilter.value))
 const activeFilterLabel = computed(() => TABLE_BOARD_STATUSES.find((item) => item.value === activeFilter.value)?.label || '')
 const selectedTable = computed(() => (board.value.tables || []).find((table) => table.table_no === selectedTableNo.value) || null)
+const selectedOrders = computed(() => tableBoardOrders(selectedTable.value))
+const priorityOrder = computed(() => tableBoardPriorityOrder(selectedTable.value))
 const lastUpdatedText = computed(() => board.value.generated_at ? formatDateTime(board.value.generated_at) : '')
 
 const statusTone = (status) => status === 'all' ? 'all' : status === 'attention' ? 'exception' : tableBoardStatusMeta(status).tone
@@ -380,12 +395,13 @@ const hasAction = (action) => (selectedTable.value?.actions || []).includes(acti
 
 const runOrderAction = async (action) => {
   const table = selectedTable.value
-  if (!table?.order?.id || actionSaving.value) return
+  const order = priorityOrder.value
+  if (!table || !order?.id || actionSaving.value) return
   if (action === 'confirm_payment') {
     try {
       await showConfirmDialog({
         title: '确认收款核对',
-        message: `请先在门店自己的收款账户核对 ${formatCents(table.order.total_amount)} 已实际到账。顾客标记付款不代表平台已验证到账。`,
+        message: `请先在门店自己的收款账户核对第${order.round || 1}轮 ${formatCents(order.total_amount)} 已实际到账。顾客标记付款不代表平台已验证到账。`,
         confirmButtonText: '已核对到账'
       })
     } catch {
@@ -394,9 +410,9 @@ const runOrderAction = async (action) => {
   }
   actionSaving.value = action
   try {
-    if (action === 'confirm_payment') await confirmMerchantOrderPayment(table.order.id)
-    if (action === 'accept_order') await acceptMerchantOrder(table.order.id)
-    if (action === 'complete_order') await completeMerchantOrder(table.order.id)
+    if (action === 'confirm_payment') await confirmMerchantOrderPayment(order.id)
+    if (action === 'accept_order') await acceptMerchantOrder(order.id)
+    if (action === 'complete_order') await completeMerchantOrder(order.id)
     showSuccessToast({
       confirm_payment: '收款已确认',
       accept_order: '订单已接单',
@@ -417,9 +433,11 @@ const runTableAction = async (action) => {
   if (action === 'release_table') {
     try {
       await showConfirmDialog({
-        title: '释放点单桌台',
-        message: '释放后会清空本桌共享购物车。若顾客仍在点单，购物车内容将丢失。请确认本桌已无人点单。',
-        confirmButtonText: '确认释放'
+        title: table.order_count ? '清空加菜购物车' : '释放点单桌台',
+        message: table.order_count
+          ? '只会清空尚未提交的加菜购物车，不会释放正在就餐的桌台，也不会删除已完成订单。'
+          : '释放后会清空本桌共享购物车。若顾客仍在点单，购物车内容将丢失。请确认本桌已无人点单。',
+        confirmButtonText: table.order_count ? '确认清空' : '确认释放'
       })
     } catch {
       return
@@ -440,7 +458,7 @@ const runTableAction = async (action) => {
   try {
     const response = await transitionMerchantTableBoardAction(selectedStoreId.value, table.table_no, action)
     applyBoard(response.data || { tables: [] })
-    showSuccessToast(action === 'mark_left' ? '已标记顾客离店，桌台待清台' : action === 'release_table' ? '桌台已释放，购物车已清空' : '清台完成，桌台已恢复空闲')
+    showSuccessToast(action === 'mark_left' ? '已标记顾客离店，桌台待清台' : action === 'release_table' ? (table.order_count ? '加菜购物车已清空，桌台仍在就餐中' : '桌台已释放，购物车已清空') : '清台完成，桌台已恢复空闲')
   } catch (error) {
     showFailToast(errorMessage(error, '桌台操作失败，请刷新后重试。'))
     await loadBoard()
@@ -505,6 +523,7 @@ onBeforeUnmount(() => {
 .table-next { min-height: 36px; color: #64748b; font-size: 12px; line-height: 1.5; }
 .table-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: #64748b; font-size: 12px; }
 .table-meta strong { margin-left: auto; color: #0f172a; font-size: 15px; }
+.table-pending { color: #b45309; font-size: 11px; font-weight: 700; }
 .table-order { overflow: hidden; color: #475569; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .table-order.muted { color: #94a3b8; }
 .tone-available .status-pill { background: #ecfdf5; color: #047857; }

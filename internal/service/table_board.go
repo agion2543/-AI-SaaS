@@ -52,8 +52,11 @@ var (
 
 type TableBoardOrderSummary struct {
 	ID                 uint       `json:"id"`
+	Round              int        `json:"round"`
 	OrderNo            string     `json:"order_no"`
 	TotalAmount        int64      `json:"total_amount"`
+	ReceivedAmount     int64      `json:"received_amount"`
+	PendingAmount      int64      `json:"pending_amount"`
 	RefundedAmount     int64      `json:"refunded_amount"`
 	ItemCount          int        `json:"item_count"`
 	Status             string     `json:"status"`
@@ -66,21 +69,26 @@ type TableBoardOrderSummary struct {
 }
 
 type TableBoardTable struct {
-	TableNo       int                     `json:"table_no"`
-	TableLabel    string                  `json:"table_label"`
-	Status        string                  `json:"status"`
-	StatusLabel   string                  `json:"status_label"`
-	Attention     bool                    `json:"attention"`
-	OccupiedSince *time.Time              `json:"occupied_since,omitempty"`
-	StatusSince   *time.Time              `json:"status_since,omitempty"`
-	UpdatedAt     *time.Time              `json:"updated_at,omitempty"`
-	CartItemCount int                     `json:"cart_item_count"`
-	CartAmount    int64                   `json:"cart_amount"`
-	ItemCount     int                     `json:"item_count"`
-	TotalAmount   int64                   `json:"total_amount"`
-	SessionStatus string                  `json:"session_status,omitempty"`
-	Order         *TableBoardOrderSummary `json:"order,omitempty"`
-	Actions       []string                `json:"actions"`
+	TableNo        int                      `json:"table_no"`
+	TableLabel     string                   `json:"table_label"`
+	Status         string                   `json:"status"`
+	StatusLabel    string                   `json:"status_label"`
+	Attention      bool                     `json:"attention"`
+	OccupiedSince  *time.Time               `json:"occupied_since,omitempty"`
+	StatusSince    *time.Time               `json:"status_since,omitempty"`
+	UpdatedAt      *time.Time               `json:"updated_at,omitempty"`
+	CartItemCount  int                      `json:"cart_item_count"`
+	CartAmount     int64                    `json:"cart_amount"`
+	OrderCount     int                      `json:"order_count"`
+	ItemCount      int                      `json:"item_count"`
+	TotalAmount    int64                    `json:"total_amount"`
+	ReceivedAmount int64                    `json:"received_amount"`
+	PendingAmount  int64                    `json:"pending_amount"`
+	RefundedAmount int64                    `json:"refunded_amount"`
+	SessionStatus  string                   `json:"session_status,omitempty"`
+	Order          *TableBoardOrderSummary  `json:"order,omitempty"`
+	Orders         []TableBoardOrderSummary `json:"orders"`
+	Actions        []string                 `json:"actions"`
 }
 
 type TableBoardView struct {
@@ -194,6 +202,8 @@ func tableBoardOrderSummary(order model.Order) *TableBoardOrderSummary {
 		ID:                 order.ID,
 		OrderNo:            order.OrderNo,
 		TotalAmount:        order.TotalAmount,
+		ReceivedAmount:     tableOrderReceivedAmount(order, time.Now()),
+		PendingAmount:      tableOrderPendingAmount(order, time.Now()),
 		RefundedAmount:     order.RefundedAmount,
 		ItemCount:          tableBoardOrderItemCount(order),
 		Status:             order.Status,
@@ -204,6 +214,195 @@ func tableBoardOrderSummary(order model.Order) *TableBoardOrderSummary {
 		CreatedAt:          order.CreatedAt,
 		PaidAt:             order.PaidAt,
 	}
+}
+
+// effectiveTableCycle treats a zero cycle as the first occupancy. Managed
+// v20 backfills existing sessions to 1; the guard also keeps synthetic and
+// legacy in-memory sessions deterministic.
+func effectiveTableCycle(session *model.TableSession) uint64 {
+	if session == nil || session.CycleNo == 0 {
+		return 1
+	}
+	return session.CycleNo
+}
+
+func tableOrderIsValidForBoard(order model.Order, now time.Time) bool {
+	if isUnpaidCheckoutExpired(order, now) {
+		return false
+	}
+	switch order.Status {
+	case "pending", "failed", "payment_confirming", "submitted", "received", "paid", "accepted", "preparing", "completed":
+		return true
+	default:
+		return false
+	}
+}
+
+// tableOrderReceivedAmount is the only amount that may be presented as
+// collected for a table. Customer "I paid" declarations do not set PaidAt;
+// only merchant confirmation or a real payment callback does. Refunds are
+// subtracted once, and closed/cancelled orders never contribute.
+func tableOrderReceivedAmount(order model.Order, now time.Time) int64 {
+	if !tableOrderIsValidForBoard(order, now) || order.PaidAt == nil || order.TotalAmount <= 0 {
+		return 0
+	}
+	received := order.TotalAmount - order.RefundedAmount
+	if received < 0 {
+		return 0
+	}
+	return received
+}
+
+// tableOrderPendingAmount is deliberately separate from received money. It
+// covers valid unpaid rounds still awaiting payment or merchant receipt
+// confirmation; expired, closed and cancelled rounds contribute zero.
+func tableOrderPendingAmount(order model.Order, now time.Time) int64 {
+	if !tableOrderIsValidForBoard(order, now) || order.PaidAt != nil || order.TotalAmount <= 0 {
+		return 0
+	}
+	pending := order.TotalAmount - order.RefundedAmount
+	if pending < 0 {
+		return 0
+	}
+	return pending
+}
+
+// Item totals cover every valid round in the current occupancy, including a
+// pending add-dishes round. Money is stricter: received and pending amounts
+// remain separate above, and cancelled/closed/expired rounds are invalid.
+func tableOrderCountsTowardItemTotal(order model.Order, now time.Time) bool {
+	return tableOrderIsValidForBoard(order, now)
+}
+
+type tableBoardAggregate struct {
+	OrderCount     int
+	ItemCount      int
+	ReceivedAmount int64
+	PendingAmount  int64
+	RefundedAmount int64
+}
+
+func aggregateTableBoardOrders(orders []model.Order, now time.Time) tableBoardAggregate {
+	var aggregate tableBoardAggregate
+	for _, order := range orders {
+		if !tableOrderIsValidForBoard(order, now) {
+			continue
+		}
+		aggregate.OrderCount++
+		if tableOrderCountsTowardItemTotal(order, now) {
+			aggregate.ItemCount += tableBoardOrderItemCount(order)
+		}
+		aggregate.ReceivedAmount += tableOrderReceivedAmount(order, now)
+		aggregate.PendingAmount += tableOrderPendingAmount(order, now)
+		if order.PaidAt != nil && order.RefundedAmount > 0 {
+			refunded := order.RefundedAmount
+			if refunded > order.TotalAmount {
+				refunded = order.TotalAmount
+			}
+			if refunded > 0 {
+				aggregate.RefundedAmount += refunded
+			}
+		}
+	}
+	return aggregate
+}
+
+func latestCompletedTableOrder(orders []model.Order, excludeOrderID uint) *model.Order {
+	var latest *model.Order
+	for i := range orders {
+		order := &orders[i]
+		if (excludeOrderID != 0 && order.ID == excludeOrderID) || order.Status != "completed" {
+			continue
+		}
+		if latest == nil || order.CreatedAt.After(latest.CreatedAt) ||
+			(order.CreatedAt.Equal(latest.CreatedAt) && order.ID > latest.ID) {
+			latest = order
+		}
+	}
+	return latest
+}
+
+func tableCycleHasCompletedOrder(orders []model.Order, excludeOrderID uint) bool {
+	return latestCompletedTableOrder(orders, excludeOrderID) != nil
+}
+
+func tableOrderIsActionable(order model.Order, now time.Time) bool {
+	if !tableOrderIsValidForBoard(order, now) {
+		return false
+	}
+	switch order.Status {
+	case "pending", "failed", "payment_confirming", "submitted", "received", "paid", "accepted", "preparing":
+		return true
+	default:
+		return false
+	}
+}
+
+func latestActionableTableOrder(orders []model.Order, now time.Time) *model.Order {
+	var latest *model.Order
+	for i := range orders {
+		order := &orders[i]
+		if !tableOrderIsActionable(*order, now) {
+			continue
+		}
+		if latest == nil || order.CreatedAt.After(latest.CreatedAt) ||
+			(order.CreatedAt.Equal(latest.CreatedAt) && order.ID > latest.ID) {
+			latest = order
+		}
+	}
+	return latest
+}
+
+// loadTableCycleOrders returns only the current occupancy cycle, in round
+// order. The checkout order is included as a legacy fallback when its detail
+// row predates cycle tracking; historical details from earlier cycles are
+// never included.
+func loadTableCycleOrders(tx *gorm.DB, session *model.TableSession) ([]model.Order, error) {
+	if session == nil {
+		return nil, nil
+	}
+	var details []model.TableOrderDetail
+	if tx.Migrator().HasTable(&model.TableOrderDetail{}) {
+		if err := tx.Where("session_id = ? AND cycle_no = ?", session.ID, effectiveTableCycle(session)).
+			Order("created_at ASC, id ASC").Find(&details).Error; err != nil {
+			return nil, err
+		}
+	}
+	orderIDs := make([]uint, 0, len(details)+1)
+	seen := map[uint]bool{}
+	for _, detail := range details {
+		if !seen[detail.OrderID] {
+			seen[detail.OrderID] = true
+			orderIDs = append(orderIDs, detail.OrderID)
+		}
+	}
+	if session.CheckoutOrderID != nil && !seen[*session.CheckoutOrderID] {
+		orderIDs = append(orderIDs, *session.CheckoutOrderID)
+	}
+	if len(orderIDs) == 0 {
+		return []model.Order{}, nil
+	}
+	var rows []model.Order
+	if err := tx.Where("id IN ?", orderIDs).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	byID := make(map[uint]model.Order, len(rows))
+	for _, row := range rows {
+		byID[row.ID] = row
+	}
+	orders := make([]model.Order, 0, len(orderIDs))
+	for _, orderID := range orderIDs {
+		if order, ok := byID[orderID]; ok {
+			orders = append(orders, order)
+		}
+	}
+	sort.SliceStable(orders, func(i, j int) bool {
+		if orders[i].CreatedAt.Equal(orders[j].CreatedAt) {
+			return orders[i].ID < orders[j].ID
+		}
+		return orders[i].CreatedAt.Before(orders[j].CreatedAt)
+	})
+	return orders, nil
 }
 
 func tableBoardRefundAttention(order *model.Order, refundStatuses []string) bool {
@@ -222,8 +421,8 @@ func tableBoardRefundAttention(order *model.Order, refundStatuses []string) bool
 	return false
 }
 
-func tableBoardClearableException(session *model.TableSession, order *model.Order, now time.Time) bool {
-	if session == nil || session.Status != tableSessionLocked || order == nil {
+func tableBoardClearableException(session *model.TableSession, order *model.Order, now time.Time, hasCompletedOrder bool) bool {
+	if session == nil || session.Status != tableSessionLocked || order == nil || hasCompletedOrder {
 		return false
 	}
 	if order.Status == "closed" || order.Status == "cancelled" {
@@ -236,53 +435,111 @@ func tableBoardClearableException(session *model.TableSession, order *model.Orde
 }
 
 type tableBoardDerivationInput struct {
-	Session        *model.TableSession
-	CartItemCount  int
-	Order          *model.Order
-	OrderMismatch  bool
-	RefundStatuses []string
-	Now            time.Time
+	Session               *model.TableSession
+	CartItemCount         int
+	Order                 *model.Order
+	Orders                []model.Order
+	OrderMismatch         bool
+	RefundStatusesByOrder map[uint][]string
+	Now                   time.Time
 }
 
 func deriveTableBoardState(input tableBoardDerivationInput) (string, bool, []string) {
 	session := input.Session
 	order := input.Order
+	orders := input.Orders
+	if len(orders) == 0 && order != nil {
+		orders = []model.Order{*order}
+	}
 	now := input.Now
 	if now.IsZero() {
 		now = time.Now()
 	}
-	refundAttention := tableBoardRefundAttention(order, input.RefundStatuses)
-	manualPaymentReview := order != nil && orderRequiresManualPaymentReview(order)
+	refundAttention := false
+	manualPaymentReview := false
+	for i := range orders {
+		candidate := &orders[i]
+		if tableBoardRefundAttention(candidate, input.RefundStatusesByOrder[candidate.ID]) {
+			refundAttention = true
+		}
+		if orderRequiresManualPaymentReview(candidate) {
+			manualPaymentReview = true
+		}
+	}
+	if order != nil {
+		if tableBoardRefundAttention(order, input.RefundStatusesByOrder[order.ID]) {
+			refundAttention = true
+		}
+		if orderRequiresManualPaymentReview(order) {
+			manualPaymentReview = true
+		}
+	}
+	completed := latestCompletedTableOrder(orders, 0)
+	hasCompleted := completed != nil
+	priorCompleted := false
+	if order != nil {
+		priorCompleted = tableCycleHasCompletedOrder(orders, order.ID)
+	} else {
+		priorCompleted = hasCompleted
+	}
+	actionable := latestActionableTableOrder(orders, now)
+	// The checkout pointer is the current round. If it is actionable it wins
+	// over any older round; otherwise the latest actionable round is shown.
+	current := order
+	if current == nil || !tableOrderIsActionable(*current, now) {
+		if actionable != nil {
+			current = actionable
+		}
+	}
+	if current == nil && len(orders) > 0 {
+		current = &orders[len(orders)-1]
+	}
 
 	if session == nil {
-		if input.CartItemCount > 0 || order != nil {
-			return TableBoardStatusException, true, tableBoardActionsForOrder(order, false)
+		if input.CartItemCount > 0 || order != nil || len(orders) > 0 {
+			return TableBoardStatusException, true, tableBoardActionsForOrder(current, false)
 		}
 		return TableBoardStatusAvailable, false, []string{}
 	}
 
 	switch session.Status {
 	case tableSessionOpen:
-		if session.CheckoutOrderID != nil || order != nil || input.OrderMismatch {
-			return TableBoardStatusException, true, tableBoardActionsForOrder(order, false)
+		if session.CheckoutOrderID != nil || order != nil || len(orders) > 0 || input.OrderMismatch {
+			return TableBoardStatusException, true, tableBoardActionsForOrder(current, false)
 		}
 		if input.CartItemCount > 0 {
 			return TableBoardStatusOrdering, false, []string{TableBoardActionReleaseTable}
 		}
 		return TableBoardStatusAvailable, false, []string{}
 	case tableSessionDining:
-		if input.OrderMismatch || order == nil || order.Status != "completed" {
-			return TableBoardStatusException, true, tableBoardActionsForOrder(order, false)
+		if input.OrderMismatch || !hasCompleted {
+			return TableBoardStatusException, true, tableBoardActionsForOrder(current, false)
 		}
-		return TableBoardStatusDining, refundAttention || manualPaymentReview, []string{
+		if manualPaymentReview {
+			return TableBoardStatusException, true, tableBoardActionsForOrder(current, false)
+		}
+		if actionable != nil {
+			return deriveTableBoardActionableState(actionable, refundAttention, now)
+		}
+		if input.CartItemCount > 0 {
+			return TableBoardStatusOrdering, refundAttention, []string{
+				TableBoardActionReleaseTable, TableBoardActionViewOrder, TableBoardActionPrintReceipt,
+			}
+		}
+		return TableBoardStatusDining, refundAttention, []string{
 			TableBoardActionMarkLeft, TableBoardActionViewOrder, TableBoardActionPrintReceipt,
 		}
 	case tableSessionCleaning:
-		if input.OrderMismatch || (order != nil && order.Status != "completed" && order.Status != "closed" && order.Status != "cancelled") {
-			return TableBoardStatusException, true, tableBoardActionsForOrder(order, false)
+		if input.OrderMismatch || actionable != nil {
+			return TableBoardStatusException, true, tableBoardActionsForOrder(current, false)
+		}
+		for _, candidate := range orders {
+			if candidate.Status != "completed" && candidate.Status != "closed" && candidate.Status != "cancelled" && !isUnpaidCheckoutExpired(candidate, now) {
+				return TableBoardStatusException, true, tableBoardActionsForOrder(current, false)
+			}
 		}
 		actions := []string{TableBoardActionFinishCleaning}
-		if order != nil {
+		if current != nil {
 			actions = append(actions, TableBoardActionViewOrder, TableBoardActionPrintReceipt)
 		}
 		return TableBoardStatusCleaning, true, actions
@@ -291,48 +548,90 @@ func deriveTableBoardState(input tableBoardDerivationInput) (string, bool, []str
 			return TableBoardStatusException, true, []string{}
 		}
 		if manualPaymentReview {
-			return TableBoardStatusException, true, tableBoardActionsForOrder(order, tableBoardClearableException(session, order, now))
+			return TableBoardStatusException, true, tableBoardActionsForOrder(order, tableBoardClearableException(session, order, now, priorCompleted))
 		}
 		if order.RefundStatus == "full" && order.Status != "completed" {
+			if priorCompleted {
+				return TableBoardStatusDining, true, []string{
+					TableBoardActionMarkLeft, TableBoardActionViewOrder, TableBoardActionPrintReceipt,
+				}
+			}
 			return TableBoardStatusException, true, tableBoardActionsForOrder(order, true)
 		}
 		switch order.Status {
 		case "pending", "failed":
 			if isUnpaidCheckoutExpired(*order, now) {
+				if priorCompleted {
+					if input.CartItemCount > 0 {
+						return TableBoardStatusOrdering, false, []string{
+							TableBoardActionReleaseTable, TableBoardActionViewOrder, TableBoardActionPrintReceipt,
+						}
+					}
+					return TableBoardStatusDining, false, []string{
+						TableBoardActionMarkLeft, TableBoardActionViewOrder, TableBoardActionPrintReceipt,
+					}
+				}
 				return TableBoardStatusException, true, tableBoardActionsForOrder(order, true)
 			}
 			return TableBoardStatusAwaitingPayment, true, []string{TableBoardActionViewOrder, TableBoardActionPrintReceipt}
-		case "payment_confirming":
-			return TableBoardStatusAwaitingPaymentConfirmation, true, []string{
-				TableBoardActionConfirmPayment, TableBoardActionViewOrder, TableBoardActionPrintReceipt,
-			}
-		case "submitted", "received":
-			actions := []string{TableBoardActionAcceptOrder}
-			if order.TotalAmount > 0 && order.PaidAt == nil && order.Status == "submitted" {
-				actions = append(actions, TableBoardActionConfirmPayment)
-			}
-			actions = append(actions, TableBoardActionViewOrder, TableBoardActionPrintReceipt)
-			return TableBoardStatusAwaitingAcceptance, true, actions
-		case "accepted", "preparing":
-			actions := []string{}
-			if orderPaymentSatisfied(*order) {
-				actions = append(actions, TableBoardActionCompleteOrder)
-			} else {
-				actions = append(actions, TableBoardActionConfirmPayment)
-			}
-			actions = append(actions, TableBoardActionViewOrder, TableBoardActionPrintReceipt)
-			return TableBoardStatusPreparing, refundAttention, actions
+		case "payment_confirming", "submitted", "received", "accepted", "preparing", "paid":
+			return deriveTableBoardActionableState(order, refundAttention, now)
 		case "completed":
-			// Legacy sessions locked before dining existed, and sessions whose
-			// completion hook has not run yet, are dining rather than free.
+			if input.CartItemCount > 0 {
+				return TableBoardStatusOrdering, refundAttention, []string{
+					TableBoardActionReleaseTable, TableBoardActionViewOrder, TableBoardActionPrintReceipt,
+				}
+			}
 			return TableBoardStatusDining, refundAttention, []string{
 				TableBoardActionMarkLeft, TableBoardActionViewOrder, TableBoardActionPrintReceipt,
 			}
 		case "closed", "cancelled":
+			if priorCompleted {
+				if input.CartItemCount > 0 {
+					return TableBoardStatusOrdering, false, []string{
+						TableBoardActionReleaseTable, TableBoardActionViewOrder, TableBoardActionPrintReceipt,
+					}
+				}
+				return TableBoardStatusDining, false, []string{
+					TableBoardActionMarkLeft, TableBoardActionViewOrder, TableBoardActionPrintReceipt,
+				}
+			}
 			return TableBoardStatusException, true, tableBoardActionsForOrder(order, true)
 		default:
-			return TableBoardStatusException, true, tableBoardActionsForOrder(order, tableBoardClearableException(session, order, now))
+			return TableBoardStatusException, true, tableBoardActionsForOrder(order, tableBoardClearableException(session, order, now, priorCompleted))
 		}
+	default:
+		return TableBoardStatusException, true, tableBoardActionsForOrder(current, false)
+	}
+}
+
+func deriveTableBoardActionableState(order *model.Order, refundAttention bool, now time.Time) (string, bool, []string) {
+	switch order.Status {
+	case "pending", "failed":
+		if isUnpaidCheckoutExpired(*order, now) {
+			return TableBoardStatusException, true, tableBoardActionsForOrder(order, false)
+		}
+		return TableBoardStatusAwaitingPayment, true, []string{TableBoardActionViewOrder, TableBoardActionPrintReceipt}
+	case "payment_confirming":
+		return TableBoardStatusAwaitingPaymentConfirmation, true, []string{
+			TableBoardActionConfirmPayment, TableBoardActionViewOrder, TableBoardActionPrintReceipt,
+		}
+	case "submitted", "received", "paid":
+		actions := []string{TableBoardActionAcceptOrder}
+		if order.TotalAmount > 0 && order.PaidAt == nil && order.Status == "submitted" {
+			actions = append(actions, TableBoardActionConfirmPayment)
+		}
+		actions = append(actions, TableBoardActionViewOrder, TableBoardActionPrintReceipt)
+		return TableBoardStatusAwaitingAcceptance, true, actions
+	case "accepted", "preparing":
+		actions := []string{}
+		if orderPaymentSatisfied(*order) {
+			actions = append(actions, TableBoardActionCompleteOrder)
+		} else {
+			actions = append(actions, TableBoardActionConfirmPayment)
+		}
+		actions = append(actions, TableBoardActionViewOrder, TableBoardActionPrintReceipt)
+		return TableBoardStatusPreparing, refundAttention, actions
 	default:
 		return TableBoardStatusException, true, tableBoardActionsForOrder(order, false)
 	}
@@ -395,14 +694,10 @@ func (s *TableOrderingService) MerchantTableBoard(merchantID, storeID uint) (*Ta
 		}
 		sessionByNo := make(map[int]*model.TableSession, len(sessions))
 		sessionIDs := make([]uint, 0, len(sessions))
-		orderIDs := make([]uint, 0, len(sessions))
 		for i := range sessions {
 			session := &sessions[i]
 			sessionByNo[session.TableNo] = session
 			sessionIDs = append(sessionIDs, session.ID)
-			if session.CheckoutOrderID != nil {
-				orderIDs = append(orderIDs, *session.CheckoutOrderID)
-			}
 		}
 
 		cartItems := []model.TableCartItem{}
@@ -457,6 +752,39 @@ func (s *TableOrderingService) MerchantTableBoard(merchantID, storeID uint) (*Ta
 				lineAmount = product.Price * int64(item.Quantity)
 			}
 			aggregate.amount += lineAmount
+		}
+
+		// Load every round in each session's current occupancy cycle. The
+		// checkout pointer remains a legacy fallback for a detail row that
+		// predates cycle tracking.
+		detailsBySession := map[uint][]model.TableOrderDetail{}
+		orderIDs := []uint{}
+		seenOrderIDs := map[uint]bool{}
+		if len(sessions) > 0 && tx.Migrator().HasTable(&model.TableOrderDetail{}) {
+			conditions := make([]string, 0, len(sessions))
+			args := make([]interface{}, 0, len(sessions)*2)
+			for i := range sessions {
+				conditions = append(conditions, "(session_id = ? AND cycle_no = ?)")
+				args = append(args, sessions[i].ID, effectiveTableCycle(&sessions[i]))
+			}
+			var details []model.TableOrderDetail
+			if err := tx.Where(strings.Join(conditions, " OR "), args...).
+				Order("created_at ASC, id ASC").Find(&details).Error; err != nil {
+				return err
+			}
+			for _, detail := range details {
+				detailsBySession[detail.SessionID] = append(detailsBySession[detail.SessionID], detail)
+				if !seenOrderIDs[detail.OrderID] {
+					seenOrderIDs[detail.OrderID] = true
+					orderIDs = append(orderIDs, detail.OrderID)
+				}
+			}
+		}
+		for i := range sessions {
+			if sessions[i].CheckoutOrderID != nil && !seenOrderIDs[*sessions[i].CheckoutOrderID] {
+				seenOrderIDs[*sessions[i].CheckoutOrderID] = true
+				orderIDs = append(orderIDs, *sessions[i].CheckoutOrderID)
+			}
 		}
 
 		orders := []model.Order{}
@@ -519,27 +847,48 @@ func (s *TableOrderingService) MerchantTableBoard(merchantID, storeID uint) (*Ta
 
 			var order *model.Order
 			orderMismatch := false
-			if session != nil && session.CheckoutOrderID != nil {
-				candidate := orderByID[*session.CheckoutOrderID]
-				if candidate == nil || candidate.MerchantID == nil || *candidate.MerchantID != merchantID ||
-					candidate.StoreID == nil || *candidate.StoreID != storeID || candidate.OrderType != "store_order" {
-					orderMismatch = true
-				} else {
-					order = candidate
+			cycleOrders := []model.Order{}
+			if session != nil {
+				seenCycleOrders := map[uint]bool{}
+				for _, detail := range detailsBySession[session.ID] {
+					candidate := orderByID[detail.OrderID]
+					if candidate == nil || candidate.MerchantID == nil || *candidate.MerchantID != merchantID ||
+						candidate.StoreID == nil || *candidate.StoreID != storeID || candidate.OrderType != "store_order" {
+						orderMismatch = true
+						continue
+					}
+					if !seenCycleOrders[candidate.ID] {
+						seenCycleOrders[candidate.ID] = true
+						cycleOrders = append(cycleOrders, *candidate)
+					}
 				}
+				if session.CheckoutOrderID != nil {
+					candidate := orderByID[*session.CheckoutOrderID]
+					if candidate == nil || candidate.MerchantID == nil || *candidate.MerchantID != merchantID ||
+						candidate.StoreID == nil || *candidate.StoreID != storeID || candidate.OrderType != "store_order" {
+						orderMismatch = true
+					} else {
+						order = candidate
+						if !seenCycleOrders[candidate.ID] {
+							cycleOrders = append(cycleOrders, *candidate)
+						}
+					}
+				}
+				sort.SliceStable(cycleOrders, func(i, j int) bool {
+					if cycleOrders[i].CreatedAt.Equal(cycleOrders[j].CreatedAt) {
+						return cycleOrders[i].ID < cycleOrders[j].ID
+					}
+					return cycleOrders[i].CreatedAt.Before(cycleOrders[j].CreatedAt)
+				})
 			}
 			status, attention, actions := deriveTableBoardState(tableBoardDerivationInput{
-				Session:       session,
-				CartItemCount: cartCount,
-				Order:         order,
-				OrderMismatch: orderMismatch,
-				RefundStatuses: refundStatusesByOrder[func() uint {
-					if order == nil {
-						return 0
-					}
-					return order.ID
-				}()],
-				Now: now,
+				Session:               session,
+				CartItemCount:         cartCount,
+				Order:                 order,
+				Orders:                cycleOrders,
+				OrderMismatch:         orderMismatch,
+				RefundStatusesByOrder: refundStatusesByOrder,
+				Now:                   now,
 			})
 			if cartUnavailable && status == TableBoardStatusOrdering {
 				status = TableBoardStatusException
@@ -554,15 +903,39 @@ func (s *TableOrderingService) MerchantTableBoard(merchantID, storeID uint) (*Ta
 				counts["attention"]++
 			}
 
+			aggregate := aggregateTableBoardOrders(cycleOrders, now)
+			statusLabel := tableBoardStatusLabel(status)
+			if status == TableBoardStatusOrdering && aggregate.OrderCount > 0 {
+				statusLabel = "加菜中"
+			}
 			row := TableBoardTable{
-				TableNo:       tableNo,
-				TableLabel:    label,
-				Status:        status,
-				StatusLabel:   tableBoardStatusLabel(status),
-				Attention:     attention,
-				CartItemCount: cartCount,
-				CartAmount:    cartAmount,
-				Actions:       actions,
+				TableNo:        tableNo,
+				TableLabel:     label,
+				Status:         status,
+				StatusLabel:    statusLabel,
+				Attention:      attention,
+				CartItemCount:  cartCount,
+				CartAmount:     cartAmount,
+				OrderCount:     aggregate.OrderCount,
+				ItemCount:      aggregate.ItemCount,
+				ReceivedAmount: aggregate.ReceivedAmount,
+				PendingAmount:  aggregate.PendingAmount,
+				RefundedAmount: aggregate.RefundedAmount,
+				Orders:         []TableBoardOrderSummary{},
+				Actions:        actions,
+			}
+			if len(cycleOrders) > 0 {
+				row.TotalAmount = aggregate.ReceivedAmount
+			} else if status == TableBoardStatusOrdering || (status == TableBoardStatusException && cartCount > 0) {
+				row.ItemCount = cartCount
+				row.TotalAmount = cartAmount
+			}
+			for i := range cycleOrders {
+				summary := tableBoardOrderSummary(cycleOrders[i])
+				summary.Round = i + 1
+				summary.ReceivedAmount = tableOrderReceivedAmount(cycleOrders[i], now)
+				summary.PendingAmount = tableOrderPendingAmount(cycleOrders[i], now)
+				row.Orders = append(row.Orders, *summary)
 			}
 			if session != nil {
 				row.SessionStatus = session.Status
@@ -571,20 +944,45 @@ func (s *TableOrderingService) MerchantTableBoard(merchantID, storeID uint) (*Ta
 				statusSince := session.UpdatedAt
 				row.StatusSince = &statusSince
 			}
-			if order != nil {
-				row.Order = tableBoardOrderSummary(*order)
-				row.ItemCount = row.Order.ItemCount
-				row.TotalAmount = order.TotalAmount
-				occupiedSince := order.CreatedAt
-				row.OccupiedSince = &occupiedSince
-				if status != TableBoardStatusDining && status != TableBoardStatusCleaning {
-					statusSince := order.UpdatedAt
+			// Priority order for card actions: actionable checkout round,
+			// then any actionable round, then the latest completed round.
+			priorityOrder := order
+			if priorityOrder == nil || !tableOrderIsActionable(*priorityOrder, now) {
+				if actionable := latestActionableTableOrder(cycleOrders, now); actionable != nil {
+					priorityOrder = actionable
+				} else if completed := latestCompletedTableOrder(cycleOrders, 0); completed != nil && (priorityOrder == nil || session == nil || session.Status == tableSessionDining || session.Status == tableSessionCleaning) {
+					priorityOrder = completed
+				} else if priorityOrder == nil && len(cycleOrders) > 0 {
+					priorityOrder = &cycleOrders[len(cycleOrders)-1]
+				}
+			}
+			if priorityOrder != nil {
+				row.Order = tableBoardOrderSummary(*priorityOrder)
+				for i := range cycleOrders {
+					if cycleOrders[i].ID == priorityOrder.ID {
+						row.Order.Round = i + 1
+						break
+					}
+				}
+				row.Order.ReceivedAmount = tableOrderReceivedAmount(*priorityOrder, now)
+				row.Order.PendingAmount = tableOrderPendingAmount(*priorityOrder, now)
+				if status != TableBoardStatusDining && status != TableBoardStatusCleaning && status != TableBoardStatusOrdering {
+					statusSince := priorityOrder.UpdatedAt
 					row.StatusSince = &statusSince
 				}
-			} else if status == TableBoardStatusOrdering || (status == TableBoardStatusException && cartCount > 0) {
-				row.ItemCount = cartCount
-				row.TotalAmount = cartAmount
+			}
+			for i := range cycleOrders {
+				if !tableOrderIsValidForBoard(cycleOrders[i], now) {
+					continue
+				}
+				occupiedSince := cycleOrders[i].CreatedAt
+				row.OccupiedSince = &occupiedSince
+				break
+			}
+			if row.OccupiedSince == nil && cartCount > 0 {
 				row.OccupiedSince = cartSince
+			}
+			if status == TableBoardStatusOrdering && cartSince != nil {
 				row.StatusSince = cartSince
 			}
 			boardTables = append(boardTables, row)
@@ -652,21 +1050,95 @@ func (s *TableOrderingService) TransitionMerchantTableBoardAction(merchantID, st
 			order = &candidate
 		}
 
+		cycleOrders, err := loadTableCycleOrders(tx, &session)
+		if err != nil {
+			return err
+		}
+		for _, candidate := range cycleOrders {
+			if candidate.MerchantID == nil || *candidate.MerchantID != merchantID ||
+				candidate.StoreID == nil || *candidate.StoreID != storeID || candidate.OrderType != "store_order" {
+				return ErrTableBoardSessionInconsistent
+			}
+		}
+		var cartCount int64
+		if err := tx.Model(&model.TableCartItem{}).Where("session_id = ?", session.ID).Count(&cartCount).Error; err != nil {
+			return err
+		}
+		priorCompleted := false
+		if order != nil {
+			priorCompleted = tableCycleHasCompletedOrder(cycleOrders, order.ID)
+		} else {
+			priorCompleted = tableCycleHasCompletedOrder(cycleOrders, 0)
+		}
+
 		switch action {
 		case TableBoardActionMarkLeft:
 			derived, _, _ := deriveTableBoardState(tableBoardDerivationInput{
-				Session: &session, Order: order, Now: now,
+				Session: &session, CartItemCount: int(cartCount), Order: order, Orders: cycleOrders, Now: now,
 			})
 			if derived != TableBoardStatusDining {
 				return ErrTableBoardInvalidTransition
 			}
+			if err := tx.Where("session_id = ?", session.ID).Delete(&model.TableCartItem{}).Error; err != nil {
+				return err
+			}
+			query := tx.Model(&model.TableSession{}).
+				Where("id = ? AND status IN ?", session.ID, []string{tableSessionDining, tableSessionLocked})
+			if session.CheckoutOrderID == nil {
+				query = query.Where("checkout_order_id IS NULL")
+			} else {
+				query = query.Where("checkout_order_id = ?", *session.CheckoutOrderID)
+			}
+			result := query.Updates(map[string]interface{}{
+				"status":       tableSessionCleaning,
+				"cart_version": gorm.Expr("cart_version + 1"),
+				"updated_at":   now,
+			})
+			if result.Error != nil {
+				return result.Error
+			}
+			if result.RowsAffected != 1 {
+				return ErrTableBoardInvalidTransition
+			}
+			return nil
+		case TableBoardActionReleaseTable:
+			// Releasing an ordering/add-dishes cart never frees a dining
+			// table. It only discards the unsubmitted cart.
+			if session.Status == tableSessionOpen && session.CheckoutOrderID == nil && order == nil && len(cycleOrders) == 0 {
+				if err := tx.Where("session_id = ?", session.ID).Delete(&model.TableCartItem{}).Error; err != nil {
+					return err
+				}
+				result := tx.Model(&model.TableSession{}).
+					Where("id = ? AND status = ? AND checkout_order_id IS NULL", session.ID, tableSessionOpen).
+					Updates(map[string]interface{}{
+						"cart_version": gorm.Expr("cart_version + 1"),
+						"updated_at":   now,
+					})
+				if result.Error != nil {
+					return result.Error
+				}
+				if result.RowsAffected != 1 {
+					return ErrTableBoardInvalidTransition
+				}
+				return nil
+			}
+			derived, _, _ := deriveTableBoardState(tableBoardDerivationInput{
+				Session: &session, CartItemCount: int(cartCount), Order: order, Orders: cycleOrders, Now: now,
+			})
+			if derived != TableBoardStatusOrdering || cartCount == 0 || !tableCycleHasCompletedOrder(cycleOrders, 0) {
+				return ErrTableBoardInvalidTransition
+			}
+			if err := tx.Where("session_id = ?", session.ID).Delete(&model.TableCartItem{}).Error; err != nil {
+				return err
+			}
+			completed := latestCompletedTableOrder(cycleOrders, 0)
 			result := tx.Model(&model.TableSession{}).
-				Where("id = ? AND status IN ? AND checkout_order_id = ?", session.ID,
-					[]string{tableSessionDining, tableSessionLocked}, session.CheckoutOrderID).
+				Where("id = ? AND status IN ?", session.ID, []string{tableSessionDining, tableSessionLocked}).
 				Updates(map[string]interface{}{
-					"status":       tableSessionCleaning,
-					"cart_version": gorm.Expr("cart_version + 1"),
-					"updated_at":   now,
+					"status":            tableSessionDining,
+					"checkout_order_id": completed.ID,
+					"cart_version":      gorm.Expr("cart_version + 1"),
+					"updated_at":        now,
 				})
 			if result.Error != nil {
 				return result.Error
@@ -675,14 +1147,17 @@ func (s *TableOrderingService) TransitionMerchantTableBoardAction(merchantID, st
 				return ErrTableBoardInvalidTransition
 			}
 			return nil
-		case TableBoardActionFinishCleaning, TableBoardActionReleaseTable:
+		case TableBoardActionFinishCleaning:
 			clearable := false
-			if action == TableBoardActionReleaseTable {
-				clearable = session.Status == tableSessionOpen && session.CheckoutOrderID == nil && order == nil
-			} else if session.Status == tableSessionCleaning {
-				clearable = order == nil || order.Status == "completed" || order.Status == "closed" || order.Status == "cancelled"
+			if session.Status == tableSessionCleaning {
+				clearable = latestActionableTableOrder(cycleOrders, now) == nil
+				for _, candidate := range cycleOrders {
+					if candidate.Status != "completed" && candidate.Status != "closed" && candidate.Status != "cancelled" && !isUnpaidCheckoutExpired(candidate, now) {
+						clearable = false
+					}
+				}
 			} else {
-				clearable = tableBoardClearableException(&session, order, now)
+				clearable = tableBoardClearableException(&session, order, now, priorCompleted)
 			}
 			if !clearable {
 				return ErrTableBoardInvalidTransition
@@ -713,6 +1188,7 @@ func (s *TableOrderingService) TransitionMerchantTableBoardAction(merchantID, st
 				"status":            tableSessionOpen,
 				"checkout_order_id": gorm.Expr("NULL"),
 				"locked_at":         gorm.Expr("NULL"),
+				"cycle_no":          effectiveTableCycle(&session) + 1,
 				"cart_version":      gorm.Expr("cart_version + 1"),
 				"updated_at":        now,
 			})
@@ -744,6 +1220,11 @@ func markTableSessionDiningForCompletedOrderTx(tx *gorm.DB, order model.Order) e
 		}
 		return err
 	}
+	if tx.Migrator().HasTable(&model.TableCartItem{}) {
+		if err := tx.Where("session_id = ?", detail.SessionID).Delete(&model.TableCartItem{}).Error; err != nil {
+			return err
+		}
+	}
 	result := tx.Model(&model.TableSession{}).
 		Where("id = ? AND store_id = ? AND table_no = ? AND checkout_order_id = ? AND status = ?",
 			detail.SessionID, order.StoreID, detail.TableNo, order.ID, tableSessionLocked).
@@ -757,6 +1238,61 @@ func markTableSessionDiningForCompletedOrderTx(tx *gorm.DB, order model.Order) e
 	}
 	if result.RowsAffected > 1 {
 		return fmt.Errorf("table session dining transition affected %d rows", result.RowsAffected)
+	}
+	return nil
+}
+
+// normalizeTableSessionAfterOrderClosedTx returns a table to dining when an
+// add-dishes round is cancelled/closed but an earlier round in the same
+// occupancy already completed. Without a completed round the locked session
+// remains an exception for explicit staff release.
+func normalizeTableSessionAfterOrderClosedTx(tx *gorm.DB, order model.Order) error {
+	if !tx.Migrator().HasTable(&model.TableSession{}) || !tx.Migrator().HasTable(&model.TableOrderDetail{}) {
+		return nil
+	}
+	var detail model.TableOrderDetail
+	if err := tx.Where("order_id = ?", order.ID).First(&detail).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		return err
+	}
+	var session model.TableSession
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&session, detail.SessionID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		return err
+	}
+	if session.Status != tableSessionLocked || session.CheckoutOrderID == nil || *session.CheckoutOrderID != order.ID {
+		return nil
+	}
+	cycleOrders, err := loadTableCycleOrders(tx, &session)
+	if err != nil {
+		return err
+	}
+	completed := latestCompletedTableOrder(cycleOrders, order.ID)
+	if completed == nil {
+		return nil
+	}
+	if tx.Migrator().HasTable(&model.TableCartItem{}) {
+		if err := tx.Where("session_id = ?", session.ID).Delete(&model.TableCartItem{}).Error; err != nil {
+			return err
+		}
+	}
+	result := tx.Model(&model.TableSession{}).
+		Where("id = ? AND status = ? AND checkout_order_id = ?", session.ID, tableSessionLocked, order.ID).
+		Updates(map[string]interface{}{
+			"status":            tableSessionDining,
+			"checkout_order_id": completed.ID,
+			"cart_version":      gorm.Expr("cart_version + 1"),
+			"updated_at":        time.Now(),
+		})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected > 1 {
+		return fmt.Errorf("table session dining normalization affected %d rows", result.RowsAffected)
 	}
 	return nil
 }

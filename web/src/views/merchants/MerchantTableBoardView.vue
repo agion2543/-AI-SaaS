@@ -1,6 +1,6 @@
 <template>
   <div class="table-board-page">
-    <PageHeader description="按门店实时查看桌台占用与订单进度；出餐完成只进入就餐中，顾客离店并清台后才恢复空闲。">
+    <PageHeader description="按门店实时查看桌台占用与多轮订单进度；就餐中可继续加菜，顾客离店并清台后才恢复空闲。">
       <template #actions>
         <span class="sound-toggle-label">新待处理提示音</span>
         <el-switch
@@ -112,7 +112,7 @@
           type="button"
           class="table-card motion-stagger-item"
           :class="[
-            `tone-${tableBoardStatusMeta(table.status).tone}`,
+            `tone-${tableBoardStatusMeta(table.status, table).tone}`,
             {
               attention: table.attention,
               'is-new-attention': newAttentionTables.has(table.table_no),
@@ -120,25 +120,29 @@
             }
           ]"
           :style="{ '--motion-i': Math.min(index, 8) }"
-          :aria-label="`${table.table_label}，${table.status_label || tableBoardStatusMeta(table.status).label}`"
+          :aria-label="`${table.table_label}，${table.status_label || tableBoardStatusMeta(table.status, table).label}`"
           @click="openTable(table)"
         >
           <span v-if="newAttentionTables.has(table.table_no)" class="new-badge">新待处理</span>
           <span class="table-card-head">
             <strong>{{ table.table_label || `${table.table_no}号桌` }}</strong>
-            <span class="status-pill">{{ table.status_label || tableBoardStatusMeta(table.status).label }}</span>
+            <span class="status-pill">{{ table.status_label || tableBoardStatusMeta(table.status, table).label }}</span>
           </span>
-          <span class="table-next">{{ tableBoardStatusMeta(table.status).nextAction }}</span>
+          <span class="table-next">{{ tableBoardStatusMeta(table.status, table).nextAction }}</span>
           <span class="table-meta">
             <span>{{ formatTableBoardDuration(table.occupied_since, now) }}</span>
-            <span>{{ table.item_count || 0 }} 件</span>
-            <strong>{{ formatCents(table.total_amount || 0) }}</strong>
+            <span v-if="table.order_count">{{ table.order_count }} 单 · {{ table.item_count || 0 }} 件</span>
+            <span v-else>{{ table.item_count || 0 }} 件</span>
+            <strong>已收 {{ formatCents(table.received_amount ?? table.total_amount ?? 0) }}</strong>
+          </span>
+          <span v-if="table.pending_amount" class="table-pending">
+            待处理 {{ formatCents(table.pending_amount) }} · 未计入已收
           </span>
           <span v-if="table.order" class="table-order">
-            订单 {{ table.order.order_no }} · {{ table.order.payment_status_label }}
+            第{{ table.order.round || 1 }}轮 · {{ table.order.status_label }} · {{ table.order.payment_status_label }} · {{ table.order.order_no }}
           </span>
           <span v-else-if="table.cart_item_count" class="table-order">
-            购物车 {{ table.cart_item_count }} 件 · {{ formatCents(table.cart_amount || 0) }}
+            {{ table.order_count ? '加菜购物车' : '购物车' }} {{ table.cart_item_count }} 件 · {{ formatCents(table.cart_amount || 0) }}
           </span>
           <span v-else class="table-order muted">暂无关联订单</span>
         </button>
@@ -153,22 +157,48 @@
       @closed="closeDrawer"
     >
       <div v-if="selectedTable" class="drawer-content">
-        <section class="drawer-status" :class="`tone-${tableBoardStatusMeta(selectedTable.status).tone}`">
+        <section class="drawer-status" :class="`tone-${tableBoardStatusMeta(selectedTable.status, selectedTable).tone}`">
           <div>
             <span>当前状态</span>
             <strong>{{ selectedTable.status_label }}</strong>
-            <p>{{ tableBoardStatusMeta(selectedTable.status).nextAction }}</p>
+            <p>{{ tableBoardStatusMeta(selectedTable.status, selectedTable).nextAction }}</p>
           </div>
           <div class="drawer-duration">{{ formatTableBoardDuration(selectedTable.occupied_since, now) }}</div>
         </section>
 
         <section class="drawer-summary">
-          <div><span>商品件数</span><strong>{{ selectedTable.item_count || 0 }} 件</strong></div>
-          <div><span>桌台金额</span><strong>{{ formatCents(selectedTable.total_amount || 0) }}</strong></div>
-          <div v-if="selectedTable.cart_item_count"><span>购物车</span><strong>{{ selectedTable.cart_item_count }} 件 · {{ formatCents(selectedTable.cart_amount || 0) }}</strong></div>
+          <div><span>有效订单</span><strong>{{ selectedTable.order_count || 0 }} 单</strong></div>
+          <div><span>累计件数</span><strong>{{ selectedTable.item_count || 0 }} 件</strong></div>
+          <div><span>累计已收</span><strong>{{ formatCents(selectedTable.received_amount ?? selectedTable.total_amount ?? 0) }}</strong></div>
+          <div><span>待处理金额</span><strong>{{ formatCents(selectedTable.pending_amount || 0) }}</strong></div>
+          <div v-if="selectedTable.refunded_amount"><span>已记录退款</span><strong>-{{ formatCents(selectedTable.refunded_amount) }}</strong></div>
+          <div v-if="selectedTable.cart_item_count"><span>{{ selectedTable.order_count ? '加菜购物车' : '购物车' }}</span><strong>{{ selectedTable.cart_item_count }} 件 · {{ formatCents(selectedTable.cart_amount || 0) }}</strong></div>
         </section>
 
-        <template v-if="selectedTable.order">
+        <section v-if="selectedOrders.length" class="order-rounds" aria-label="本桌订单轮次">
+          <h3>本桌订单轮次</h3>
+          <button
+            v-for="roundOrder in selectedOrders"
+            :key="roundOrder.id"
+            type="button"
+            class="order-round"
+            :class="{ active: viewedOrder?.id === roundOrder.id, priority: priorityOrder?.id === roundOrder.id }"
+            @click="selectRound(roundOrder)"
+          >
+            <span>
+              <strong>第{{ roundOrder.round || 1 }}轮 · {{ roundOrder.status_label }}</strong>
+              <small>{{ roundOrder.payment_status_label }} · {{ roundOrder.item_count || 0 }} 件 · {{ formatDateTime(roundOrder.created_at) }}</small>
+              <small>{{ roundOrder.order_no }}</small>
+            </span>
+            <span class="round-amount">
+              <strong>{{ formatCents(roundOrder.total_amount || 0) }}</strong>
+              <small v-if="roundOrder.pending_amount">待处理 {{ formatCents(roundOrder.pending_amount) }}</small>
+              <small v-else-if="roundOrder.received_amount">已收 {{ formatCents(roundOrder.received_amount) }}</small>
+            </span>
+          </button>
+        </section>
+
+        <template v-if="viewedOrder">
           <div v-if="detailLoading" class="detail-state" role="status">正在加载订单详情…</div>
           <el-alert
             v-else-if="detailError"
@@ -179,14 +209,14 @@
             :description="detailError"
           >
             <template #default>
-              <el-button size="small" plain @click="loadOrderDetail(selectedTable.order.id)">重试</el-button>
+              <el-button size="small" plain @click="loadOrderDetail(viewedOrder.id)">重试</el-button>
             </template>
           </el-alert>
           <template v-else-if="orderDetail">
             <section class="order-meta">
               <div><span>订单号</span><strong>{{ orderDetail.order_no }}</strong></div>
-              <div><span>订单状态</span><strong>{{ selectedTable.order.status_label }}</strong></div>
-              <div><span>收款状态</span><strong>{{ selectedTable.order.payment_status_label }}</strong></div>
+              <div><span>订单状态</span><strong>第{{ viewedOrder.round || 1 }}轮 · {{ viewedOrder.status_label }}</strong></div>
+              <div><span>收款状态</span><strong>{{ viewedOrder.payment_status_label }}</strong></div>
               <div><span>下单时间</span><strong>{{ formatDateTime(orderDetail.created_at) }}</strong></div>
               <div><span>顾客备注</span><strong>{{ orderDetail.customer_note || '无特殊备注' }}</strong></div>
             </section>
@@ -265,18 +295,18 @@
             :disabled="!canWrite"
             :loading="actionSaving === 'release_table'"
             @click="runTableAction('release_table')"
-          >释放桌台并清空购物车</el-button>
+          >{{ selectedTable.order_count ? '清空加菜购物车（不释放桌台）' : '释放桌台并清空购物车' }}</el-button>
           <el-button
-            v-if="selectedTable.order"
+            v-if="viewedOrder"
             plain
             :loading="actionSaving === 'print_receipt'"
             @click="printReceipt"
-          >打印小票</el-button>
+          >打印第{{ viewedOrder.round || 1 }}轮小票</el-button>
           <el-button
-            v-if="selectedTable.order"
+            v-if="viewedOrder"
             plain
-            @click="router.push(`/merchant/orders/${selectedTable.order.id}`)"
-          >打开完整订单详情</el-button>
+            @click="router.push(`/merchant/orders/${viewedOrder.id}`)"
+          >打开第{{ viewedOrder.round || 1 }}轮完整详情</el-button>
         </section>
         <p v-if="selectedTable.status === 'awaiting_payment_confirmation'" class="drawer-note">
           顾客标记付款只代表通知门店核对，不代表平台已验证到账。请先在门店自己的收款账户核实实际到账。
@@ -310,6 +340,8 @@ import {
   findNewTableBoardAttention,
   formatTableBoardDuration,
   tableBoardCounts,
+  tableBoardOrders,
+  tableBoardPriorityOrder,
   tableBoardStatusMeta
 } from '../../utils/tableBoard'
 
@@ -328,6 +360,7 @@ const documentHidden = ref(false)
 const soundEnabled = ref(false)
 const newAttentionTables = ref(new Set())
 const selectedTableNo = ref(null)
+const selectedOrderId = ref(null)
 const drawerVisible = ref(false)
 const orderDetail = ref(null)
 const detailLoading = ref(false)
@@ -343,6 +376,9 @@ const counts = computed(() => tableBoardCounts(board.value.tables || []))
 const visibleTables = computed(() => filterTableBoardTables(board.value.tables || [], activeFilter.value))
 const activeFilterLabel = computed(() => TABLE_BOARD_STATUSES.find((item) => item.value === activeFilter.value)?.label || '')
 const selectedTable = computed(() => (board.value.tables || []).find((table) => table.table_no === selectedTableNo.value) || null)
+const selectedOrders = computed(() => tableBoardOrders(selectedTable.value))
+const priorityOrder = computed(() => tableBoardPriorityOrder(selectedTable.value))
+const viewedOrder = computed(() => selectedOrders.value.find((order) => order.id === selectedOrderId.value) || priorityOrder.value)
 const canWrite = computed(() => merchantSubscriptionAccessState(merchant.value) !== 'expired')
 const lastUpdatedText = computed(() => board.value.generated_at ? formatDateTime(board.value.generated_at) : '')
 
@@ -459,18 +495,20 @@ const handleStoreChange = async () => {
   newAttentionTables.value = new Set()
   drawerVisible.value = false
   selectedTableNo.value = null
+  selectedOrderId.value = null
   await loadBoard({ initial: true })
 }
 
 const openTable = async (table) => {
   selectedTableNo.value = table.table_no
+  selectedOrderId.value = tableBoardPriorityOrder(table)?.id || null
   drawerVisible.value = true
   const nextNew = new Set(newAttentionTables.value)
   nextNew.delete(table.table_no)
   newAttentionTables.value = nextNew
   orderDetail.value = null
   detailError.value = ''
-  if (table.order?.id) await loadOrderDetail(table.order.id)
+  if (selectedOrderId.value) await loadOrderDetail(selectedOrderId.value)
 }
 
 const loadOrderDetail = async (orderId) => {
@@ -486,8 +524,16 @@ const loadOrderDetail = async (orderId) => {
   }
 }
 
+const selectRound = async (roundOrder) => {
+  if (!roundOrder?.id || selectedOrderId.value === roundOrder.id) return
+  selectedOrderId.value = roundOrder.id
+  orderDetail.value = null
+  await loadOrderDetail(roundOrder.id)
+}
+
 const closeDrawer = () => {
   selectedTableNo.value = null
+  selectedOrderId.value = null
   orderDetail.value = null
   detailError.value = ''
 }
@@ -495,18 +541,19 @@ const closeDrawer = () => {
 const hasAction = (action) => (selectedTable.value?.actions || []).includes(action)
 
 const refreshAfterAction = async () => {
-  const tableNo = selectedTableNo.value
   await loadBoard()
-  if (tableNo && selectedTable.value?.order?.id) await loadOrderDetail(selectedTable.value.order.id)
+  if (priorityOrder.value?.id) selectedOrderId.value = priorityOrder.value.id
+  if (viewedOrder.value?.id) await loadOrderDetail(viewedOrder.value.id)
 }
 
 const runOrderAction = async (action) => {
   const table = selectedTable.value
-  if (!table?.order?.id || actionSaving.value) return
+  const order = priorityOrder.value
+  if (!table || !order?.id || actionSaving.value) return
   if (action === 'confirm_payment') {
     try {
       await ElMessageBox.confirm(
-        `请先在门店自己的收款账户核对 ${formatCents(table.order.total_amount)} 已实际到账。顾客标记付款不代表平台已验证到账。`,
+        `请先在门店自己的收款账户核对第${order.round || 1}轮 ${formatCents(order.total_amount)} 已实际到账。顾客标记付款不代表平台已验证到账。`,
         '确认收款核对',
         { type: 'warning', confirmButtonText: '已核对到账', cancelButtonText: '取消' }
       )
@@ -516,9 +563,9 @@ const runOrderAction = async (action) => {
   }
   actionSaving.value = action
   try {
-    if (action === 'confirm_payment') await confirmMerchantOrderPayment(table.order.id)
-    if (action === 'accept_order') await acceptMerchantOrder(table.order.id)
-    if (action === 'complete_order') await completeMerchantOrder(table.order.id)
+    if (action === 'confirm_payment') await confirmMerchantOrderPayment(order.id)
+    if (action === 'accept_order') await acceptMerchantOrder(order.id)
+    if (action === 'complete_order') await completeMerchantOrder(order.id)
     ElMessage.success({
       confirm_payment: '收款已确认',
       accept_order: '订单已接单',
@@ -539,9 +586,11 @@ const runTableAction = async (action) => {
   if (action === 'release_table') {
     try {
       await ElMessageBox.confirm(
-        '释放后会清空本桌共享购物车。若顾客仍在点单，购物车内容将丢失。请确认本桌已无人点单。',
-        '释放点单桌台',
-        { type: 'warning', confirmButtonText: '确认释放', cancelButtonText: '取消' }
+        table.order_count
+          ? '只会清空尚未提交的加菜购物车，不会释放正在就餐的桌台，也不会删除已完成订单。'
+          : '释放后会清空本桌共享购物车。若顾客仍在点单，购物车内容将丢失。请确认本桌已无人点单。',
+        table.order_count ? '清空加菜购物车' : '释放点单桌台',
+        { type: 'warning', confirmButtonText: table.order_count ? '确认清空' : '确认释放', cancelButtonText: '取消' }
       )
     } catch {
       return
@@ -562,8 +611,9 @@ const runTableAction = async (action) => {
   try {
     const response = await transitionMerchantTableBoardAction(selectedStoreId.value, table.table_no, action)
     applyBoard(response.data || { tables: [] })
-    ElMessage.success(action === 'mark_left' ? '已标记顾客离店，桌台待清台' : action === 'release_table' ? '桌台已释放，购物车已清空' : '清台完成，桌台已恢复空闲')
-    if (selectedTable.value?.order?.id) await loadOrderDetail(selectedTable.value.order.id)
+    ElMessage.success(action === 'mark_left' ? '已标记顾客离店，桌台待清台' : action === 'release_table' ? (table.order_count ? '加菜购物车已清空，桌台仍在就餐中' : '桌台已释放，购物车已清空') : '清台完成，桌台已恢复空闲')
+    if (priorityOrder.value?.id) selectedOrderId.value = priorityOrder.value.id
+    if (viewedOrder.value?.id) await loadOrderDetail(viewedOrder.value.id)
     else orderDetail.value = null
   } catch (error) {
     ElMessage.error(errorMessage(error, '桌台操作失败，请刷新后重试。'))
@@ -574,10 +624,10 @@ const runTableAction = async (action) => {
 }
 
 const printReceipt = async () => {
-  if (!selectedTable.value?.order?.id || actionSaving.value) return
+  if (!viewedOrder.value?.id || actionSaving.value) return
   actionSaving.value = 'print_receipt'
   try {
-    if (!orderDetail.value) await loadOrderDetail(selectedTable.value.order.id)
+    if (!orderDetail.value || orderDetail.value.id !== viewedOrder.value.id) await loadOrderDetail(viewedOrder.value.id)
     if (!orderDetail.value || !printStoreOrderReceipt(orderDetail.value)) {
       ElMessage.warning('打印窗口被浏览器拦截，请允许弹窗后重试。')
     }
@@ -648,6 +698,7 @@ onBeforeUnmount(() => {
 .table-next { min-height: 40px; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .table-meta { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
 .table-meta strong { margin-left: auto; color: var(--text); font-size: 16px; }
+.table-pending { color: #b45309; font-size: 12px; font-weight: 700; }
 .table-order { overflow: hidden; color: #475569; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .table-order.muted { color: #94a3b8; }
 .tone-available .status-pill { background: #ecfdf5; color: #047857; }
@@ -677,8 +728,14 @@ onBeforeUnmount(() => {
 .drawer-summary div { padding: 12px; border-radius: 12px; background: #f8fafc; }
 .drawer-summary span, .order-meta span { display: block; color: var(--muted); font-size: 12px; }
 .drawer-summary strong, .order-meta strong { display: block; margin-top: 4px; overflow-wrap: anywhere; }
+.order-rounds { display: flex; flex-direction: column; gap: 8px; }
+.order-round { display: flex; justify-content: space-between; gap: 14px; width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: #fff; color: var(--text); text-align: left; cursor: pointer; }
+.order-round.active { border-color: var(--brand); background: #eff6ff; }
+.order-round.priority { box-shadow: inset 3px 0 0 #f59e0b; }
+.order-round small { display: block; margin-top: 3px; color: var(--muted); line-height: 1.45; overflow-wrap: anywhere; }
+.round-amount { flex: none; text-align: right; }
 .order-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.order-items h3, .order-logs h3 { margin: 0 0 10px; font-size: 15px; }
+.order-rounds h3, .order-items h3, .order-logs h3 { margin: 0 0 10px; font-size: 15px; }
 .order-item, .order-total { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid #eef2f7; }
 .order-item span { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
 .order-total { border-bottom: 0; font-weight: 700; }

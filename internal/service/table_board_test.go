@@ -99,7 +99,7 @@ func createTableBoardOrder(t *testing.T, fixture tableOrderingFixture, tableNo i
 	}
 	label := fmt.Sprintf("%d号桌", tableNo)
 	if err := fixture.db.Create(&model.TableOrderDetail{
-		OrderID: order.ID, SessionID: session.ID, TableNo: tableNo, TableLabelSnapshot: &label,
+		OrderID: order.ID, SessionID: session.ID, TableNo: tableNo, TableLabelSnapshot: &label, CycleNo: effectiveTableCycle(&session),
 	}).Error; err != nil {
 		t.Fatalf("create table order detail: %v", err)
 	}
@@ -132,10 +132,11 @@ func TestMerchantTableBoardAggregationTenantIsolationAndPrivacy(t *testing.T) {
 	if board.Tables[0].Status != TableBoardStatusOrdering || board.Tables[0].CartItemCount != 2 || board.Tables[0].CartAmount != 500 {
 		t.Fatalf("ordering table mismatch: %+v", board.Tables[0])
 	}
-	if board.Tables[1].Status != TableBoardStatusAwaitingPaymentConfirmation || board.Tables[1].Order == nil || board.Tables[1].Order.ItemCount != 2 {
+	if board.Tables[1].Status != TableBoardStatusAwaitingPaymentConfirmation || board.Tables[1].Order == nil || board.Tables[1].Order.ItemCount != 2 ||
+		board.Tables[1].ReceivedAmount != 0 || board.Tables[1].PendingAmount != 500 || board.Tables[1].TotalAmount != 0 {
 		t.Fatalf("payment confirmation table mismatch: %+v", board.Tables[1])
 	}
-	if board.Tables[2].Status != TableBoardStatusPreparing || board.Tables[2].TotalAmount != 500 {
+	if board.Tables[2].Status != TableBoardStatusPreparing || board.Tables[2].TotalAmount != 500 || board.Tables[2].ReceivedAmount != 500 || board.Tables[2].PendingAmount != 0 {
 		t.Fatalf("preparing table mismatch: %+v", board.Tables[2])
 	}
 	if board.Tables[3].Status != TableBoardStatusAvailable {
@@ -187,10 +188,19 @@ func TestCompletedTableOrderStaysDiningUntilStaffClears(t *testing.T) {
 	if err != nil || board.Tables[0].Status != TableBoardStatusDining {
 		t.Fatalf("board after completion=%+v err=%v", board, err)
 	}
-	if _, err := fixture.service.UpdateCartItem(fixture.sessionID, fixture.tableCode, dto.UpdateTableCartItemRequest{
+	snapshot, err := fixture.service.UpdateCartItem(fixture.sessionID, fixture.tableCode, dto.UpdateTableCartItemRequest{
 		ProductID: fixture.product.ID, Action: "add", Quantity: 1,
-	}); err == nil || !strings.Contains(err.Error(), "正在就餐") {
-		t.Fatalf("dining table cart should stay locked, err=%v", err)
+	})
+	if err != nil || !snapshot.AddDishes || snapshot.Locked || len(snapshot.Items) != 1 {
+		t.Fatalf("dining table should open an add-dishes cart: snapshot=%+v err=%v", snapshot, err)
+	}
+	board, err = fixture.service.MerchantTableBoard(fixture.merchant.ID, fixture.store.ID)
+	if err != nil || board.Tables[0].Status != TableBoardStatusOrdering || board.Tables[0].StatusLabel != "加菜中" {
+		t.Fatalf("add-dishes cart board=%+v err=%v", board, err)
+	}
+	board, err = fixture.service.TransitionMerchantTableBoardAction(fixture.merchant.ID, fixture.store.ID, 1, TableBoardActionReleaseTable)
+	if err != nil || board.Tables[0].Status != TableBoardStatusDining || board.Tables[0].CartItemCount != 0 {
+		t.Fatalf("releasing add-dishes cart must keep dining: board=%+v err=%v", board, err)
 	}
 	if _, err := fixture.service.TransitionMerchantTableBoardAction(fixture.merchant.ID, fixture.store.ID, 1, TableBoardActionFinishCleaning); !errors.Is(err, ErrTableBoardInvalidTransition) {
 		t.Fatalf("finish cleaning before mark-left error=%v", err)

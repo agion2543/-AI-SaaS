@@ -22,8 +22,10 @@ type StoreTable struct {
 }
 
 // TableSession is the shared, server-authoritative cart for one active table.
-// It is locked at checkout and remains locked until the linked order is closed
-// or completed, preventing another phone from creating a duplicate payment.
+// Checkout locks the current round. A completed round leaves the table in
+// dining, where the same session may collect a new add-dishes cart; cleaning
+// completion advances CycleNo so historical rounds never pollute the next
+// party's table-board totals.
 type TableSession struct {
 	BaseModel
 	StoreID         uint       `gorm:"not null;uniqueIndex:idx_table_sessions_store_no" json:"store_id"`
@@ -32,6 +34,7 @@ type TableSession struct {
 	CartVersion     uint64     `gorm:"not null;default:0" json:"cart_version"`
 	CheckoutOrderID *uint      `gorm:"index" json:"-"`
 	LockedAt        *time.Time `json:"locked_at,omitempty"`
+	CycleNo         uint64     `gorm:"not null;default:1" json:"-"`
 }
 
 // TableCartItem stores only product identity and quantity. Price and product
@@ -43,12 +46,15 @@ type TableCartItem struct {
 	Quantity  int  `gorm:"not null" json:"quantity"`
 }
 
-// TableOrderDetail preserves the stable table number and its checkout-time label
-// without mutating the immutable orders-table schema baseline.
+// TableOrderDetail preserves the stable table number, checkout-time label and
+// occupancy cycle without mutating the immutable orders-table schema baseline.
+// CycleNo 0 is reserved for historical rows that predate cycle tracking and
+// are not the session's current checkout round.
 type TableOrderDetail struct {
 	BaseModel
 	OrderID            uint    `gorm:"not null;uniqueIndex" json:"order_id"`
 	SessionID          uint    `gorm:"not null;index" json:"session_id"`
 	TableNo            int     `gorm:"not null" json:"table_no"`
 	TableLabelSnapshot *string `gorm:"size:64" json:"table_label_snapshot,omitempty"`
+	CycleNo            uint64  `gorm:"not null;default:0" json:"-"`
 }

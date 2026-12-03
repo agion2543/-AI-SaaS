@@ -24,11 +24,62 @@ const STATUS_META = {
   exception: { label: '异常', tone: 'exception', nextAction: '查看订单并处理异常，确认后释放桌台' }
 }
 
-export const tableBoardStatusMeta = (status) => STATUS_META[status] || {
-  label: '异常',
-  tone: 'exception',
-  nextAction: '状态无法识别，请查看订单并联系门店处理'
+export const tableBoardStatusMeta = (status, table = null) => {
+  const meta = STATUS_META[status]
+  if (!meta) {
+    return {
+      label: '异常',
+      tone: 'exception',
+      nextAction: '状态无法识别，请查看订单并联系门店处理'
+    }
+  }
+  if (status === 'ordering' && Number(table?.order_count || 0) > 0) {
+    return {
+      ...meta,
+      label: table?.status_label || '加菜中',
+      nextAction: '顾客正在就餐中加菜，等待提交新的加菜订单'
+    }
+  }
+  if (status === 'dining' && Number(table?.order_count || 0) > 1) {
+    return { ...meta, nextAction: '多轮订单已完成；顾客可继续加菜，离店后标记待清台' }
+  }
+  return meta
 }
+
+export const tableBoardOrders = (table) => {
+  const orders = Array.isArray(table?.orders) && table.orders.length
+    ? table.orders
+    : (table?.order ? [table.order] : [])
+  return [...orders].sort((a, b) => {
+    const roundDelta = Number(a?.round || 0) - Number(b?.round || 0)
+    if (roundDelta) return roundDelta
+    return new Date(a?.created_at || 0) - new Date(b?.created_at || 0)
+  })
+}
+
+const ACTIONABLE_ORDER_STATUSES = new Set([
+  'pending', 'failed', 'payment_confirming', 'submitted', 'received', 'paid', 'accepted', 'preparing'
+])
+
+export const tableBoardPriorityOrder = (table) => {
+  const orders = tableBoardOrders(table)
+  if (table?.order && ACTIONABLE_ORDER_STATUSES.has(table.order.status)) return table.order
+  const actionable = [...orders].reverse().find((order) => ACTIONABLE_ORDER_STATUSES.has(order?.status))
+  if (actionable) return actionable
+  if (table?.order) return table.order
+  return [...orders].reverse().find((order) => order?.status === 'completed') || orders[orders.length - 1] || null
+}
+
+export const tableBoardSummary = (table) => ({
+  orderCount: Number(table?.order_count || 0),
+  itemCount: Number(table?.item_count || 0),
+  receivedAmount: Number(table?.received_amount ?? table?.total_amount ?? 0),
+  pendingAmount: Number(table?.pending_amount || 0),
+  refundedAmount: Number(table?.refunded_amount || 0),
+  cartItemCount: Number(table?.cart_item_count || 0),
+  cartAmount: Number(table?.cart_amount || 0),
+  isAddDishes: table?.status === 'ordering' && Number(table?.order_count || 0) > 0
+})
 
 export const filterTableBoardTables = (tables = [], filter = 'all') => {
   const rows = Array.isArray(tables) ? tables : []
@@ -72,7 +123,9 @@ export const tableBoardAttentionKey = (table) => {
     table.order?.id || '',
     table.order?.status || '',
     table.order?.payment_status || '',
-    table.order?.refund_status || ''
+    table.order?.refund_status || '',
+    table.order_count || 0,
+    table.pending_amount || 0
   ].join(':')
 }
 
@@ -87,13 +140,16 @@ export const findNewTableBoardAttention = (previousTables = [], nextTables = [])
     })
 }
 
-export const tableBoardActionLabel = (action) => ({
-  view_order: '查看订单',
-  confirm_payment: '核对收款',
-  accept_order: '接单',
-  complete_order: '出餐完成',
-  print_receipt: '打印小票',
-  mark_left: '顾客已离店',
-  finish_cleaning: '清台完成',
-  release_table: '释放桌台'
-}[action] || '处理')
+export const tableBoardActionLabel = (action, table = null) => {
+  if (action === 'release_table' && Number(table?.order_count || 0) > 0) return '清空加菜购物车'
+  return {
+    view_order: '查看订单',
+    confirm_payment: '核对收款',
+    accept_order: '接单',
+    complete_order: '出餐完成',
+    print_receipt: '打印小票',
+    mark_left: '顾客已离店',
+    finish_cleaning: '清台完成',
+    release_table: '释放桌台'
+  }[action] || '处理'
+}
