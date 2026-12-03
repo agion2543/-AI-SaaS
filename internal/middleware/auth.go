@@ -15,17 +15,18 @@ import (
 )
 
 var expiredMerchantReadOnlyRoutes = map[string]struct{}{
-	"/leads":                    {},
-	"/leads/stats":              {},
-	"/payment-config":           {},
-	"/stores":                   {},
-	"/stores/:storeId/products": {},
-	"/orders":                   {},
-	"/orders/:id":               {},
-	"/refunds":                  {},
-	"/settlements":              {},
-	"/promotions":               {},
-	"/group-buy-links":          {},
+	"/leads":                       {},
+	"/leads/stats":                 {},
+	"/payment-config":              {},
+	"/stores":                      {},
+	"/stores/:storeId/products":    {},
+	"/store-tables/:storeId/board": {},
+	"/orders":                      {},
+	"/orders/:id":                  {},
+	"/refunds":                     {},
+	"/settlements":                 {},
+	"/promotions":                  {},
+	"/group-buy-links":             {},
 }
 
 func Auth(cfg *config.Config, requiredRole string, db *gorm.DB) gin.HandlerFunc {

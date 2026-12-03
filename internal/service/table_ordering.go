@@ -281,7 +281,7 @@ func (s *TableOrderingService) UpdateCartItem(sessionID uint, tableCode string, 
 			return err
 		}
 		if session.Status != tableSessionOpen {
-			return errors.New("本桌已有顾客发起结算，购物车已锁定，不能继续加购")
+			return errors.New(tableSessionLockedMessage(session.Status))
 		}
 		if err := s.removeUnavailableCartItems(tx, &session); err != nil {
 			return err
@@ -372,7 +372,7 @@ func (s *TableOrderingService) ClearCart(sessionID uint, tableCode string) (*Tab
 			return err
 		}
 		if session.Status != tableSessionOpen {
-			return errors.New("本桌已有顾客发起结算，购物车已锁定，不能清空")
+			return errors.New(tableSessionLockedMessage(session.Status))
 		}
 		if err := tx.Where("session_id = ?", session.ID).Delete(&model.TableCartItem{}).Error; err != nil {
 			return err
@@ -641,37 +641,49 @@ func (s *TableOrderingService) reopenTableSessionIfOrderEnded(tx *gorm.DB, sessi
 		return nil
 	}
 	if session.CheckoutOrderID == nil {
+		if session.Status == tableSessionCleaning {
+			return nil
+		}
 		return errors.New("桌位会话结算状态异常，请联系门店处理")
 	}
 	var order model.Order
 	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, *session.CheckoutOrderID).Error; err != nil {
 		return err
 	}
-	ended := order.Status == "closed" || order.Status == "completed"
-	if !ended && isUnpaidCheckoutExpired(order, time.Now()) {
+	// A completed order means the food has been served, not that the guests
+	// have left. Normalize legacy locked sessions to dining and keep the
+	// table occupied until staff mark the guests as left and finish cleaning.
+	if session.Status == tableSessionLocked && order.Status == "completed" {
+		session.Status = tableSessionDining
+		session.CartVersion++
+		return tx.Model(session).Updates(map[string]interface{}{
+			"status":       tableSessionDining,
+			"cart_version": session.CartVersion,
+			"updated_at":   time.Now(),
+		}).Error
+	}
+	if isUnpaidCheckoutExpired(order, time.Now()) {
 		order.Status = "closed"
 		order.OperationLogs = s.orders.appendOrderLog(order.OperationLogs, "checkout_expired", "未付款订单超过30分钟有效期，系统已关闭")
 		if err := tx.Model(&model.Order{}).Where("id = ? AND paid_at IS NULL AND status IN ?", order.ID, []string{"pending", "failed"}).Updates(map[string]interface{}{"status": order.Status, "operation_logs": order.OperationLogs}).Error; err != nil {
 			return err
 		}
-		ended = true
 	}
-	if !ended {
-		return nil
+	// Closed/cancelled/expired orders remain visible as an exception on the
+	// merchant table board. Staff must release the table explicitly so a
+	// cancelled or timed-out table is never silently reported as available.
+	return nil
+}
+
+func tableSessionLockedMessage(status string) string {
+	switch status {
+	case tableSessionDining:
+		return "本桌顾客正在就餐，不能继续点单；如需加菜请联系门店"
+	case tableSessionCleaning:
+		return "本桌待清台，暂不能点单；请等待门店清理完成"
+	default:
+		return "本桌已有顾客发起结算，购物车已锁定，不能继续加购"
 	}
-	if err := tx.Where("session_id = ?", session.ID).Delete(&model.TableCartItem{}).Error; err != nil {
-		return err
-	}
-	session.Status = tableSessionOpen
-	session.CheckoutOrderID = nil
-	session.LockedAt = nil
-	session.CartVersion++
-	return tx.Model(session).Updates(map[string]interface{}{
-		"status":            tableSessionOpen,
-		"checkout_order_id": nil,
-		"locked_at":         nil,
-		"cart_version":      session.CartVersion,
-	}).Error
 }
 
 func (s *TableOrderingService) removeUnavailableCartItems(tx *gorm.DB, session *model.TableSession) error {

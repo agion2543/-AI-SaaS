@@ -262,7 +262,7 @@ func TestTableOrderingMerchantQRReportRemainsUnconfirmedAndCannotRetryPlatformPa
 	}
 }
 
-func TestTableOrderingExpiredUnpaidCheckoutReopensSession(t *testing.T) {
+func TestTableOrderingExpiredUnpaidCheckoutStaysExceptionUntilStaffReleases(t *testing.T) {
 	fixture := newTableOrderingFixture(t)
 	if _, err := fixture.service.UpdateCartItem(fixture.sessionID, fixture.tableCode, dto.UpdateTableCartItemRequest{
 		ProductID: fixture.product.ID, Action: "add", Quantity: 1,
@@ -281,8 +281,8 @@ func TestTableOrderingExpiredUnpaidCheckoutReopensSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("refresh expired shared session: %v", err)
 	}
-	if snapshot.Locked || snapshot.Status != tableSessionOpen || len(snapshot.Items) != 0 || snapshot.CheckoutOrderNo != "" {
-		t.Fatalf("expired checkout did not reopen and clear the shared session: %+v", snapshot)
+	if !snapshot.Locked || snapshot.Status != tableSessionLocked || len(snapshot.Items) != 1 || snapshot.CheckoutOrderNo != order.OrderNo {
+		t.Fatalf("expired checkout should stay locked as a board exception: %+v", snapshot)
 	}
 	var closedOrder model.Order
 	if err := fixture.db.First(&closedOrder, order.ID).Error; err != nil {
@@ -295,8 +295,22 @@ func TestTableOrderingExpiredUnpaidCheckoutReopensSession(t *testing.T) {
 	if err := fixture.db.First(&session, fixture.sessionID).Error; err != nil {
 		t.Fatal(err)
 	}
+	if session.Status != tableSessionLocked || session.CheckoutOrderID == nil || *session.CheckoutOrderID != order.ID {
+		t.Fatalf("expired session should retain exception occupancy: %+v", session)
+	}
+	board, err := fixture.service.MerchantTableBoard(fixture.merchant.ID, fixture.store.ID)
+	if err != nil || board.Tables[0].Status != TableBoardStatusException {
+		t.Fatalf("expired table board=%+v err=%v", board, err)
+	}
+	board, err = fixture.service.TransitionMerchantTableBoardAction(fixture.merchant.ID, fixture.store.ID, 1, TableBoardActionFinishCleaning)
+	if err != nil || board.Tables[0].Status != TableBoardStatusAvailable {
+		t.Fatalf("staff release expired table board=%+v err=%v", board, err)
+	}
+	if err := fixture.db.First(&session, fixture.sessionID).Error; err != nil {
+		t.Fatal(err)
+	}
 	if session.Status != tableSessionOpen || session.CheckoutOrderID != nil {
-		t.Fatalf("session lock was not cleared after expiry: %+v", session)
+		t.Fatalf("session lock was not cleared after staff release: %+v", session)
 	}
 }
 

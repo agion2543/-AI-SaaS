@@ -63,6 +63,7 @@ const ShareSettingsView = () => import('../views/merchants/share/ShareSettingsVi
 const ShareReviewView = () => import('../views/merchants/share/ShareReviewView.vue')
 const MerchantStoresView = () => import('../views/merchants/MerchantStoresView.vue')
 const MerchantStoreProductsView = () => import('../views/merchants/MerchantStoreProductsView.vue')
+const MerchantTableBoardView = () => import('../views/merchants/MerchantTableBoardView.vue')
 const MerchantOrdersView = () => import('../views/merchants/MerchantOrdersView.vue')
 const MerchantOrderDetailView = () => import('../views/merchants/MerchantOrderDetailView.vue')
 const MerchantFinanceView = () => import('../views/merchants/MerchantFinanceView.vue')
@@ -147,6 +148,7 @@ const routes = [
           { path: 'subscription', component: MerchantSubscriptionView, meta: { requiresMerchantAuth: true, allowExpiredSubscription: true } },
           { path: 'profile', component: MerchantProfileView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
           { path: 'stores', component: MerchantStoresView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
+          { path: 'table-board', component: MerchantTableBoardView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, title: '桌台看板' } },
           { path: 'orders', component: MerchantOrdersView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
           { path: 'orders/:id', component: MerchantOrderDetailView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, title: '订单详情 / 订单小票' } },
           { path: 'finance', component: MerchantFinanceView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },

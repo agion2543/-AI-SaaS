@@ -36,11 +36,11 @@
       <section v-if="isTableOrder" class="table-session-banner" :class="{ locked: tableSessionLocked }" role="status">
         <div>
           <span>共享桌点单 · {{ tableSession?.table_label || tableNoLabel }}</span>
-          <strong>{{ tableSessionLocked ? '本桌已发起结算，购物车已锁定' : '同桌顾客可共同选购' }}</strong>
+          <strong>{{ tableSessionStatusText }}</strong>
           <small v-if="tableSession?.checkout_order_no">结算订单 {{ tableSession.checkout_order_no }}</small>
           <small v-else>共享购物车会自动同步</small>
         </div>
-        <el-tag :type="tableSessionLocked ? 'warning' : 'success'">{{ tableSessionLocked ? '已锁定' : '可加购' }}</el-tag>
+        <el-tag :type="tableSessionLocked ? 'warning' : 'success'">{{ tableSessionTagText }}</el-tag>
       </section>
 
       <section v-if="!available" class="store-unavailable-card">
@@ -457,7 +457,17 @@ let tablePollTimer = null
 const tableNo = computed(() => Number(route.query.table_no || route.query.tableNo || 0))
 const tableCode = computed(() => String(route.query.table_code || route.query.tableCode || route.query.code || '').trim())
 const isTableOrder = computed(() => tableNo.value > 0 && Boolean(tableCode.value))
-const tableSessionLocked = computed(() => Boolean(tableSession.value?.locked || tableSession.value?.status === 'checkout_locked'))
+const tableSessionLocked = computed(() => Boolean(tableSession.value?.locked || ['checkout_locked', 'dining', 'cleaning'].includes(tableSession.value?.status)))
+const tableSessionStatusText = computed(() => {
+  if (tableSession.value?.status === 'dining') return '本桌顾客正在就餐，不能继续点单；如需加菜请联系门店'
+  if (tableSession.value?.status === 'cleaning') return '本桌待清台，请等待门店清理完成'
+  return tableSessionLocked.value ? '本桌已发起结算，购物车已锁定' : '同桌顾客可共同选购'
+})
+const tableSessionTagText = computed(() => {
+  if (tableSession.value?.status === 'dining') return '就餐中'
+  if (tableSession.value?.status === 'cleaning') return '待清台'
+  return tableSessionLocked.value ? '已锁定' : '可加购'
+})
 const canEditTableCart = computed(() => available.value && !tableSessionLocked.value && !cartBusy.value)
 const tableNoLabel = computed(() => tableNo.value ? `桌号 ${tableNo.value}` : '桌位')
 const shareCode = computed(() => String(route.query.share_code || '').trim())

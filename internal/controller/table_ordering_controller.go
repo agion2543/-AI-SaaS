@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -60,6 +61,53 @@ func (ctl *TableOrderingController) ConfigureMerchantTables(c *gin.Context) {
 	})
 	if err != nil {
 		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, view)
+}
+
+func (ctl *TableOrderingController) GetMerchantTableBoard(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	storeID := uint(atoi(c.Param("storeId")))
+	view, err := ctl.service.MerchantTableBoard(merchantID, storeID)
+	if err != nil {
+		status := http.StatusBadRequest
+		if errors.Is(err, service.ErrTableBoardStoreNotFound) {
+			status = http.StatusNotFound
+		}
+		utils.Error(c, status, err.Error())
+		return
+	}
+	utils.Success(c, view)
+}
+
+func (ctl *TableOrderingController) MerchantTableBoardAction(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	var req dto.MerchantTableBoardActionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, http.StatusBadRequest, "无效的桌台操作")
+		return
+	}
+	storeID := uint(atoi(c.Param("storeId")))
+	tableNo := atoi(c.Param("tableNo"))
+	view, err := ctl.service.TransitionMerchantTableBoardAction(merchantID, storeID, tableNo, req.Action)
+	if err != nil {
+		status := http.StatusBadRequest
+		switch {
+		case errors.Is(err, service.ErrTableBoardStoreNotFound), errors.Is(err, service.ErrTableBoardTableNotFound):
+			status = http.StatusNotFound
+		case errors.Is(err, service.ErrTableBoardInvalidTransition), errors.Is(err, service.ErrTableBoardSessionInconsistent):
+			status = http.StatusConflict
+		}
+		utils.Error(c, status, err.Error())
 		return
 	}
 	utils.Success(c, view)

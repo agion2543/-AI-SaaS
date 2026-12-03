@@ -27,7 +27,7 @@
     <!-- 门店内容 -->
     <template v-else>
       <van-notice-bar v-if="isTableMode" :type="tableSession?.locked ? 'warning' : 'primary'" :scrollable="false">
-        {{ `桌号：${tableSession?.table_label || `${tableNo}号桌`}` }}{{ tableSession?.locked ? ' · 已有顾客结算，购物车已锁定' : ' · 共享点单' }}
+        {{ `桌号：${tableSession?.table_label || `${tableNo}号桌`}` }} · {{ tableSessionStatusText }}
       </van-notice-bar>
       <!-- 门店公告 -->
       <van-notice-bar
@@ -231,6 +231,11 @@ const tableNo = Number(route.query.table_no || 0)
 const tableCode = String(route.query.table_code || '')
 const isTableMode = Number.isInteger(tableNo) && tableNo > 0 && /^[a-zA-Z0-9_-]{32,64}$/.test(tableCode)
 const tableSession = ref(null)
+const tableSessionStatusText = computed(() => {
+  if (tableSession.value?.status === 'dining') return '本桌顾客正在就餐，不能继续点单'
+  if (tableSession.value?.status === 'cleaning') return '本桌待清台，请等待门店清理完成'
+  return tableSession.value?.locked ? '已有顾客结算，购物车已锁定' : '共享点单'
+})
 let tablePollTimer = null
 let cartWriteChain = Promise.resolve()
 
@@ -343,7 +348,7 @@ function updateCart(product, value) {
     } else cart.value[product.id] = value
   } else delete cart.value[product.id]
   if (isTableMode && tableSession.value) {
-    if (tableSession.value.locked) { showToast('该桌已结算，购物车已锁定'); syncTableSession(); return }
+    if (tableSession.value.locked) { showToast(tableSessionStatusText.value); syncTableSession(); return }
     const quantity = cart.value[product.id] || 0
     cartWriteChain = cartWriteChain.then(async () => {
       const res = await updateCustomerTableCartItem(tableSession.value.id, tableCode, { product_id: product.id, action: 'set', quantity })
@@ -358,7 +363,7 @@ function removeFromCart(product) {
 }
 async function clearCart() {
   if (isTableMode && tableSession.value) {
-    if (tableSession.value.locked) { showToast('该桌已结算，购物车已锁定'); return }
+    if (tableSession.value.locked) { showToast(tableSessionStatusText.value); return }
     try { const res = await clearCustomerTableCart(tableSession.value.id, tableCode); applyTableSnapshot(res.data?.session) }
     catch (e) { showToast(e.response?.data?.message || '清空共享购物车失败') }
   } else { cart.value = {}; saveCart() }
@@ -375,7 +380,7 @@ function loadCart() {
 
 function goToCart() {
   // 保存购物车到本地
-  if (tableSession.value?.locked) { showToast('该桌已结算，不能重复结算'); return }
+  if (tableSession.value?.locked) { showToast(tableSessionStatusText.value); return }
   if (!isTableMode) saveCart()
   router.push({ path: '/m/order/confirm', query: { storeId, ...(isTableMode ? { table_no: tableNo, table_code: tableCode, session_id: tableSession.value?.id } : {}) } })
 }

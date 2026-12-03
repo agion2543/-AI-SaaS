@@ -122,6 +122,8 @@ func Register(engine *gin.Engine, db *gorm.DB, cfg *config.Config) {
 			{
 				merchantProtected.GET("/store-tables/:storeId", tableOrderingCtl.GetMerchantTables)
 				merchantProtected.PUT("/store-tables/:storeId", tableOrderingCtl.ConfigureMerchantTables)
+				merchantProtected.GET("/store-tables/:storeId/board", tableOrderingCtl.GetMerchantTableBoard)
+				merchantProtected.POST("/store-tables/:storeId/:tableNo/actions", tableOrderingCtl.MerchantTableBoardAction)
 				merchantProtected.GET("/ai/insights", merchantCtl.AIInsights)
 				merchantProtected.GET("/ai/quota", merchantCtl.AIQuota)
 				merchantProtected.POST("/ai/marketing-copy", merchantCtl.GenerateAIMarketingCopy)
@@ -345,6 +347,8 @@ func Register(engine *gin.Engine, db *gorm.DB, cfg *config.Config) {
 			{
 				merchantProtected.GET("/store-tables/:storeId", tableOrderingCtl.GetMerchantTables)
 				merchantProtected.PUT("/store-tables/:storeId", tableOrderingCtl.ConfigureMerchantTables)
+				merchantProtected.GET("/store-tables/:storeId/board", tableOrderingCtl.GetMerchantTableBoard)
+				merchantProtected.POST("/store-tables/:storeId/:tableNo/actions", tableOrderingCtl.MerchantTableBoardAction)
 				merchantProtected.GET("/ai/insights", merchantCtl.AIInsights)
 				merchantProtected.GET("/ai/quota", merchantCtl.AIQuota)
 				merchantProtected.POST("/ai/marketing-copy", merchantCtl.GenerateAIMarketingCopy)

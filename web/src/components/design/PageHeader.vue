@@ -102,6 +102,10 @@ const ROUTE_CRUMBS = {
     { label: '系统配置', to: '/admin/system/config' },
     { label: 'AI 模块' }
   ],
+  '/merchant/table-board': [
+    { label: '订单' },
+    { label: '桌台看板', to: '/merchant/table-board' }
+  ],
   '/merchant/ai': [
     { label: '活动与效果报告' },
     { label: 'AI 经营分析', to: '/merchant/ai' }

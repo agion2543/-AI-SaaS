@@ -7,6 +7,7 @@ import { isMerchantRouteAllowedBySubscription } from '../utils/merchantSubscript
 // 商家端页面（需要认证）
 const MerchantLayout = () => import('../mobile/merchant/MerchantLayout.vue')
 const MerchantHome = () => import('../mobile/merchant/MerchantHome.vue')
+const MerchantTableBoard = () => import('../mobile/merchant/MerchantTableBoard.vue')
 const MerchantOrders = () => import('../mobile/merchant/MerchantOrders.vue')
 const MerchantOrderDetail = () => import('../mobile/merchant/MerchantOrderDetail.vue')
 const MerchantProducts = () => import('../mobile/merchant/MerchantProducts.vue')
@@ -44,6 +45,7 @@ const routes = [
       { path: '', redirect: '/m/merchant/home' },
       { path: 'home', component: MerchantHome, name: 'MerchantHome', meta: { allowExpiredReadOnly: true } },
       { path: 'mine', component: MerchantMine, name: 'MerchantMine', meta: { allowExpiredReadOnly: true } },
+      { path: 'table-board', component: MerchantTableBoard, name: 'MerchantTableBoard', meta: { allowExpiredReadOnly: true } },
       { path: 'orders', component: MerchantOrders, name: 'MerchantOrders', meta: { allowExpiredReadOnly: true } },
       { path: 'orders/:id', component: MerchantOrderDetail, name: 'MerchantOrderDetail', meta: { allowExpiredReadOnly: true } },
       { path: 'products', component: MerchantProducts, name: 'MerchantProducts', meta: { allowExpiredReadOnly: true } },

@@ -19,6 +19,7 @@
         active-text-color="#ffffff"
       >
         <div class="menu-section">{{ text.sectionOrders }}</div>
+        <el-menu-item index="/merchant/table-board" :disabled="navigationLocked"><el-icon class="menu-icon"><Grid /></el-icon><span>{{ text.tableBoard }}</span></el-menu-item>
         <el-menu-item index="/merchant/orders" :disabled="navigationLocked"><el-icon class="menu-icon"><List /></el-icon><span>{{ text.orders }}</span></el-menu-item>
         <el-menu-item index="/merchant/finance" :disabled="navigationLocked"><el-icon class="menu-icon"><Wallet /></el-icon><span>{{ text.finance }}</span></el-menu-item>
         <div class="menu-section">{{ text.sectionStores }}</div>
@@ -108,6 +109,7 @@ import {
   Discount,
   Expand,
   Fold,
+  Grid,
   List,
   Odometer,
   Promotion,
@@ -133,6 +135,7 @@ const text = {
   service: '服务与设置',
   dashboard: '经营概览',
   stores: '门店管理',
+  tableBoard: '桌台看板',
   orders: '订单管理',
   finance: '财务对账',
   promotions: '优惠活动',

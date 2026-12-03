@@ -101,6 +101,7 @@
       <div class="quick-section">
         <div class="section-title">日常管理</div>
         <van-grid :column="3" :gutter="10" icon-size="18">
+          <van-grid-item icon="apps-o" text="桌台看板" @click="$router.push('/m/merchant/table-board')" />
           <van-grid-item icon="orders-o" text="订单" @click="$router.push('/m/merchant/orders')" />
           <van-grid-item icon="shop-o" text="商品" @click="$router.push('/m/merchant/products')" />
           <van-grid-item v-if="canWrite" icon="coupon-o" text="优惠券" @click="$router.push('/m/merchant/coupons')" />

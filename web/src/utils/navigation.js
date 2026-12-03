@@ -28,6 +28,7 @@ export const getMerchantMobileActiveTab = (path) => {
   const pathname = normalizePath(path)
 
   if (
+    isWithinRoute(pathname, '/m/merchant/table-board') ||
     isWithinRoute(pathname, '/m/merchant/orders') ||
     isWithinRoute(pathname, '/m/merchant/finance')
   ) return 1

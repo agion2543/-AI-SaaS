@@ -13,7 +13,7 @@ import (
 // LatestVersion is the newest managed schema version ApplyLatest can
 // install. Keep it in step with the last entry of the steps list in
 // ApplyLatest so operator output never prints a stale version.
-const LatestVersion = SupportTicketsV18Version
+const LatestVersion = TableBoardStatesV19Version
 
 // ApplyLatest installs v1 into a genuinely empty schema, then appends the
 // subscription manual-review v2, administrator auth-version v3, phone OTP
@@ -25,7 +25,8 @@ const LatestVersion = SupportTicketsV18Version
 // refund review v15 (payment-record operator, refund review columns) and
 // customer profiles v16 (materialized per-customer aggregates + backfill)
 // and merchant onboarding v17 (review columns on merchants) and support
-// tickets v18 (lightweight merchant support-ticket table) migrations.
+// tickets v18 (lightweight merchant support-ticket table) and table-board
+// service states v19 (dining/cleaning table-session statuses) migrations.
 // Existing schemas are accepted only when they are exact
 // managed versions; legacy and unknown databases stay fail-closed.
 func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
@@ -51,6 +52,7 @@ func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
 		{CustomerProfilesV16Version, ApplyCustomerProfilesV16},
 		{MerchantOnboardingV17Version, ApplyMerchantOnboardingV17},
 		{SupportTicketsV18Version, ApplySupportTicketsV18},
+		{TableBoardStatesV19Version, ApplyTableBoardStatesV19},
 	}
 	continueFrom := func(version string, prior Result) (Result, error) {
 		current := -1
@@ -90,6 +92,7 @@ func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
 	// source schema before it can write, so failed probes leave the database
 	// untouched; a successful probe is then advanced through every later step.
 	probes := []migrationStep{
+		{TableBoardStatesV19Version, ApplyTableBoardStatesV19},
 		{SupportTicketsV18Version, ApplySupportTicketsV18},
 		{MerchantOnboardingV17Version, ApplyMerchantOnboardingV17},
 		{CustomerProfilesV16Version, ApplyCustomerProfilesV16},

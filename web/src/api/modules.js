@@ -77,6 +77,8 @@ export const uploadMerchantPaymentQRCode = (formData) => http.post('/merchant/pa
 export const fetchMerchantStores = (params) => http.get('/merchant/stores', { params })
 export const fetchMerchantStoreTables = (storeId) => http.get(`/merchant/store-tables/${storeId}`)
 export const configureMerchantStoreTables = (storeId, payload) => http.put(`/merchant/store-tables/${storeId}`, payload)
+export const fetchMerchantTableBoard = (storeId) => http.get(`/merchant/store-tables/${storeId}/board`)
+export const transitionMerchantTableBoardAction = (storeId, tableNo, action) => http.post(`/merchant/store-tables/${storeId}/${tableNo}/actions`, { action })
 export const createMerchantStore = (payload) => http.post('/merchant/stores', payload)
 export const updateMerchantStore = (id, payload) => http.put(`/merchant/stores/${id}`, payload)
 export const deleteMerchantStore = (id) => http.delete(`/merchant/stores/${id}`)

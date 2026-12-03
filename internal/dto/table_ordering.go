@@ -11,6 +11,10 @@ type ConfigureStoreTableLabelItem struct {
 	TableLabel string `json:"table_label"`
 }
 
+type MerchantTableBoardActionRequest struct {
+	Action string `json:"action" binding:"required,oneof=mark_left finish_cleaning release_table"`
+}
+
 type JoinTableSessionRequest struct {
 	StoreID   uint   `json:"store_id" binding:"required"`
 	TableNo   int    `json:"table_no" binding:"required,gte=1,lte=300"`

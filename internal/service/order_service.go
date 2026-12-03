@@ -1275,6 +1275,9 @@ func (s *OrderService) CompleteMerchantOrder(merchantID, orderID uint) error {
 		if err := tx.Save(&order).Error; err != nil {
 			return err
 		}
+		if err := markTableSessionDiningForCompletedOrderTx(tx, order); err != nil {
+			return err
+		}
 		return updateCustomerProfileLastStatusTx(tx, order)
 	})
 }

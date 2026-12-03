@@ -80,6 +80,7 @@ test('H5 AI page stays under home while product management selects the third tab
   assert.equal(getMerchantMobileActiveTab('/m/merchant/coupons'), 0)
   assert.equal(getMerchantMobileActiveTab('/m/merchant/products'), 2)
   assert.equal(getMerchantMobileActiveTab('/m/merchant/products?group=featured'), 2)
+  assert.equal(getMerchantMobileActiveTab('/m/merchant/table-board'), 1)
   assert.equal(getMerchantMobileActiveTab('/m/merchant/orders'), 1)
   assert.equal(getMerchantMobileActiveTab('/m/merchant/orders/42'), 1)
   assert.equal(getMerchantMobileActiveTab('/m/merchant/finance'), 1)
