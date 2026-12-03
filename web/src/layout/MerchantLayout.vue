@@ -24,6 +24,7 @@
         <el-menu-item index="/merchant/finance" :disabled="navigationLocked"><el-icon class="menu-icon"><Wallet /></el-icon><span>{{ text.finance }}</span></el-menu-item>
         <div class="menu-section">{{ text.sectionStores }}</div>
         <el-menu-item index="/merchant/stores" :disabled="navigationLocked"><el-icon class="menu-icon"><Shop /></el-icon><span>{{ text.stores }}</span></el-menu-item>
+        <el-menu-item index="/merchant/quick-onboarding" :disabled="navigationLocked"><el-icon class="menu-icon"><Tools /></el-icon><span>{{ text.quickOnboarding }}</span></el-menu-item>
         <div class="menu-section">{{ text.sectionActivity }}</div>
         <el-menu-item index="/merchant/dashboard" :disabled="navigationLocked"><el-icon class="menu-icon"><Odometer /></el-icon><span>{{ text.dashboard }}</span></el-menu-item>
         <el-menu-item index="/merchant/ops-dashboard" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><DataBoard /></el-icon><span>{{ text.opsDashboard }}</span></el-menu-item>
@@ -164,6 +165,7 @@ const text = {
   service: '服务与设置',
   dashboard: '经营概览',
   stores: '门店管理',
+  quickOnboarding: '快速开通',
   tableBoard: '桌台看板',
   orders: '订单管理',
   finance: '财务对账',

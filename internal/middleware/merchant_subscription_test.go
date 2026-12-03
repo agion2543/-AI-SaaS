@@ -155,7 +155,7 @@ func TestExpiredMerchantReadOnlyRoutesAndPausedFullLock(t *testing.T) {
 	}
 	for _, route := range []string{
 		"/leads", "/leads/stats", "/payment-config", "/stores", "/stores/:storeId/products",
-		"/store-tables/:storeId/board", "/orders", "/order-alerts/summary", "/customers", "/customers/export",
+		"/store-tables/:storeId/board", "/orders", "/order-alerts/summary", "/quick-onboarding", "/customers", "/customers/export",
 		"/coupons", "/turnover", "/refunds", "/settlements", "/promotions", "/group-buy-links",
 		"/ops-dashboard/daily", "/ops-dashboard/dormant-customers",
 		"/ai/insights", "/ai/quota", "/ai/share-stats", "/share/config",
@@ -189,7 +189,7 @@ func TestExpiredMerchantReadOnlyRoutesAndPausedFullLock(t *testing.T) {
 	}
 	for _, route := range []string{
 		"/leads", "/leads/stats", "/payment-config", "/stores", "/stores/42/products",
-		"/store-tables/42/board", "/orders", "/order-alerts/summary", "/orders/42", "/customers", "/coupons",
+		"/store-tables/42/board", "/orders", "/order-alerts/summary", "/quick-onboarding", "/orders/42", "/customers", "/coupons",
 		"/turnover", "/refunds", "/settlements", "/promotions", "/group-buy-links",
 	} {
 		if got := request(http.MethodGet, "/api/v1/merchant"+route, expired.ID).Code; got != http.StatusNoContent {

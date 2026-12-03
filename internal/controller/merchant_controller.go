@@ -158,6 +158,20 @@ func (ctl *MerchantController) Info(c *gin.Context) {
 	utils.Success(c, gin.H{"merchant": merchant})
 }
 
+func (ctl *MerchantController) QuickOnboarding(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	summary, err := ctl.merchant.MerchantQuickOnboarding(merchantID)
+	if err != nil {
+		utils.Error(c, http.StatusInternalServerError, "开通清单暂时无法读取")
+		return
+	}
+	utils.Success(c, gin.H{"summary": summary})
+}
+
 func (ctl *MerchantController) MaintenanceNotice(c *gin.Context) {
 	notice, err := ctl.admin.ActiveMaintenanceNotice()
 	if err != nil {

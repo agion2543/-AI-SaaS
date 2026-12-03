@@ -5,6 +5,7 @@ import {
   merchantOrderAlertBadgeText,
   merchantOrderAlertKey,
   merchantOrderAlertPollDelay,
+  MERCHANT_ORDER_ALERT_SOUND_EVENT,
   merchantOrderAlertSummaryText,
   normalizeMerchantOrderAlertSummary,
   readMerchantOrderAlertSoundPreference,
@@ -129,6 +130,10 @@ export const useMerchantOrderAlerts = ({ enabled, expired, suppressSound } = {})
     return requestInFlight
   }
 
+  const handleSoundPreferenceChange = (event) => {
+    soundEnabled.value = Boolean(event?.detail?.enabled)
+  }
+
   const handleVisibilityChange = () => {
     if (document.hidden) {
       schedule()
@@ -150,11 +155,13 @@ export const useMerchantOrderAlerts = ({ enabled, expired, suppressSound } = {})
   onMounted(() => {
     stopped = false
     document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener(MERCHANT_ORDER_ALERT_SOUND_EVENT, handleSoundPreferenceChange)
     refresh()
   })
   onBeforeUnmount(() => {
     stopped = true
     document.removeEventListener('visibilitychange', handleVisibilityChange)
+    window.removeEventListener(MERCHANT_ORDER_ALERT_SOUND_EVENT, handleSoundPreferenceChange)
     window.clearTimeout(pollTimer)
   })
 

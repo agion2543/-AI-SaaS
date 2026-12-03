@@ -1,0 +1,298 @@
+<template>
+  <main class="quick-onboarding-mobile">
+    <van-nav-bar title="快速开通" left-arrow fixed placeholder @click-left="router.back()" />
+
+    <section class="summary-card" :class="{ ready: view.readyToOpen }">
+      <div>
+        <span>必须项完成度</span>
+        <strong>{{ view.requiredCompleted }}/{{ view.requiredTotal }}</strong>
+        <p>{{ view.readyToOpen ? '必须项已齐全，可以开始扫码点单试点。' : '先补齐未完成的必须项，再让顾客扫码点单。' }}</p>
+      </div>
+      <van-circle v-model:current-rate="circleRate" :rate="view.requiredPercent" :speed="80" :text="`${view.requiredPercent}%`" size="76px" />
+      <p class="summary-meta">全部清单 {{ view.completed }}/{{ view.total }} · 可选项 {{ view.optionalCompleted }}/{{ view.optionalTotal }}，不影响正常点单</p>
+    </section>
+
+    <van-notice-bar v-if="error" color="#b91c1c" background="#fef2f2" left-icon="warning-o">
+      {{ error }} <button type="button" class="retry-link" @click="load">重试</button>
+    </van-notice-bar>
+    <van-notice-bar v-if="!canWrite" color="#8a5b13" background="#fff7e8" left-icon="info-o">
+      订阅到期后可只读查看开通状态；修改门店、商品、桌台和收款配置需续费后恢复。
+    </van-notice-bar>
+
+    <section class="checklist-section">
+      <h2>必须完成</h2>
+      <article v-for="item in view.requiredItems" :key="item.key" class="check-card" :class="{ done: item.completed }">
+        <div class="check-head"><strong>{{ item.title }}</strong><van-tag :type="item.completed ? 'success' : 'warning'">{{ item.status_text }}</van-tag></div>
+        <p>{{ item.reason }}</p>
+        <van-button size="small" :type="item.completed ? 'default' : 'primary'" plain @click="openItem(item)">{{ actionLabel(item) }}</van-button>
+      </article>
+    </section>
+
+    <section class="checklist-section">
+      <h2>可选配置</h2>
+      <article v-for="item in view.optionalItems" :key="item.key" class="check-card" :class="{ done: item.completed }">
+        <div class="check-head"><strong>{{ item.title }}</strong><van-tag :type="item.completed ? 'success' : 'default'">{{ item.status_text }}</van-tag></div>
+        <p>{{ item.reason }}</p>
+        <van-switch
+          v-if="item.key === 'order_alert_sound'"
+          :model-value="soundEnabled"
+          size="22"
+          aria-label="快速开通订单提示音开关"
+          @change="setSoundEnabled"
+        />
+        <van-button v-else size="small" plain @click="openItem(item)">{{ actionLabel(item) }}</van-button>
+      </article>
+    </section>
+
+    <section id="tables" class="config-card">
+      <h2>桌台与桌码</h2>
+      <p>选择门店并设置桌数，保存后生成对应桌码；打印贴桌可在电脑端门店管理完成。</p>
+      <van-field v-if="stores.length > 1" label="门店">
+        <template #input>
+          <select v-model.number="selectedStoreId" class="store-select" :disabled="!canWrite" @change="loadTableConfig">
+            <option v-for="store in stores" :key="store.id" :value="store.id">{{ store.name }}</option>
+          </select>
+        </template>
+      </van-field>
+      <van-field v-model="tableCountText" type="digit" label="桌台数量" placeholder="例如：12" :disabled="!canWrite || !selectedStoreId" />
+      <van-button v-if="canWrite" block type="primary" :loading="savingTables" :disabled="!selectedStoreId" @click="saveTables">保存并生成桌码</van-button>
+      <p v-else class="readonly-note">当前为只读状态，不能修改桌台。</p>
+    </section>
+
+    <section id="payment" class="config-card">
+      <h2>商家收款码</h2>
+      <p>顾客扫商家自己的收款码，平台不代收。提交后需平台审核启用；顾客标记付款后，商家仍须核对实际到账。</p>
+      <van-field label="收款渠道">
+        <template #input>
+          <van-radio-group v-model="paymentForm.channel" direction="horizontal" :disabled="!canWrite">
+            <van-radio name="alipay">支付宝</van-radio>
+            <van-radio name="wechat">微信</van-radio>
+            <van-radio name="bank">银行卡</van-radio>
+          </van-radio-group>
+        </template>
+      </van-field>
+      <van-field v-model="paymentForm.account_name" label="账户名称" placeholder="门店或收款主体名称" :disabled="!canWrite" />
+      <van-field v-model="paymentForm.account_no" label="收款账号" placeholder="支付宝账号、微信号或银行卡号" :disabled="!canWrite" />
+      <van-field v-model="paymentForm.alipay_qr_code" label="支付宝收款码" placeholder="上传图片或填写链接" :disabled="!canWrite" />
+      <div v-if="canWrite" class="upload-row">
+        <van-uploader :after-read="(file) => uploadQr(file, 'alipay')" accept="image/*" :max-count="1">
+          <van-button size="small" plain :loading="uploadingKey === 'alipay'">上传支付宝收款码</van-button>
+        </van-uploader>
+        <span v-if="pendingQr.alipay">已暂存，保存后生效</span>
+      </div>
+      <van-field v-model="paymentForm.wechat_qr_code" label="微信收款码" placeholder="上传图片或填写链接" :disabled="!canWrite" />
+      <div v-if="canWrite" class="upload-row">
+        <van-uploader :after-read="(file) => uploadQr(file, 'wechat')" accept="image/*" :max-count="1">
+          <van-button size="small" plain :loading="uploadingKey === 'wechat'">上传微信收款码</van-button>
+        </van-uploader>
+        <span v-if="pendingQr.wechat">已暂存，保存后生效</span>
+      </div>
+      <van-field v-model="paymentForm.contact_phone" type="tel" maxlength="11" label="联系电话" placeholder="用于平台审核联系" :disabled="!canWrite" />
+      <van-button v-if="canWrite" block type="primary" :loading="savingPayment" @click="savePayment">保存并提交审核</van-button>
+      <p v-else class="readonly-note">当前为只读状态，不能修改收款配置。</p>
+    </section>
+  </main>
+</template>
+
+<script setup>
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { showFailToast, showSuccessToast, showToast } from 'vant'
+import {
+  configureMerchantStoreTables,
+  fetchMerchantPaymentConfig,
+  fetchMerchantQuickOnboarding,
+  fetchMerchantStores,
+  fetchMerchantStoreTables,
+  saveMerchantPaymentConfig,
+  uploadMerchantPaymentQRCode
+} from '@/api/modules'
+import { cachedMobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
+import {
+  MERCHANT_ORDER_ALERT_SOUND_EVENT,
+  readMerchantOrderAlertSoundPreference,
+  writeMerchantOrderAlertSoundPreference
+} from '@/utils/merchantOrderAlerts'
+import {
+  buildMerchantQuickOnboardingView,
+  merchantQuickOnboardingActionLabel,
+  merchantQuickOnboardingActionPath
+} from '@/utils/merchantQuickOnboarding'
+
+const router = useRouter()
+const route = useRoute()
+const canWrite = mobileSubscriptionActions(cachedMobileMerchantSubscriptionState()).canWriteBusiness
+const loading = ref(false)
+const error = ref('')
+const payload = ref(null)
+const circleRate = ref(0)
+const soundEnabled = ref(readMerchantOrderAlertSoundPreference(window.localStorage))
+const view = computed(() => buildMerchantQuickOnboardingView(payload.value, { soundEnabled: soundEnabled.value }))
+
+const stores = ref([])
+const selectedStoreId = ref(null)
+const tableCountText = ref('')
+const savingTables = ref(false)
+const paymentForm = reactive({
+  channel: 'alipay', mode: 'direct', account_name: '', account_no: '',
+  alipay_qr_code: '', wechat_qr_code: '', app_id: '', contact_phone: '', remark: ''
+})
+const pendingQr = reactive({ alipay: null, wechat: null })
+const uploadingKey = ref('')
+const savingPayment = ref(false)
+
+const actionLabel = (item) => merchantQuickOnboardingActionLabel(item, { canWrite })
+const openItem = (item) => {
+  const path = merchantQuickOnboardingActionPath(item, 'mobile')
+  if (!path) return
+  if (path.startsWith('/m/merchant/quick-onboarding#')) {
+    document.querySelector(path.slice(path.indexOf('#')))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    return
+  }
+  router.push(path)
+}
+const setSoundEnabled = (enabled) => {
+  soundEnabled.value = Boolean(enabled)
+  writeMerchantOrderAlertSoundPreference(window.localStorage, soundEnabled.value)
+  window.dispatchEvent(new CustomEvent(MERCHANT_ORDER_ALERT_SOUND_EVENT, { detail: { enabled: soundEnabled.value } }))
+}
+
+const loadTableConfig = async () => {
+  if (!canWrite || !selectedStoreId.value) return
+  try {
+    const response = await fetchMerchantStoreTables(selectedStoreId.value)
+    tableCountText.value = String(Number(response.data?.table_count) || 0)
+  } catch {
+    tableCountText.value = ''
+  }
+}
+
+const load = async () => {
+  loading.value = true
+  error.value = ''
+  try {
+    const [summaryResponse, storesResponse, paymentResponse] = await Promise.all([
+      fetchMerchantQuickOnboarding(),
+      fetchMerchantStores({ page: 1, page_size: 100 }),
+      fetchMerchantPaymentConfig()
+    ])
+    payload.value = summaryResponse.data
+    stores.value = (storesResponse.data?.list || []).filter((store) => store.status === 'active')
+    if (!stores.value.some((store) => store.id === selectedStoreId.value)) {
+      selectedStoreId.value = stores.value[0]?.id || null
+    }
+    const config = paymentResponse.data?.config || {}
+    Object.assign(paymentForm, {
+      channel: config.channel || 'alipay', mode: 'direct',
+      account_name: config.account_name || '', account_no: config.account_no || '',
+      alipay_qr_code: config.alipay_qr_code || '', wechat_qr_code: config.wechat_qr_code || '',
+      app_id: config.app_id || '', contact_phone: config.contact_phone || '', remark: config.remark || ''
+    })
+    pendingQr.alipay = null
+    pendingQr.wechat = null
+    await loadTableConfig()
+  } catch {
+    error.value = '开通清单加载失败，暂时无法确认配置状态。'
+  } finally {
+    loading.value = false
+  }
+}
+
+const saveTables = async () => {
+  const count = Number(tableCountText.value)
+  if (!Number.isInteger(count) || count < 0 || count > 300) {
+    showToast('桌数需为 0 到 300 的整数')
+    return
+  }
+  savingTables.value = true
+  try {
+    await configureMerchantStoreTables(selectedStoreId.value, { table_count: count, tables: [] })
+    showSuccessToast('桌台已保存，桌码已生成')
+    await load()
+  } catch (err) {
+    showFailToast(err.response?.data?.message || '保存桌台失败')
+  } finally {
+    savingTables.value = false
+  }
+}
+
+const uploadQr = async (fileItem, key) => {
+  const file = fileItem?.file || fileItem
+  if (!file?.type?.startsWith('image/')) {
+    showToast('请上传图片格式的收款码')
+    return
+  }
+  if (file.size > 3 * 1024 * 1024) {
+    showToast('收款码图片不能超过 3MB')
+    return
+  }
+  uploadingKey.value = key
+  try {
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('channel', key)
+    const response = await uploadMerchantPaymentQRCode(formData)
+    pendingQr[key] = { uploadId: response.data.upload_id }
+    showSuccessToast('收款码已暂存，保存后生效')
+  } catch (err) {
+    showFailToast(err.response?.data?.message || '收款码上传失败')
+  } finally {
+    uploadingKey.value = ''
+  }
+}
+
+const savePayment = async () => {
+  if (!paymentForm.account_name.trim() || !paymentForm.account_no.trim()) {
+    showToast('请填写账户名称和收款账号')
+    return
+  }
+  if (!paymentForm.alipay_qr_code.trim() && !paymentForm.wechat_qr_code.trim() && !pendingQr.alipay && !pendingQr.wechat) {
+    showToast('请至少上传或填写一个收款码')
+    return
+  }
+  savingPayment.value = true
+  try {
+    await saveMerchantPaymentConfig({
+      ...paymentForm,
+      alipay_qr_upload_id: pendingQr.alipay?.uploadId || '',
+      wechat_qr_upload_id: pendingQr.wechat?.uploadId || ''
+    })
+    showSuccessToast('收款信息已提交，等待平台审核')
+    await load()
+  } catch (err) {
+    showFailToast(err.response?.data?.message || '收款信息提交失败')
+  } finally {
+    savingPayment.value = false
+  }
+}
+
+onMounted(async () => {
+  await load()
+  if (route.hash) {
+    await nextTick()
+    document.querySelector(route.hash)?.scrollIntoView({ block: 'start' })
+  }
+})
+</script>
+
+<style scoped>
+.quick-onboarding-mobile { min-height: 100vh; padding: 12px 12px 88px; background: #f7f8fa; }
+.summary-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; padding: 16px; border-radius: 14px; background: #fff; }
+.summary-card.ready { background: #f0fdf4; }
+.summary-card span { color: #646566; font-size: 13px; }
+.summary-card strong { display: block; margin: 6px 0; font-size: 30px; line-height: 1; }
+.summary-card p { margin: 0; color: #646566; font-size: 13px; line-height: 1.6; }
+.summary-meta { grid-column: 1 / -1; }
+.retry-link { border: 0; background: transparent; color: #2563eb; font: inherit; }
+.checklist-section { display: grid; gap: 10px; margin-top: 18px; }
+.checklist-section h2, .config-card h2 { margin: 0; font-size: 17px; }
+.check-card, .config-card { display: grid; gap: 10px; padding: 14px; border-radius: 12px; background: #fff; }
+.check-card.done { outline: 1px solid #bbf7d0; }
+.check-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.check-card p, .config-card p { margin: 0; color: #646566; font-size: 13px; line-height: 1.6; }
+.check-card :deep(.van-button) { justify-self: start; }
+.config-card { margin-top: 18px; scroll-margin-top: 56px; }
+.store-select { width: 100%; border: 0; background: transparent; font: inherit; }
+.upload-row { display: flex; align-items: center; gap: 10px; padding: 0 16px; color: #646566; font-size: 12px; }
+.readonly-note { color: #8a5b13 !important; }
+</style>

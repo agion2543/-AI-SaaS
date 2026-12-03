@@ -38,6 +38,7 @@ export const getMerchantMobileActiveTab = (path) => {
   if (
     isWithinRoute(pathname, '/m/merchant/home') ||
     isWithinRoute(pathname, '/m/merchant/stores') ||
+    isWithinRoute(pathname, '/m/merchant/quick-onboarding') ||
     isWithinRoute(pathname, '/m/merchant/group-buy') ||
     isWithinRoute(pathname, '/m/merchant/coupons') ||
     isWithinRoute(pathname, '/m/merchant/customers') ||

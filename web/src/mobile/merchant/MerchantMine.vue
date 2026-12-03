@@ -12,6 +12,12 @@
           to="/m/merchant/subscription"
         />
         <van-cell
+          title="快速开通"
+          label="检查门店、商品、桌码、收款和提醒配置"
+          is-link
+          to="/m/merchant/quick-onboarding"
+        />
+        <van-cell
           title="我的工单"
           label="向平台提交问题，查看处理进度与回复"
           is-link

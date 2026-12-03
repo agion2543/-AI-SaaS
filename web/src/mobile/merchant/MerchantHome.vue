@@ -127,6 +127,7 @@
           <van-grid-item icon="coupon-o" text="优惠券" @click="$router.push('/m/merchant/coupons')" />
           <van-grid-item icon="friends-o" text="顾客" @click="$router.push('/m/merchant/customers')" />
           <van-grid-item icon="wap-home-o" text="门店管理" @click="$router.push('/m/merchant/stores')" />
+          <van-grid-item icon="passed" text="快速开通" @click="$router.push('/m/merchant/quick-onboarding')" />
           <van-grid-item v-if="canWrite" icon="setting-o" text="商家设置" @click="$router.push('/m/merchant/settings')" />
         </van-grid>
       </div>

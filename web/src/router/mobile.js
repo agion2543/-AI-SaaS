@@ -12,6 +12,7 @@ const MerchantOrders = () => import('../mobile/merchant/MerchantOrders.vue')
 const MerchantOrderDetail = () => import('../mobile/merchant/MerchantOrderDetail.vue')
 const MerchantProducts = () => import('../mobile/merchant/MerchantProducts.vue')
 const MerchantStores = () => import('../mobile/merchant/MerchantStores.vue')
+const MerchantQuickOnboarding = () => import('../mobile/merchant/MerchantQuickOnboarding.vue')
 const MerchantFinance = () => import('../mobile/merchant/MerchantFinance.vue')
 const MerchantCoupons = () => import('../mobile/merchant/MerchantCoupons.vue')
 const MerchantCustomers = () => import('../mobile/merchant/MerchantCustomers.vue')
@@ -50,6 +51,7 @@ const routes = [
       { path: 'orders/:id', component: MerchantOrderDetail, name: 'MerchantOrderDetail', meta: { allowExpiredReadOnly: true } },
       { path: 'products', component: MerchantProducts, name: 'MerchantProducts', meta: { allowExpiredReadOnly: true } },
       { path: 'stores', component: MerchantStores, name: 'MerchantStores', meta: { allowExpiredReadOnly: true } },
+      { path: 'quick-onboarding', component: MerchantQuickOnboarding, name: 'MerchantQuickOnboarding', meta: { allowExpiredReadOnly: true } },
       { path: 'finance', component: MerchantFinance, name: 'MerchantFinance', meta: { allowExpiredReadOnly: true } },
       { path: 'group-buy', component: MerchantGroupBuy, name: 'MerchantGroupBuy', meta: { allowExpiredReadOnly: true } },
       { path: 'coupons', component: MerchantCoupons, name: 'MerchantCoupons', meta: { allowExpiredReadOnly: true } },

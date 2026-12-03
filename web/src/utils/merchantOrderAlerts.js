@@ -1,4 +1,5 @@
 export const MERCHANT_ORDER_ALERT_SOUND_STORAGE_KEY = 'merchant_order_alert_sound_enabled'
+export const MERCHANT_ORDER_ALERT_SOUND_EVENT = 'merchant-order-alert-sound-changed'
 export const MERCHANT_ORDER_ALERT_VISIBLE_POLL_MS = 8000
 export const MERCHANT_ORDER_ALERT_HIDDEN_POLL_MS = 60000
 
