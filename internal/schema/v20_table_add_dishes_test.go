@@ -14,9 +14,6 @@ func TestTableAddDishesV20DefinitionIsChecksumPinned(t *testing.T) {
 	if TableAddDishesV20Version != "schema-v20-table-add-dishes-20261203" {
 		t.Fatalf("v20 version=%q", TableAddDishesV20Version)
 	}
-	if LatestVersion != TableAddDishesV20Version {
-		t.Fatalf("LatestVersion=%q, want %q", LatestVersion, TableAddDishesV20Version)
-	}
 	if len(tableAddDishesV20Statements) != 4 ||
 		!strings.Contains(tableAddDishesV20Statements[0], "table_sessions` ADD COLUMN `cycle_no`") ||
 		!strings.Contains(tableAddDishesV20Statements[1], "table_order_details` ADD COLUMN `cycle_no`") ||
@@ -60,8 +57,8 @@ func TestMySQLTableAddDishesV20Migration(t *testing.T) {
 		if result, err := ApplyTableAddDishesV20(ctx, db); err != nil || result != ResultAlready {
 			t.Fatalf("repeat exact v20 migration: result=%q err=%v", result, err)
 		}
-		if result, err := ApplyLatest(ctx, db); err != nil || result != ResultAlready {
-			t.Fatalf("latest verification after v20 upgrade: result=%q err=%v", result, err)
+		if result, err := ApplyLatest(ctx, db); err != nil || result != ResultApplied {
+			t.Fatalf("latest upgrade after v20: result=%q err=%v", result, err)
 		}
 		if countWhere(t, db, "app_schema_migrations", "version = ? AND checksum = ? AND state = 'applied'", TableAddDishesV20Version, TableAddDishesV20Checksum) != 1 {
 			t.Fatal("v20 ledger row is missing after upgrade")

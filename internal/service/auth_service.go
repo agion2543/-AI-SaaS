@@ -87,15 +87,13 @@ func (s *AuthService) Register(req dto.RegisterRequest) (*model.User, string, er
 }
 
 func (s *AuthService) Login(req dto.LoginRequest) (*model.User, string, error) {
-	user, err := s.users.FindByIdentifier(strings.TrimSpace(req.Account))
+	found, err := s.users.FindByIdentifier(strings.TrimSpace(req.Account))
 	if err != nil {
 		return nil, "", errors.New("账号或密码错误")
 	}
-	if user.Status != "active" {
-		return nil, "", errors.New("账号已被禁用")
-	}
-	if !utils.CheckPassword(user.PasswordHash, req.Password) {
-		return nil, "", errors.New("账号或密码错误")
+	user, err := authenticateUserPassword(s.db, found.ID, req.Password, "user_login_locked", found.MerchantID)
+	if err != nil {
+		return nil, "", err
 	}
 
 	s.ensureUserTenantDefaults(user)
@@ -120,6 +118,10 @@ func (s *AuthService) LoginByPhone(req dto.PhoneLoginRequest) (*model.User, stri
 	if err := s.consumeVerificationCode(phone, "login", req.Code, &user.ID); err != nil {
 		return nil, "", err
 	}
+	if err := resetUserLoginLock(s.db, user.ID); err != nil {
+		return nil, "", err
+	}
+	clearUserLoginLock(user)
 
 	s.ensureUserTenantDefaults(user)
 
@@ -140,19 +142,18 @@ func (s *AuthService) ForgotPassword(req dto.ForgotPasswordRequest) error {
 
 	user.PasswordHash = hash
 	user.ResetToken = fmt.Sprintf("reset_%d", time.Now().Unix())
+	clearUserLoginLock(user)
 	return s.users.Save(user)
 }
 
 func (s *AuthService) AdminLogin(req dto.AdminLoginRequest) (*model.AdminUser, string, error) {
-	admin, err := s.admin.FindByUsername(strings.TrimSpace(req.Username))
+	found, err := s.admin.FindByUsername(strings.TrimSpace(req.Username))
 	if err != nil {
 		return nil, "", errors.New("账号或密码错误")
 	}
-	if admin.Status != "active" {
-		return nil, "", errors.New("账号已被禁用")
-	}
-	if !utils.CheckPassword(admin.PasswordHash, req.Password) {
-		return nil, "", errors.New("账号或密码错误")
+	admin, err := authenticateAdminPassword(s.db, found.ID, req.Password)
+	if err != nil {
+		return nil, "", err
 	}
 
 	tokenRole := "admin"
@@ -305,6 +306,7 @@ func (s *AuthService) ResetPasswordByPhone(req dto.ResetPasswordByPhoneRequest) 
 		now := time.Now()
 		user.PasswordHash = hash
 		user.ResetToken = fmt.Sprintf("reset_%d", now.Unix())
+		clearUserLoginLock(user)
 
 		return users.Save(user)
 	})
@@ -407,8 +409,11 @@ func (s *AuthService) DevResetPassword(req dto.DevResetPasswordRequest) error {
 			return errors.New("管理员不存在")
 		}
 		return s.db.Model(&model.AdminUser{}).Where("id = ?", admin.ID).Updates(map[string]interface{}{
-			"password_hash": hash,
-			"auth_version":  gorm.Expr("auth_version + ?", 1),
+			"password_hash":         hash,
+			"auth_version":          gorm.Expr("auth_version + ?", 1),
+			"failed_login_attempts": 0,
+			"last_failed_login_at":  nil,
+			"login_locked_until":    nil,
 		}).Error
 	case "user":
 		user, err := s.users.FindByIdentifier(strings.TrimSpace(req.Account))
@@ -417,6 +422,7 @@ func (s *AuthService) DevResetPassword(req dto.DevResetPasswordRequest) error {
 		}
 		user.PasswordHash = hash
 		user.ResetToken = fmt.Sprintf("dev_reset_%d", time.Now().Unix())
+		clearUserLoginLock(user)
 		return s.users.Save(user)
 	default:
 		return errors.New("不支持的账号类型")

@@ -77,7 +77,7 @@ func (ctl *MerchantController) Login(c *gin.Context) {
 
 	merchant, user, token, err := ctl.merchant.Login(req)
 	if err != nil {
-		utils.Error(c, http.StatusUnauthorized, err.Error())
+		writeLoginError(c, err)
 		return
 	}
 

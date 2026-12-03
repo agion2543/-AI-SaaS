@@ -1,7 +1,10 @@
 package controller
 
 import (
+	"errors"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -46,7 +49,7 @@ func (ctl *AuthController) Login(c *gin.Context) {
 
 	user, token, err := ctl.auth.Login(req)
 	if err != nil {
-		utils.Error(c, http.StatusUnauthorized, err.Error())
+		writeLoginError(c, err)
 		return
 	}
 
@@ -168,7 +171,7 @@ func (ctl *AuthController) AdminLogin(c *gin.Context) {
 
 	admin, token, err := ctl.auth.AdminLogin(req)
 	if err != nil {
-		utils.Error(c, http.StatusUnauthorized, err.Error())
+		writeLoginError(c, err)
 		return
 	}
 
@@ -229,4 +232,18 @@ func sanitizeAuthUser(user *model.User) gin.H {
 		"bound_devices":      user.BoundDevices,
 		"auto_renew":         user.AutoRenew,
 	}
+}
+
+func writeLoginError(c *gin.Context, err error) {
+	var locked *service.LoginLockedError
+	if errors.As(err, &locked) {
+		seconds := int(math.Ceil(locked.RetryAfter.Seconds()))
+		if seconds < 1 {
+			seconds = 1
+		}
+		c.Header("Retry-After", strconv.Itoa(seconds))
+		utils.Error(c, http.StatusTooManyRequests, err.Error())
+		return
+	}
+	utils.Error(c, http.StatusUnauthorized, err.Error())
 }

@@ -80,8 +80,11 @@ func ResetExistingSuperAdminPassword(db *gorm.DB, username, newPassword string) 
 			return errors.New("该账号当前不是 super_admin，未修改任何数据")
 		}
 		result := tx.Model(&model.AdminUser{}).Where("id = ? AND role_id = ?", admin.ID, admin.RoleID).Updates(map[string]interface{}{
-			"password_hash": passwordHash,
-			"auth_version":  gorm.Expr("auth_version + ?", 1),
+			"password_hash":         passwordHash,
+			"auth_version":          gorm.Expr("auth_version + ?", 1),
+			"failed_login_attempts": 0,
+			"last_failed_login_at":  nil,
+			"login_locked_until":    nil,
 		})
 		if result.Error != nil {
 			return errors.New("保存超管密码失败")

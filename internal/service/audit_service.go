@@ -222,6 +222,12 @@ func auditPurposeForAction(action string) string {
 		return "修改用户手机号"
 	case "user_member_adjust":
 		return "调整用户会员权益"
+	case "admin_login_locked":
+		return "管理员密码登录失败次数过多，账号暂时锁定"
+	case "merchant_login_locked":
+		return "商家密码登录失败次数过多，账号暂时锁定"
+	case "user_login_locked":
+		return "用户密码登录失败次数过多，账号暂时锁定"
 	default:
 		return action
 	}

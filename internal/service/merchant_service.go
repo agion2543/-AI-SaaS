@@ -248,8 +248,19 @@ func (s *MerchantService) Login(req dto.MerchantLoginRequest) (*model.Merchant, 
 		if err := s.consumeMerchantVerificationCode(phone, "merchant_login", strings.TrimSpace(req.SMSCode), &user.ID); err != nil {
 			return nil, nil, "", err
 		}
-	} else if !utils.CheckPassword(user.PasswordHash, req.Password) {
-		return nil, nil, "", errors.New("\u8d26\u53f7\u6216\u5bc6\u7801\u9519\u8bef")
+		if err := resetUserLoginLock(s.db, user.ID); err != nil {
+			return nil, nil, "", err
+		}
+		clearUserLoginLock(user)
+	} else {
+		authenticated, err := authenticateUserPassword(s.db, user.ID, req.Password, "merchant_login_locked", user.MerchantID)
+		if err != nil {
+			return nil, nil, "", err
+		}
+		user = authenticated
+	}
+	if user.Role != "merchant_admin" {
+		return nil, nil, "", errors.New("\u8be5\u8d26\u53f7\u4e0d\u662f\u5546\u5bb6\u7ba1\u7406\u5458\u8d26\u53f7")
 	}
 	if user.MerchantID == nil {
 		return nil, nil, "", errors.New("\u5546\u5bb6\u4fe1\u606f\u4e0d\u5b58\u5728")
@@ -318,6 +329,7 @@ func (s *MerchantService) ResetPassword(req dto.MerchantResetPasswordRequest) er
 		return err
 	}
 	user.PasswordHash = hash
+	clearUserLoginLock(user)
 	return s.users.Save(user)
 }
 
@@ -340,6 +352,7 @@ func (s *MerchantService) ChangePassword(userID uint, req dto.MerchantChangePass
 		return err
 	}
 	user.PasswordHash = hash
+	clearUserLoginLock(user)
 	return s.users.Save(user)
 }
 
