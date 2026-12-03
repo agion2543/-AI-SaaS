@@ -19,9 +19,16 @@ func Register(engine *gin.Engine, db *gorm.DB, cfg *config.Config) {
 		panic(fmt.Errorf("invalid TRUSTED_PROXIES configuration: %w", err))
 	}
 	engine.Use(gin.Recovery())
+	engine.Use(middleware.SecurityHeaders())
+	engine.Use(middleware.RequestBodyLimit())
 	engine.Use(middleware.Logger())
 	engine.Use(middleware.CORS(cfg.FrontendURL))
-	engine.Use(middleware.RateLimit(cfg.RateLimitPerMinute))
+	globalRateLimit := cfg.RateLimitPerMinute
+	if globalRateLimit < 1 {
+		globalRateLimit = 120
+	}
+	engine.Use(middleware.RateLimit(globalRateLimit))
+	engine.Use(middleware.SensitiveRateLimit())
 	otpSendLimit := cfg.OTPSendRateLimitPerIPPerMinute
 	if otpSendLimit < 1 {
 		otpSendLimit = config.DefaultOTPSendRateLimitPerIPPerMinute

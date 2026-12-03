@@ -696,16 +696,33 @@ func (s *OrderService) RedeemCard(userID uint, code string) error {
 	if err != nil {
 		return err
 	}
-
-	if err := s.applyPackageToUser(user, &card.Package, false); err != nil {
-		return err
-	}
-
-	card.Status = "used"
-	card.RedeemedBy = &userID
 	now := time.Now()
-	card.RedeemedAt = &now
-	return s.cards.Save(card)
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		claim := tx.Model(&model.CardCode{}).Where("id = ? AND status = ?", card.ID, "unused").Updates(map[string]interface{}{"status": "used", "redeemed_by": userID, "redeemed_at": now})
+		if claim.Error != nil {
+			return claim.Error
+		}
+		if claim.RowsAffected != 1 {
+			return errors.New("card code already redeemed")
+		}
+		// apply package fields then save via tx
+		base := now
+		if user.ExpiredAt != nil && user.ExpiredAt.After(now) {
+			base = *user.ExpiredAt
+		}
+		if card.Package.IsLifetime {
+			expire := time.Date(2099, 12, 31, 23, 59, 59, 0, time.Local)
+			user.ExpiredAt = &expire
+		} else {
+			expire := base.AddDate(0, 0, card.Package.DurationDays)
+			user.ExpiredAt = &expire
+		}
+		user.MemberLevel = card.Package.Code
+		user.CurrentPackageID = &card.Package.ID
+		user.AutoRenew = false
+		user.RemainingQuota += card.Package.Quota
+		return tx.Save(user).Error
+	})
 }
 
 func (s *OrderService) BindDevice(userID uint, deviceID string) error {

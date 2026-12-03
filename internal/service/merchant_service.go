@@ -385,21 +385,31 @@ func (s *MerchantService) RedeemSubscriptionCard(userID, merchantID uint, req dt
 
 	err = s.db.Transaction(func(tx *gorm.DB) error {
 		merchantRepo := repository.NewMerchantRepository(tx)
-		cardRepo := repository.NewCardRepository(tx)
 
 		merchant.SubscriptionStatus = "active"
 		merchant.SubscriptionPlan = card.Package.Code
 		merchant.SubscriptionExpireAt = &expire
 		merchant.SubscriptionExpiredAt = &expire
-		merchant.SubscriptionNote = fmt.Sprintf("卡密兑换：%s，延长 %d 天", card.Code, durationDays)
+		tail := card.Code
+		if len(tail) > 4 {
+			tail = tail[len(tail)-4:]
+		}
+		merchant.SubscriptionNote = fmt.Sprintf("卡密兑换：****%s，延长 %d 天", tail, durationDays)
 		if err := merchantRepo.Save(merchant); err != nil {
 			return err
 		}
 
+		claim := tx.Model(&model.CardCode{}).Where("id = ? AND status = ?", card.ID, "unused").Updates(map[string]interface{}{"status": "used", "redeemed_by": userID, "redeemed_at": now})
+		if claim.Error != nil {
+			return claim.Error
+		}
+		if claim.RowsAffected != 1 {
+			return errors.New("卡密已被使用或已失效")
+		}
 		card.Status = "used"
 		card.RedeemedBy = &userID
 		card.RedeemedAt = &now
-		return cardRepo.Save(card)
+		return nil
 	})
 	if err != nil {
 		return nil, nil, err

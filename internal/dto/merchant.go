@@ -1,11 +1,11 @@
 package dto
 
 type MerchantRegisterRequest struct {
-	Name            string `json:"name" binding:"required"`
+	Name            string `json:"name" binding:"required,max=72"`
 	ContactPhone    string `json:"contact_phone" binding:"required,len=11,numeric"`
 	SMSCode         string `json:"sms_code" binding:"required,len=6,numeric"`
-	Password        string `json:"password" binding:"required,min=6"`
-	ConfirmPassword string `json:"confirm_password" binding:"required,min=6"`
+	Password        string `json:"password" binding:"required,min=6,max=72"`
+	ConfirmPassword string `json:"confirm_password" binding:"required,min=6,max=72"`
 }
 
 type MerchantLoginRequest struct {
@@ -26,28 +26,28 @@ type MerchantSendPasswordResetCodeRequest struct {
 type MerchantResetPasswordRequest struct {
 	Phone           string `json:"phone" binding:"required,len=11,numeric"`
 	SMSCode         string `json:"sms_code" binding:"required,len=6,numeric"`
-	NewPassword     string `json:"new_password" binding:"required,min=6"`
-	ConfirmPassword string `json:"confirm_password" binding:"required,min=6"`
+	NewPassword     string `json:"new_password" binding:"required,min=6,max=72"`
+	ConfirmPassword string `json:"confirm_password" binding:"required,min=6,max=72"`
 }
 
 type MerchantChangePasswordRequest struct {
-	OldPassword     string `json:"old_password" binding:"required"`
-	NewPassword     string `json:"new_password" binding:"required,min=6"`
-	ConfirmPassword string `json:"confirm_password" binding:"required,min=6"`
+	OldPassword     string `json:"old_password" binding:"required,max=72"`
+	NewPassword     string `json:"new_password" binding:"required,min=6,max=72"`
+	ConfirmPassword string `json:"confirm_password" binding:"required,min=6,max=72"`
 }
 
 type MerchantRedeemCardRequest struct {
-	Code string `json:"code" binding:"required"`
+	Code string `json:"code" binding:"required,max=72"`
 }
 
 type UpdateMerchantInfoRequest struct {
-	Name         string `json:"name" binding:"required"`
+	Name         string `json:"name" binding:"required,max=72"`
 	ContactPhone string `json:"contact_phone" binding:"required,len=11,numeric"`
 	ContactEmail string `json:"contact_email" binding:"omitempty,email"`
 }
 
 type CreateStoreRequest struct {
-	Name          string `json:"name" binding:"required"`
+	Name          string `json:"name" binding:"required,max=72"`
 	Address       string `json:"address"`
 	ContactPhone  string `json:"contact_phone" binding:"required,len=11,numeric"`
 	IsOpen        *bool  `json:"is_open"`
@@ -58,7 +58,7 @@ type CreateStoreRequest struct {
 }
 
 type UpdateStoreRequest struct {
-	Name          string `json:"name" binding:"required"`
+	Name          string `json:"name" binding:"required,max=72"`
 	Address       string `json:"address"`
 	ContactPhone  string `json:"contact_phone" binding:"required,len=11,numeric"`
 	Status        string `json:"status"`
@@ -70,8 +70,8 @@ type UpdateStoreRequest struct {
 }
 
 type SaveStoreProductRequest struct {
-	StoreID              uint                            `json:"store_id" binding:"required"`
-	Name                 string                          `json:"name" binding:"required"`
+	StoreID              uint                            `json:"store_id" binding:"required,max=72"`
+	Name                 string                          `json:"name" binding:"required,max=72"`
 	Price                int64                           `json:"price" binding:"gte=0"`
 	Description          string                          `json:"description"`
 	ImageURL             string                          `json:"image_url"`
@@ -98,7 +98,7 @@ type CreateCustomerLeadRequest struct {
 
 type SavePromotionRequest struct {
 	StoreID      *uint  `json:"store_id"`
-	Title        string `json:"title" binding:"required"`
+	Title        string `json:"title" binding:"required,max=72"`
 	Description  string `json:"description"`
 	Type         string `json:"type" binding:"omitempty,oneof=amount discount"`
 	Threshold    int64  `json:"threshold"`
@@ -132,7 +132,7 @@ type GenerateAIShareReviewRequest struct {
 }
 
 type CreateMerchantSubscriptionOrderRequest struct {
-	PlanID         uint   `json:"plan_id" binding:"required"`
+	PlanID         uint   `json:"plan_id" binding:"required,max=72"`
 	PaymentChannel string `json:"payment_channel"`
 	PayMode        string `json:"pay_mode"`
 }
@@ -140,8 +140,8 @@ type CreateMerchantSubscriptionOrderRequest struct {
 type SaveMerchantPaymentConfigRequest struct {
 	Channel      string `json:"channel" binding:"required,oneof=alipay wechat bank"`
 	Mode         string `json:"mode" binding:"omitempty,oneof=direct platform service_provider"`
-	AccountName  string `json:"account_name" binding:"required"`
-	AccountNo    string `json:"account_no" binding:"required"`
+	AccountName  string `json:"account_name" binding:"required,max=72"`
+	AccountNo    string `json:"account_no" binding:"required,max=72"`
 	AlipayQRCode string `json:"alipay_qr_code"`
 	WechatQRCode string `json:"wechat_qr_code"`
 	AppID        string `json:"app_id"`
@@ -159,7 +159,7 @@ type ReviewMerchantPaymentConfigRequest struct {
 // Category is validated against the whitelist in the service layer;
 // title/content length limits are enforced there too (rune counts).
 type CreateSupportTicketRequest struct {
-	Title    string `json:"title" binding:"required"`
-	Content  string `json:"content" binding:"required"`
-	Category string `json:"category" binding:"required"`
+	Title    string `json:"title" binding:"required,max=72"`
+	Content  string `json:"content" binding:"required,max=72"`
+	Category string `json:"category" binding:"required,max=72"`
 }

@@ -77,7 +77,17 @@ func (ctl *OrderController) PublicStoreCoupons(c *gin.Context) {
 		utils.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	utils.Success(c, gin.H{"list": coupons})
+	list := make([]gin.H, 0, len(coupons))
+	for _, coupon := range coupons {
+		list = append(list, gin.H{
+			"coupon_no": coupon.CouponNo,
+			"title":     coupon.Title,
+			"amount":    coupon.Amount,
+			"threshold": coupon.Threshold,
+			"valid_to":  coupon.ValidTo,
+		})
+	}
+	utils.Success(c, gin.H{"list": list})
 }
 
 func (ctl *OrderController) CreateCustomerOrder(c *gin.Context) {

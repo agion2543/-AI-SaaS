@@ -2,13 +2,11 @@ package controller
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -839,39 +837,39 @@ func (ctl *MerchantController) UploadProductImage(c *gin.Context) {
 	}
 	file, err := c.FormFile("file")
 	if err != nil {
-		utils.Error(c, http.StatusBadRequest, "璇烽€夋嫨瑕佷笂浼犵殑鍟嗗搧鍥剧墖")
+		utils.Error(c, http.StatusBadRequest, "请选择要上传的商品图片")
 		return
 	}
-	if file.Size > 3*1024*1024 {
-		utils.Error(c, http.StatusBadRequest, "鍥剧墖涓嶈兘瓒呰繃 3MB")
+	if file.Size <= 0 || file.Size > 3*1024*1024 {
+		utils.Error(c, http.StatusBadRequest, "图片不能为空且不能超过 3MB")
 		return
 	}
-
 	ext := strings.ToLower(filepath.Ext(file.Filename))
 	allowed := map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".webp": true}
 	if !allowed[ext] {
-		utils.Error(c, http.StatusBadRequest, "浠呮敮鎸?jpg銆乸ng銆亀ebp 鍥剧墖")
+		utils.Error(c, http.StatusBadRequest, "仅支持 jpg、png、webp 图片")
 		return
 	}
-
+	if err := validateProductImageUpload(file, ext); err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
 	dir := filepath.Join("uploads", "products")
 	if err := os.MkdirAll(dir, 0755); err != nil {
-		utils.Error(c, http.StatusInternalServerError, "鍒涘缓涓婁紶鐩綍澶辫触")
+		utils.Error(c, http.StatusInternalServerError, "创建上传目录失败")
 		return
 	}
-	filename := fmt.Sprintf("product_%d%s", time.Now().UnixNano(), ext)
+	filename, err := randomProductImageFilename(ext)
+	if err != nil {
+		utils.Error(c, http.StatusInternalServerError, "图片保存失败")
+		return
+	}
 	dst := filepath.Join(dir, filename)
 	if err := c.SaveUploadedFile(file, dst); err != nil {
-		utils.Error(c, http.StatusInternalServerError, "鍥剧墖淇濆瓨澶辫触")
+		utils.Error(c, http.StatusInternalServerError, "图片保存失败")
 		return
 	}
-
-	scheme := "http"
-	if c.Request.TLS != nil || c.GetHeader("X-Forwarded-Proto") == "https" {
-		scheme = "https"
-	}
-	url := fmt.Sprintf("%s://%s/uploads/products/%s", scheme, c.Request.Host, filename)
-	utils.Success(c, gin.H{"url": url})
+	utils.Success(c, gin.H{"url": merchantQRCodeURL(ctl.appURL, "uploads/products/"+filename)})
 }
 
 func (ctl *MerchantController) UpdateStoreProduct(c *gin.Context) {

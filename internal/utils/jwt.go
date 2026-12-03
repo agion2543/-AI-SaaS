@@ -114,9 +114,12 @@ func generateToken(secret string, userID uint, identity, role string, merchantID
 }
 
 func ParseToken(secret, tokenString string) (*Claims, error) {
+	if len(tokenString) > 8192 {
+		return nil, jwt.ErrTokenMalformed
+	}
 	token, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(token *jwt.Token) (interface{}, error) {
 		return []byte(secret), nil
-	})
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}))
 	if err != nil {
 		return nil, err
 	}

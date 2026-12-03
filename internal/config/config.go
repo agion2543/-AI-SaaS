@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -104,8 +105,15 @@ func (c *Config) Validate() error {
 	if len(c.AESSecret) != 32 {
 		return errors.New("AES_SECRET must be exactly 32 bytes")
 	}
+	if c.RateLimitPerMinute < 0 {
+		return errors.New("RATE_LIMIT_PER_MINUTE must be at least 1")
+	}
 	if c.OTPSendRateLimitPerIPPerMinute < 1 {
 		return errors.New("OTP_SEND_RATE_LIMIT_PER_IP_PER_MINUTE must be at least 1")
+	}
+	frontendURL, err := url.Parse(strings.TrimSpace(c.FrontendURL))
+	if strings.TrimSpace(c.FrontendURL) != "" && (err != nil || frontendURL.Host == "" || frontendURL.User != nil || frontendURL.RawQuery != "" || frontendURL.Fragment != "" || (frontendURL.Scheme != "http" && frontendURL.Scheme != "https")) {
+		return errors.New("FRONTEND_URL must be an explicit http(s) origin without credentials, query or fragment")
 	}
 	for _, proxy := range c.TrustedProxies {
 		proxy = strings.TrimSpace(proxy)
@@ -127,7 +135,7 @@ func (c *Config) Validate() error {
 		return errors.New("INITIAL_ADMIN_PASSWORD must be a non-placeholder password of at least 12 characters when creating an initial admin account")
 	}
 
-	if !strings.EqualFold(strings.TrimSpace(c.AppEnv), "production") {
+	if c.DevPasswordResetEnabled {
 		return nil
 	}
 

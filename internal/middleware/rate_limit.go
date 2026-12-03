@@ -1,7 +1,9 @@
 package middleware
 
 import (
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -43,13 +45,22 @@ func OTPSendRateLimit(limit int) gin.HandlerFunc {
 	})
 }
 
+type rateLimitPolicy func(*gin.Context) (string, int, bool)
+
 func rateLimit(limit int, keyFor rateLimitKey) gin.HandlerFunc {
+	return rateLimitWithPolicy(func(c *gin.Context) (string, int, bool) {
+		key, limited := keyFor(c)
+		return key, limit, limited
+	})
+}
+
+func rateLimitWithPolicy(policy rateLimitPolicy) gin.HandlerFunc {
 	var mu sync.Mutex
 	visitors := map[string]*visitor{}
 
 	return func(c *gin.Context) {
-		key, limited := keyFor(c)
-		if !limited {
+		key, limit, limited := policy(c)
+		if !limited || limit < 1 {
 			c.Next()
 			return
 		}
@@ -76,9 +87,14 @@ func rateLimit(limit int, keyFor rateLimitKey) gin.HandlerFunc {
 		}
 		item.Count++
 		allowed := item.Count <= limit
+		retryAfter := int(math.Ceil(time.Until(item.ExpiresAt).Seconds()))
 		mu.Unlock()
 
 		if !allowed {
+			if retryAfter < 1 {
+				retryAfter = 1
+			}
+			c.Header("Retry-After", strconv.Itoa(retryAfter))
 			utils.Error(c, http.StatusTooManyRequests, "too many requests")
 			c.Abort()
 			return

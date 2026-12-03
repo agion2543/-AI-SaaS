@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -62,7 +63,16 @@ func (a *Application) Run() error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go service.NewOrderService(a.DB).RunCheckoutOrderExpiryWorker(ctx, time.Minute)
-	return a.Engine.Run(fmt.Sprintf("%s:%s", a.Config.AppHost, a.Config.AppPort))
+	server := &http.Server{
+		Addr:              fmt.Sprintf("%s:%s", a.Config.AppHost, a.Config.AppPort),
+		Handler:           a.Engine,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		WriteTimeout:      120 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+	}
+	return server.ListenAndServe()
 }
 
 func autoMigrate(db *gorm.DB) error {

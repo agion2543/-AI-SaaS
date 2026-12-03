@@ -10,6 +10,7 @@ import (
 func TestValidateAllowsDevelopmentDefaults(t *testing.T) {
 	cfg := &Config{
 		AppEnv:                         "development",
+			DevPasswordResetEnabled:         true,
 		JWTSecret:                      "replace-with-a-very-strong-secret",
 		AESSecret:                      "0123456789abcdef0123456789abcdef",
 		MySQLDSN:                       "root:123456@tcp(127.0.0.1:3306)/saas_billing",
@@ -26,6 +27,7 @@ func TestValidateRequiresExactly32AESSecretBytesInEveryEnvironment(t *testing.T)
 		t.Run(strconv.Itoa(size), func(t *testing.T) {
 			cfg := &Config{
 				AppEnv:                         "development",
+			DevPasswordResetEnabled:         true,
 				AESSecret:                      strings.Repeat("a", size),
 				OTPSendRateLimitPerIPPerMinute: DefaultOTPSendRateLimitPerIPPerMinute,
 			}
@@ -81,22 +83,15 @@ func TestLoadAllowsOmittedInitialAdminPasswordInDevelopment(t *testing.T) {
 	}
 }
 
-func TestLoadDisablesDevResetWhenAppEnvUsesDevelopmentDefault(t *testing.T) {
+func TestLoadFailsClosedWhenAppEnvOmittedWithDefaultSecrets(t *testing.T) {
 	t.Setenv("APP_ENV", "")
 	t.Setenv("AES_SECRET", "0123456789abcdef0123456789abcdef")
 	t.Setenv("TRUSTED_PROXIES", "")
 	t.Setenv("OTP_SEND_RATE_LIMIT_PER_IP_PER_MINUTE", "10")
 	t.Setenv("INITIAL_ADMIN_PASSWORD", "")
 
-	cfg, err := Load()
-	if err != nil {
-		t.Fatalf("Load with omitted APP_ENV: %v", err)
-	}
-	if cfg.AppEnv != "development" {
-		t.Fatalf("omitted APP_ENV default=%q, want development", cfg.AppEnv)
-	}
-	if cfg.DevPasswordResetEnabled {
-		t.Fatal("implicit development default must not enable the public development password-reset route")
+	if _, err := Load(); err == nil {
+		t.Fatal("omitted APP_ENV with default secrets must fail closed")
 	}
 }
 
@@ -123,7 +118,7 @@ func TestLoadOTPSendRateLimitDefaultsAndCanBeConfigured(t *testing.T) {
 
 func TestValidateRejectsNonPositiveOTPSendRateLimit(t *testing.T) {
 	for _, value := range []int{0, -1} {
-		cfg := &Config{AppEnv: "development", AESSecret: "0123456789abcdef0123456789abcdef", OTPSendRateLimitPerIPPerMinute: value}
+		cfg := &Config{AppEnv: "development", DevPasswordResetEnabled: true, AESSecret: "0123456789abcdef0123456789abcdef", OTPSendRateLimitPerIPPerMinute: value}
 		if err := cfg.Validate(); err == nil {
 			t.Errorf("OTP send IP limit %d must be rejected", value)
 		}
@@ -157,6 +152,7 @@ func TestValidateRejectsInvalidOrWildcardTrustedProxies(t *testing.T) {
 		t.Run(proxy, func(t *testing.T) {
 			cfg := &Config{
 				AppEnv:                         "development",
+			DevPasswordResetEnabled:         true,
 				AESSecret:                      "0123456789abcdef0123456789abcdef",
 				OTPSendRateLimitPerIPPerMinute: DefaultOTPSendRateLimitPerIPPerMinute,
 				TrustedProxies:                 []string{proxy},
