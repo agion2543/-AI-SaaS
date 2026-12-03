@@ -202,6 +202,7 @@ router.beforeEach(async (to) => {
     try {
       const res = await fetchMerchantInfo()
       const merchant = res.data?.merchant || res.data || {}
+      merchantStore.setMerchant(merchant)
       // Pending onboarding: only profile, subscription and announcements
       // are reachable; everything else goes to the profile page, where the
       // review status and the rejection reason are shown.

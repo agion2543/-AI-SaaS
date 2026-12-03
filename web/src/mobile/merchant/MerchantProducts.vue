@@ -13,11 +13,6 @@
       </template>
     </van-nav-bar>
 
-    <div v-if="!canWrite" class="readonly-banner" role="status">
-      订阅已到期：商品仅可只读查看，新增、编辑、上下架和删除已关闭。
-      <van-button size="small" type="warning" plain @click="router.push('/m/merchant/subscription')">查看续费</van-button>
-    </div>
-
     <!-- 门店选择 -->
     <van-tabs v-if="stores.length > 1" v-model:active="currentStoreIndex" sticky @change="onStoreChange">
       <van-tab v-for="store in stores" :key="store.id" :title="store.name" />
@@ -492,7 +487,6 @@ onBeforeUnmount(() => {
   background: #f7f8fa;
   padding-bottom: 20px;
 }
-.readonly-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 12px; padding: 10px 12px; border: 1px solid #f0d49b; border-radius: 12px; color: #80591b; background: #fff8e8; font-size: 12px; line-height: 1.5; }
 
 .filter-bar {
   background: white;

@@ -4,7 +4,7 @@
       <div>
         <p class="eyebrow">COUPON WALLET</p>
         <h2>券包 / 核销管理</h2>
-        <p>集中查看 AI 裂变海报、好友下单和复购奖励产生的券，支持按手机号查询、手动核销、作废和追溯来源订单。</p>
+        <p>集中查看 AI 裂变海报、好友下单和复购奖励产生的券，{{ canWrite ? '支持按手机号查询、手动核销、作废和追溯来源订单。' : '订阅到期后仅可查询券包和追溯来源订单，核销与作废需续费后恢复。' }}</p>
       </div>
       <el-button type="primary" @click="loadCoupons">刷新券包</el-button>
     </section>
@@ -96,7 +96,7 @@
         <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
             <el-button
-              v-if="row.status === 'unused'"
+              v-if="canWrite && row.status === 'unused'"
               size="small"
               type="success"
               @click="redeem(row)"
@@ -104,7 +104,7 @@
               手动核销
             </el-button>
             <el-button
-              v-if="row.status === 'unused'"
+              v-if="canWrite && row.status === 'unused'"
               size="small"
               type="danger"
               plain
@@ -112,7 +112,7 @@
             >
               作废
             </el-button>
-            <span v-if="row.status !== 'unused'" class="muted">已结束</span>
+            <span v-if="!canWrite || row.status !== 'unused'" class="muted">{{ canWrite ? '已结束' : '只读查看' }}</span>
           </template>
         </el-table-column>
       </el-table>
@@ -135,6 +135,8 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { useMerchantAuthStore } from '../../stores/merchantAuth'
+import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   fetchMerchantCoupons,
@@ -144,6 +146,8 @@ import {
 } from '../../api/modules'
 
 const router = useRouter()
+const authStore = useMerchantAuthStore()
+const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
 const loading = ref(false)
 const coupons = ref([])
 const stores = ref([])

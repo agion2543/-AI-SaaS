@@ -4,7 +4,7 @@
       <div>
         <div class="eyebrow">PAYMENT SETTINGS</div>
         <h2 class="page-title">收款设置</h2>
-        <p class="muted">配置商家自己的收款账户。当前阶段用于订单对账、退款追踪和后续直连支付通道切换。</p>
+        <p class="muted">{{ canWrite ? '配置商家自己的收款账户。当前阶段用于订单对账、退款追踪和后续直连支付通道切换。' : '订阅到期后仅可查看已有收款配置，修改账户、上传收款码和保存需续费后恢复。' }}</p>
       </div>
       <el-tag size="large" :type="auditType(config.audit_status)">{{ auditLabel(config.audit_status) }}</el-tag>
     </section>
@@ -43,7 +43,7 @@
     </section>
 
     <section class="page-card form-card">
-      <el-form label-width="120px" :model="form">
+      <el-form label-width="120px" :model="form" :disabled="!canWrite">
         <el-form-item label="收款渠道">
           <el-radio-group v-model="form.channel">
             <el-radio-button label="alipay">支付宝</el-radio-button>
@@ -83,7 +83,7 @@
         <el-form-item label="支付宝收款码">
           <div class="qr-input-line">
             <el-input v-model="form.alipay_qr_code" placeholder="上传收款码图片，或填写支付宝收款链接" />
-            <el-upload :show-file-list="false" :http-request="(options) => uploadQr(options, 'alipay')" accept="image/*">
+            <el-upload v-if="canWrite" :show-file-list="false" :http-request="(options) => uploadQr(options, 'alipay')" accept="image/*">
               <el-button :loading="uploadingKey === 'alipay'">上传图片</el-button>
             </el-upload>
           </div>
@@ -92,7 +92,7 @@
         <el-form-item label="微信收款码">
           <div class="qr-input-line">
             <el-input v-model="form.wechat_qr_code" placeholder="上传收款码图片，或填写微信收款链接" />
-            <el-upload :show-file-list="false" :http-request="(options) => uploadQr(options, 'wechat')" accept="image/*">
+            <el-upload v-if="canWrite" :show-file-list="false" :http-request="(options) => uploadQr(options, 'wechat')" accept="image/*">
               <el-button :loading="uploadingKey === 'wechat'">上传图片</el-button>
             </el-upload>
           </div>
@@ -129,11 +129,11 @@
         <el-form-item label="备注">
           <el-input v-model="form.remark" type="textarea" :rows="3" maxlength="255" show-word-limit placeholder="例如：测试环境、门店收款账户、财务联系人等" />
         </el-form-item>
-        <el-form-item>
-          <el-button type="primary" :loading="saving" :disabled="Boolean(uploadingKey)" @click="save">{{ saveButtonText }}</el-button>
-          <el-button :loading="loading" @click="load">重新加载</el-button>
-        </el-form-item>
       </el-form>
+      <div class="payment-actions">
+        <el-button v-if="canWrite" type="primary" :loading="saving" :disabled="Boolean(uploadingKey)" @click="save">{{ saveButtonText }}</el-button>
+        <el-button :loading="loading" @click="load">重新加载</el-button>
+      </div>
     </section>
 
     <section class="page-card status-card">
@@ -150,9 +150,13 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useMerchantAuthStore } from '../../stores/merchantAuth'
+import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
 import { ElMessage } from 'element-plus'
 import { fetchMerchantPaymentConfig, saveMerchantPaymentConfig, uploadMerchantPaymentQRCode } from '../../api/modules'
 
+const authStore = useMerchantAuthStore()
+const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
 const loading = ref(false)
 const saving = ref(false)
 const config = ref({})
@@ -567,6 +571,7 @@ watch(() => [form.alipay_qr_code, form.wechat_qr_code], (current, previous) => {
   line-height: 1.45;
 }
 
+.payment-actions { display: flex; gap: 12px; margin-left: 120px; }
 .form-card,
 .status-card {
   padding: 22px;

@@ -3,11 +3,11 @@
     <PageHero
       eyebrow="MERCHANT COCKPIT"
       :title="`欢迎，${merchantName}`"
-      description="一屏看清今日订单、实收、待办、热销商品和经营数据。目标不是堆报表，而是让商家马上知道今天先做什么。"
+      :description="canWrite ? '一屏看清今日订单、实收、待办、热销商品和经营数据。目标不是堆报表，而是让商家马上知道今天先做什么。' : '订阅到期后仅可查看已开放的历史订单、顾客、优惠券和营业额等数据；经营处理和未开放功能需续费后恢复。'"
       compact
     >
       <template #actions>
-        <el-button plain @click="router.push('/merchant/orders')">处理订单</el-button>
+        <el-button plain @click="router.push('/merchant/orders')">{{ canWrite ? '处理订单' : '查看订单' }}</el-button>
         <el-button plain @click="router.push('/merchant/finance')">财务对账</el-button>
         <el-button type="primary" :loading="loading" @click="load">刷新看板</el-button>
       </template>
@@ -105,9 +105,9 @@
       description="把今日订单、实收、退款、客单价和下一步动作汇总成商家每天能直接看的简报。"
     >
       <template #actions>
-        <el-button text type="primary" @click="openDailyAI">去经营看板看每日总结</el-button>
+        <el-button v-if="canWrite" text type="primary" @click="openDailyAI">去经营看板看每日总结</el-button>
         <el-button text type="primary" @click="copyDailyReport">复制日报</el-button>
-        <el-button text type="primary" @click="exportDailyReport">导出 XLSX</el-button>
+        <el-button v-if="canWrite" text type="primary" @click="exportDailyReport">导出 XLSX</el-button>
       </template>
       <div class="daily-report primary-report">
         <div v-for="item in primaryDailyItems" :key="item.label" class="daily-item">
@@ -134,7 +134,7 @@
       <button class="shortcut-card urgent" type="button" @click="router.push('/merchant/orders?status=received')">
         <span>订单待办</span>
         <strong>{{ paymentConfirmingCount + Number(statusCount.received || 0) }}</strong>
-        <small>确认收款和接单优先处理</small>
+        <small>{{ canWrite ? '确认收款和接单优先处理' : '查看历史订单状态' }}</small>
       </button>
       <button class="shortcut-card warning" type="button" @click="router.push('/merchant/orders?quick=pay_issue')">
         <span>支付异常</span>
@@ -144,15 +144,15 @@
       <button class="shortcut-card" type="button" @click="router.push('/merchant/promotions')">
         <span>营销活动</span>
         <strong>{{ recallCustomerCount }}</strong>
-        <small>适合生成召回券/复购券</small>
+        <small>{{ canWrite ? '适合生成召回券/复购券' : '查看已有优惠活动' }}</small>
       </button>
       <button class="shortcut-card" type="button" @click="router.push('/merchant/coupons')">
-        <span>券包核销</span>
+        <span>{{ canWrite ? '券包核销' : '优惠券' }}</span>
         <strong>{{ couponHint }}</strong>
-        <small>按手机号查券、核销、作废</small>
+        <small>{{ canWrite ? '按手机号查券、核销、作废' : '按手机号查询已有优惠券' }}</small>
       </button>
       <button class="shortcut-card" type="button" @click="router.push('/merchant/payment-settings')">
-        <span>收款配置</span>
+        <span>{{ canWrite ? '收款配置' : '收款信息' }}</span>
         <strong>{{ paymentTip }}</strong>
         <small>影响支付、对账和人工结算</small>
       </button>
@@ -214,7 +214,7 @@
     <section class="main-grid">
       <DataPanel eyebrow="PRODUCTS" title="热销商品" description="优先完善热销商品图片、上下架状态和套餐搭配，适合放在扫码页更靠前的位置。">
         <template #actions>
-          <el-button text type="primary" @click="router.push('/merchant/stores')">管理商品</el-button>
+          <el-button text type="primary" @click="router.push('/merchant/stores')">{{ canWrite ? '管理商品' : '查看商品' }}</el-button>
         </template>
         <el-table :data="hotProducts" empty-text="暂无商品销量数据，产生销量后自动出现">
           <el-table-column prop="name" label="商品" min-width="150" />
@@ -256,7 +256,7 @@
 
       <DataPanel eyebrow="LEADS" title="最近线索" description="来自扫码、裂变海报和营销活动的潜在顾客。">
         <template #actions>
-          <el-button text type="primary" @click="router.push('/merchant/ops-dashboard?tab=dormant')">去经营看板看沉睡顾客</el-button>
+          <el-button v-if="canWrite" text type="primary" @click="router.push('/merchant/ops-dashboard?tab=dormant')">去经营看板看沉睡顾客</el-button>
         </template>
         <el-table :data="recentLeads" empty-text="暂无线索，顾客扫码或参与裂变后出现在这里">
           <el-table-column label="称呼" min-width="100">
@@ -293,11 +293,13 @@ import DataPanel from '../../components/design/DataPanel.vue'
 import MetricCard from '../../components/design/MetricCard.vue'
 import PageHero from '../../components/design/PageHero.vue'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
+import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
 import { successfulRefundsOnDate } from '../../utils/merchantDashboardMoney'
 import { exportRowsToXlsx } from '../../utils/xlsx'
 
 const router = useRouter()
 const authStore = useMerchantAuthStore()
+const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
 
 const loading = ref(false)
 const firstLoading = ref(true)
@@ -416,6 +418,7 @@ const cashierFlow = computed(() => [
   }
 ])
 const priorityNotice = computed(() => {
+  if (!canWrite.value) return { visible: false }
   if (paymentConfirmingCount.value > 0) {
     return {
       visible: true,
@@ -536,6 +539,7 @@ const paymentTip = computed(() => {
 const couponHint = computed(() => Number(customerSummary.value.coupon_users || 0) || '查看')
 
 const todayBrief = computed(() => {
+  if (!canWrite.value) return { title: '当前为到期只读状态', content: '可查看历史订单、顾客名单、优惠券和营业额等已开放数据；确认收款、接单、活动处理及经营看板需续费后恢复。', button: '查看续费', go: () => router.push('/merchant/subscription') }
   if (paymentConfirmingCount.value > 0) {
     return {
       title: `有 ${paymentConfirmingCount.value} 笔订单等待确认收款`,
@@ -603,6 +607,11 @@ const customerHint = computed(() => {
 })
 
 const actionItems = computed(() => {
+  if (!canWrite.value) return [
+    { label: '续费', tone: 'orange', title: '续费后恢复经营处理', content: '到期期间仅开放部分历史数据只读查看，经营看板和业务处理未开放。', button: '查看续费', go: () => router.push('/merchant/subscription') },
+    { label: '订单', tone: 'blue', title: '查看历史订单', content: '可按状态筛选并打开订单详情，处理动作已锁定。', button: '查看订单', go: () => router.push('/merchant/orders') },
+    { label: '顾客', tone: 'green', title: '查看顾客名单', content: '可查看脱敏顾客档案和沉睡分层，不提供顾客数据导出。', button: '查看顾客', go: () => router.push('/merchant/customers') }
+  ]
   const list = []
   if (paymentConfirmingCount.value > 0) {
     list.push({
@@ -742,7 +751,7 @@ const load = async ({ silent = false, notify = false } = {}) => {
   try {
     const [infoRes, aiRes, leadsRes, ordersRes, refundsRes, paymentRes] = await Promise.all([
       fetchMerchantInfo(),
-      fetchMerchantAIInsights().catch(() => ({ data: {} })),
+      canWrite.value ? fetchMerchantAIInsights().catch(() => ({ data: {} })) : Promise.resolve({ data: {} }),
       fetchMerchantLeads({ page: 1, page_size: 5 }),
       fetchMerchantOrders({ page: 1, page_size: 100 }),
       fetchMerchantRefunds(),

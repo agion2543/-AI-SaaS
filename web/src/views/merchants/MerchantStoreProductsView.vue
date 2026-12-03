@@ -3,14 +3,14 @@
     <PageHero
       eyebrow="PRODUCT CENTER"
       title="商品管理"
-      description="维护当前门店的商品、分类、图片、价格、上下架和排序。顾客扫码点单页会实时同步展示。"
+      :description="canWrite ? '维护当前门店的商品、分类、图片、价格、上下架和排序。顾客扫码点单页会实时同步展示。' : '订阅到期后仅可查看当前门店已有商品，新增、编辑、上下架和排序需续费后恢复。'"
       compact
     >
       <template #actions>
         <el-button plain @click="router.push('/merchant/stores')">返回门店管理</el-button>
         <el-button plain @click="openCustomerPreview">预览顾客端</el-button>
-        <el-button plain @click="openProductAI">商品体检</el-button>
-        <el-button type="primary" @click="openCreate">新增商品</el-button>
+        <el-button v-if="canWrite" plain @click="openProductAI">商品体检</el-button>
+        <el-button v-if="canWrite" type="primary" @click="openCreate">新增商品</el-button>
       </template>
     </PageHero>
 
@@ -96,11 +96,11 @@
       description="支持按名称、描述、分类、状态和排序方式筛选。排序值越小，顾客端展示越靠前。"
     >
       <template #actions>
-        <el-button text type="primary" :disabled="!selectedProducts.length" @click="batchEnable">批量上架</el-button>
-        <el-button text type="primary" :disabled="!selectedProducts.length" @click="batchDisable">批量下架</el-button>
-        <el-button text type="primary" :disabled="!selectedProducts.length" @click="openBatchCategory">批量改分类</el-button>
-        <el-button text type="primary" :disabled="!selectedProducts.length" @click="batchMoveFront">选中排前</el-button>
-        <el-button text type="primary" :disabled="visibleProducts.length < 2" :loading="saving" @click="reorderVisibleProducts">当前筛选重排</el-button>
+        <el-button v-if="canWrite" text type="primary" :disabled="!selectedProducts.length" @click="batchEnable">批量上架</el-button>
+        <el-button v-if="canWrite" text type="primary" :disabled="!selectedProducts.length" @click="batchDisable">批量下架</el-button>
+        <el-button v-if="canWrite" text type="primary" :disabled="!selectedProducts.length" @click="openBatchCategory">批量改分类</el-button>
+        <el-button v-if="canWrite" text type="primary" :disabled="!selectedProducts.length" @click="batchMoveFront">选中排前</el-button>
+        <el-button v-if="canWrite" text type="primary" :disabled="visibleProducts.length < 2" :loading="saving" @click="reorderVisibleProducts">当前筛选重排</el-button>
       </template>
       <div class="filter-card primary">
         <el-input v-model="filters.keyword" clearable placeholder="搜索商品名称、描述" />
@@ -131,7 +131,7 @@
         </el-collapse-item>
       </el-collapse>
 
-      <div class="batch-strip">
+      <div v-if="canWrite" class="batch-strip">
         <div>
           <span>已选 {{ selectedProducts.length }} 个商品</span>
           <strong>{{ batchHint }}</strong>
@@ -146,11 +146,11 @@
         @selection-change="handleSelectionChange"
       >
         <template #empty>
-          <el-empty description="暂无商品，先新增一个商品，顾客扫码页会实时同步展示">
-            <el-button type="primary" @click="openCreate">新增商品</el-button>
+          <el-empty :description="canWrite ? '暂无商品，先新增一个商品，顾客扫码页会实时同步展示' : '暂无可查看商品，续费后可新增商品'">
+            <el-button v-if="canWrite" type="primary" @click="openCreate">新增商品</el-button>
           </el-empty>
         </template>
-        <el-table-column type="selection" width="44" />
+        <el-table-column v-if="canWrite" type="selection" width="44" />
         <el-table-column label="商品" min-width="280">
           <template #default="{ row }">
             <div class="product-cell">
@@ -206,7 +206,7 @@
         </el-table-column>
         <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
-            <div class="action-row">
+            <div v-if="canWrite" class="action-row">
               <el-button size="small" @click="openEdit(row)">编辑</el-button>
               <el-button size="small" @click="moveSort(row, -10)">上移</el-button>
               <el-button size="small" @click="moveSort(row, 10)">下移</el-button>
@@ -400,6 +400,8 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useMerchantAuthStore } from '../../stores/merchantAuth'
+import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -415,6 +417,8 @@ import PageHero from '../../components/design/PageHero.vue'
 
 const route = useRoute()
 const router = useRouter()
+const authStore = useMerchantAuthStore()
+const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
 const storeId = Number(route.params.storeId)
 const defaultCategory = '默认分类'
 const products = ref([])
@@ -485,6 +489,7 @@ const launchTone = computed(() => {
   return 'danger'
 })
 const launchBrief = computed(() => {
+  if (!canWrite.value) return { title: '商品仅供只读查看', text: '订阅到期后不能新增、编辑、上下架或调整排序；续费后恢复商品维护。' }
   if (!products.value.length) {
     return { title: '还没有商品，先建立可扫码下单的基础菜单', text: '建议先录入 8-15 个常卖商品，至少覆盖热销、套餐、饮品或服务项目。' }
   }

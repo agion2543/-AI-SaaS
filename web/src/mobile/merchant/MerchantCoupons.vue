@@ -9,7 +9,7 @@
       @click-left="router.back()"
     >
       <template #right>
-        <van-button size="small" type="primary" @click="showAddCoupon">创建优惠券</van-button>
+        <van-button v-if="canWrite" size="small" type="primary" @click="showAddCoupon">创建优惠券</van-button>
       </template>
     </van-nav-bar>
 
@@ -29,7 +29,7 @@
     >
       <div v-if="coupons.length === 0 && !loading" class="empty-coupons">
         <van-empty description="暂无优惠券">
-          <van-button type="primary" size="small" @click="showAddCoupon">创建优惠券</van-button>
+          <van-button v-if="canWrite" type="primary" size="small" @click="showAddCoupon">创建优惠券</van-button>
         </van-empty>
       </div>
 
@@ -65,7 +65,7 @@
             </div>
             <div class="coupon-actions">
               <van-button
-                v-if="coupon.status === 'active'"
+                v-if="canWrite && coupon.status === 'active'"
                 size="mini"
                 plain
                 type="danger"
@@ -74,7 +74,7 @@
                 禁用
               </van-button>
               <van-button
-                v-if="coupon.status === 'disabled'"
+                v-if="canWrite && coupon.status === 'disabled'"
                 size="mini"
                 plain
                 type="success"
@@ -82,7 +82,7 @@
               >
                 启用
               </van-button>
-              <van-button size="mini" plain @click="editCoupon(coupon)">
+              <van-button v-if="canWrite" size="mini" plain @click="editCoupon(coupon)">
                 编辑
               </van-button>
             </div>
@@ -186,8 +186,10 @@ import { useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast, showDialog } from 'vant'
 import { fetchMerchantCoupons, voidMerchantCoupon, redeemMerchantCoupon } from '@/api/modules'
 import { couponAmountYuan, couponThresholdYuan } from '@/utils/merchantCouponMoney'
+import { cachedMobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
 
 const router = useRouter()
+const canWrite = mobileSubscriptionActions(cachedMobileMerchantSubscriptionState()).canWriteBusiness
 
 const loading = ref(false)
 const finished = ref(false)
@@ -263,6 +265,7 @@ function onTabChange() {
 }
 
 function showAddCoupon() {
+  if (!canWrite) return
   isEditing.value = false
   couponForm.value = {
     name: '',
@@ -282,6 +285,7 @@ function showAddCoupon() {
 }
 
 function editCoupon(coupon) {
+  if (!canWrite) return
   isEditing.value = true
   couponForm.value = {
     name: coupon.name || '',
@@ -313,10 +317,12 @@ function onEndConfirm({ selectedValues }) {
 }
 
 function saveCoupon() {
+  if (!canWrite) return
   showFailToast('优惠券创建/编辑功能暂未接入，所填内容未保存')
 }
 
 async function disableCoupon(coupon) {
+  if (!canWrite) return
   try {
     await voidMerchantCoupon(coupon.id)
     showSuccessToast('已禁用')
@@ -327,6 +333,7 @@ async function disableCoupon(coupon) {
 }
 
 async function enableCoupon(coupon) {
+  if (!canWrite) return
   try {
     await redeemMerchantCoupon(coupon.id)
     showSuccessToast('已启用')

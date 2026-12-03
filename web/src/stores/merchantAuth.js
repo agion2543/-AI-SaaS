@@ -15,6 +15,11 @@ export const useMerchantAuthStore = defineStore('merchantAuth', {
       localStorage.setItem('merchant_profile', JSON.stringify(payload.user))
       localStorage.setItem('merchant_current', JSON.stringify(payload.merchant))
     },
+    setMerchant(merchant) {
+      this.merchant = merchant || null
+      if (merchant) localStorage.setItem('merchant_current', JSON.stringify(merchant))
+      else localStorage.removeItem('merchant_current')
+    },
     logout() {
       this.token = ''
       this.profile = null

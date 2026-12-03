@@ -7,7 +7,7 @@
       compact
     >
       <template #actions>
-        <el-button plain @click="router.push('/merchant/ops-dashboard?tab=dormant')">查看经营看板沉睡顾客</el-button>
+        <el-button v-if="canWrite" plain @click="router.push('/merchant/ops-dashboard?tab=dormant')">查看经营看板沉睡顾客</el-button>
         <el-button type="primary" :loading="loading" @click="reload">刷新</el-button>
       </template>
     </PageHero>
@@ -59,7 +59,8 @@
           <template #empty>
             <el-empty :description="emptyText">
               <el-button v-if="hasActiveFilters" type="primary" plain @click="resetFilters">清空筛选</el-button>
-              <el-button v-else type="primary" plain @click="router.push('/merchant/ops-dashboard?tab=dormant')">去经营看板查看沉睡顾客</el-button>
+              <el-button v-else-if="canWrite" type="primary" plain @click="router.push('/merchant/ops-dashboard?tab=dormant')">去经营看板查看沉睡顾客</el-button>
+              <el-button v-else type="primary" plain @click="router.push('/merchant/subscription')">查看续费</el-button>
             </el-empty>
           </template>
           <el-table-column label="手机号（脱敏）" min-width="150">
@@ -112,7 +113,7 @@
       <p class="wake-draft">{{ wakeDraft }}</p>
       <p class="wake-note">唤醒草稿是模板文案，供商家自己发给顾客，内权益由商家填写，绝不承诺平台没有的优惠，也绝不写顾客评价。</p>
       <template #footer>
-        <el-button plain @click="router.push('/merchant/ops-dashboard?tab=dormant')">去经营看板查看</el-button>
+        <el-button v-if="canWrite" plain @click="router.push('/merchant/ops-dashboard?tab=dormant')">去经营看板查看</el-button>
         <el-button type="primary" @click="copyWakeDraft">复制草稿</el-button>
       </template>
     </el-dialog>
@@ -122,6 +123,8 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { useMerchantAuthStore } from '../../stores/merchantAuth'
+import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
 import { ElMessage } from 'element-plus'
 import { fetchMerchantCustomers, fetchMerchantStores } from '../../api/modules'
 import DataPanel from '../../components/design/DataPanel.vue'
@@ -130,6 +133,8 @@ import { formatCents } from '../../utils/aiCostControl'
 import { opsCustomerSegmentLabel, opsCustomerSegmentType, opsDormantDraft, opsDormantTierName } from '../../utils/opsDashboard'
 
 const router = useRouter()
+const authStore = useMerchantAuthStore()
+const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
 const customers = ref([])
 const stores = ref([])
 const total = ref(0)

@@ -15,10 +15,6 @@
       </template>
     </van-nav-bar>
 
-    <div v-if="!canWrite" class="readonly-banner" role="status">
-      订阅已到期：本页订单汇总仅供查看。<van-button size="small" type="warning" plain @click="router.push('/m/merchant/subscription')">查看续费</van-button>
-    </div>
-
     <!-- 加载状态 -->
     <div v-if="loading" class="loading-container">
       <van-loading type="spinner" size="40px">加载中...</van-loading>
@@ -115,10 +111,8 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { fetchMerchantOrders } from '@/api/modules'
-import { cachedMobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
 
 const router = useRouter()
-const canWrite = mobileSubscriptionActions(cachedMobileMerchantSubscriptionState()).canWriteBusiness
 
 const loading = ref(true)
 const orders = ref([])
@@ -238,7 +232,6 @@ onMounted(() => {
   background: #f7f8fa;
   padding-bottom: 20px;
 }
-.readonly-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 12px; padding: 10px 12px; border: 1px solid #f0d49b; border-radius: 12px; color: #80591b; background: #fff8e8; font-size: 12px; line-height: 1.5; }
 
 .loading-container {
   display: flex;

@@ -18,6 +18,7 @@
           to="/m/merchant/tickets"
         />
         <van-cell
+          v-if="canWrite"
           title="账户与设置"
           label="商家资料、账号安全与其他设置"
           is-link
@@ -44,8 +45,10 @@
 import { computed, onMounted, ref } from 'vue'
 import { fetchMerchantInfo } from '@/api/modules'
 import { isMerchantOnboardingRejected, isMerchantPending } from '@/utils/merchantOnboarding'
+import { cachedMobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
 
 const merchant = ref({})
+const canWrite = mobileSubscriptionActions(cachedMobileMerchantSubscriptionState()).canWriteBusiness
 
 const onboardingValue = computed(() => {
   if (isMerchantOnboardingRejected(merchant.value)) return '审核未通过'

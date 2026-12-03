@@ -30,8 +30,8 @@
     </div>
 
     <div class="page-card">
-      <h2 class="page-title">{{ text.editTitle }}</h2>
-      <el-form :model="form" label-position="top">
+      <h2 class="page-title">{{ canEditProfile ? text.editTitle : '商家信息（只读）' }}</h2>
+      <el-form :model="form" label-position="top" :disabled="!canEditProfile">
         <el-form-item :label="text.name">
           <el-input v-model="form.name" :placeholder="text.namePlaceholder" />
         </el-form-item>
@@ -41,7 +41,7 @@
         <el-form-item :label="text.email">
           <el-input v-model="form.contact_email" :placeholder="text.emailPlaceholder" />
         </el-form-item>
-        <el-button type="primary" @click="submit">{{ text.save }}</el-button>
+        <el-button v-if="canEditProfile" type="primary" @click="submit">{{ text.save }}</el-button>
       </el-form>
     </div>
 
@@ -69,6 +69,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { changeMerchantPassword, fetchMerchantInfo, resubmitMerchantOnboarding, updateMerchantInfo } from '../../api/modules'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
+import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
 import { isMerchantOnboardingRejected } from '../../utils/merchantOnboarding'
 
 const text = {
@@ -92,9 +93,11 @@ const text = {
 }
 
 const authStore = useMerchantAuthStore()
+const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
 const merchant = ref({})
 const resubmitting = ref(false)
 const isRejected = computed(() => isMerchantOnboardingRejected(merchant.value))
+const canEditProfile = computed(() => canWrite.value || merchant.value.status === 'pending' || authStore.merchant?.status === 'pending')
 const formatTime = (value) => value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '—'
 const form = reactive({
   name: '',

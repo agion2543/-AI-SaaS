@@ -9,6 +9,10 @@
       <p><strong>可能影响：</strong>{{ maintenanceNotice.expected_impact }}</p>
       <p><strong>准备事项：</strong>{{ maintenanceNotice.preparation }}</p>
     </section>
+    <section v-if="subscriptionExpired && route.path !== '/m/merchant/subscription'" class="expired-readonly-banner" role="status">
+      <span>{{ expiredMerchantReadOnlyNotice }}</span>
+      <van-button size="small" type="warning" plain @click="router.push('/m/merchant/subscription')">查看续费</van-button>
+    </section>
     <router-view />
 
     <!-- 底部导航栏 -->
@@ -36,11 +40,18 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { fetchMerchantMaintenanceNotice } from '../../api/modules'
 import { getMerchantMobileActiveTab } from '../../utils/navigation'
+import { expiredMerchantReadOnlyNotice } from '../../utils/merchantSubscriptionState'
+import { cachedMobileMerchantSubscriptionState } from '../../utils/mobileMerchantSubscription'
 
 const route = useRoute()
+const router = useRouter()
+const subscriptionExpired = computed(() => {
+  void route.fullPath
+  return cachedMobileMerchantSubscriptionState() === 'expired'
+})
 const activeTab = computed(() => getMerchantMobileActiveTab(route.path))
 const maintenanceNotice = ref(null)
 let maintenanceNoticeTimer
@@ -67,6 +78,21 @@ onBeforeUnmount(() => window.clearInterval(maintenanceNoticeTimer))
   min-height: 100vh;
   background: #f7f8fa;
 }
+.expired-readonly-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 12px 12px 0;
+  padding: 12px;
+  border: 1px solid #f3dfb8;
+  border-radius: 12px;
+  background: #fff7e8;
+  color: #8a5b13;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.expired-readonly-banner span { flex: 1; }
+.expired-readonly-banner .van-button { flex: none; }
 .maintenance-notice {
   margin: 12px 12px 0;
   padding: 12px;

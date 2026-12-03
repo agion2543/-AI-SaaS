@@ -3,13 +3,13 @@
     <PageHero
       eyebrow="MARKETING CENTER"
       title="优惠活动"
-      description="创建优惠活动并查看真实带单效果。AI 经营建议与自动复盘尚未接入；发布后的活动会进入顾客扫码页并影响实付金额。"
+      :description="canWrite ? '创建优惠活动并查看真实带单效果。AI 经营建议与自动复盘尚未接入；发布后的活动会进入顾客扫码页并影响实付金额。' : '订阅到期后仅可查看已有优惠活动和带单效果，新增、编辑、发布、停用和删除需续费后恢复。'"
       tone="brand"
     >
       <template #actions>
         <el-button plain @click="loadPromotions">刷新活动</el-button>
-        <el-button plain @click="exportPromotionEffects">导出效果 XLSX</el-button>
-        <el-button type="primary" size="large" @click="openCreate">新增活动</el-button>
+        <el-button v-if="canWrite" plain @click="exportPromotionEffects">导出效果 XLSX</el-button>
+        <el-button v-if="canWrite" type="primary" size="large" @click="openCreate">新增活动</el-button>
       </template>
     </PageHero>
 
@@ -20,7 +20,7 @@
       <MetricCard label="停用" :value="inactiveCount" hint="已暂停展示或过期活动。" tone="slate" />
     </section>
 
-    <section v-if="showAiDraftTip" class="ai-draft-tip">
+    <section v-if="canWrite && showAiDraftTip" class="ai-draft-tip">
       <div>
         <span>AI 草稿已生成</span>
         <strong>请先检查门店、有效期、门槛金额和优惠力度</strong>
@@ -132,7 +132,7 @@
         </el-table-column>
         <el-table-column label="操作" width="280" fixed="right">
           <template #default="{ row }">
-            <div class="action-row">
+            <div v-if="canWrite" class="action-row">
               <el-button size="small" @click="openEdit(row)">编辑</el-button>
               <el-button
                 v-if="row.status !== 'published'"
@@ -276,6 +276,8 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useMerchantAuthStore } from '../../stores/merchantAuth'
+import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -294,6 +296,8 @@ import { exportRowsToXlsx } from '../../utils/xlsx'
 
 const route = useRoute()
 const router = useRouter()
+const authStore = useMerchantAuthStore()
+const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
 const loading = ref(false)
 const saving = ref(false)
 const dialogVisible = ref(false)
@@ -378,6 +382,7 @@ const marketingTone = computed(() => {
   return 'normal'
 })
 const marketingBrief = computed(() => {
+  if (!canWrite.value) return { title: '优惠活动仅供只读查看', text: '可核对已有活动、带单和实收效果；经营处理与未开放的复盘功能需续费后恢复。' }
   if (!promotions.value.length) {
     return { title: '还没有活动，先做一个低风险满减测试', text: '建议先用 7 天小活动验证顾客是否愿意下单，不要一开始给太大优惠。' }
   }
@@ -399,7 +404,7 @@ const marketingMetrics = computed(() => [
   { label: '低效活动', value: `${weakPromotionCount.value} 个`, hint: '发布中但暂无订单', tone: weakPromotionCount.value ? 'risk' : 'good' },
   { label: '发布中活动', value: `${publishedCount.value} 个`, hint: '顾客扫码页可见', tone: publishedCount.value ? 'normal' : 'risk' }
 ])
-const marketingActions = computed(() => [
+const marketingActions = computed(() => (canWrite.value ? [
   {
     key: 'ai-review',
     label: '复盘',
@@ -432,7 +437,14 @@ const marketingActions = computed(() => [
     tone: 'neutral',
     go: openCreate
   }
-])
+] : [{
+    key: 'coupon',
+    label: '券包',
+    title: '查看优惠券记录',
+    hint: '核对优惠券使用、过期或作废状态',
+    tone: 'warning',
+    go: () => router.push('/merchant/coupons')
+  }]))
 const publishChecks = computed(() => buildPromotionChecks({
   title: form.title,
   description: form.description,

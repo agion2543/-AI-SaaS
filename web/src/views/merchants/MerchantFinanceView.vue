@@ -6,12 +6,12 @@
     <PageHero
       eyebrow="订单"
       title="财务对账"
-      description="只处理顾客扫码点单经营流水，商家订阅费用不计入本页；应收、待付款、待确认、实收和退款口径与订单中心保持一致。"
+      :description="canWrite ? '只处理顾客扫码点单经营流水，商家订阅费用不计入本页；应收、待付款、待确认、实收和退款口径与订单中心保持一致。' : '订阅到期后仅可只读核对历史营业额、退款和结算记录；确认收款、退款处理和数据导出需续费后恢复。'"
       compact
     >
       <template #actions>
-        <el-button plain @click="exportIncomeXlsx">导出收入 XLSX</el-button>
-        <el-button plain @click="exportSettlementXlsx">导出结算 XLSX</el-button>
+        <el-button v-if="canWrite" plain @click="exportIncomeXlsx">导出收入 XLSX</el-button>
+        <el-button v-if="canWrite" plain @click="exportSettlementXlsx">导出结算 XLSX</el-button>
         <el-button type="primary" :loading="loading" @click="load">刷新财务</el-button>
       </template>
     </PageHero>
@@ -27,7 +27,7 @@
           <el-button plain @click="setTodayReconcile">今日核账</el-button>
           <el-button plain @click="activeTab = 'exception'">看待核对</el-button>
           <el-button plain @click="activeTab = 'settlement'">看结算单</el-button>
-          <el-button type="primary" plain @click="exportIncomeXlsx">导出当前账单</el-button>
+          <el-button v-if="canWrite" type="primary" plain @click="exportIncomeXlsx">导出当前账单</el-button>
         </div>
       </div>
 
@@ -72,7 +72,7 @@
         <template #title>
           <span class="filter-collapse-title">筛选条件<small>{{ filterRangeLabel }}</small></span>
         </template>
-        <p class="filter-note">财务页主要用于核对和导出；今日经营趋势、待处理提醒请在经营看板查看。导出 XLSX 时会沿用当前筛选结果。</p>
+        <p class="filter-note">{{ canWrite ? '财务页主要用于核对和导出；今日经营趋势、待处理提醒请在经营看板查看。导出 XLSX 时会沿用当前筛选结果。' : '到期只读状态可筛选查看历史财务记录；经营看板、业务处理和数据导出未开放。' }}</p>
         <div class="filter-bar">
         <el-date-picker
           v-model="filters.dateRange"
@@ -323,8 +323,12 @@ import {
 import DataPanel from '../../components/design/DataPanel.vue'
 import PageHero from '../../components/design/PageHero.vue'
 import { exportRowsToXlsx } from '../../utils/xlsx'
+import { useMerchantAuthStore } from '../../stores/merchantAuth'
+import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
 
 const router = useRouter()
+const authStore = useMerchantAuthStore()
+const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
 const loading = ref(false)
 const activeTab = ref('income')
 const filterOpen = ref(['filters'])
@@ -427,6 +431,7 @@ const reconcileShortcuts = computed(() => [
   }
 ])
 const reconcileBrief = computed(() => {
+  if (!canWrite.value) return { title: '财务记录仅供只读核对', content: '可查看历史营业额、退款和结算状态；确认收款、退款处理及导出需续费后恢复。' }
   if (unconfirmedOrders.value.length > 0) {
     return {
       title: `${unconfirmedOrders.value.length} 笔订单等待确认收款`,

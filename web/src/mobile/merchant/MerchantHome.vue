@@ -32,12 +32,8 @@
     </div>
 
     <template v-else>
-      <div v-if="subscriptionState === 'expired'" class="readonly-banner" role="status">
-        订阅已到期：当前页面仅展示可只读查看的数据，订单处理等写操作已关闭。
-        <van-button size="small" type="warning" plain @click="router.push('/m/merchant/subscription')">查看续费</van-button>
-      </div>
 
-      <van-cell-group class="ai-entry">
+      <van-cell-group v-if="canWrite" class="ai-entry">
         <van-cell
           title="商擎 AI 运营助手"
           label="经营洞察、营销文案与活动策划 · AI 服务尚未接入"
@@ -478,7 +474,6 @@ onMounted(async () => {
   align-items: center;
 }
 .header-actions { display: flex; align-items: center; gap: 10px; }
-.readonly-banner { display: grid; gap: 8px; margin: 12px 16px; padding: 12px; border: 1px solid #f0d49b; border-radius: 12px; color: #80591b; background: #fff8e8; font-size: 12px; line-height: 1.5; }
 
 .ai-entry { margin: 12px 16px; overflow: hidden; border: 1px solid #cfe4ff; border-radius: 12px; }
 .ai-entry :deep(.van-cell) { background: #fff; }

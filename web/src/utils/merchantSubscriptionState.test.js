@@ -1,9 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  expiredMerchantReadOnlyNotice,
   isMerchantSubscriptionActive,
   isMerchantRouteAllowedBySubscription,
+  merchantCanWriteBusiness,
   merchantSubscriptionAccessState,
+  merchantSubscriptionActions,
   merchantSubscriptionDisplayState
 } from './merchantSubscriptionState.js'
 import {
@@ -127,4 +130,40 @@ test('tickets and announcements stay reachable without a subscription (P3 fix)',
   assert.equal(isMerchantRouteAllowedBySubscription('active', plain), true)
   assert.equal(isMerchantRouteAllowedBySubscription('expired', readOnly), true)
   assert.equal(isMerchantRouteAllowedBySubscription('expired', plain), false)
+})
+
+
+test('expired merchants can read opened business data but cannot write', () => {
+  assert.deepEqual(merchantSubscriptionActions('active'), {
+    canReadBusiness: true,
+    canWriteBusiness: true,
+    isExpiredReadOnly: false
+  })
+  assert.deepEqual(merchantSubscriptionActions('expired'), {
+    canReadBusiness: true,
+    canWriteBusiness: false,
+    isExpiredReadOnly: true
+  })
+  assert.deepEqual(merchantSubscriptionActions('paused'), {
+    canReadBusiness: false,
+    canWriteBusiness: false,
+    isExpiredReadOnly: false
+  })
+  assert.deepEqual(merchantSubscriptionActions('unavailable'), {
+    canReadBusiness: false,
+    canWriteBusiness: false,
+    isExpiredReadOnly: false
+  })
+
+  assert.equal(merchantCanWriteBusiness({ subscription_status: 'active', subscription_expire_at: future }, now), true)
+  assert.equal(merchantCanWriteBusiness({ subscription_status: 'active', subscription_expire_at: '2029-12-31T23:59:59.000Z' }, now), false)
+  assert.equal(merchantCanWriteBusiness({ subscription_status: 'paused', subscription_expire_at: future }, now), false)
+  assert.equal(merchantCanWriteBusiness({ subscription_status: 'active' }, now), false)
+})
+
+test('expired read-only notice names opened data without promising every business function', () => {
+  for (const label of ['历史订单', '顾客名单', '优惠券', '营业额', '只读查看', '经营处理', '未开放功能', '续费']) {
+    assert.match(expiredMerchantReadOnlyNotice, new RegExp(label))
+  }
+  assert.doesNotMatch(expiredMerchantReadOnlyNotice, /全部经营数据|每日总结|沉睡顾客/)
 })

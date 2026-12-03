@@ -26,11 +26,11 @@
         <el-menu-item index="/merchant/stores" :disabled="navigationLocked"><el-icon class="menu-icon"><Shop /></el-icon><span>{{ text.stores }}</span></el-menu-item>
         <div class="menu-section">{{ text.sectionActivity }}</div>
         <el-menu-item index="/merchant/dashboard" :disabled="navigationLocked"><el-icon class="menu-icon"><Odometer /></el-icon><span>{{ text.dashboard }}</span></el-menu-item>
-        <el-menu-item index="/merchant/ops-dashboard" :disabled="navigationLocked"><el-icon class="menu-icon"><DataBoard /></el-icon><span>{{ text.opsDashboard }}</span></el-menu-item>
+        <el-menu-item index="/merchant/ops-dashboard" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><DataBoard /></el-icon><span>{{ text.opsDashboard }}</span></el-menu-item>
         <el-menu-item index="/merchant/customers" :disabled="navigationLocked"><el-icon class="menu-icon"><User /></el-icon><span>{{ text.customers }}</span></el-menu-item>
-        <el-menu-item index="/merchant/ai" :disabled="navigationLocked"><el-icon class="menu-icon"><DataAnalysis /></el-icon><span>{{ text.ai }}</span></el-menu-item>
+        <el-menu-item index="/merchant/ai" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><DataAnalysis /></el-icon><span>{{ text.ai }}</span></el-menu-item>
         <el-menu-item index="/merchant/promotions" :disabled="navigationLocked"><el-icon class="menu-icon"><Promotion /></el-icon><span>{{ text.promotions }}</span></el-menu-item>
-        <el-menu-item index="/merchant/share" :disabled="navigationLocked"><el-icon class="menu-icon"><Share /></el-icon><span>{{ text.share }}</span></el-menu-item>
+        <el-menu-item index="/merchant/share" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><Share /></el-icon><span>{{ text.share }}</span></el-menu-item>
         <el-menu-item index="/merchant/coupons" :disabled="navigationLocked"><el-icon class="menu-icon"><Discount /></el-icon><span>{{ text.coupons }}</span></el-menu-item>
         <el-sub-menu index="merchant-tools">
           <template #title><el-icon class="menu-icon"><Tools /></el-icon><span>{{ text.tools }}</span></template>
@@ -86,7 +86,7 @@
           type="warning"
           show-icon
           :closable="false"
-          title="订阅已到期：现有经营数据可只读查看，新建、修改、删除和业务处理操作已锁定。续费后恢复。"
+          :title="expiredMerchantReadOnlyNotice"
         />
         <div v-if="subscriptionPaused && route.path !== '/merchant/subscription' && !route.meta.allowNoSubscription" class="pause-lock-screen">
           <h2>商家业务已被平台安全暂停</h2>
@@ -122,7 +122,7 @@ import {
 } from '@element-plus/icons-vue'
 import { fetchMerchantInfo, fetchMerchantMaintenanceNotice } from '../api/modules'
 import { useMerchantAuthStore } from '../stores/merchantAuth'
-import { merchantSubscriptionAccessState } from '../utils/merchantSubscriptionState'
+import { expiredMerchantReadOnlyNotice, merchantSubscriptionAccessState } from '../utils/merchantSubscriptionState'
 import { getMerchantPcActivePath } from '../utils/navigation'
 
 const text = {
@@ -199,6 +199,7 @@ const refreshSubscriptionState = async () => {
   try {
     const res = await fetchMerchantInfo()
     merchant.value = res.data?.merchant || res.data || {}
+    authStore.setMerchant(merchant.value)
   } catch {
     merchant.value = {}
   }

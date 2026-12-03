@@ -4,7 +4,7 @@
       <div>
         <div class="eyebrow">外部渠道导流 · 第一阶段</div>
         <h1>团购渠道</h1>
-        <p>给门店配置抖音生活服务或美团团购链接，生成专属跳转码，并了解入口被打开的次数。</p>
+        <p>{{ canWrite ? '给门店配置抖音生活服务或美团团购链接，生成专属跳转码，并了解入口被打开的次数。' : '订阅到期后仅可查看已有团购链接、跳转码和点击次数，修改配置需续费后恢复。' }}</p>
       </div>
       <div class="hero-tags">
         <el-tag type="warning" effect="dark">仅统计跳转点击</el-tag>
@@ -22,7 +22,7 @@
     <section class="store-toolbar">
       <div>
         <label for="group-buy-store">当前门店</label>
-        <p>每家门店、每个平台分别配置，点击统计互不混用。</p>
+        <p>{{ canWrite ? '每家门店、每个平台分别配置，点击统计互不混用。' : '按门店查看已有配置，点击统计互不混用。' }}</p>
       </div>
       <el-select id="group-buy-store" v-model="selectedStoreId" placeholder="选择门店" filterable style="width: 320px" :loading="storesLoading" :disabled="Boolean(savingChannel)" @change="loadLinks">
         <el-option v-for="store in stores" :key="store.id" :label="store.name" :value="store.id" />
@@ -33,7 +33,7 @@
       <article class="summary-card summary-primary">
         <span>当前门店</span>
         <strong>{{ selectedStore.name }}</strong>
-        <small>配置按门店独立保存</small>
+        <small>{{ canWrite ? '配置按门店独立保存' : '已有配置按门店独立展示' }}</small>
       </article>
       <article class="summary-card">
         <span>已配置渠道</span>
@@ -48,9 +48,9 @@
     </section>
 
     <section v-if="!storesLoading && stores.length === 0" class="empty-stores">
-      <h2>先添加一家门店</h2>
-      <p>团购渠道入口需要绑定到门店，避免多个门店的链接和点击统计混在一起。</p>
-      <el-button type="primary" @click="$router.push('/merchant/stores')">去门店管理</el-button>
+      <h2>{{ canWrite ? '先添加一家门店' : '暂无可查看门店' }}</h2>
+      <p>{{ canWrite ? '团购渠道入口需要绑定到门店，避免多个门店的链接和点击统计混在一起。' : '当前账号没有可读取的门店；订阅到期后不能新增门店或修改团购配置。' }}</p>
+      <el-button v-if="canWrite" type="primary" @click="$router.push('/merchant/stores')">去门店管理</el-button>
     </section>
 
     <section v-else-if="selectedStore" v-loading="linksLoading" class="channel-grid">
@@ -86,11 +86,12 @@
             maxlength="1000"
             show-word-limit
             :placeholder="channel.placeholder"
+            :readonly="!canWrite"
           />
           <small>仅接受 HTTPS 的{{ channel.name }}官方域名；系统不会访问、抓取或预览该外链。</small>
         </div>
 
-        <div class="channel-actions">
+        <div v-if="canWrite" class="channel-actions">
           <el-switch v-model="card(channel.key).enabled" active-text="启用入口" inactive-text="暂停入口" :disabled="linksLoading || Boolean(savingChannel)" />
           <el-button type="primary" :loading="savingChannel === channel.key" :disabled="linksLoading || Boolean(savingChannel && savingChannel !== channel.key)" @click="save(channel.key)">
             {{ card(channel.key).code ? '保存配置' : '保存并生成二维码' }}
@@ -115,7 +116,7 @@
         </div>
         <div v-else class="qr-empty">
           <span class="empty-qr-mark">↗</span>
-          <span>保存平台链接后，这里会生成门店专属二维码。</span>
+          <span>{{ canWrite ? '保存平台链接后，这里会生成门店专属二维码。' : '该渠道尚未配置，续费后可保存链接并生成二维码。' }}</span>
         </div>
       </article>
     </section>
@@ -129,6 +130,8 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useMerchantAuthStore } from '../../stores/merchantAuth'
+import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
 import { ElMessage } from 'element-plus'
 import QRCode from 'qrcode'
 import { fetchMerchantGroupBuyLinks, fetchMerchantStores, saveMerchantGroupBuyLink } from '../../api/modules'
@@ -150,6 +153,8 @@ const channels = [
   }
 ]
 
+const authStore = useMerchantAuthStore()
+const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
 const stores = ref([])
 const selectedStoreId = ref(null)
 const storesLoading = ref(false)

@@ -64,9 +64,9 @@
 
     <el-empty
       v-else-if="!stores.length"
-      description="暂无门店。请先创建门店，再配置桌台二维码。"
+      :description="canWrite ? '暂无门店。请先创建门店，再配置桌台二维码。' : '暂无可查看门店，续费后可创建门店并配置桌台。'"
     >
-      <el-button type="primary" @click="router.push('/merchant/stores')">去创建门店</el-button>
+      <el-button v-if="canWrite" type="primary" @click="router.push('/merchant/stores')">去创建门店</el-button>
     </el-empty>
 
     <template v-else>

@@ -6,7 +6,7 @@
         <el-button plain @click="copyOrderNo">复制订单号</el-button>
         <el-button v-if="order.customer_phone" plain @click="callCustomer">联系顾客</el-button>
         <el-button type="primary" plain @click="printOrder">打印订单小票</el-button>
-        <el-button type="warning" plain :disabled="!canRefund(order) && !canManualRefundRecord" @click="openRefund">售后退款</el-button>
+        <el-button v-if="canWrite" type="warning" plain :disabled="!canRefund(order) && !canManualRefundRecord" @click="openRefund">售后退款</el-button>
       </template>
     </PageHeader>
 
@@ -34,10 +34,10 @@
         </div>
       </div>
       <div class="brief-actions">
-        <el-button v-if="canConfirmReceipt" type="warning" :loading="confirmPaymentSaving" @click="confirmPayment">已核对到账，确认收款</el-button>
-        <el-button v-if="['submitted', 'received'].includes(order.status)" type="primary" :loading="acceptSaving" @click="acceptAndPrint">接单并打印</el-button>
-        <el-button v-if="['accepted', 'preparing'].includes(order.status) && canCompleteOrder" type="success" :loading="completeSaving" @click="complete">完成订单</el-button>
-        <el-button v-if="canRefund(order)" type="warning" plain @click="openRefund">记录退款</el-button>
+        <el-button v-if="canWrite && canConfirmReceipt" type="warning" :loading="confirmPaymentSaving" @click="confirmPayment">已核对到账，确认收款</el-button>
+        <el-button v-if="canWrite && ['submitted', 'received'].includes(order.status)" type="primary" :loading="acceptSaving" @click="acceptAndPrint">接单并打印</el-button>
+        <el-button v-if="canWrite && ['accepted', 'preparing'].includes(order.status) && canCompleteOrder" type="success" :loading="completeSaving" @click="complete">完成订单</el-button>
+        <el-button v-if="canWrite && canRefund(order)" type="warning" plain @click="openRefund">记录退款</el-button>
         <el-button plain @click="printOrder">打印小票</el-button>
       </div>
     </section>
@@ -45,8 +45,8 @@
     <section v-if="order.status === 'payment_confirming'" class="payment-check-board">
       <div class="payment-check-main">
         <span>核对收款</span>
-        <strong>先核对到账，再确认收款</strong>
-        <p>顾客已点击“我已付款”。请打开商家的支付宝/微信收款账户，核对应收金额、订单核对码和顾客手机号，确认到账后再点击确认收款。</p>
+        <strong>{{ canWrite ? '先核对到账，再确认收款' : '收款信息只读查看' }}</strong>
+        <p>{{ canWrite ? '顾客已点击“我已付款”。请打开商家的支付宝/微信收款账户，核对应收金额、订单核对码和顾客手机号，确认到账后再点击确认收款。' : '顾客已点击“我已付款”；订阅到期后仅可查看应收金额、核对码和联系方式，确认收款需续费后恢复。' }}</p>
       </div>
       <div class="payment-check-grid">
         <div class="amount">
@@ -75,7 +75,7 @@
         <strong>{{ order.customer_note || '无特殊备注' }}</strong>
       </div>
       <div class="payment-check-actions">
-        <el-button type="warning" size="large" :loading="confirmPaymentSaving" @click="confirmPayment">已核对到账，确认收款</el-button>
+        <el-button v-if="canWrite" type="warning" size="large" :loading="confirmPaymentSaving" @click="confirmPayment">已核对到账，确认收款</el-button>
         <el-button size="large" :disabled="!order.customer_phone" @click="callCustomer">联系顾客</el-button>
         <el-button size="large" plain @click="copyText(order.order_no, '订单号已复制')">复制订单号</el-button>
       </div>
@@ -172,7 +172,7 @@
         </div>
       </DataPanel>
 
-      <DataPanel eyebrow="处理" title="订单处理" description="商家可以在这里完成接单、履约完成、关闭订单和内部备注。">
+      <DataPanel eyebrow="处理" title="订单处理" :description="canWrite ? '商家可以在这里完成接单、履约完成、关闭订单和内部备注。' : '订阅到期后仅可查看订单状态与处理记录，订单处理需续费后恢复。'">
         <div class="handler-card">
           <span>{{ nextStep.label }}</span>
           <strong>{{ nextStep.title }}</strong>
@@ -184,7 +184,7 @@
             <p>{{ item.label }}</p>
           </div>
         </div>
-        <div class="action-stack">
+        <div v-if="canWrite" class="action-stack">
           <div class="primary-action-group">
             <span>推荐主动作</span>
             <el-button v-if="order.status === 'payment_confirming'" type="warning" size="large" :loading="confirmPaymentSaving" @click="confirmPayment">已核对到账，确认收款</el-button>
@@ -334,16 +334,16 @@
         </div>
       </div>
 
-      <div class="refund-advice">
+      <div v-if="canWrite" class="refund-advice">
         <strong>{{ refundAdvice.title }}</strong>
         <p>{{ refundAdvice.text }}</p>
         <el-button type="warning" plain :disabled="!canRefund(order)" @click="openRefundForm">{{ refundAdvice.button }}</el-button>
       </div>
 
-      <div class="manual-refund-record">
+      <div v-if="canWrite" class="manual-refund-record">
         <strong>线下已退款，登记</strong>
         <p>平台不退钱，商家线下退款后仅作登记。仅适用于顾客直接付给门店（商户收款码）的订单：先在线下把钱退给顾客，再来这里登记金额和原因。</p>
-        <el-button type="success" plain :disabled="!canManualRefundRecord" @click="openManualRefundForm">线下已退款，登记</el-button>
+        <el-button v-if="canWrite" type="success" plain :disabled="!canManualRefundRecord" @click="openManualRefundForm">线下已退款，登记</el-button>
         <small v-if="!canManualRefundRecord">当前订单不符合登记条件：需已付款、商户收款码渠道、状态为待接单 / 已接单 / 已完成 / 已关闭，且仍有可退金额。</small>
       </div>
 
@@ -363,8 +363,8 @@
         <p v-if="!refundLogs.length">系统已有退款金额记录，但暂无更详细的操作日志。建议补充退款原因，方便后续财务核对。</p>
       </div>
       <el-empty v-else description="该订单暂无退款记录，顾客申请售后后可在这里记录">
-        <el-button type="warning" plain :disabled="!canRefund(order)" @click="openRefundForm">记录退款</el-button>
-        <el-button type="success" plain :disabled="!canManualRefundRecord" @click="openManualRefundForm">线下已退款，登记</el-button>
+        <el-button v-if="canWrite" type="warning" plain :disabled="!canRefund(order)" @click="openRefundForm">记录退款</el-button>
+        <el-button v-if="canWrite" type="success" plain :disabled="!canManualRefundRecord" @click="openManualRefundForm">线下已退款，登记</el-button>
       </el-empty>
     </el-drawer>
 
@@ -450,6 +450,8 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useMerchantAuthStore } from '../../stores/merchantAuth'
+import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -480,6 +482,8 @@ import {
 
 const route = useRoute()
 const router = useRouter()
+const authStore = useMerchantAuthStore()
+const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
 const order = ref({})
 const noteDialogVisible = ref(false)
 const refundDialogVisible = ref(false)
@@ -590,6 +594,7 @@ const briefTone = computed(() => {
   return 'neutral'
 })
 const nextStep = computed(() => {
+  if (!canWrite.value) return { label: '只读查看', title: '订单详情仅供查看', text: '订阅到期后不能确认收款、接单、完成、关闭、备注或处理退款；续费后恢复经营处理。' }
   if (order.value.status === 'pending') {
     return {
       label: '支付待完成',

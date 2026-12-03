@@ -13,11 +13,6 @@
       </template>
     </van-nav-bar>
 
-    <div v-if="!canWrite" class="readonly-banner" role="status">
-      订阅已到期：门店信息仅可查看，新增、编辑与营业状态修改已关闭。
-      <van-button size="small" type="warning" plain @click="router.push('/m/merchant/subscription')">查看续费</van-button>
-    </div>
-
     <!-- 门店列表 -->
     <van-list
       v-model:loading="loading"
@@ -254,7 +249,6 @@ onMounted(() => {
   background: #f7f8fa;
   padding-bottom: 20px;
 }
-.readonly-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 12px; padding: 10px 12px; border: 1px solid #f0d49b; border-radius: 12px; color: #80591b; background: #fff8e8; font-size: 12px; line-height: 1.5; }
 
 .empty-stores {
   padding: 60px 0;

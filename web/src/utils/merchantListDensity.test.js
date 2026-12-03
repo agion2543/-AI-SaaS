@@ -63,5 +63,5 @@ test('Doubao P0: small confirms are Popconfirm, batch submits guard double-click
   // Empty states carry a reason and a primary action.
   assert.ok(orders.includes('<el-button type="primary" plain @click="resetFilters">清空筛选</el-button>'))
   assert.ok(products.includes('暂无商品，先新增一个商品，顾客扫码页会实时同步展示'))
-  assert.ok(products.includes('<el-button type="primary" @click="openCreate">新增商品</el-button>'))
+  assert.ok(products.includes('<el-button v-if="canWrite" type="primary" @click="openCreate">新增商品</el-button>'))
 })

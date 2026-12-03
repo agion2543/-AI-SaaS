@@ -32,11 +32,6 @@
         </div>
       </section>
 
-      <div v-if="accessState === 'expired'" class="state-banner expired-banner" role="status">
-        <van-icon name="warning-o" />
-        <span>订阅已到期：现有门店和团购数据可只读查看，不能新建或修改配置。</span>
-      </div>
-
       <section v-if="pageLoading" class="loading-panel">
         <van-loading type="spinner" color="#168f8c">正在读取门店与团购入口…</van-loading>
       </section>
@@ -458,8 +453,6 @@ onMounted(loadPage)
 .scope-note strong { display: block; color: #126b64; font-size: 14px; }
 .scope-note p { margin: 4px 0 0; color: #55736f; font-size: 12px; line-height: 1.6; }
 .state-banner { display: flex; align-items: flex-start; gap: 8px; padding: 12px; border-radius: 12px; font-size: 12px; line-height: 1.5; }
-.expired-banner { color: #8a5b13; background: #fff7e8; border: 1px solid #f3dfb8; }
-.expired-banner :deep(.van-icon) { margin-top: 1px; font-size: 16px; }
 .loading-panel, .state-panel { display: grid; justify-items: center; gap: 8px; padding: 24px 20px; border: 1px solid #e4ecee; border-radius: 16px; background: #fff; text-align: center; }
 .loading-panel { min-height: 110px; place-content: center; }
 .compact-loading { padding: 16px; }

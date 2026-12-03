@@ -3,7 +3,7 @@
     <PageHero
       eyebrow="ORDER CENTER"
       title="订单管理"
-      description="这里只展示顾客扫码点单订单，不混入商家订阅订单。商家可以在这里接单、完成、关闭、备注和进入售后处理。"
+      :description="canWrite ? '这里只展示顾客扫码点单订单，不混入商家订阅订单。商家可以在这里接单、完成、关闭、备注和进入售后处理。' : '订阅到期后仅可查看历史扫码点单订单和财务口径，订单处理需续费后恢复。'"
       compact
     >
       <template #actions>
@@ -27,7 +27,7 @@
       </el-collapse>
     </section>
 
-    <section v-if="orderNotice.visible" class="order-notice" :class="orderNotice.tone">
+    <section v-if="canWrite && orderNotice.visible" class="order-notice" :class="orderNotice.tone">
       <div>
         <span>{{ orderNotice.label }}</span>
         <strong>{{ orderNotice.title }}</strong>
@@ -72,7 +72,7 @@
       </div>
     </section>
 
-    <section v-if="urgentQueue.length" class="queue-board">
+    <section v-if="canWrite && urgentQueue.length" class="queue-board">
       <div class="queue-head">
         <div>
           <span>LIVE QUEUE</span>
@@ -89,9 +89,9 @@
             <p>{{ row.store?.name || '-' }} · {{ itemQuantity(row) }} 件 · {{ row.has_customer_note ? '顾客有备注，详情查看' : '无顾客备注' }}</p>
           </div>
           <div class="queue-actions">
-            <el-button v-if="row.status === 'payment_confirming'" size="small" type="warning" @click="confirmPayment(row)">确认收款</el-button>
-            <el-button v-if="['submitted', 'received'].includes(row.status)" size="small" type="primary" @click="acceptAndPrint(row)">接单打印</el-button>
-            <el-button v-if="['preparing', 'accepted'].includes(row.status)" size="small" type="success" @click="complete(row)">完成</el-button>
+            <el-button v-if="canWrite && row.status === 'payment_confirming'" size="small" type="warning" @click="confirmPayment(row)">确认收款</el-button>
+            <el-button v-if="canWrite && ['submitted', 'received'].includes(row.status)" size="small" type="primary" @click="acceptAndPrint(row)">接单打印</el-button>
+            <el-button v-if="canWrite && ['preparing', 'accepted'].includes(row.status)" size="small" type="success" @click="complete(row)">完成</el-button>
             <el-button size="small" plain @click="goDetail(row)">详情</el-button>
           </div>
         </article>
@@ -186,7 +186,7 @@
         :title="workflowNotice.title"
       />
 
-      <div v-if="selectedRows.length" class="batch-strip">
+      <div v-if="canWrite && selectedRows.length" class="batch-strip">
         <div class="batch-summary">
           <span>已选择 {{ selectedRows.length }} 笔订单</span>
           <strong>待处理 {{ selectedReceivedRows.length }} 笔 · 处理中 {{ selectedAcceptedRows.length }} 笔</strong>
@@ -217,7 +217,7 @@
             <el-button type="primary" plain @click="resetFilters">清空筛选</el-button>
           </el-empty>
         </template>
-        <el-table-column type="selection" width="46" />
+        <el-table-column v-if="canWrite" type="selection" width="46" />
         <el-table-column label="订单 / 核对码" min-width="230">
           <template #default="{ row }">
             <div class="order-main">
@@ -302,12 +302,12 @@
             <div class="action-row">
               <el-button size="small" @click="goDetail(row)">详情</el-button>
               <el-button v-if="['pending', 'failed'].includes(row.status)" size="small" type="warning" plain @click="goDetail(row)">核对支付</el-button>
-              <el-button v-if="row.status === 'payment_confirming'" size="small" type="warning" @click="confirmPayment(row)">确认收款</el-button>
-              <el-button v-if="['submitted', 'received'].includes(row.status)" size="small" type="primary" @click="acceptAndPrint(row)">接单并打印</el-button>
-              <el-button v-if="['preparing', 'accepted'].includes(row.status)" size="small" type="success" @click="complete(row)">完成</el-button>
+              <el-button v-if="canWrite && row.status === 'payment_confirming'" size="small" type="warning" @click="confirmPayment(row)">确认收款</el-button>
+              <el-button v-if="canWrite && ['submitted', 'received'].includes(row.status)" size="small" type="primary" @click="acceptAndPrint(row)">接单并打印</el-button>
+              <el-button v-if="canWrite && ['preparing', 'accepted'].includes(row.status)" size="small" type="success" @click="complete(row)">完成</el-button>
               <el-button v-if="hasRefundRisk(row)" size="small" type="warning" plain @click="goDetail(row)">售后</el-button>
               <el-popconfirm
-                v-if="canClose(row)"
+                v-if="canWrite && canClose(row)"
                 title="确认关闭这笔订单吗？关闭后不再计入待接单。"
                 confirm-button-text="关闭"
                 cancel-button-text="取消"
@@ -317,7 +317,7 @@
                   <el-button size="small" type="danger" plain>关闭</el-button>
                 </template>
               </el-popconfirm>
-              <el-button size="small" @click="openNote(row)">备注</el-button>
+              <el-button v-if="canWrite" size="small" @click="openNote(row)">备注</el-button>
               <el-button size="small" plain @click="printReceipt(row)">打印</el-button>
             </div>
           </template>
@@ -355,6 +355,8 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { useMerchantAuthStore } from '../../stores/merchantAuth'
+import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -379,6 +381,8 @@ import { printStoreOrderReceipt } from '../../utils/orderReceipt'
 
 const route = useRoute()
 const router = useRouter()
+const authStore = useMerchantAuthStore()
+const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
 const initialOrderRouteState = normalizeMerchantOrderRouteState(route.query)
 const orders = ref([])
 const stores = ref([])
@@ -510,6 +514,7 @@ const visibleOrders = computed(() => {
 const selectedReceivedRows = computed(() => selectedRows.value.filter((item) => ['submitted', 'received'].includes(item.status)))
 const selectedAcceptedRows = computed(() => selectedRows.value.filter((item) => ['preparing', 'accepted'].includes(item.status)))
 const workflowNotice = computed(() => {
+  if (!canWrite.value) return { type: 'info', title: '订阅到期后订单仅供只读查看；确认收款、接单、完成、关闭、备注和退款处理需续费后恢复。' }
   if (pagePaymentIssueCount.value && activeQuickMode.value === 'pay_issue') {
     return { type: 'warning', title: `当前页有 ${pagePaymentIssueCount.value} 笔支付未完成订单。它们不计入实收，顾客可在订单状态页继续支付，商家无需提前处理。` }
   }

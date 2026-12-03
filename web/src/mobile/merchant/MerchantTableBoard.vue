@@ -6,11 +6,6 @@
       </template>
     </van-nav-bar>
 
-    <div v-if="!canWrite" class="readonly-banner" role="status">
-      订阅已到期：桌台状态仅可只读查看，确认收款、接单、出餐和清台操作已关闭。
-      <van-button size="small" type="warning" plain @click="router.push('/m/merchant/subscription')">查看续费</van-button>
-    </div>
-
     <section class="board-controls">
       <van-cell-group inset>
         <van-cell
@@ -484,7 +479,6 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .merchant-table-board { min-height: 100vh; padding-bottom: 18px; background: #f7f8fa; color: #0f172a; }
-.readonly-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 12px 0; padding: 10px 12px; border: 1px solid #f0d49b; border-radius: 12px; color: #80591b; background: #fff8e8; font-size: 12px; line-height: 1.5; }
 .board-controls { margin-top: 12px; }
 .refresh-state { display: inline-flex; align-items: center; gap: 6px; color: #64748b; font-size: 12px; }
 .refresh-state i { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; }
