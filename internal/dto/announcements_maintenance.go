@@ -65,6 +65,13 @@ type UpdateAISuggestionExecutionRequest struct {
 	RelatedCouponID *uint  `json:"related_coupon_id"`
 }
 
+type RecordCustomerWakeConfirmationRequest struct {
+	Tier            string `json:"tier" binding:"required,oneof=light medium deep"`
+	Action          string `json:"action" binding:"required,oneof=confirmed executed ignored"`
+	Note            string `json:"note" binding:"max=1000"`
+	RelatedCouponID *uint  `json:"related_coupon_id"`
+}
+
 type CreateGroupBuyManualRedemptionRequest struct {
 	StoreID               *uint  `json:"store_id"`
 	LinkID                uint   `json:"link_id" binding:"required"`

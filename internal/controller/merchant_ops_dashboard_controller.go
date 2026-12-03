@@ -98,6 +98,44 @@ func (ctl *MerchantController) OpsContentScripts(c *gin.Context) {
 	utils.Success(c, script)
 }
 
+// CustomerOpsLoop returns the connected customer-operations summary:
+// segments, wake-up handling records, coupon effect, latest campaign
+// target/postmortem and suggestion execution results.
+func (ctl *MerchantController) CustomerOpsLoop(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	loop, err := ctl.merchant.CustomerOpsLoop(merchantID)
+	if err != nil {
+		utils.Error(c, http.StatusInternalServerError, "顾客经营闭环暂不可用")
+		return
+	}
+	utils.Success(c, loop)
+}
+
+// RecordCustomerWakeConfirmation records the merchant's handling of a
+// template wake-up draft. It does not send SMS or WeChat messages.
+func (ctl *MerchantController) RecordCustomerWakeConfirmation(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	var req dto.RecordCustomerWakeConfirmationRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	row, err := ctl.merchant.RecordCustomerWakeConfirmation(merchantID, req, service.AuditActorFromContext(c))
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, row)
+}
+
 // GenerateOpsSuggestions derives suggestions from the merchant's own data
 // (slow/unsold products, dormant tiers, missed campaign targets) and opens
 // the execution loop for each. Identical pending suggestions are skipped.

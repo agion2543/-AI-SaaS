@@ -52,9 +52,9 @@ test('effect entry links from dashboard, promotions and products go to the ops d
   assert.ok(productsView.includes("router.push('/merchant/ops-dashboard?tab=product')"))
 })
 
-test('ops dashboard honours ?tab= deep links to its six tabs', () => {
+test('ops dashboard honours ?tab= deep links to its seven tabs', () => {
   assert.ok(opsView.includes('useRoute'))
-  assert.ok(opsView.includes("const opsTabs = ['daily', 'postmortem', 'product', 'dormant', 'content', 'suggestions']"))
+  assert.ok(opsView.includes("const opsTabs = ['customer-loop', 'daily', 'postmortem', 'product', 'dormant', 'content', 'suggestions']"))
   assert.ok(opsView.includes('route.query.tab'))
   assert.ok(opsView.includes('loadActiveTab()'))
 })

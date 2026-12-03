@@ -18,6 +18,8 @@ import {
   opsTodayDate,
   opsPeriodComparisonText,
   opsPeriodComparisonTone,
+  opsCouponRedemptionText,
+  opsWakeStatusLabel,
 } from './opsDashboard.js'
 
 test('deviation percent: null without a target, rounded otherwise', () => {
@@ -103,6 +105,14 @@ test('suggestion source and stored text use merchant language', () => {
     opsVisibleText('依据：系统记录的 order_items 明细；复盘快照已生成'),
     '依据：系统记录的 订单商品明细；活动复盘记录已生成'
   )
+})
+
+test('customer ops loop labels do not invent coupon or wake results', () => {
+  assert.equal(opsCouponRedemptionText({ issued: 0, redemption_rate: null }), '暂无发放记录')
+  assert.equal(opsCouponRedemptionText({ issued: 4, redemption_rate: 25 }), '核销率 25.0%')
+  assert.equal(opsWakeStatusLabel('adopted'), '商家已确认')
+  assert.equal(opsWakeStatusLabel('executed'), '商家已自行联系')
+  assert.equal(opsSourceLabel('customer_wake_light'), '沉睡顾客唤醒记录')
 })
 
 test('customer segment: dormant wins, otherwise new vs regular by order count', () => {

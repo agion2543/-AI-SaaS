@@ -22,8 +22,8 @@ func newOpsDashboardTestService(t *testing.T) (*MerchantService, *gorm.DB) {
 	if err := db.AutoMigrate(
 		&model.Order{}, &model.OrderItem{}, &model.Store{}, &model.StoreProduct{},
 		&model.RefundRecord{}, &model.GroupBuyManualRedemption{},
-		&model.CampaignPostmortem{}, &model.AISuggestionExecution{},
-		&model.MerchantAIUsageLog{}, &model.CustomerProfile{},
+		&model.CampaignTarget{}, &model.CampaignPostmortem{}, &model.AISuggestionExecution{},
+		&model.ReferralCoupon{}, &model.MerchantAIUsageLog{}, &model.CustomerProfile{},
 	); err != nil {
 		t.Fatalf("migrate synthetic ops dashboard tables: %v", err)
 	}

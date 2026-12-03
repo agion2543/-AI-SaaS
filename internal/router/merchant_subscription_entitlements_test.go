@@ -104,6 +104,8 @@ func TestMerchantExpiredReadOnlyPauseLockAndRenewalRoutes(t *testing.T) {
 		{http.MethodPut, "/api/v1/merchant/coupons/1/void", `{}`},
 		{http.MethodGet, "/api/v1/merchant/ops-dashboard/daily", ""},
 		{http.MethodGet, "/api/v1/merchant/ops-dashboard/dormant-customers", ""},
+		{http.MethodGet, "/api/v1/merchant/ops-dashboard/customer-ops-loop", ""},
+		{http.MethodPost, "/api/v1/merchant/ops-dashboard/wake-records", `{"tier":"light","action":"confirmed"}`},
 	} {
 		if response := request(test.method, test.path, test.body); response.Code != http.StatusForbidden {
 			t.Errorf("expired merchant %s %s status=%d, want 403 body=%s", test.method, test.path, response.Code, response.Body.String())

@@ -7,6 +7,22 @@
 </PageHeader>
 
 <el-tabs v-model="activeTab" class="page-card tabs" @tab-change="loadActiveTab">
+<el-tab-pane label="顾客经营闭环" name="customer-loop">
+<div v-if="customerLoopLoading" class="skeleton-stack"><div class="motion-skeleton" style="height: 120px"></div></div>
+<div v-else-if="customerLoop" class="customer-loop">
+<p class="hint">{{ customerLoop.note }}</p>
+<div class="loop-grid">
+<article><span>1 顾客分层</span><strong>{{ customerLoop.segments.total }} 人</strong><small>新客 {{ customerLoop.segments.new }} · 常客 {{ customerLoop.segments.regular }}<br>轻度 {{ customerLoop.segments.light }} · 中度 {{ customerLoop.segments.medium }} · 深度 {{ customerLoop.segments.deep }}</small></article>
+<article><span>2 唤醒确认</span><strong>{{ customerLoop.wake.confirmed }} 次确认</strong><small>已自行联系 {{ customerLoop.wake.executed }} · 待确认 {{ customerLoop.wake.pending }} · 本轮忽略 {{ customerLoop.wake.ignored }}<br>系统不自动发送消息</small></article>
+<article><span>3 优惠券效果</span><strong>{{ opsCouponRedemptionText(customerLoop.coupons) }}</strong><small>发放 {{ customerLoop.coupons.issued }} · 已用 {{ customerLoop.coupons.used }} · 未用 {{ customerLoop.coupons.unused }}<br>优惠 {{ formatCents(customerLoop.coupons.discount_amount_cents) }} · 用券订单 {{ formatCents(customerLoop.coupons.used_order_amount_cents) }}</small></article>
+<article><span>4 活动目标与实际</span><strong>{{ customerLoop.campaign.latest_postmortem ? `${customerLoop.campaign.latest_postmortem.actual_orders} 单 / ${formatCents(customerLoop.campaign.latest_postmortem.actual_amount_cents)}` : '暂无复盘' }}</strong><small v-if="customerLoop.campaign.latest_target">目标 {{ customerLoop.campaign.latest_target.target_orders }} 单 / {{ formatCents(customerLoop.campaign.latest_target.target_amount_cents) }} / 新客 {{ customerLoop.campaign.latest_target.target_new_customers }} 人</small><small v-else>尚未设置活动目标</small></article>
+<article><span>5 建议执行结果</span><strong>{{ customerLoop.suggestions.executed }} 条已执行</strong><small>待处理 {{ customerLoop.suggestions.pending }} · 已采纳 {{ customerLoop.suggestions.adopted }} · 已忽略 {{ customerLoop.suggestions.ignored }}</small></article>
+</div>
+<section class="loop-records"><h3>最近唤醒记录</h3><p v-if="!customerLoop.wake.records?.length" class="empty-note">暂无记录，可到“沉睡顾客”页确认模板草稿。</p><div v-for="row in customerLoop.wake.records" :key="row.id" class="loop-record"><strong>{{ row.title }}</strong><el-tag size="small">{{ opsWakeStatusLabel(row.status) }}</el-tag><small>{{ formatLocalDateTime(row.updated_at) }}<span v-if="row.effect_note"> · {{ row.effect_note }}</span></small></div></section>
+<section class="loop-records"><h3>最近建议结果</h3><p v-if="!customerLoop.suggestions.results?.length" class="empty-note">暂无已执行建议。</p><div v-for="row in customerLoop.suggestions.results" :key="row.id" class="loop-record"><strong>{{ row.title }}</strong><small>{{ opsSourceLabel(row.source) }}<span v-if="row.effect_note"> · {{ row.effect_note }}</span></small></div></section>
+</div>
+<div v-else class="empty-state"><strong>顾客经营闭环暂未加载</strong><el-button type="primary" @click="loadCustomerLoop">重新加载</el-button></div>
+</el-tab-pane>
 <el-tab-pane label="每日总结" name="daily">
 <div class="tab-tools">
 <el-date-picker v-model="dailyDate" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" @change="loadDaily" />
@@ -217,6 +233,9 @@
 <div class="tier-actions">
 <el-tag type="info">{{ tier.draft_source }}</el-tag>
 <el-button size="small" @click="copyText(tier.draft)">复制草稿</el-button>
+<el-button v-if="tier.count" size="small" :loading="wakeRecording === tier.tier" @click="recordWake(tier, 'confirmed')">记录已确认</el-button>
+<el-button v-if="tier.count" size="small" type="primary" :loading="wakeRecording === tier.tier" @click="recordWake(tier, 'executed')">记录已自行联系</el-button>
+<el-button v-if="tier.count" size="small" :loading="wakeRecording === tier.tier" @click="recordWake(tier, 'ignored')">本轮忽略</el-button>
 </div>
 </div>
 </div>
@@ -309,6 +328,8 @@ fetchOpsDailySummary,
 fetchOpsPeriodComparisons,
 fetchOpsProductHealth,
 fetchOpsDormantCustomers,
+fetchCustomerOpsLoop,
+recordCustomerWakeConfirmation,
 fetchOpsContentScript,
 generateOpsSuggestions,
 fetchMerchantCampaignPostmortems,
@@ -333,6 +354,8 @@ opsVisibleText,
 opsTodayDate,
 opsPeriodComparisonText,
 opsPeriodComparisonTone,
+opsCouponRedemptionText,
+opsWakeStatusLabel,
 } from '../../utils/opsDashboard'
 
 const activeTab = ref('daily')
@@ -352,6 +375,9 @@ const healthDays = ref(30)
 const healthLoading = ref(false)
 const dormant = ref(null)
 const dormantLoading = ref(false)
+const customerLoop = ref(null)
+const customerLoopLoading = ref(false)
+const wakeRecording = ref('')
 const scriptScenario = ref('new_dish')
 const script = ref(null)
 const scriptLoading = ref(false)
@@ -520,6 +546,31 @@ dormantLoading.value = false
 }
 }
 
+const loadCustomerLoop = async () => {
+customerLoopLoading.value = true
+try {
+const res = await fetchCustomerOpsLoop()
+customerLoop.value = res?.data || null
+} catch (err) {
+fail(err, '加载顾客经营闭环失败')
+} finally {
+customerLoopLoading.value = false
+}
+}
+
+const recordWake = async (tier, action) => {
+wakeRecording.value = tier.tier
+try {
+await recordCustomerWakeConfirmation({ tier: tier.tier, action })
+ElMessage.success(action === 'executed' ? '已记录商家自行联系，系统未发送消息' : '唤醒处理已记录')
+await loadCustomerLoop()
+} catch (err) {
+fail(err, '记录唤醒处理失败')
+} finally {
+wakeRecording.value = ''
+}
+}
+
 const loadContentScript = async () => {
 scriptLoading.value = true
 try {
@@ -589,7 +640,8 @@ ElMessage.success('已复制')
 }
 
 const loadActiveTab = () => {
-if (activeTab.value === 'daily') loadDaily()
+if (activeTab.value === 'customer-loop') loadCustomerLoop()
+else if (activeTab.value === 'daily') loadDaily()
 else if (activeTab.value === 'postmortem') loadPostmortems()
 else if (activeTab.value === 'product') loadProductHealth()
 else if (activeTab.value === 'dormant') loadDormant()
@@ -597,7 +649,7 @@ else if (activeTab.value === 'suggestions') loadSuggestions()
 }
 
 const route = useRoute()
-const opsTabs = ['daily', 'postmortem', 'product', 'dormant', 'content', 'suggestions']
+const opsTabs = ['customer-loop', 'daily', 'postmortem', 'product', 'dormant', 'content', 'suggestions']
 
 onMounted(() => {
   const tab = String(route.query.tab || '')
@@ -691,6 +743,16 @@ onMounted(() => {
 .suggestion-actions { display: flex; gap: 12px; align-items: center; margin-top: 8px; }
 .effect-row { margin-top: 8px; }
 .dormant-body .hint { margin: 0 0 4px; }
+.customer-loop { display: grid; gap: 16px; }
+.loop-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.loop-grid article { display: grid; gap: 8px; align-content: start; padding: 16px; border: 1px solid #dce8f5; border-radius: 12px; background: #f8fafc; }
+.loop-grid span { color: #2563eb; font-size: 12px; font-weight: 600; }
+.loop-grid strong { font-size: 20px; }
+.loop-grid small, .loop-record small { color: #64748b; font-size: 12px; line-height: 1.6; }
+.loop-records { display: grid; gap: 8px; }
+.loop-records h3 { margin: 0; font-size: 15px; }
+.loop-record { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid #e2e8f0; }
+@media (max-width: 1100px) { .loop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 900px) {
   .daily-hero, .daily-skeleton, .period-grid { grid-template-columns: 1fr; }
 }

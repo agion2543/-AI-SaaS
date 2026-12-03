@@ -10,7 +10,13 @@
 
     <p class="customers-hint">手机号仅展示打码；门店筛选只按顾客最新一单的门店；沉睡分层以后端返回为准（轻度 31–60 天、中度 61–90 天、重度 91 天以上未到店，30 天以内不沉睡）。只读列表，不做积分、储值与导出。</p>
 
-    <van-search
+    <van-cell-group v-if="customerLoop" inset class="loop-summary">
+<van-cell title="顾客经营闭环" :value="`${customerLoop.segments.total} 人`" />
+<van-cell title="沉睡顾客" :value="`轻 ${customerLoop.segments.light} · 中 ${customerLoop.segments.medium} · 深 ${customerLoop.segments.deep}`" />
+<van-cell title="唤醒与优惠券" :label="`已自行联系 ${customerLoop.wake.executed} 次 · ${opsCouponRedemptionText(customerLoop.coupons)}`" />
+<van-cell title="建议执行" :value="`已执行 ${customerLoop.suggestions.executed} 条`" />
+</van-cell-group>
+<van-search
       v-model="filters.keyword"
       shape="round"
       placeholder="搜索手机号 / 最近门店名"
@@ -105,9 +111,9 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast, showSuccessToast } from 'vant'
-import { fetchMerchantCustomers, fetchMerchantStores } from '@/api/modules'
+import { fetchMerchantCustomers, fetchMerchantStores, fetchCustomerOpsLoop } from '@/api/modules'
 import { formatCents } from '@/utils/productPricing'
-import { opsCustomerSegmentLabel, opsCustomerSegmentType, opsDormantDraft, opsDormantTierName } from '@/utils/opsDashboard'
+import { opsCustomerSegmentLabel, opsCustomerSegmentType, opsDormantDraft, opsDormantTierName, opsCouponRedemptionText } from '@/utils/opsDashboard'
 
 const router = useRouter()
 
@@ -121,6 +127,7 @@ const firstLoading = ref(true)
 const loadError = ref(false)
 const finished = ref(false)
 const filters = reactive({ keyword: '', dormant_tier: '', store_id: '', sort_by: '', sort_order: 'desc' })
+const customerLoop = ref(null)
 const wakeDialogVisible = ref(false)
 const wakeDraft = ref('')
 const wakeDialogTitle = ref('唤醒草稿')
@@ -251,6 +258,12 @@ const copyWakeDraft = async () => {
 
 onMounted(async () => {
   await loadStores()
+  try {
+    const res = await fetchCustomerOpsLoop()
+    customerLoop.value = res.data || null
+  } catch {
+    customerLoop.value = null
+  }
 })
 </script>
 
@@ -261,6 +274,7 @@ onMounted(async () => {
   background: #f7f8fa;
 }
 
+.loop-summary { margin: 12px 0; }
 .customers-hint {
   margin: 12px 16px;
   color: #7e8d94;

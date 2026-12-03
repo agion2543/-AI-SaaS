@@ -201,6 +201,10 @@ export function opsSourceLabel(source) {
       return '沉睡顾客分层'
     case 'campaign_postmortem':
       return '活动复盘'
+    case 'customer_wake_light':
+    case 'customer_wake_medium':
+    case 'customer_wake_deep':
+      return '沉睡顾客唤醒记录'
     default:
       return String(source || '').trim() || '系统记录'
   }
@@ -213,6 +217,22 @@ export function opsVisibleText(value) {
     .replaceAll('order_items 明细', '订单商品明细')
     .replaceAll('order_items', '订单商品明细')
     .replaceAll('复盘快照', '活动复盘记录')
+}
+
+export function opsCouponRedemptionText(coupons) {
+  if (!coupons || !Number(coupons.issued)) return '暂无发放记录'
+  const rate = Number(coupons.redemption_rate)
+  return Number.isFinite(rate) ? `核销率 ${rate.toFixed(1)}%` : '暂无可比数据'
+}
+
+export function opsWakeStatusLabel(status) {
+  switch (status) {
+    case 'pending': return '待确认'
+    case 'adopted': return '商家已确认'
+    case 'executed': return '商家已自行联系'
+    case 'ignored': return '本轮忽略'
+    default: return '未知'
+  }
 }
 
 // opsTodayDate returns today's date (Asia/Shanghai) as YYYY-MM-DD for the
