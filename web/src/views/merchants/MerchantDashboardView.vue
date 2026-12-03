@@ -296,6 +296,7 @@ import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
 import { successfulRefundsOnDate } from '../../utils/merchantDashboardMoney'
 import { exportRowsToXlsx } from '../../utils/xlsx'
+import { buildMerchantDailyExportRows } from '../../utils/merchantExportRows'
 
 const router = useRouter()
 const authStore = useMerchantAuthStore()
@@ -708,17 +709,10 @@ const copyDailyReport = async () => {
 }
 
 const exportDailyReport = () => {
-  const rows = dailyReportItems.value.map((item) => ({
-    日期: today.value,
-    指标: item.label,
-    数值: item.value,
-    说明: item.hint
-  }))
-  rows.push({
-    日期: today.value,
-    指标: '今日结论',
-    数值: todayBrief.value.title,
-    说明: todayBrief.value.content
+  const rows = buildMerchantDailyExportRows({
+    date: today.value,
+    items: dailyReportItems.value,
+    conclusion: todayBrief.value
   })
   exportRowsToXlsx(`商家经营日报_${today.value}.xlsx`, '经营日报', rows)
 }

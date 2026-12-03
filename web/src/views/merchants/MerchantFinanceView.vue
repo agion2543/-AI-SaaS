@@ -323,6 +323,7 @@ import {
 import DataPanel from '../../components/design/DataPanel.vue'
 import PageHero from '../../components/design/PageHero.vue'
 import { exportRowsToXlsx } from '../../utils/xlsx'
+import { buildMerchantIncomeExportRows, buildMerchantSettlementExportRows } from '../../utils/merchantExportRows'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
 
@@ -634,57 +635,36 @@ const statusType = (status) => ({
 }[status] || 'info')
 
 const exportIncomeXlsx = () => {
-  const summaryRows = [
-    incomeExportRow({ 类型: '汇总', 项目: '筛选范围', 内容: filterRangeLabel.value }),
-    incomeExportRow({ 类型: '汇总', 项目: '应收金额', 内容: centsToYuan(totalReceivable.value) }),
-    incomeExportRow({ 类型: '汇总', 项目: '待顾客付款', 内容: `${pendingCustomerPayOrders.value.length} 笔 / ${centsToYuan(customerPendingAmount.value)}` }),
-    incomeExportRow({ 类型: '汇总', 项目: '待确认收款', 内容: `${unconfirmedOrders.value.length} 笔 / ${centsToYuan(unconfirmedAmount.value)}` }),
-    incomeExportRow({ 类型: '汇总', 项目: '已确认收款订单数', 内容: `${filteredPaidOrders.value.length} 笔` }),
-    incomeExportRow({ 类型: '汇总', 项目: '已确认收款金额', 内容: centsToYuan(totalPaid.value) }),
-    incomeExportRow({ 类型: '汇总', 项目: '退款金额', 内容: centsToYuan(totalRefunded.value) }),
-    incomeExportRow({ 类型: '汇总', 项目: '退款处理说明', 内容: '商家收款码订单的退款记录仅用于系统财务核对，真实退款需在支付宝、微信或线下收款账户执行。' }),
-    incomeExportRow({ 类型: '汇总', 项目: '经营净收入', 内容: centsToYuan(netIncome.value) }),
-    incomeExportRow({ 类型: '汇总', 项目: '退款率', 内容: `${refundRate.value}%` }),
-    incomeExportRow({ 类型: '汇总', 项目: '待结算订单', 内容: `${pendingSettlementOrders.value.length} 笔` }),
-    incomeExportRow({ 类型: '汇总', 项目: '异常核对订单', 内容: `${exceptionOrders.value.length} 笔` }),
-    incomeExportRow({})
-  ]
-  const detailRows = filteredPaidOrders.value.map((row) => incomeExportRow({
-    类型: '明细',
-    项目: '扫码订单',
-    内容: '',
-    订单号: row.order_no,
-    门店: row.store?.name || storeName(row.store_id),
-    顾客手机号: row.customer_phone || '-',
-    支付渠道: channelLabel(row.payment_channel),
-    实付金额: centsToYuan(orderPaidAmount(row)),
-    退款金额: centsToYuan(row.refunded_amount),
-    净收入: centsToYuan(netReceived(row)),
-    异常类型: exceptionOrders.value.some((item) => item.id === row.id) ? exceptionType(row).label : '',
-    结算状态: settlementLabel(row),
-    订单状态: statusLabel(row.status),
-    支付时间: formatTime(row.paid_at || row.updated_at)
-  }))
-  exportRowsToXlsx('商家财务收入明细.xlsx', '收入明细', [...summaryRows, ...detailRows])
+  const rows = buildMerchantIncomeExportRows({
+    summaryItems: [
+      { label: '筛选范围', value: filterRangeLabel.value },
+      { label: '应收金额', value: centsToYuan(totalReceivable.value) },
+      { label: '待顾客付款', value: `${pendingCustomerPayOrders.value.length} 笔 / ${centsToYuan(customerPendingAmount.value)}` },
+      { label: '待确认收款', value: `${unconfirmedOrders.value.length} 笔 / ${centsToYuan(unconfirmedAmount.value)}` },
+      { label: '已确认收款订单数', value: `${filteredPaidOrders.value.length} 笔` },
+      { label: '已确认收款金额', value: centsToYuan(totalPaid.value) },
+      { label: '退款金额', value: centsToYuan(totalRefunded.value) },
+      { label: '退款处理说明', value: '商家收款码订单的退款记录仅用于系统财务核对，真实退款需在支付宝、微信或线下收款账户执行。' },
+      { label: '经营净收入', value: centsToYuan(netIncome.value) },
+      { label: '退款率', value: `${refundRate.value}%` },
+      { label: '待结算订单', value: `${pendingSettlementOrders.value.length} 笔` },
+      { label: '异常核对订单', value: `${exceptionOrders.value.length} 笔` }
+    ],
+    details: filteredPaidOrders.value.map((row) => ({
+      orderNo: row.order_no,
+      storeName: row.store?.name || storeName(row.store_id),
+      paymentChannel: channelLabel(row.payment_channel),
+      paidAmount: centsToYuan(orderPaidAmount(row)),
+      refundAmount: centsToYuan(row.refunded_amount),
+      netIncome: centsToYuan(netReceived(row)),
+      exceptionType: exceptionOrders.value.some((item) => item.id === row.id) ? exceptionType(row).label : '',
+      settlementStatus: settlementLabel(row),
+      orderStatus: statusLabel(row.status),
+      paidAt: formatTime(row.paid_at || row.updated_at)
+    }))
+  })
+  exportRowsToXlsx('商家财务收入明细.xlsx', '收入明细', rows)
 }
-
-const incomeExportRow = (row) => ({
-  类型: '',
-  项目: '',
-  内容: '',
-  订单号: '',
-  门店: '',
-  顾客手机号: '',
-  支付渠道: '',
-  实付金额: '',
-  退款金额: '',
-  净收入: '',
-  异常类型: '',
-  结算状态: '',
-  订单状态: '',
-  支付时间: '',
-  ...row
-})
 
 const refundIsManualRecord = (row) => Boolean(row.manual_record)
 const refundSyncLabel = (row) => (refundIsManualRecord(row) ? '需人工核对' : '渠道已处理')
@@ -695,17 +675,11 @@ const refundSyncHint = (row) => {
 }
 
 const exportSettlementXlsx = () => {
-  exportRowsToXlsx('商家结算记录.xlsx', '结算记录', settlements.value.map((row) => ({
-    结算ID: row.id,
-    结算周期: `${formatDate(row.settlement_period_start)} - ${formatDate(row.settlement_period_end)}`,
-    订单数: row.order_count || 0,
-    订单实付: centsToYuan(row.total_amount_cents),
-    退款金额: centsToYuan(row.refund_amount_cents),
-    净结算: centsToYuan(row.net_amount_cents),
-    状态: row.status === 'paid' ? '已付款' : '待付款',
-    付款时间: formatTime(row.paid_at),
-    备注: row.remark || '-'
-  })))
+  exportRowsToXlsx(
+    '商家结算记录.xlsx',
+    '结算记录',
+    buildMerchantSettlementExportRows(settlements.value, { centsToYuan, formatDate, formatTime })
+  )
 }
 
 onMounted(() => {

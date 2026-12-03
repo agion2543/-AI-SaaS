@@ -293,6 +293,7 @@ import MetricCard from '../../components/design/MetricCard.vue'
 import PageHero from '../../components/design/PageHero.vue'
 import { promotionPaidAmountFen } from '../../utils/merchantPromotionMoney'
 import { exportRowsToXlsx } from '../../utils/xlsx'
+import { buildMerchantPromotionExportRows } from '../../utils/merchantExportRows'
 
 const route = useRoute()
 const router = useRouter()
@@ -494,40 +495,42 @@ const promotionRoi = (row) => {
 }
 
 const exportPromotionEffects = () => {
-  const rows = [
-    {
-      类型: '汇总',
-      活动名称: '全部活动',
-      活动状态: '-',
-      活动类型: '-',
-      优惠力度: '-',
-      带单数: promotionSummary.value.order_count,
-      有效支付数: promotionSummary.value.paid_count,
-      优惠金额: centsToYuan(promotionSummary.value.discount_amount).toFixed(2),
-      活动实收: centsToYuan(promotionSummary.value.revenue_amount).toFixed(2),
-      转化率: promotionSummary.value.order_count ? `${Math.round((promotionSummary.value.paid_count / promotionSummary.value.order_count) * 100)}%` : '0%',
-      让利比例: `${marketingDiscountRate.value}%`,
-      运营建议: '用于快速判断活动整体带单、让利和实收表现。'
+  const summary = promotionSummary.value
+  const rows = buildMerchantPromotionExportRows({
+    summary: {
+      type: '汇总',
+      name: '全部活动',
+      status: '-',
+      activityType: '-',
+      discount: '-',
+      orderCount: summary.order_count,
+      paidCount: summary.paid_count,
+      discountAmount: centsToYuan(summary.discount_amount).toFixed(2),
+      revenueAmount: centsToYuan(summary.revenue_amount).toFixed(2),
+      conversionRate: summary.order_count ? `${Math.round((summary.paid_count / summary.order_count) * 100)}%` : '0%',
+      discountRate: `${marketingDiscountRate.value}%`,
+      advice: '用于快速判断活动整体带单、让利和实收表现。'
     },
-    ...promotions.value.map((item) => {
+    details: promotions.value.map((item) => {
       const effect = promotionEffect(item)
+      const roi = promotionRoi(item)
       return {
-        类型: '活动明细',
-        活动名称: item.title || '-',
-        活动状态: statusLabel(item.status),
-        活动类型: item.type === 'discount' ? '折扣' : '满减',
-        优惠力度: formatDiscount(item),
-        带单数: effect.order_count,
-        有效支付数: effect.paid_count,
-        优惠金额: centsToYuan(effect.discount_amount).toFixed(2),
-        活动实收: centsToYuan(effect.revenue_amount).toFixed(2),
-        转化率: effect.order_count ? `${Math.round((effect.paid_count / effect.order_count) * 100)}%` : '0%',
-        让利比例: promotionRoi(item).hint,
-        ROI判断: promotionRoi(item).label,
-        运营建议: promotionEffectAdvice(item)
+        type: '活动明细',
+        name: item.title || '-',
+        status: statusLabel(item.status),
+        activityType: item.type === 'discount' ? '折扣' : '满减',
+        discount: formatDiscount(item),
+        orderCount: effect.order_count,
+        paidCount: effect.paid_count,
+        discountAmount: centsToYuan(effect.discount_amount).toFixed(2),
+        revenueAmount: centsToYuan(effect.revenue_amount).toFixed(2),
+        conversionRate: effect.order_count ? `${Math.round((effect.paid_count / effect.order_count) * 100)}%` : '0%',
+        discountRate: roi.hint,
+        roiLabel: roi.label,
+        advice: promotionEffectAdvice(item)
       }
     })
-  ]
+  })
   exportRowsToXlsx(`优惠活动效果_${new Date().toISOString().slice(0, 10)}.xlsx`, '活动效果', rows)
 }
 
