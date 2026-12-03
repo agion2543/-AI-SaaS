@@ -196,15 +196,16 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast, showDialog } from 'vant'
 import { fetchMerchantInfo, updateMerchantInfo, changeMerchantPassword } from '@/api/modules'
+import { merchantAvatarDataUri } from '@/utils/merchantIdentity'
 
 const router = useRouter()
 
 const merchantInfo = ref({})
-const defaultAvatar = 'https://via.placeholder.com/48x48?text=商家'
+const defaultAvatar = computed(() => merchantAvatarDataUri(merchantInfo.value.name))
 const cacheSize = '未统计'
 
 // 修改名称

@@ -294,6 +294,7 @@ import PageHero from '../../components/design/PageHero.vue'
 import { promotionPaidAmountFen } from '../../utils/merchantPromotionMoney'
 import { exportRowsToXlsx } from '../../utils/xlsx'
 import { buildMerchantPromotionExportRows } from '../../utils/merchantExportRows'
+import { fetchAllMerchantOrders } from '../../utils/merchantOrdersPagination'
 
 const route = useRoute()
 const router = useRouter()
@@ -679,8 +680,7 @@ const loadStores = async () => {
 
 const loadPromotionOrders = async () => {
   try {
-    const res = await fetchMerchantOrders({ page: 1, page_size: 500 })
-    orders.value = res.data?.list || res.data?.items || []
+    orders.value = await fetchAllMerchantOrders(fetchMerchantOrders)
   } catch {
     orders.value = []
   }

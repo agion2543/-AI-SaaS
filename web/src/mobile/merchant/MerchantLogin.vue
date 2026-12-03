@@ -201,11 +201,12 @@ import {
   sendMerchantLoginCode,
   sendMerchantPasswordResetCode
 } from '@/api/modules'
+import { DEFAULT_MERCHANT_LOGO } from '@/utils/merchantIdentity'
 
 const route = useRoute()
 const router = useRouter()
 
-const logoUrl = 'https://via.placeholder.com/80x80?text=Logo'
+const logoUrl = DEFAULT_MERCHANT_LOGO
 const isDev = import.meta.env.DEV ?? true
 const loginLoading = ref(false)
 const loginMode = ref('password')

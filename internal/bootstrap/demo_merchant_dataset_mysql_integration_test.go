@@ -102,7 +102,7 @@ func TestMySQLDemoSeedDatasetAndOpsDashboard(t *testing.T) {
 			t.Errorf("MySQL reseed changed %s count: before=%d after=%d", key, want, after[key])
 		}
 	}
-	if after["merchants"] != 1 || after["orders"] != 16 || after["order_items"] != 28 || after["profiles"] != 15 {
+	if after["merchants"] != 1 || after["orders"] != 19 || after["order_items"] != 32 || after["profiles"] != 18 {
 		t.Fatalf("MySQL demo counts unexpected: %+v", after)
 	}
 
@@ -277,8 +277,8 @@ func TestMySQLDemoSeedReanchorMovesOldDataset(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reanchor old demo dataset on MySQL: %v", err)
 	}
-	if result.Orders != 16 || result.OrderItems != 28 {
-		t.Fatalf("MySQL reanchor result=%+v, want 16 orders/28 items", result)
+	if result.Orders != 19 || result.OrderItems != 32 {
+		t.Fatalf("MySQL reanchor result=%+v, want 19 orders/32 items", result)
 	}
 	after := demoDatasetCounts(t, db)
 	for key, want := range before {

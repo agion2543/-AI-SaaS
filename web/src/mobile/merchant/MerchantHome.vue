@@ -272,6 +272,7 @@ import { mobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/ut
 import { formatCents } from '@/utils/productPricing'
 import { animateCountUp } from '@/utils/countUp'
 import { opsPeriodComparisonText, opsPeriodComparisonTone } from '@/utils/opsDashboard'
+import { merchantAvatarDataUri } from '@/utils/merchantIdentity'
 
 const router = useRouter()
 
@@ -297,7 +298,7 @@ const showRejectDialog = ref(false)
 const currentRejectOrderId = ref(null)
 const rejectReason = ref('')
 
-const defaultAvatar = 'https://via.placeholder.com/48x48?text=商家'
+const defaultAvatar = computed(() => merchantAvatarDataUri(merchantInfo.value.name))
 
 const subscriptionStatus = computed(() => {
   const state = mobileMerchantSubscriptionState(subscription.value)

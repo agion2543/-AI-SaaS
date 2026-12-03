@@ -90,11 +90,11 @@ func TestSeedDemoMerchantDatasetIsIdempotent(t *testing.T) {
 		}
 	}
 
-	// Fixed expected shape: 15 products, 16 orders (13 recent + 3
-	// dormant), 28 detail rows, 15 profiles (pending seq 9 has none).
+	// Fixed expected shape: cafe 15 products/16 orders plus riverside
+	// 4 products/3 orders; 32 detail rows, 18 profiles.
 	want := map[string]int64{
-		"merchants": 1, "stores": 1, "products": 15, "orders": 16,
-		"order_items": 28, "profiles": 15, "leads": 6, "coupons": 4,
+		"merchants": 1, "stores": 1, "products": 19, "orders": 19,
+		"order_items": 32, "profiles": 18, "leads": 6, "coupons": 4,
 		"campaigns": 1, "promotions": 1, "targets": 1, "postmortems": 1,
 		"redemptions": 1, "suggestions": 2, "refunds": 1, "group_links": 4,
 	}
@@ -158,9 +158,9 @@ func TestSeedDemoMerchantDatasetIsIdempotent(t *testing.T) {
 		t.Errorf("demo refund status=%q amount=%d, want success/3800", refund.Status, refund.Amount)
 	}
 
-	// Channels: 10 paid store_qr, 3 paid table, 2 paid share.
-	if got := countDemoRows(t, db, &model.Order{}, "channel = ? AND paid_at IS NOT NULL", model.OrderChannelStoreQR); got != 10 {
-		t.Errorf("got %d paid store_qr orders, want 10", got)
+	// Channels: 13 paid store_qr (incl. riverside), 3 paid table, 2 paid share.
+	if got := countDemoRows(t, db, &model.Order{}, "channel = ? AND paid_at IS NOT NULL", model.OrderChannelStoreQR); got != 13 {
+		t.Errorf("got %d paid store_qr orders, want 13", got)
 	}
 	if got := countDemoRows(t, db, &model.Order{}, "channel = ? AND paid_at IS NOT NULL", model.OrderChannelTable); got != 3 {
 		t.Errorf("got %d paid table orders, want 3", got)
@@ -169,14 +169,14 @@ func TestSeedDemoMerchantDatasetIsIdempotent(t *testing.T) {
 		t.Errorf("got %d paid share orders, want 2", got)
 	}
 
-	// Detail rows must add up to the gross order amounts (77800 cents
-	// across all 16 orders; the 500-cent coupon discount is not a detail).
+	// Detail rows must add up to gross amounts (93800 cents across cafe +
+	// riverside; the 500-cent coupon discount is not a detail).
 	var detailSum int64
 	if err := db.Model(&model.OrderItem{}).Select("COALESCE(SUM(amount),0)").Scan(&detailSum).Error; err != nil {
 		t.Fatalf("sum synthetic order detail amounts: %v", err)
 	}
-	if detailSum != 77800 {
-		t.Errorf("got order detail sum %d cents, want 77800", detailSum)
+	if detailSum != 93800 {
+		t.Errorf("got order detail sum %d cents, want 93800", detailSum)
 	}
 
 	// Dormant tiers read last_paid_at from the materialized profiles:

@@ -48,9 +48,11 @@ import (
 // 种子自动改 active（入驻审核是唯一通过路径，见 P3-1）。
 
 const (
-	demoCafeMerchantName = "【演示数据】山风咖啡馆"
-	demoCafeStoreName    = "山风咖啡·北街店"
-	demoShareCode        = "DEMO-SHANFENG-001"
+	demoCafeMerchantName      = "【演示数据】山风咖啡馆"
+	demoCafeStoreName         = "山风咖啡·北街店"
+	demoRiversideMerchantName = "【演示数据】河岸生活馆"
+	demoRiversideStoreName    = "河岸生活·中心店"
+	demoShareCode             = "DEMO-SHANFENG-001"
 	// demoDatasetOrderCount is the fixed number of demo orders (13 recent +
 	// 3 dormant-customer orders).
 	demoDatasetOrderCount = 16
@@ -640,7 +642,149 @@ func seedDemoMerchantDataset(db *gorm.DB) error {
 	if _, err := service.NewAdminService(nil, db).RebuildCustomerProfiles(merchant.ID); err != nil {
 		return err
 	}
-	return nil
+	return seedDemoRiversideDataset(db, now)
+}
+
+var demoRiversideProducts = []demoProduct{
+	{"河岸双人餐", "套餐", 8800, "份", "双人份", "演示套餐，演示商品。"},
+	{"青梅气泡水", "饮品", 1800, "杯", "冰", "清爽气泡水，演示商品。"},
+	{"手作面点拼盘", "面点", 3600, "份", "", "手工面点拼盘，演示商品。"},
+	{"桂花酒酿", "甜品", 2400, "碗", "", "桂花酒酿，演示商品。"},
+}
+
+type demoRiversideOrder struct {
+	seq     int
+	daysAgo int
+	hour    int
+	minute  int
+	phone   string
+	items   []demoOrderItem
+}
+
+var demoRiversideOrders = []demoRiversideOrder{
+	{seq: 1, daysAgo: 0, hour: 12, minute: 10, phone: "13800000401", items: []demoOrderItem{{"河岸双人餐", 1}, {"青梅气泡水", 1}}},
+	{seq: 2, daysAgo: 1, hour: 18, minute: 20, phone: "13800000402", items: []demoOrderItem{{"手作面点拼盘", 1}}},
+	{seq: 3, daysAgo: 45, hour: 11, minute: 30, phone: "13800000403", items: []demoOrderItem{{"青梅气泡水", 1}}},
+}
+
+// seedDemoRiversideDataset gives the second demo merchant a minimal,
+// idempotent product/order set so its storefront and dashboards are not
+// empty. Development-only via the same seed entry points as the cafe.
+func seedDemoRiversideDataset(db *gorm.DB, now time.Time) error {
+	var merchant model.Merchant
+	if err := db.Where("name =?", demoRiversideMerchantName).First(&merchant).Error; err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		expire := now.AddDate(0, 0, 30)
+		merchant = model.Merchant{
+			Name: demoRiversideMerchantName, Status: "active", ContactPhone: "00000000000",
+			ReviewReason: "演示数据：开发环境演示商家，入驻审核已通过", ReviewedBy: 1, ReviewedAt: &now,
+			SubscriptionPlan: "month", SubscriptionStatus: "active",
+			SubscriptionExpireAt: &expire, SubscriptionExpiredAt: &expire,
+		}
+		if err := db.Create(&merchant).Error; err != nil {
+			return err
+		}
+	}
+	var store model.Store
+	if err := db.Where("merchant_id =? AND name =?", merchant.ID, demoRiversideStoreName).First(&store).Error; err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		store = model.Store{MerchantID: merchant.ID, Name: demoRiversideStoreName, Status: "active", IsOpen: true, OrderMode: "submit_later"}
+		if err := db.Create(&store).Error; err != nil {
+			return err
+		}
+	}
+	if store.OrderMode != "submit_later" || store.Status != "active" || !store.IsOpen {
+		if err := db.Model(&store).Updates(map[string]interface{}{
+			"order_mode": "submit_later", "status": "active", "is_open": true,
+		}).Error; err != nil {
+			return err
+		}
+	}
+	if merchant.Status == "active" && (merchant.SubscriptionExpireAt == nil || merchant.SubscriptionExpireAt.Before(now.AddDate(0, 0, 7))) {
+		expire := now.AddDate(0, 0, 30)
+		if err := db.Model(&merchant).Updates(map[string]interface{}{
+			"subscription_status": "active", "subscription_plan": "month",
+			"subscription_expire_at": expire, "subscription_expired_at": expire,
+		}).Error; err != nil {
+			return err
+		}
+	}
+	productByName := make(map[string]model.StoreProduct, len(demoRiversideProducts))
+	priceByName := make(map[string]int64, len(demoRiversideProducts))
+	for i, spec := range demoRiversideProducts {
+		product := model.StoreProduct{
+			StoreID: store.ID, Name: spec.name, Price: spec.price, Category: spec.category,
+			Status: "active", Sort: (i + 1) * 10, SalesUnit: spec.unit,
+			Specification: spec.spec, Description: spec.desc, MinimumOrderQuantity: 1,
+		}
+		if err := db.Where("store_id =? AND name =?", store.ID, spec.name).First(&product).Error; err != nil {
+			if !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+			if err := db.Create(&product).Error; err != nil {
+				return err
+			}
+		}
+		productByName[spec.name] = product
+		priceByName[spec.name] = spec.price
+	}
+	for _, spec := range demoRiversideOrders {
+		created := demoDayTime(now, spec.daysAgo, spec.hour, spec.minute)
+		paidAt := created.Add(2 * time.Minute)
+		orderNo := fmt.Sprintf("DEMO-HA-%03d", spec.seq)
+		var total int64
+		snapshots := make([]map[string]interface{}, 0, len(spec.items))
+		for _, item := range spec.items {
+			price := priceByName[item.name]
+			total += price * int64(item.qty)
+			snapshot := map[string]interface{}{"name": item.name, "price": price, "quantity": item.qty, "line_amount": price * int64(item.qty)}
+			if product, ok := productByName[item.name]; ok {
+				snapshot["product_id"] = product.ID
+			}
+			snapshots = append(snapshots, snapshot)
+		}
+		itemsJSON, err := json.Marshal(snapshots)
+		if err != nil {
+			return err
+		}
+		order := model.Order{
+			OrderNo: orderNo, OrderType: "store_order", MerchantID: &merchant.ID, StoreID: &store.ID,
+			CustomerPhone: spec.phone, Amount: total, TotalAmount: total, Items: string(itemsJSON),
+			Status: "completed", Channel: model.OrderChannelStoreQR, PaidAt: &paidAt,
+			PaymentChannel: "alipay", TransactionNo: fmt.Sprintf("DEMO-HA-TXN-%03d", spec.seq),
+			MerchantNote: "演示订单：演示数据，非真实交易",
+			BaseModel:    model.BaseModel{CreatedAt: created, UpdatedAt: created},
+		}
+		if err := db.Where("order_no =?", orderNo).First(&order).Error; err != nil {
+			if !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+			if err := db.Create(&order).Error; err != nil {
+				return err
+			}
+		}
+		for _, item := range spec.items {
+			product := productByName[item.name]
+			detail := model.OrderItem{
+				OrderID: order.ID, ProductID: product.ID, ProductNameSnapshot: item.name,
+				Quantity: item.qty, UnitPrice: product.Price, Amount: product.Price * int64(item.qty),
+			}
+			if err := db.Where("order_id =? AND product_id =?", order.ID, product.ID).First(&detail).Error; err != nil {
+				if !errors.Is(err, gorm.ErrRecordNotFound) {
+					return err
+				}
+				if err := db.Create(&detail).Error; err != nil {
+					return err
+				}
+			}
+		}
+	}
+	_, err := service.NewAdminService(nil, db).RebuildCustomerProfiles(merchant.ID)
+	return err
 }
 
 // demoCampaignActuals mirrors service.computeCampaignActuals: valid trades

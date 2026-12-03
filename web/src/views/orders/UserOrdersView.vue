@@ -4,12 +4,12 @@
       <h2 class="page-title">我的订单</h2>
       <el-button @click="load">刷新</el-button>
     </div>
-    <el-table :data="orders">
-      <el-table-column prop="order_no" label="订单号" min-width="210" />
-      <el-table-column prop="amount" label="金额(分)" width="120" />
-      <el-table-column prop="payment_channel" label="支付渠道" width="120" />
-      <el-table-column prop="status" label="状态" width="120" />
-      <el-table-column label="操作" width="220">
+    <el-table :data="orders" class="orders-table">
+      <el-table-column prop="order_no" label="订单号" min-width="150" show-overflow-tooltip />
+      <el-table-column prop="amount" label="金额(分)" width="92" />
+      <el-table-column prop="payment_channel" label="支付渠道" width="96" />
+      <el-table-column prop="status" label="状态" width="88" />
+      <el-table-column label="操作" width="148" fixed="right">
         <template #default="{ row }">
           <el-button size="small" @click="view(row)">查看支付</el-button>
           <el-button v-if="row.status === 'pending'" size="small" type="danger" @click="cancel(row)">取消订单</el-button>
@@ -56,3 +56,13 @@ const cancel = async (row) => {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.orders-table { width: 100%; }
+.orders-table :deep(.el-button + .el-button) { margin-left: 6px; }
+@media (max-width: 640px) {
+  .page-card { padding: 12px; }
+  .orders-table :deep(.cell) { padding: 0 6px; font-size: 13px; }
+  .orders-table :deep(.el-button) { padding: 5px 7px; }
+}
+</style>

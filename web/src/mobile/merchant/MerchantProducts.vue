@@ -221,6 +221,7 @@ import {
 } from '@/utils/merchantProductContract'
 import { createDebouncedAction, createRequestVersionGuard } from '@/utils/merchantProductSearch'
 import { resolveMerchantProductStoreIndex } from '@/utils/merchantProductStoreSelection'
+import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
 
 const router = useRouter()
 const route = useRoute()
@@ -249,7 +250,7 @@ const productFormRef = ref(null)
 const advancedSettingsExpanded = ref(false)
 const productForm = ref(createMerchantProductForm())
 
-const defaultProductImg = 'https://via.placeholder.com/100x100?text=商品'
+const defaultProductImg = DEFAULT_PRODUCT_IMAGE
 
 function formatPrice(price) {
   return (Number(price || 0) / 100).toFixed(2)

@@ -215,7 +215,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showSuccessToast } from 'vant'
 import { fetchCustomerStore, fetchCustomerStoreProducts, joinCustomerTableSession, fetchCustomerTableSession, updateCustomerTableCartItem, clearCustomerTableCart } from '@/api/modules'
@@ -228,15 +228,16 @@ import { positiveBadgeValue } from '@/utils/visibleDisplay'
 
 const route = useRoute()
 const router = useRouter()
-const storeId = route.params.storeId
-const tableNo = Number(route.query.table_no || 0)
-const tableCode = String(route.query.table_code || '')
-const isTableMode = Number.isInteger(tableNo) && tableNo > 0 && /^[a-zA-Z0-9_-]{32,64}$/.test(tableCode)
+const storeId = computed(() => route.params.storeId)
+const tableNo = computed(() => Number(route.query.table_no || 0))
+const tableCode = computed(() => String(route.query.table_code || ''))
+const isTableMode = computed(() => Number.isInteger(tableNo.value) && tableNo.value > 0 && /^[a-zA-Z0-9_-]{32,64}$/.test(tableCode.value))
 const tableSession = ref(null)
 const tableSessionState = computed(() => tableSessionCustomerState(tableSession.value))
 const tableSessionStatusText = computed(() => tableSessionState.value.statusText)
 let tablePollTimer = null
 let cartWriteChain = Promise.resolve()
+let storeRequestSeq = 0
 
 // 状态
 const loading = ref(true)
@@ -332,9 +333,9 @@ function applyTableSnapshot(snapshot) {
   cart.value = next
 }
 async function syncTableSession() {
-  if (!isTableMode || !tableSession.value?.id) return
+  if (!isTableMode.value || !tableSession.value?.id) return
   try {
-    const res = await fetchCustomerTableSession(tableSession.value.id, tableCode)
+    const res = await fetchCustomerTableSession(tableSession.value.id, tableCode.value)
     applyTableSnapshot(res.data?.session)
   } catch (e) { if (e.response?.status === 409) tableSession.value = { ...tableSession.value, locked: true } }
 }
@@ -346,42 +347,42 @@ function updateCart(product, value) {
       showToast(`最低起订量为 ${minimum}${product.sales_unit || '件'}`)
     } else cart.value[product.id] = value
   } else delete cart.value[product.id]
-  if (isTableMode && tableSession.value) {
+  if (isTableMode.value && tableSession.value) {
     if (tableSessionState.value.locked) { showToast(tableSessionStatusText.value); syncTableSession(); return }
     const quantity = cart.value[product.id] || 0
     cartWriteChain = cartWriteChain.then(async () => {
-      const res = await updateCustomerTableCartItem(tableSession.value.id, tableCode, { product_id: product.id, action: 'set', quantity })
+      const res = await updateCustomerTableCartItem(tableSession.value.id, tableCode.value, { product_id: product.id, action: 'set', quantity })
       applyTableSnapshot(res.data?.session)
     }).catch((e) => { showToast(e.response?.data?.message || '共享购物车更新失败'); syncTableSession() })
   } else saveCart()
 }
 function removeFromCart(product) {
-  if (isTableMode) { updateCart(product, 0); return }
+  if (isTableMode.value) { updateCart(product, 0); return }
   delete cart.value[product.id]
   saveCart()
 }
 async function clearCart() {
-  if (isTableMode && tableSession.value) {
+  if (isTableMode.value && tableSession.value) {
     if (tableSessionState.value.locked) { showToast(tableSessionStatusText.value); return }
-    try { const res = await clearCustomerTableCart(tableSession.value.id, tableCode); applyTableSnapshot(res.data?.session) }
+    try { const res = await clearCustomerTableCart(tableSession.value.id, tableCode.value); applyTableSnapshot(res.data?.session) }
     catch (e) { showToast(e.response?.data?.message || '清空共享购物车失败') }
   } else { cart.value = {}; saveCart() }
   showCartPopup.value = false
 }
 
 function saveCart() {
-  saveCustomerCart(storeId, cart.value)
+  saveCustomerCart(storeId.value, cart.value)
 }
 
 function loadCart() {
-  cart.value = loadCustomerCart(storeId)
+  cart.value = loadCustomerCart(storeId.value)
 }
 
 function goToCart() {
   // 保存购物车到本地
   if (tableSessionState.value.locked) { showToast(tableSessionStatusText.value); return }
-  if (!isTableMode) saveCart()
-  router.push({ path: '/m/order/confirm', query: { storeId, ...(isTableMode ? { table_no: tableNo, table_code: tableCode, session_id: tableSession.value?.id } : {}) } })
+  if (!isTableMode.value) saveCart()
+  router.push({ path: '/m/order/confirm', query: { storeId: storeId.value, ...(isTableMode.value ? { table_no: tableNo.value, table_code: tableCode.value, session_id: tableSession.value?.id } : {}) } })
 }
 
 function onSearch() {
@@ -403,13 +404,27 @@ function clearSearch() {
 
 // 加载数据
 async function loadStoreData() {
+  const requestSeq = ++storeRequestSeq
+  const requestedStoreId = storeId.value
+  if (tablePollTimer) { window.clearInterval(tablePollTimer); tablePollTimer = null }
   loading.value = true
   error.value = false
+  storeInfo.value = {}
+  products.value = []
+  categories.value = []
+  activeCategory.value = 0
+  cart.value = {}
+  tableSession.value = null
+  currentProduct.value = null
+  showProductPopup.value = false
+  showCartPopup.value = false
+  clearSearch()
   try {
     const [storeRes, productsRes] = await Promise.all([
-      fetchCustomerStore(storeId),
-      fetchCustomerStoreProducts(storeId)
+      fetchCustomerStore(requestedStoreId),
+      fetchCustomerStoreProducts(requestedStoreId)
     ])
+    if (requestSeq !== storeRequestSeq || requestedStoreId !== storeId.value) return
 
     storeInfo.value = storeRes.data?.store || storeRes.data || {}
 
@@ -419,20 +434,26 @@ async function loadStoreData() {
 
     categories.value = customerProductCategories(prods)
 
-    if (isTableMode) {
-      rememberTableAccess(window.sessionStorage, { storeId, tableNo, tableCode })
-      const joined = await joinCustomerTableSession({ store_id: Number(storeId), table_no: tableNo, table_code: tableCode })
+    if (isTableMode.value) {
+      rememberTableAccess(window.sessionStorage, { storeId: storeId.value, tableNo: tableNo.value, tableCode: tableCode.value })
+      const joined = await joinCustomerTableSession({ store_id: Number(storeId.value), table_no: tableNo.value, table_code: tableCode.value })
       applyTableSnapshot(joined.data?.session)
       tablePollTimer = window.setInterval(syncTableSession, 3000)
     } else loadCart()
   } catch (e) {
+    if (requestSeq !== storeRequestSeq) return
     console.error('加载门店数据失败:', e)
     error.value = true
     showToast('加载失败，请重试')
   } finally {
-    loading.value = false
+    if (requestSeq === storeRequestSeq) loading.value = false
   }
 }
+
+watch([storeId, tableNo, tableCode], (next, prev) => {
+  if (JSON.stringify(next) === JSON.stringify(prev)) return
+  loadStoreData()
+})
 
 onMounted(() => { loadStoreData() })
 onUnmounted(() => { if (tablePollTimer) window.clearInterval(tablePollTimer) })

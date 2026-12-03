@@ -252,7 +252,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast, showConfirmDialog } from 'vant'
 import {
@@ -281,11 +281,12 @@ import { cachedMobileMerchantSubscriptionState, mobileSubscriptionActions } from
 
 const route = useRoute()
 const router = useRouter()
-const orderId = route.params.id
+const orderId = computed(() => route.params.id)
 const canWrite = computed(() => mobileSubscriptionActions(cachedMobileMerchantSubscriptionState()).canWriteBusiness)
 
 const loading = ref(true)
 const order = ref(null)
+let orderRequestSeq = 0
 const showRejectDialog = ref(false)
 const rejectReason = ref('')
 const showRefundDialog = ref(false)
@@ -375,15 +376,19 @@ function getPayTypeText(payType) {
 }
 
 async function loadOrder() {
+  const requestSeq = ++orderRequestSeq
+  const requestedId = orderId.value
   loading.value = true
   try {
-    const res = await fetchMerchantOrderDetail(orderId)
+    const res = await fetchMerchantOrderDetail(requestedId)
+    if (requestSeq !== orderRequestSeq || requestedId !== orderId.value) return
     order.value = res.data.order || res.data
   } catch (e) {
+    if (requestSeq !== orderRequestSeq) return
     console.error('加载订单失败:', e)
     showToast('加载失败')
   } finally {
-    loading.value = false
+    if (requestSeq === orderRequestSeq) loading.value = false
   }
 }
 
@@ -395,7 +400,7 @@ function callCustomer() {
 async function acceptOrder() {
   await acceptGuard.run(async () => {
     try {
-      await acceptMerchantOrder(orderId)
+      await acceptMerchantOrder(orderId.value)
       showSuccessToast('已接单')
       loadOrder()
     } catch (e) {
@@ -407,7 +412,7 @@ async function acceptOrder() {
 async function confirmPayment() {
   await confirmPaymentGuard.run(async () => {
     try {
-      await confirmMerchantOrderPayment(orderId)
+      await confirmMerchantOrderPayment(orderId.value)
       showSuccessToast('已按门店核对结果确认收款')
       loadOrder()
     } catch (e) {
@@ -426,7 +431,7 @@ function confirmReject() {
 
 async function doReject() {
   try {
-    await closeMerchantOrder(orderId)
+    await closeMerchantOrder(orderId.value)
     showSuccessToast('已拒单')
     router.back()
   } catch (e) {
@@ -437,7 +442,7 @@ async function doReject() {
 async function completeOrder() {
   await completeGuard.run(async () => {
     try {
-      await completeMerchantOrder(orderId)
+      await completeMerchantOrder(orderId.value)
       showSuccessToast('订单已完成')
       loadOrder()
     } catch (e) {
@@ -482,7 +487,7 @@ async function submitManualRefund() {
   }
   const requestPayload = { full: manualRefundFull.value, amount, reason: manualRefundReason.value.trim() }
   const idempotency = getOrCreateManualRefundIdempotency(
-    orderId,
+    orderId.value,
     order.value?.order_no,
     requestPayload,
     manualRefundIdempotencyKey.value,
@@ -496,14 +501,14 @@ async function submitManualRefund() {
   manualRefundIdempotencyPayload.value = idempotency.fingerprint
   manualRefundSaving.value = true
   try {
-    const res = await recordManualRefundMerchantOrder(orderId, buildManualRefundPayload({
+    const res = await recordManualRefundMerchantOrder(orderId.value, buildManualRefundPayload({
       amountCents: requestPayload.amount,
       full: requestPayload.full,
       reason: requestPayload.reason,
       idempotencyKey: idempotency.key
     }))
     showSuccessToast(manualRefundSubmitMessage(res?.data))
-    clearManualRefundIdempotency(orderId)
+    clearManualRefundIdempotency(orderId.value)
     manualRefundIdempotencyKey.value = ''
     manualRefundIdempotencyPayload.value = ''
     showManualRefundPopup.value = false
@@ -523,16 +528,16 @@ async function doRefund() {
   try {
     if (refundAction.value === 'approve') {
       const requestPayload = { full: true, reason: '同意退款' }
-      const idempotency = getOrCreateRefundIdempotency(orderId, requestPayload, refundIdempotencyKey.value, refundIdempotencyPayload.value)
+      const idempotency = getOrCreateRefundIdempotency(orderId.value, requestPayload, refundIdempotencyKey.value, refundIdempotencyPayload.value)
       if (idempotency.conflict) {
         showToast('上一笔退款请求仍待核查或请求内容已改变，请先完成渠道对账。')
         return
       }
       refundIdempotencyKey.value = idempotency.key
       refundIdempotencyPayload.value = idempotency.fingerprint
-      await refundMerchantOrder(orderId, { ...requestPayload, idempotency_key: idempotency.key })
+      await refundMerchantOrder(orderId.value, { ...requestPayload, idempotency_key: idempotency.key })
       showSuccessToast('退款渠道已确认处理')
-      clearRefundIdempotency(orderId)
+      clearRefundIdempotency(orderId.value)
       refundIdempotencyKey.value = ''
       refundIdempotencyPayload.value = ''
     } else {
@@ -540,20 +545,33 @@ async function doRefund() {
         showToast('请输入拒绝原因')
         return
       }
-      await closeMerchantOrder(orderId)
+      await closeMerchantOrder(orderId.value)
       showSuccessToast('已拒绝退款')
     }
     router.back()
   } catch (e) {
     const message = String(e.response?.data?.message || e.message || '')
     if (message.toLowerCase().includes('definitively rejected')) {
-      clearRefundIdempotency(orderId)
+      clearRefundIdempotency(orderId.value)
       refundIdempotencyKey.value = ''
       refundIdempotencyPayload.value = ''
     }
     showFailToast(message || '操作失败')
   }
 }
+
+watch(orderId, (next, prev) => {
+  if (!next || next === prev) return
+  order.value = null
+  showRejectDialog.value = false
+  showRefundDialog.value = false
+  showManualRefundPopup.value = false
+  refundIdempotencyKey.value = ''
+  refundIdempotencyPayload.value = ''
+  manualRefundIdempotencyKey.value = ''
+  manualRefundIdempotencyPayload.value = ''
+  loadOrder()
+})
 
 onMounted(() => {
   loadOrder()

@@ -326,6 +326,7 @@ import { exportRowsToXlsx } from '../../utils/xlsx'
 import { buildMerchantIncomeExportRows, buildMerchantSettlementExportRows } from '../../utils/merchantExportRows'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
+import { fetchAllMerchantOrders } from '../../utils/merchantOrdersPagination'
 
 const router = useRouter()
 const authStore = useMerchantAuthStore()
@@ -467,12 +468,12 @@ const load = async () => {
   loading.value = true
   try {
     const [ordersRes, refundsRes, storesRes, settlementsRes] = await Promise.all([
-      fetchMerchantOrders({ page: 1, page_size: 500 }),
+      fetchAllMerchantOrders(fetchMerchantOrders),
       fetchMerchantRefunds(),
       fetchMerchantStores({ page: 1, page_size: 100 }),
       fetchMerchantSettlements()
     ])
-    orders.value = ordersRes.data.list || []
+    orders.value = ordersRes
     refunds.value = Array.isArray(refundsRes.data) ? refundsRes.data : (refundsRes.data?.list || [])
     stores.value = storesRes.data.list || []
     settlements.value = settlementsRes.data.list || []

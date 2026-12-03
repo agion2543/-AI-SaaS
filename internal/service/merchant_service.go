@@ -1768,11 +1768,8 @@ func (s *MerchantService) recordAIUsage(merchantID uint, scenario string, result
 			estimatedCost = cost
 		}
 	}
-	// Success=false 是零值：模型上 Success 带 `gorm:"default:true"`，
-	// GORM 按结构体 Create 会把零值 false 覆写为标签默认 true
-	// （gorm v1.25.10 callbacks/create.go），失败调用会被记成成功，
-	// 成功/失败计数随之失真；改用 map 写入，map 值原样入库，不走标签
-	// 默认。标签本身本次不动（见小结遗留）；本函数是全仓唯一生产写入点。
+	// Success=false 是零值。模型已去掉 default:true 标签；这里仍用 map
+	// 显式写入全部字段，避免未来标签/默认值变化把失败调用记成成功。
 	now := time.Now()
 	values := map[string]interface{}{
 		"MerchantID":         merchantID,

@@ -238,3 +238,19 @@ func TestAIUsageStatsGroupsNewRowsByRealStore(t *testing.T) {
 		}
 	}
 }
+
+func TestMerchantAIUsageLogStructCreateKeepsSuccessFalse(t *testing.T) {
+	db := newAIUsageStoreTestDB(t)
+	merchant := createAIUsageStoreMerchant(t, db, "synthetic-success-false-merchant")
+	log := model.MerchantAIUsageLog{MerchantID: merchant.ID, Scenario: "synthetic-failure", Success: false, UsedAt: time.Now()}
+	if err := db.Create(&log).Error; err != nil {
+		t.Fatalf("create usage log: %v", err)
+	}
+	var stored model.MerchantAIUsageLog
+	if err := db.First(&stored, log.ID).Error; err != nil {
+		t.Fatalf("reload usage log: %v", err)
+	}
+	if stored.Success {
+		t.Fatalf("struct create flipped success=false to true: %+v", stored)
+	}
+}

@@ -62,8 +62,8 @@ func TestReanchorDemoMerchantDatasetMovesOldSeedToDemoDay(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reanchor old demo dataset: %v", err)
 	}
-	if result.Orders != 16 || result.OrderItems != 28 || result.Coupons != 4 || result.Leads != 6 || result.Suggestions != 2 {
-		t.Fatalf("reanchor result=%+v, want 16 orders/28 items/4 coupons/6 leads/2 suggestions", result)
+	if result.Orders != 19 || result.OrderItems != 32 || result.Coupons != 4 || result.Leads != 6 || result.Suggestions != 2 {
+		t.Fatalf("reanchor result=%+v, want 19 orders/32 items/4 coupons/6 leads/2 suggestions", result)
 	}
 	after := demoDatasetCounts(t, db)
 	for key, want := range before {

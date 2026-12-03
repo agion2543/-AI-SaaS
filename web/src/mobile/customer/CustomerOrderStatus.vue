@@ -124,7 +124,13 @@
           <van-button v-if="tableAccess" type="primary" block @click="continueAddDishes">继续加菜</van-button>
           <van-button v-else type="primary" block @click="viewStore">再来一单</van-button>
           <p v-if="isTableOrder && !tableAccess" class="add-dishes-hint">如需在同一桌继续加菜，请再次扫描桌上的二维码。</p>
-          <van-button plain block @click="rateOrder">评价</van-button>
+          <div v-if="order.reviewed_at" class="review-done">已提交评价，感谢反馈</div>
+          <div v-else class="review-box">
+            <div class="review-title">给商家一个评价</div>
+            <van-rate v-model="reviewRating" :size="28" />
+            <van-field v-model="reviewText" type="textarea" rows="2" maxlength="200" show-word-limit placeholder="写下真实体验，帮助商家改进（选填）" />
+            <van-button plain block :loading="reviewing" @click="rateOrder">提交评价</van-button>
+          </div>
         </template>
         <template v-else-if="['closed', 'cancelled', 'refunded'].includes(order.status)">
           <van-button type="primary" block @click="viewStore">返回门店</van-button>
@@ -140,10 +146,10 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast, showConfirmDialog } from 'vant'
-import { fetchCustomerOrder, markCustomerOrderPaid, retryCustomerOrderPayment } from '@/api/modules'
+import { fetchCustomerOrder, markCustomerOrderPaid, retryCustomerOrderPayment, reviewCustomerOrder } from '@/api/modules'
 import { captureCustomerOrderAccessToken, getCustomerOrderAccessToken, mobileCustomerOrderAccessPath } from '@/utils/customerOrderAccess'
 import { isCustomerOrderPaid } from '@/utils/mobileCustomerOrder'
 import { customerOrderPollIntervalMs, isCustomerOrderStatusPollable } from '@/utils/customerOrderPolling'
@@ -152,9 +158,9 @@ import { readTableAccess } from '@/utils/tableCustomer'
 
 const route = useRoute()
 const router = useRouter()
-const orderNo = route.params.orderNo
-const isSyntheticPreview = import.meta.env.DEV && route.query.synthetic === '1'
-const paymentSetupUnavailable = ref(route.query.payment_setup_unavailable === '1')
+const orderNo = computed(() => route.params.orderNo)
+const isSyntheticPreview = computed(() => import.meta.env.DEV && route.query.synthetic === '1')
+const paymentSetupUnavailable = computed(() => route.query.payment_setup_unavailable === '1')
 
 // 状态
 const loading = ref(true)
@@ -162,9 +168,12 @@ const order = ref(null)
 const paying = ref(false)
 const paymentConfig = ref({})
 const checkoutExpiredLocally = ref(false)
+const reviewRating = ref(5)
+const reviewText = ref('')
+const reviewing = ref(false)
 let pollTimer = null
 let pollAttempts = 0
-let orderRequestInFlight = false
+let orderRequestSeq = 0
 
 // 计算属性
 const payableAmount = computed(() => Number(order.value?.total_amount ?? order.value?.amount ?? 0))
@@ -352,26 +361,28 @@ function onCountdownFinish() {
 }
 
 async function loadOrderData({ silent = false } = {}) {
-  if (orderRequestInFlight) return
-  orderRequestInFlight = true
+  const requestSeq = ++orderRequestSeq
+  const requestedOrderNo = orderNo.value
   if (!order.value) loading.value = true
   try {
-    const accessToken = getCustomerOrderAccessToken(orderNo)
+    const accessToken = getCustomerOrderAccessToken(requestedOrderNo)
     if (!accessToken) {
+      if (requestSeq !== orderRequestSeq) return
       order.value = null
       showToast('订单链接缺少访问凭证，旧的仅含订单号链接已停用')
       return
     }
-    const res = await fetchCustomerOrder(orderNo)
+    const res = await fetchCustomerOrder(requestedOrderNo)
+    if (requestSeq !== orderRequestSeq || requestedOrderNo !== orderNo.value) return
     order.value = res.data.order || res.data
     paymentConfig.value = res.data.payment_config || {}
     if (!isCustomerOrderStatusPollable(order.value?.status)) stopPolling()
   } catch (e) {
+    if (requestSeq !== orderRequestSeq) return
     console.error('加载订单失败:', e)
     if (!silent) showToast(e.response?.status === 404 ? '订单不存在或访问凭证无效' : '加载失败')
   } finally {
-    loading.value = false
-    orderRequestInFlight = false
+    if (requestSeq === orderRequestSeq) loading.value = false
   }
 }
 
@@ -414,10 +425,10 @@ async function onVisibilityChange() {
 }
 
 async function handlePayment() {
-  if (!orderNo || !canInitiatePayment.value || paying.value) return
+  if (!orderNo.value || !canInitiatePayment.value || paying.value) return
   paying.value = true
   try {
-    const res = await retryCustomerOrderPayment(orderNo, { pay_mode: 'page' })
+    const res = await retryCustomerOrderPayment(orderNo.value, { pay_mode: 'page' })
     order.value = res.data.order || order.value
     const payment = res.data.payment || {}
     const paymentUrl = payment.payment_url || payment.payment_form || payment.form
@@ -454,7 +465,7 @@ async function markPaid() {
   }
   paying.value = true
   try {
-    const res = await markCustomerOrderPaid(orderNo)
+    const res = await markCustomerOrderPaid(orderNo.value)
     order.value = res.data.order || order.value
     paymentConfig.value = res.data.payment_config || paymentConfig.value
     showSuccessToast('已通知门店核对到账；门店确认前不会计为实收')
@@ -487,13 +498,29 @@ function viewStore() {
   }
 }
 
-function rateOrder() {
-  showToast('评价功能开发中')
+async function rateOrder() {
+  if (!orderNo.value || reviewing.value) return
+  reviewing.value = true
+  try {
+    const res = await reviewCustomerOrder(orderNo.value, { rating: reviewRating.value, review: reviewText.value.trim() })
+    order.value = res.data.order || order.value
+    showSuccessToast('评价已提交，感谢反馈')
+  } catch (e) {
+    showFailToast(e.response?.data?.message || '评价提交失败')
+  } finally {
+    reviewing.value = false
+  }
 }
 
-onMounted(async () => {
-  document.addEventListener('visibilitychange', onVisibilityChange)
-  const accessToken = captureCustomerOrderAccessToken(orderNo, route)
+async function initializeOrder() {
+  stopPolling()
+  order.value = null
+  paymentConfig.value = {}
+  paying.value = false
+  checkoutExpiredLocally.value = false
+  reviewRating.value = 5
+  reviewText.value = ''
+  const accessToken = captureCustomerOrderAccessToken(orderNo.value, route)
   if (!accessToken) {
     await loadOrderData()
     return
@@ -501,6 +528,16 @@ onMounted(async () => {
   removeAccessTokenFromRoute()
   await loadOrderData()
   startPolling()
+}
+
+watch(orderNo, (next, prev) => {
+  if (!next || next === prev) return
+  initializeOrder()
+})
+
+onMounted(async () => {
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  await initializeOrder()
 })
 
 onUnmounted(() => {
@@ -639,4 +676,7 @@ onUnmounted(() => {
   font-size: 13px;
   line-height: 1.6;
 }
+.review-box { margin-top: 12px; padding: 14px; border-radius: 12px; background: #fff; text-align: left; }
+.review-title { margin-bottom: 8px; font-weight: 600; }
+.review-done { margin-top: 12px; color: #6b7280; font-size: 14px; }
 </style>

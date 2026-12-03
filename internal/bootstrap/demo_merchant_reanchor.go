@@ -320,7 +320,67 @@ func moveDemoMerchantDataset(db *gorm.DB, now time.Time) (DemoReanchorResult, er
 	if _, err := service.NewAdminService(nil, db).RebuildCustomerProfiles(merchant.ID); err != nil {
 		return result, err
 	}
+	if err := moveDemoRiversideDataset(db, now, &result); err != nil {
+		return result, err
+	}
 	return result, nil
+}
+
+func moveDemoRiversideDataset(db *gorm.DB, now time.Time, result *DemoReanchorResult) error {
+	var merchant model.Merchant
+	if err := db.Where("name =?", demoRiversideMerchantName).First(&merchant).Error; err != nil {
+		return fmt.Errorf("load demo riverside merchant for reanchor: %w", err)
+	}
+	var store model.Store
+	if err := db.Where("merchant_id =? AND name =?", merchant.ID, demoRiversideStoreName).First(&store).Error; err != nil {
+		return fmt.Errorf("load demo riverside store for reanchor: %w", err)
+	}
+	merchantUpdates := map[string]interface{}{"updated_at": now}
+	if merchant.Status == "active" {
+		expire := now.AddDate(0, 0, 30)
+		merchantUpdates["subscription_status"] = "active"
+		merchantUpdates["subscription_plan"] = "month"
+		merchantUpdates["subscription_expire_at"] = expire
+		merchantUpdates["subscription_expired_at"] = expire
+	}
+	if err := db.Model(&model.Merchant{}).Where("id =? AND name =?", merchant.ID, demoRiversideMerchantName).Updates(merchantUpdates).Error; err != nil {
+		return err
+	}
+	if err := db.Model(&model.Store{}).Where("id =? AND merchant_id =? AND name =?", store.ID, merchant.ID, demoRiversideStoreName).
+		Updates(map[string]interface{}{"updated_at": now}).Error; err != nil {
+		return err
+	}
+	for _, product := range demoRiversideProducts {
+		if err := db.Model(&model.StoreProduct{}).Where("store_id =? AND name =?", store.ID, product.name).
+			Updates(map[string]interface{}{"updated_at": now}).Error; err != nil {
+			return err
+		}
+	}
+	for _, spec := range demoRiversideOrders {
+		orderNo := fmt.Sprintf("DEMO-HA-%03d", spec.seq)
+		var order model.Order
+		if err := db.Where("order_no =? AND merchant_id =? AND store_id =?", orderNo, merchant.ID, store.ID).First(&order).Error; err != nil {
+			return fmt.Errorf("load demo riverside order %s for reanchor: %w", orderNo, err)
+		}
+		created := demoDayTime(now, spec.daysAgo, spec.hour, spec.minute)
+		updates := map[string]interface{}{"created_at": created, "updated_at": created}
+		if order.PaidAt != nil {
+			updates["paid_at"] = created.Add(2 * time.Minute)
+		}
+		if err := db.Model(&model.Order{}).Where("id =? AND order_no =? AND merchant_id =? AND store_id =?", order.ID, orderNo, merchant.ID, store.ID).
+			Updates(updates).Error; err != nil {
+			return err
+		}
+		result.Orders++
+		itemResult := db.Model(&model.OrderItem{}).Where("order_id =?", order.ID).
+			Updates(map[string]interface{}{"created_at": created, "updated_at": created})
+		if itemResult.Error != nil {
+			return itemResult.Error
+		}
+		result.OrderItems += itemResult.RowsAffected
+	}
+	_, err := service.NewAdminService(nil, db).RebuildCustomerProfiles(merchant.ID)
+	return err
 }
 
 func reanchorDemoManualRedemption(db *gorm.DB, merchant model.Merchant, store model.Store, todayOrder model.Order, now time.Time) error {

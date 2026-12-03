@@ -111,6 +111,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { fetchMerchantOrders } from '@/api/modules'
+import { fetchAllMerchantOrders } from '@/utils/merchantOrdersPagination'
 
 const router = useRouter()
 
@@ -205,8 +206,7 @@ function onDateConfirm({ selectedValues }) {
 async function loadOrders() {
   loading.value = true
   try {
-    const res = await fetchMerchantOrders({ status: '', page: 1, page_size: 500 })
-    orders.value = Array.isArray(res.data?.list) ? res.data.list : (Array.isArray(res.data?.items) ? res.data.items : (Array.isArray(res.data) ? res.data : []))
+    orders.value = await fetchAllMerchantOrders(fetchMerchantOrders, { status: '' })
   } catch (e) {
     console.error('加载订单失败:', e)
     showToast('加载失败')
