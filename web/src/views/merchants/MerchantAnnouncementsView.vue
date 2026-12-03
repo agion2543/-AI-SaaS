@@ -21,10 +21,10 @@
         <header>
           <el-tag :type="row.type === 'price_change' ? 'warning' : row.type === 'promo' ? 'success' : ''">{{ announcementTypeLabel(row.type) }}</el-tag>
           <strong>{{ row.title }}</strong>
-          <time>{{ row.publish_at || row.published_at || '' }}</time>
+          <time>{{ formatLocalDateTime(row.publish_at || row.published_at, '') }}</time>
         </header>
         <p>{{ row.body }}</p>
-        <small v-if="row.effective_from || row.effective_to">生效期：{{ row.effective_from || '不限' }} ~ {{ row.effective_to || '不限' }}</small>
+        <small v-if="row.effective_from || row.effective_to">生效期：{{ formatLocalDateTime(row.effective_from, '不限') }} ~ {{ formatLocalDateTime(row.effective_to, '不限') }}</small>
       </article>
     </section>
   </div>
@@ -35,6 +35,7 @@ import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { fetchMerchantAnnouncements, fetchMerchantMaintenanceStatus } from '../../api/modules'
 import { announcementTypeLabel, maintenanceBlockText } from '../../utils/maintenance'
+import { formatLocalDateTime } from '../../utils/visibleDisplay'
 
 const rows = ref([])
 const activePlan = ref(null)

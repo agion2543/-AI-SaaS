@@ -55,7 +55,7 @@
             v-for="cat in categories"
             :key="cat.id"
             :title="cat.name"
-            :badge="getCategoryCount(cat.id)"
+            :badge="positiveBadgeValue(getCategoryCount(cat.id))"
           />
         </van-sidebar>
 
@@ -219,11 +219,12 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showSuccessToast } from 'vant'
 import { fetchCustomerStore, fetchCustomerStoreProducts, joinCustomerTableSession, fetchCustomerTableSession, updateCustomerTableCartItem, clearCustomerTableCart } from '@/api/modules'
-import { customerResponseList } from '@/utils/mobileCustomerOrder'
+import { customerProductCategories, customerProductCategoryName, customerResponseList } from '@/utils/mobileCustomerOrder'
 import { describeProductPricing, getMinimumOrderQuantity, getProductPriceTiers, getProductUnitPrice } from '@/utils/productPricing'
 import { loadCustomerCart, saveCustomerCart } from '@/utils/customerCart'
 import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
 import { rememberTableAccess, tableSessionCustomerState } from '@/utils/tableCustomer'
+import { positiveBadgeValue } from '@/utils/visibleDisplay'
 
 const route = useRoute()
 const router = useRouter()
@@ -262,8 +263,8 @@ const filteredProducts = computed(() => {
     return products.value
   }
   const catId = categories.value[activeCategory.value]?.id
-  if (!catId) return products.value
-  return products.value.filter(p => p.category_id === catId)
+  if (!catId || catId === 'all') return products.value
+  return products.value.filter(p => customerProductCategoryName(p) === catId)
 })
 
 const totalCount = computed(() => {
@@ -299,7 +300,7 @@ function productDescription(product) {
 }
 
 function getCategoryCount(catId) {
-  return products.value.filter(p => p.category_id === catId).length
+  return categories.value.find(cat => cat.id === catId)?.count || 0
 }
 
 function onBack() {
@@ -416,19 +417,7 @@ async function loadStoreData() {
     const prods = customerResponseList(productsRes)
     products.value = prods.map(p => ({ ...p, count: 0 }))
 
-    // 从商品中提取分类
-    const catMap = new Map()
-    prods.forEach(p => {
-      if (p.category_id && p.category_name) {
-        catMap.set(p.category_id, { id: p.category_id, name: p.category_name })
-      }
-    })
-    categories.value = Array.from(catMap.values())
-
-    // 如果没有分类，添加"全部"分类
-    if (categories.value.length === 0) {
-      categories.value = [{ id: 0, name: '全部商品' }]
-    }
+    categories.value = customerProductCategories(prods)
 
     if (isTableMode) {
       rememberTableAccess(window.sessionStorage, { storeId, tableNo, tableCode })

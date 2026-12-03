@@ -166,6 +166,34 @@ export function opsCustomerSegmentType(row) {
   }
 }
 
+// opsSourceLabel translates internal suggestion sources into merchant-facing
+// language. Unknown non-empty sources are preserved rather than invented.
+export function opsSourceLabel(source) {
+  switch (String(source || '').trim()) {
+    case 'system':
+      return '系统根据经营数据生成'
+    case 'daily_summary':
+      return '每日经营总结'
+    case 'product_health':
+      return '商品体检'
+    case 'dormant_customers':
+      return '沉睡顾客分层'
+    case 'campaign_postmortem':
+      return '活动复盘'
+    default:
+      return String(source || '').trim() || '系统记录'
+  }
+}
+
+// opsVisibleText cleans known internal table names from suggestion snapshots
+// already stored in the database, without rewriting the merchant's meaning.
+export function opsVisibleText(value) {
+  return String(value || '')
+    .replaceAll('order_items 明细', '订单商品明细')
+    .replaceAll('order_items', '订单商品明细')
+    .replaceAll('复盘快照', '活动复盘记录')
+}
+
 // opsTodayDate returns today's date (Asia/Shanghai) as YYYY-MM-DD for the
 // daily summary date input default.
 export function opsTodayDate() {

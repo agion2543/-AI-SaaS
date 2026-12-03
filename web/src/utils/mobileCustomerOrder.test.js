@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   buildCustomerOrderPayload,
+  customerProductCategories,
+  customerProductCategoryName,
   customerResponseList,
   fetchCustomerCouponsForPhone,
   isCustomerOrderPaid,
@@ -14,6 +16,24 @@ test('parses the backend list envelope and rejects non-list shapes', () => {
   assert.deepEqual(customerResponseList({ data: { list: products } }), products)
   assert.deepEqual(customerResponseList({ data: products }), [])
   assert.deepEqual(customerResponseList({ data: { list: null } }), [])
+})
+
+test('mobile categories derive counts from the public category string', () => {
+  const products = [
+    { id: 1, category: '主食' },
+    { id: 2, category: '主食' },
+    { id: 3, category_name: '饮品' },
+    { id: 4 }
+  ]
+  assert.equal(customerProductCategoryName(products[2]), '饮品')
+  assert.equal(customerProductCategoryName(products[3]), '默认分类')
+  assert.deepEqual(customerProductCategories(products), [
+    { id: 'all', name: '全部商品', count: 4 },
+    { id: '主食', name: '主食', count: 2 },
+    { id: '饮品', name: '饮品', count: 1 },
+    { id: '默认分类', name: '默认分类', count: 1 }
+  ])
+  assert.deepEqual(customerProductCategories([]), [{ id: 'all', name: '全部商品', count: 0 }])
 })
 
 test('coupon query requires a valid phone and sends only the existing phone query parameter', async () => {

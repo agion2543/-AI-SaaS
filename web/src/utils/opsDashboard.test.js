@@ -13,6 +13,8 @@ import {
   opsDormantDraft,
   opsCustomerSegmentLabel,
   opsCustomerSegmentType,
+  opsSourceLabel,
+  opsVisibleText,
   opsTodayDate,
 } from './opsDashboard.js'
 
@@ -79,6 +81,16 @@ test('dormant drafts are the ops-dashboard templates, benefit left blank', () =>
   assert.ok(!opsDormantDraft('light').includes('折'))
   assert.ok(!opsDormantDraft('medium').includes('券'))
   assert.ok(!opsDormantDraft('deep').includes('券'))
+})
+
+test('suggestion source and stored text use merchant language', () => {
+  assert.equal(opsSourceLabel('system'), '系统根据经营数据生成')
+  assert.equal(opsSourceLabel('daily_summary'), '每日经营总结')
+  assert.equal(opsSourceLabel(''), '系统记录')
+  assert.equal(
+    opsVisibleText('依据：系统记录的 order_items 明细；复盘快照已生成'),
+    '依据：系统记录的 订单商品明细；活动复盘记录已生成'
+  )
 })
 
 test('customer segment: dormant wins, otherwise new vs regular by order count', () => {

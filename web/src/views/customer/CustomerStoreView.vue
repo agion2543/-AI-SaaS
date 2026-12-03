@@ -146,7 +146,7 @@
             @click="activeCategory = group.category"
           >
             <span>{{ group.category }}</span>
-            <b>{{ group.products.length }}</b>
+            <b v-if="group.products.length > 0">{{ group.products.length }}</b>
           </button>
         </div>
       </section>
@@ -228,7 +228,7 @@
       <button :class="['cart-bar', { 'has-items': totalCount > 0 }]" type="button" @click="openCart">
         <div class="cart-icon-wrap">
           <span class="cart-symbol">购</span>
-          <div class="cart-badge">{{ totalCount }}</div>
+          <div v-if="totalCount > 0" class="cart-badge">{{ totalCount }}</div>
         </div>
         <div class="cart-copy">
           <strong>{{ totalCount ? `${totalCount} 件商品，去确认` : '购物车是空的' }}</strong>

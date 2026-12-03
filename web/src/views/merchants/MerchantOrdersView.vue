@@ -204,8 +204,10 @@
         </div>
       </div>
 
+      <div class="orders-table-wrap">
       <el-table
         ref="tableRef"
+        class="orders-table"
         v-loading="loading"
         :data="visibleOrders"
         :row-class-name="orderRowClass"
@@ -217,8 +219,8 @@
             <el-button type="primary" plain @click="resetFilters">清空筛选</el-button>
           </el-empty>
         </template>
-        <el-table-column v-if="canWrite" type="selection" width="46" />
-        <el-table-column label="订单 / 核对码" min-width="230">
+        <el-table-column v-if="canWrite" type="selection" width="42" fixed="left" />
+        <el-table-column label="订单 / 核对码" min-width="210">
           <template #default="{ row }">
             <div class="order-main">
               <el-link type="primary" @click="goDetail(row)">{{ row.order_no }}</el-link>
@@ -231,7 +233,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="门店 / 顾客（手机号脱敏）" min-width="190">
+        <el-table-column label="门店 / 顾客" min-width="175">
           <template #default="{ row }">
             <div class="store-cell">
               <strong>{{ row.store?.name || '-' }}</strong>
@@ -244,7 +246,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="商品快照" min-width="260">
+        <el-table-column label="商品明细" min-width="225">
           <template #default="{ row }">
             <div class="items-preview">
               <strong class="items-count">共 {{ itemQuantity(row) }} 件</strong>
@@ -256,31 +258,28 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="顾客备注" min-width="160">
+        <el-table-column label="备注" width="120">
           <template #default="{ row }">
-            <el-button v-if="row.has_customer_note" size="small" text type="primary" @click="goDetail(row)">有备注 · 查看详情</el-button>
-            <span v-else class="customer-note">无备注</span>
+            <div class="notes-cell">
+              <el-button v-if="row.has_customer_note" size="small" text type="primary" @click="goDetail(row)">顾客备注</el-button>
+              <el-button v-if="row.has_merchant_note" size="small" text type="primary" @click="goDetail(row)">内部备注</el-button>
+              <span v-if="!row.has_customer_note && !row.has_merchant_note" class="customer-note">无备注</span>
+            </div>
           </template>
         </el-table-column>
-        <el-table-column label="收银口径" width="190">
+        <el-table-column label="金额 / 收款" width="195">
           <template #default="{ row }">
             <div class="money-cell">
               <span>应收 {{ formatMoney(receivableAmount(row)) }}</span>
               <strong :class="['ledger-title', paymentLedgerTone(row)]">{{ paymentLedgerTitle(row) }}</strong>
               <small>{{ paymentLedgerHint(row) }}</small>
               <small v-if="Number(row.refunded_amount || 0) > 0">已退 {{ formatMoney(row.refunded_amount) }}</small>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="退款后净额" width="135">
-          <template #default="{ row }">
-            <div class="money-cell">
-              <strong>{{ formatMoney(netReceived(row)) }}</strong>
+              <span class="net-amount">退款后净额 {{ formatMoney(netReceived(row)) }}</span>
               <small>{{ netAmountHint(row) }}</small>
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="状态 / 售后" width="140">
+        <el-table-column label="状态 / 售后" width="130">
           <template #default="{ row }">
             <div class="status-cell">
               <el-tag :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag>
@@ -289,12 +288,6 @@
               </el-tag>
               <small v-if="Number(row.refunded_amount || 0) > 0" class="risk-text">需核对退款</small>
             </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="内部备注" min-width="150">
-          <template #default="{ row }">
-            <el-button v-if="row.has_merchant_note" size="small" text type="primary" @click="goDetail(row)">有备注 · 查看详情</el-button>
-            <span v-else>-</span>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="180" fixed="right">
@@ -323,6 +316,7 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
 
       <div class="orders-pagination">
         <el-pagination
@@ -1051,6 +1045,32 @@ onUnmounted(() => {
 .orders-page {
   display: grid;
   gap: 16px;
+}
+
+.orders-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.orders-table-wrap :deep(.orders-table) {
+  min-width: 1280px;
+}
+
+.notes-cell {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+}
+
+.notes-cell :deep(.el-button) {
+  margin-left: 0;
+  padding: 2px 0;
+}
+
+.net-amount {
+  margin-top: 4px;
+  color: #0f2747;
+  font-weight: 800;
 }
 
 .orders-summary,

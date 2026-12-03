@@ -5,6 +5,25 @@ export const customerResponseList = (response) => {
   return Array.isArray(list) ? list : []
 }
 
+export const customerProductCategoryName = (product) => (
+  String(product?.category || product?.category_name || '').trim() || '默认分类'
+)
+
+// The public product API exposes category as a string. Derive the mobile
+// sidebar from that field (with legacy category_name as a fallback) so counts
+// and filtering agree instead of falling back to an empty "all" badge.
+export const customerProductCategories = (products = []) => {
+  const counts = new Map()
+  for (const product of Array.isArray(products) ? products : []) {
+    const name = customerProductCategoryName(product)
+    counts.set(name, (counts.get(name) || 0) + 1)
+  }
+  return [
+    { id: 'all', name: '全部商品', count: Array.isArray(products) ? products.length : 0 },
+    ...Array.from(counts.entries()).map(([name, count]) => ({ id: name, name, count }))
+  ]
+}
+
 export const fetchCustomerCouponsForPhone = async (fetchCoupons, storeId, phone) => {
   const normalizedPhone = String(phone || '').trim()
   if (!isValidCustomerPhone(normalizedPhone)) return null

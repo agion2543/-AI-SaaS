@@ -634,7 +634,7 @@ func (s *MerchantService) GenerateOpsSuggestions(merchantID uint) (*GenerateOpsS
 			n++
 			record(model.SuggestionGeneratedBySystem,
 				fmt.Sprintf("处理%s商品：%s", row.StatusName, row.ProductName),
-				fmt.Sprintf("近 30 天销量 %d 件、交易额 %s。%s（依据：系统记录的 order_items 明细）", row.Quantity, formatCentsCNY(row.AmountCents), row.Suggestion))
+				fmt.Sprintf("近 30 天销量 %d 件、交易额 %s。%s（依据：系统记录的订单商品明细）", row.Quantity, formatCentsCNY(row.AmountCents), row.Suggestion))
 		}
 	}
 	// 2. 沉睡顾客：每层有人就给一条唤醒建议。
@@ -654,7 +654,7 @@ func (s *MerchantService) GenerateOpsSuggestions(merchantID uint) (*GenerateOpsS
 		if latest.TargetAmountCents > 0 && latest.ActualAmountCents*100 < latest.TargetAmountCents*80 {
 			record(model.SuggestionGeneratedBySystem,
 				fmt.Sprintf("活动复盘跟进：%s 未达目标", latest.CampaignType),
-				fmt.Sprintf("周期 %s 至 %s，目标交易额 %s，实际 %s（完成率 %d%%）。建议：对照复盘结论调整下一轮活动目标或权益，再跑一轮小范围验证。（依据：系统记录的复盘快照）",
+				fmt.Sprintf("周期 %s 至 %s，目标交易额 %s，实际 %s（完成率 %d%%）。建议：对照复盘结论调整下一轮活动目标或权益，再跑一轮小范围验证。（依据：系统记录的活动复盘）",
 					latest.PeriodStart, latest.PeriodEnd,
 					formatCentsCNY(latest.TargetAmountCents), formatCentsCNY(latest.ActualAmountCents),
 					latest.ActualAmountCents*100/latest.TargetAmountCents))

@@ -26,7 +26,7 @@
       <div class="detail-row"><span>{{ text.phone }}</span><strong>{{ merchant.contact_phone || '-' }}</strong></div>
       <div class="detail-row"><span>{{ text.email }}</span><strong>{{ merchant.contact_email || '-' }}</strong></div>
       <div class="detail-row"><span>{{ text.status }}</span><strong>{{ statusLabel(merchant.status) }}</strong></div>
-      <div class="detail-row"><span>{{ text.createdAt }}</span><strong>{{ merchant.created_at || '-' }}</strong></div>
+      <div class="detail-row"><span>{{ text.createdAt }}</span><strong>{{ formatTime(merchant.created_at) }}</strong></div>
     </div>
 
     <div class="page-card">

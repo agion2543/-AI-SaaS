@@ -81,8 +81,8 @@
 </div>
 <article v-for="(row, index) in postmortems" :key="row.id" class="postmortem motion-stagger-item" :style="{ '--stagger-delay': Math.min(index, 4) * 50 + 'ms' }">
 <header>
-<strong>{{ row.campaign_type === 'promotion' ? '优惠活动' : '分享裂变' }} #{{ row.campaign_id }}</strong>
-<span>{{ row.period_start }} ~ {{ row.period_end }}</span>
+<strong>{{ row.campaign_type === 'promotion' ? '优惠活动' : '分享裂变' }}（编号 {{ row.campaign_id }}）</strong>
+<span>{{ formatLocalDate(row.period_start) }} ~ {{ formatLocalDate(row.period_end) }}</span>
 <el-tag :type="opsDeviationType(row.actual_amount_cents, row.target_amount_cents)">{{ opsDeviationText(row.actual_amount_cents, row.target_amount_cents) }}</el-tag>
 </header>
 <div class="compare">
@@ -90,7 +90,7 @@
 <span>实际：{{ row.actual_orders }} 单 / {{ formatCents(row.actual_amount_cents) }} / 新客 {{ row.actual_new_customers }} 人</span>
 </div>
 <p v-if="row.conclusion">{{ row.conclusion }}</p>
-<small>实际值由系统按冻结交易口径统计后快照落库，生成后不再重算。</small>
+<small>实际值由系统按统一交易口径统计并保存，生成后不再重算。</small>
 </article>
 </div>
 
@@ -102,11 +102,11 @@
 <el-option label="分享裂变" value="share_campaign" />
 </el-select>
 </el-form-item>
-<el-form-item label="活动 ID"><el-input-number v-model="postmortemForm.campaign_id" :min="1" /></el-form-item>
+<el-form-item label="活动编号"><el-input-number v-model="postmortemForm.campaign_id" :min="1" /></el-form-item>
 <el-form-item label="开始日期"><el-date-picker v-model="postmortemForm.period_start" type="date" value-format="YYYY-MM-DD" /></el-form-item>
 <el-form-item label="结束日期"><el-date-picker v-model="postmortemForm.period_end" type="date" value-format="YYYY-MM-DD" /></el-form-item>
 <el-form-item label="复盘结论"><el-input v-model="postmortemForm.conclusion" type="textarea" :rows="2" placeholder="写一句结论，例如：权益力度不够，下轮换成第二件半价再试。" /></el-form-item>
-<el-button type="primary" :loading="generatingPostmortem" @click="generatePostmortem">生成复盘快照</el-button>
+<el-button type="primary" :loading="generatingPostmortem" @click="generatePostmortem">生成活动复盘</el-button>
 </el-form>
 
 <el-divider>活动目标</el-divider>
@@ -116,10 +116,10 @@
 </div>
 <el-table v-else :data="targets" style="width: 100%">
 <el-table-column label="活动" width="140">
-<template #default="{ row }">{{ row.campaign_type === 'promotion' ? '优惠活动' : '分享裂变' }} #{{ row.campaign_id }}</template>
+<template #default="{ row }">{{ row.campaign_type === 'promotion' ? '优惠活动' : '分享裂变' }}（编号 {{ row.campaign_id }}）</template>
 </el-table-column>
 <el-table-column label="周期" width="210">
-<template #default="{ row }">{{ row.period_start }} ~ {{ row.period_end }}</template>
+<template #default="{ row }">{{ formatLocalDate(row.period_start) }} ~ {{ formatLocalDate(row.period_end) }}</template>
 </el-table-column>
 <el-table-column prop="target_orders" label="目标单数" width="90" />
 <el-table-column label="目标交易额" width="130">
@@ -134,7 +134,7 @@
 <el-option label="分享裂变" value="share_campaign" />
 </el-select>
 </el-form-item>
-<el-form-item label="活动 ID"><el-input-number v-model="targetForm.campaign_id" :min="1" /></el-form-item>
+<el-form-item label="活动编号"><el-input-number v-model="targetForm.campaign_id" :min="1" /></el-form-item>
 <el-form-item label="开始日期"><el-date-picker v-model="targetForm.period_start" type="date" value-format="YYYY-MM-DD" /></el-form-item>
 <el-form-item label="结束日期"><el-date-picker v-model="targetForm.period_end" type="date" value-format="YYYY-MM-DD" /></el-form-item>
 <el-form-item label="目标单数"><el-input-number v-model="targetForm.target_orders" :min="0" /></el-form-item>
@@ -152,7 +152,7 @@
 <el-option :value="90" label="近 90 天" />
 </el-select>
 <el-button @click="loadProductHealth">刷新</el-button>
-<small class="hint">按 order_items 明细汇总，来源：{{ health?.source || '系统记录' }}</small>
+<small class="hint">按订单商品明细汇总，来源：{{ health?.source || '系统记录' }}</small>
 </div>
 <div v-if="healthLoading" class="skeleton-stack">
 <div class="motion-skeleton" style="height: 56px"></div>
@@ -170,7 +170,7 @@
 <el-table-column label="交易额" width="130">
 <template #default="{ row }">{{ formatCents(row.amount_cents) }}</template>
 </el-table-column>
-<el-table-column prop="last_sold_at" label="最后售出" width="120" />
+<el-table-column label="最后售出" width="120"><template #default="{ row }">{{ formatLocalDate(row.last_sold_at, '暂无销售') }}</template></el-table-column>
 <el-table-column label="体检" width="100">
 <template #default="{ row }"><el-tag :type="opsProductStatusType(row.status)">{{ row.status_name }}</el-tag></template>
 </el-table-column>
@@ -259,8 +259,8 @@
 <strong>{{ row.title }}</strong>
 <el-tag :type="row.status === 'executed' ? 'success' : row.status === 'ignored' ? 'info' : row.status === 'adopted' ? '' : 'warning'">{{ opsSuggestionStatusLabel(row.status) }}</el-tag>
 </header>
-<p>{{ row.content_snapshot }}</p>
-<small>来源：{{ row.source }} · 生成时间 {{ row.created_at }}</small>
+<p>{{ opsVisibleText(row.content_snapshot) }}</p>
+<small>来源：{{ opsSourceLabel(row.source) }} · 生成时间 {{ formatLocalDateTime(row.created_at) }}</small>
 <div v-if="row.status === 'adopted'" class="effect-row">
 <el-input v-model="effectNotes[row.id]" placeholder="执行后填一句效果，例如：已上架第二件半价，三天多卖 12 单（效果由商家填写）" />
 </div>
@@ -298,6 +298,7 @@ fetchMerchantSuggestionExecutions,
 updateMerchantSuggestionExecution,
 } from '../../api/modules'
 import { formatCents } from '../../utils/aiCostControl'
+import { formatLocalDate, formatLocalDateTime } from '../../utils/visibleDisplay'
 import { animateCountUp } from '../../utils/countUp'
 import PageHeader from '../../components/design/PageHeader.vue'
 import {
@@ -306,6 +307,8 @@ opsDeviationType,
 opsProductStatusType,
 opsSuggestionStatusLabel,
 opsNextSuggestionActions,
+opsSourceLabel,
+opsVisibleText,
 opsTodayDate,
 } from '../../utils/opsDashboard'
 
@@ -411,13 +414,13 @@ postmortemLoading.value = false
 
 const generatePostmortem = async () => {
 if (!postmortemForm.campaign_id || !postmortemForm.period_start || !postmortemForm.period_end) {
-ElMessage.warning('请先填活动 ID 与复盘周期')
+ElMessage.warning('请先填活动编号与复盘周期')
 return
 }
 generatingPostmortem.value = true
 try {
 await createMerchantCampaignPostmortem({ ...postmortemForm })
-ElMessage.success('复盘快照已生成')
+ElMessage.success('活动复盘已生成')
 await loadPostmortems()
 } catch (err) {
 fail(err, '生成复盘失败')
@@ -428,7 +431,7 @@ generatingPostmortem.value = false
 
 const saveTarget = async () => {
 if (!targetForm.campaign_id || !targetForm.period_start || !targetForm.period_end) {
-ElMessage.warning('请先填活动 ID 与目标周期')
+ElMessage.warning('请先填活动编号与目标周期')
 return
 }
 savingTarget.value = true

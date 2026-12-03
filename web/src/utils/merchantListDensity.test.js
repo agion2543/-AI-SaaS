@@ -19,6 +19,16 @@ test('orders list folds advanced filters and caps the action column at 180px', (
   assert.doesNotMatch(orders, /label="操作" width="320"/)
 })
 
+test('orders table keeps key columns visible without separate low-priority columns', () => {
+  assert.ok(orders.includes('class="orders-table-wrap"'))
+  assert.ok(orders.includes('label="金额 / 收款" width="195"'))
+  assert.ok(orders.includes('退款后净额 {{ formatMoney(netReceived(row)) }}'))
+  assert.ok(orders.includes('label="备注" width="120"'))
+  assert.doesNotMatch(orders, /label="退款后净额"/)
+  assert.doesNotMatch(orders, /label="顾客备注"/)
+  assert.doesNotMatch(orders, /label="内部备注"/)
+})
+
 test('products list folds advanced filters and caps the action column at 180px', () => {
   assert.ok(products.includes('title="更多筛选：状态、排序与运营问题"'))
   const foldAt = products.indexOf('class="filter-more"')

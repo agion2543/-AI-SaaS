@@ -607,7 +607,7 @@ func seedDemoMerchantDataset(db *gorm.DB) error {
 		{
 			MerchantID: merchant.ID, StoreID: &store.ID, Source: model.SuggestionGeneratedBySystem,
 			Title:           "处理滞销商品：桂花拿铁",
-			ContentSnapshot: "演示数据：近 30 天销量 1 件。建议做一次限时促销再观察一轮，仍无起色考虑下架或换季再上。（依据：系统记录的 order_items 明细）",
+			ContentSnapshot: "演示数据：近 30 天销量 1 件。建议做一次限时促销再观察一轮，仍无起色考虑下架或换季再上。（依据：系统记录的订单商品明细）",
 			Status:          model.SuggestionExecutionPending,
 		},
 		{
