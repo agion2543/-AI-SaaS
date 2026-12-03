@@ -38,7 +38,15 @@ const refundLabel = (status) => ({
   full: '全额退款'
 }[status] || '未退款')
 
+export const orderReceiptPrintability = (order) => {
+  if (!order || typeof order !== 'object') return { ok: false, reason: 'missing_order', message: '订单详情尚未加载，暂无可打印内容，请刷新后重试。' }
+  const items = Array.isArray(order.items) ? order.items : []
+  if (!items.length) return { ok: false, reason: 'empty_items', message: '该订单暂无商品明细，暂无可打印内容，请刷新订单详情后重试。' }
+  return { ok: true, reason: '', message: '' }
+}
+
 export const printStoreOrderReceipt = (order, existingPrintWindow) => {
+  if (!orderReceiptPrintability(order).ok) return false
   const current = order || {}
   const items = Array.isArray(current.items) ? current.items : []
   const logs = Array.isArray(current.operation_logs) ? current.operation_logs : []

@@ -332,7 +332,7 @@ import {
   transitionMerchantTableBoardAction
 } from '../../api/modules'
 import { formatCents } from '../../utils/productPricing'
-import { printStoreOrderReceipt } from '../../utils/orderReceipt'
+import { orderReceiptPrintability, printStoreOrderReceipt } from '../../utils/orderReceipt'
 import { merchantSubscriptionAccessState } from '../../utils/merchantSubscriptionState'
 import {
   TABLE_BOARD_STATUSES,
@@ -569,7 +569,7 @@ const runOrderAction = async (action) => {
     if (action === 'accept_order') await acceptMerchantOrder(order.id)
     if (action === 'complete_order') await completeMerchantOrder(order.id)
     ElMessage.success({
-      confirm_payment: '收款已确认',
+      confirm_payment: '已按门店核对结果确认收款',
       accept_order: '订单已接单',
       complete_order: '出餐完成，桌台已转入就餐中'
     }[action])
@@ -630,8 +630,11 @@ const printReceipt = async () => {
   actionSaving.value = 'print_receipt'
   try {
     if (!orderDetail.value || orderDetail.value.id !== viewedOrder.value.id) await loadOrderDetail(viewedOrder.value.id)
-    if (!orderDetail.value || !printStoreOrderReceipt(orderDetail.value)) {
-      ElMessage.warning('打印窗口被浏览器拦截，请允许弹窗后重试。')
+    const printability = orderReceiptPrintability(orderDetail.value)
+    if (!printability.ok) {
+      ElMessage.warning(printability.message)
+    } else if (!printStoreOrderReceipt(orderDetail.value)) {
+      ElMessage.warning('打印窗口打开失败，可能是浏览器拦截弹窗，请允许弹窗后重试。')
     }
   } finally {
     actionSaving.value = ''

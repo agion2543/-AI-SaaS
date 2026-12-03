@@ -18,6 +18,8 @@ export const useMerchantOrderAlerts = ({ enabled, expired, suppressSound } = {})
   const soundEnabled = ref(readMerchantOrderAlertSoundPreference(window.localStorage))
   const soundPlayCount = ref(0)
   const lastSoundAt = ref('')
+  const connectionError = ref('')
+  const lastSuccessAt = ref('')
   let initialized = false
   let seenKeys = new Set()
   let seenOrderIds = new Set()
@@ -69,6 +71,8 @@ export const useMerchantOrderAlerts = ({ enabled, expired, suppressSound } = {})
 
   const reset = () => {
     summary.value = emptySummary()
+    connectionError.value = ''
+    lastSuccessAt.value = ''
     initialized = false
     seenKeys = new Set()
     seenOrderIds = new Set()
@@ -106,11 +110,16 @@ export const useMerchantOrderAlerts = ({ enabled, expired, suppressSound } = {})
           seenOrderIds.add(String(alert.id))
         }
         initialized = true
+        connectionError.value = ''
+        lastSuccessAt.value = new Date().toISOString()
         if (newSoundAlerts.length && !shouldSuppressSound()) {
           await playSound()
         }
       } catch {
-        // Keep the last known reminder; polling failures stay silent.
+        // Keep the last known reminder and tell the merchant it may be stale.
+        connectionError.value = initialized
+          ? '订单提醒刷新失败，当前显示上一次成功读取的待处理订单，可能不是最新状态。请检查网络，系统会自动重试。'
+          : '订单提醒暂时无法读取，当前不能确认是否有新订单。请检查网络，系统会自动重试。'
       } finally {
         requestInFlight = null
         schedule()
@@ -158,6 +167,8 @@ export const useMerchantOrderAlerts = ({ enabled, expired, suppressSound } = {})
     soundEnabled,
     soundPlayCount,
     lastSoundAt,
+    connectionError,
+    lastSuccessAt,
     setSoundEnabled,
     refresh
   }

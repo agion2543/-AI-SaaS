@@ -93,6 +93,30 @@
         </button>
       </section>
 
+      <section v-if="canWrite" class="period-section" aria-labelledby="mobile-period-title">
+        <div class="period-heading">
+          <div>
+            <div id="mobile-period-title" class="section-title">经营同环比</div>
+            <p>与上一等长周期对比；交易按确认收款时间，退款单列，净额已扣退款。</p>
+          </div>
+          <van-button size="small" plain type="primary" :loading="periodLoading" @click="loadPeriodComparisons">重试</van-button>
+        </div>
+        <div v-if="periodError" class="period-error" role="alert">{{ periodError }}</div>
+        <div v-if="periodComparisons?.periods?.length" class="period-list">
+          <article v-for="period in periodComparisons.periods" :key="period.key" class="period-card">
+            <header><strong>{{ period.label }}</strong><span>{{ period.current_start_date }} 至 {{ period.current_end_date }}</span></header>
+            <dl>
+              <div><dt>交易额</dt><dd>{{ formatCents(period.trade_amount_cents.current) }}</dd><small :class="opsPeriodComparisonTone(period.trade_amount_cents)">{{ opsPeriodComparisonText(period.trade_amount_cents) }}</small></div>
+              <div><dt>净额</dt><dd>{{ formatCents(period.net_amount_cents.current) }}</dd><small :class="opsPeriodComparisonTone(period.net_amount_cents)">{{ opsPeriodComparisonText(period.net_amount_cents) }}</small></div>
+              <div><dt>订单</dt><dd>{{ period.order_count.current }} 单</dd><small :class="opsPeriodComparisonTone(period.order_count)">{{ opsPeriodComparisonText(period.order_count) }}</small></div>
+              <div><dt>新顾客</dt><dd>{{ period.new_customers.current }} 人</dd><small :class="opsPeriodComparisonTone(period.new_customers)">{{ opsPeriodComparisonText(period.new_customers) }}</small></div>
+              <div><dt>退款</dt><dd>{{ formatCents(period.refund_amount_cents.current) }}</dd><small :class="opsPeriodComparisonTone(period.refund_amount_cents, { lowerIsBetter: true })">{{ opsPeriodComparisonText(period.refund_amount_cents) }}</small></div>
+            </dl>
+          </article>
+        </div>
+        <div v-else-if="!periodLoading" class="period-empty">同环比数据暂未加载，可点击重试。</div>
+      </section>
+
       <!-- 快捷入口 -->
       <div class="quick-section">
         <div class="section-title">日常管理</div>
@@ -240,11 +264,13 @@ import {
   fetchMerchantOrders,
   acceptMerchantOrder,
   confirmMerchantOrderPayment,
-  closeMerchantOrder
+  closeMerchantOrder,
+  fetchOpsPeriodComparisons
 } from '@/api/modules'
 import { mobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
 import { formatCents } from '@/utils/productPricing'
 import { animateCountUp } from '@/utils/countUp'
+import { opsPeriodComparisonText, opsPeriodComparisonTone } from '@/utils/opsDashboard'
 
 const router = useRouter()
 
@@ -253,6 +279,10 @@ const merchantInfo = ref({})
 const subscription = ref(null)
 const orders = ref([])
 const orderSummaryStatus = ref('loading')
+const periodComparisons = ref(null)
+const periodLoading = ref(false)
+const periodError = ref('')
+const confirmingPaymentIds = ref(new Set())
 const stats = ref({
   todayOrders: 0,
   todayRevenue: 0,
@@ -343,13 +373,36 @@ async function acceptOrder(id) {
   }
 }
 
-async function confirmPayment(id) {
+async function confirmPayment(order) {
+  const id = order?.id
+  if (!id || confirmingPaymentIds.value.has(id)) return
+  confirmingPaymentIds.value = new Set([...confirmingPaymentIds.value, id])
   try {
     await confirmMerchantOrderPayment(id)
-    showSuccessToast('已确认收款')
-    loadOrders()
+    showSuccessToast('已按门店核对结果确认收款')
+    await loadOrders()
   } catch (e) {
-    showFailToast(e.response?.data?.message || '操作失败')
+    showFailToast(e.response?.data?.message || '确认收款失败，请刷新订单状态后重试')
+  } finally {
+    const next = new Set(confirmingPaymentIds.value)
+    next.delete(id)
+    confirmingPaymentIds.value = next
+  }
+}
+
+async function loadPeriodComparisons() {
+  if (!canWrite.value || periodLoading.value) return
+  periodLoading.value = true
+  try {
+    const res = await fetchOpsPeriodComparisons()
+    periodComparisons.value = res?.data || null
+    periodError.value = ''
+  } catch {
+    periodError.value = periodComparisons.value
+      ? '同环比刷新失败，当前显示上一次成功读取的数据，请检查网络后重试。'
+      : '同环比加载失败，请检查网络后重试。'
+  } finally {
+    periodLoading.value = false
   }
 }
 
@@ -450,7 +503,7 @@ async function loadOrders() {
 onMounted(async () => {
   loading.value = true
   const canLoadBusinessData = await loadMerchantInfo()
-  if (canLoadBusinessData) await loadOrders()
+  if (canLoadBusinessData) await Promise.all([loadOrders(), loadPeriodComparisons()])
   loading.value = false
 })
 </script>
@@ -546,6 +599,23 @@ onMounted(async () => {
   color: #969799;
 }
 
+.period-section { background: white; margin: 12px 16px; border-radius: 12px; padding: 16px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05); }
+.period-heading { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.period-heading .section-title { margin-bottom: 4px; }
+.period-heading p { margin: 0; color: #969799; font-size: 11px; line-height: 1.5; }
+.period-error { margin-top: 12px; padding: 10px; border-radius: 8px; background: #fff7e8; color: #8a5b13; font-size: 12px; line-height: 1.5; }
+.period-list { display: grid; gap: 12px; margin-top: 12px; }
+.period-card { padding: 12px; border-radius: 10px; background: #f7f8fa; }
+.period-card header { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 10px; font-size: 13px; }
+.period-card header span { color: #969799; font-size: 11px; }
+.period-card dl { display: grid; gap: 8px; margin: 0; }
+.period-card dl div { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; }
+.period-card dt { color: #646566; font-size: 13px; }
+.period-card dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.period-card small { grid-column: 1 / -1; color: #969799; font-size: 11px; }
+.period-card .positive { color: #15803d; }
+.period-card .negative { color: #dc2626; }
+.period-empty { padding: 16px 0 4px; color: #969799; font-size: 12px; text-align: center; }
 .quick-section {
   background: white;
   margin: 12px 16px;

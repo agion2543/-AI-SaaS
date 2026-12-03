@@ -466,7 +466,7 @@ import {
 } from '../../api/modules'
 import DataPanel from '../../components/design/DataPanel.vue'
 import PageHeader from '../../components/design/PageHeader.vue'
-import { printStoreOrderReceipt } from '../../utils/orderReceipt'
+import { orderReceiptPrintability, printStoreOrderReceipt } from '../../utils/orderReceipt'
 import { createSubmitGuard } from '../../utils/submitGuard'
 import { merchantPaymentTimelineStage } from '../../utils/merchantPaymentTimeline'
 import { clearRefundIdempotency, getOrCreateRefundIdempotency } from '../../utils/refundIdempotency'
@@ -774,16 +774,21 @@ const confirmPayment = async () => {
   }
   await confirmPaymentGuard.run(async () => {
     await confirmMerchantOrderPayment(order.value.id)
-    ElMessage.success('已确认收款')
+    ElMessage.success('已按门店核对结果确认收款')
     load()
   })
 }
 
 const acceptAndPrint = async () => {
+  const printability = orderReceiptPrintability(order.value)
+  if (!printability.ok) {
+    ElMessage.warning(printability.message)
+    return
+  }
   if (printStoreOrderReceipt(order.value)) {
     await accept()
   } else {
-    ElMessage.warning('浏览器阻止了打印窗口，请允许弹窗后重试')
+    ElMessage.warning('打印窗口打开失败，可能是浏览器拦截弹窗，请允许弹窗后重试')
   }
 }
 
@@ -933,8 +938,13 @@ const submitManualRefund = async () => {
 }
 
 const printOrder = () => {
+  const printability = orderReceiptPrintability(order.value)
+  if (!printability.ok) {
+    ElMessage.warning(printability.message)
+    return
+  }
   if (!printStoreOrderReceipt(order.value)) {
-    ElMessage.warning('浏览器阻止了打印窗口，请允许弹窗后重试')
+    ElMessage.warning('打印窗口打开失败，可能是浏览器拦截弹窗，请允许弹窗后重试')
   }
 }
 const copyText = async (text, message = '已复制') => {

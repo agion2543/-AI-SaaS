@@ -19,6 +19,10 @@
       :data-order-alert-total="orderAlertTotal"
       :data-order-alert-sound-count="orderAlertSoundPlayCount"
     >
+      <div v-if="orderAlertConnectionError" class="order-alert-error" role="alert">
+        <span>{{ orderAlertConnectionError }}</span>
+        <van-button size="small" plain type="warning" @click="refreshOrderAlerts">立即重试</van-button>
+      </div>
       <button
         v-if="orderAlertTotal > 0"
         type="button"
@@ -102,6 +106,8 @@ const {
   latestAlert: latestOrderAlert,
   soundEnabled: orderAlertSoundEnabled,
   soundPlayCount: orderAlertSoundPlayCount,
+  connectionError: orderAlertConnectionError,
+  refresh: refreshOrderAlerts,
   setSoundEnabled: setOrderAlertSoundEnabled
 } = useMerchantOrderAlerts({
   enabled: orderAlertsEnabled,
@@ -155,6 +161,8 @@ onBeforeUnmount(() => window.clearInterval(maintenanceNoticeTimer))
 }
 .order-alert-banner strong { font-size: 15px; }
 .order-alert-banner span { font-size: 13px; line-height: 1.5; }
+.order-alert-error { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px; border: 1px solid #f3dfb8; border-radius: 12px; background: #fff7e8; color: #8a5b13; font-size: 13px; line-height: 1.5; }
+.order-alert-error span { flex: 1; }
 .order-alert-sound {
   display: flex;
   align-items: center;

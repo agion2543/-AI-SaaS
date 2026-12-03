@@ -90,7 +90,9 @@
                   v-if="canWrite && order.status === 'payment_confirming'"
                   size="small"
                   type="warning"
-                  @click="confirmPayment(order.id)"
+                  :loading="confirmingPaymentIds.has(order.id)"
+                  :disabled="confirmingPaymentIds.has(order.id)"
+                  @click="confirmPayment(order)"
                 >
                   确认收款
                 </van-button>
@@ -202,6 +204,7 @@ const router = useRouter()
 const canWrite = computed(() => mobileSubscriptionActions(cachedMobileMerchantSubscriptionState()).canWriteBusiness)
 
 const loading = ref(false)
+const confirmingPaymentIds = ref(new Set())
 const orderLoadError = ref(false)
 const finished = ref(false)
 const orders = ref([])
@@ -342,13 +345,20 @@ async function acceptOrder(id) {
   }
 }
 
-async function confirmPayment(id) {
+async function confirmPayment(order) {
+  const id = order?.id
+  if (!id || confirmingPaymentIds.value.has(id)) return
+  confirmingPaymentIds.value = new Set([...confirmingPaymentIds.value, id])
   try {
     await confirmMerchantOrderPayment(id)
-    showSuccessToast('已确认收款')
-    refreshOrders()
+    showSuccessToast('已按门店核对结果确认收款')
+    await refreshOrders()
   } catch (e) {
-    showFailToast(e.response?.data?.message || '操作失败')
+    showFailToast(e.response?.data?.message || '确认收款失败，请刷新订单状态后重试')
+  } finally {
+    const next = new Set(confirmingPaymentIds.value)
+    next.delete(id)
+    confirmingPaymentIds.value = next
   }
 }
 

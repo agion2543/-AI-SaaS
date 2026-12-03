@@ -168,6 +168,161 @@ func (s *MerchantService) OpsDailySummary(merchantID uint, dateValue string) (*O
 	}, nil
 }
 
+// OpsPeriodMetric is one current-vs-previous metric. ChangePercent is nil
+// when the previous period is zero: the UI must say 新增/暂无可比数据 rather
+// than inventing a percentage from a zero base.
+type OpsPeriodMetric struct {
+	Current         int64    `json:"current"`
+	Previous        int64    `json:"previous"`
+	Delta           int64    `json:"delta"`
+	ChangePercent   *float64 `json:"change_percent"`
+	ComparisonState string   `json:"comparison_state"` // comparable | new | no_data
+}
+
+// OpsPeriodComparisonRow compares one equal-length period with the period
+// immediately before it. Trade/order/new-customer attribution uses paid_at
+// under the frozen valid-trade definition; refunds use successful refund
+// records' created_at and are also subtracted for the net amount.
+type OpsPeriodComparisonRow struct {
+	Key               string          `json:"key"`
+	Label             string          `json:"label"`
+	Days              int             `json:"days"`
+	CurrentStartDate  string          `json:"current_start_date"`
+	CurrentEndDate    string          `json:"current_end_date"`
+	PreviousStartDate string          `json:"previous_start_date"`
+	PreviousEndDate   string          `json:"previous_end_date"`
+	TradeAmount       OpsPeriodMetric `json:"trade_amount_cents"`
+	NetAmount         OpsPeriodMetric `json:"net_amount_cents"`
+	OrderCount        OpsPeriodMetric `json:"order_count"`
+	NewCustomers      OpsPeriodMetric `json:"new_customers"`
+	RefundAmount      OpsPeriodMetric `json:"refund_amount_cents"`
+}
+
+// OpsPeriodComparisons is the merchant operating comparison payload.
+type OpsPeriodComparisons struct {
+	MerchantID uint                     `json:"merchant_id"`
+	Date       string                   `json:"date"`
+	Periods    []OpsPeriodComparisonRow `json:"periods"`
+	Source     string                   `json:"source"`
+	Note       string                   `json:"note"`
+}
+
+type opsPeriodTotals struct {
+	tradeAmount  int64
+	orderCount   int64
+	newCustomers int64
+	refundAmount int64
+}
+
+func opsPeriodMetric(current, previous int64) OpsPeriodMetric {
+	metric := OpsPeriodMetric{Current: current, Previous: previous, Delta: current - previous}
+	switch {
+	case previous == 0 && current == 0:
+		metric.ComparisonState = "no_data"
+	case previous == 0:
+		metric.ComparisonState = "new"
+	default:
+		metric.ComparisonState = "comparable"
+		percent := float64(current-previous) * 100 / float64(previous)
+		metric.ChangePercent = &percent
+	}
+	return metric
+}
+
+func (s *MerchantService) opsPeriodTotals(merchantID uint, start, end time.Time) (opsPeriodTotals, error) {
+	var totals opsPeriodTotals
+	tradeQuery := func() *gorm.DB {
+		return s.db.Model(&model.Order{}).
+			Where("merchant_id =? AND order_type =? AND "+ValidTradeAmountCondition, merchantID, "store_order").
+			Where("paid_at >=? AND paid_at <?", start, end)
+	}
+	if err := tradeQuery().Count(&totals.orderCount).Error; err != nil {
+		return totals, err
+	}
+	if err := tradeQuery().Select("COALESCE(SUM(total_amount),0)").Scan(&totals.tradeAmount).Error; err != nil {
+		return totals, err
+	}
+	if err := s.db.Model(&model.RefundRecord{}).
+		Where("merchant_id =? AND status =? AND created_at >=? AND created_at <?", merchantID, "success", start, end).
+		Select("COALESCE(SUM(amount),0)").Scan(&totals.refundAmount).Error; err != nil {
+		return totals, err
+	}
+	if err := s.db.Model(&model.Order{}).
+		Select("COUNT(DISTINCT customer_phone)").
+		Where("merchant_id =? AND order_type =? AND "+ValidTradeAmountCondition, merchantID, "store_order").
+		Where("paid_at >=? AND paid_at <?", start, end).
+		Where("customer_phone <> ''").
+		Where("customer_phone NOT IN (?)", s.db.Model(&model.Order{}).
+			Select("DISTINCT customer_phone").
+			Where("merchant_id =? AND order_type =? AND "+ValidTradeAmountCondition, merchantID, "store_order").
+			Where("paid_at <?", start).
+			Where("customer_phone <> ''")).
+		Scan(&totals.newCustomers).Error; err != nil {
+		return totals, err
+	}
+	return totals, nil
+}
+
+// OpsPeriodComparisons returns today / last 7 days / last 30 days ending on
+// the selected Beijing date, each against the immediately preceding
+// equal-length period.
+func (s *MerchantService) OpsPeriodComparisons(merchantID uint, dateValue string) (*OpsPeriodComparisons, error) {
+	if s == nil || s.db == nil {
+		return nil, errors.New("经营数据暂不可用")
+	}
+	if merchantID == 0 {
+		return nil, errors.New("merchant id is required")
+	}
+	day, err := parseBeijingDate(strings.TrimSpace(dateValue))
+	if err != nil {
+		if strings.TrimSpace(dateValue) == "" {
+			now := time.Now().In(beijingTimeZone)
+			day = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, beijingTimeZone)
+		} else {
+			return nil, err
+		}
+	}
+	definitions := []struct {
+		key   string
+		label string
+		days  int
+	}{
+		{"today", "今日", 1},
+		{"last_7_days", "近7日", 7},
+		{"last_30_days", "近30日", 30},
+	}
+	periods := make([]OpsPeriodComparisonRow, 0, len(definitions))
+	for _, definition := range definitions {
+		currentEnd := day.AddDate(0, 0, 1)
+		currentStart := currentEnd.AddDate(0, 0, -definition.days)
+		previousEnd := currentStart
+		previousStart := previousEnd.AddDate(0, 0, -definition.days)
+		current, err := s.opsPeriodTotals(merchantID, currentStart, currentEnd)
+		if err != nil {
+			return nil, err
+		}
+		previous, err := s.opsPeriodTotals(merchantID, previousStart, previousEnd)
+		if err != nil {
+			return nil, err
+		}
+		periods = append(periods, OpsPeriodComparisonRow{
+			Key: definition.key, Label: definition.label, Days: definition.days,
+			CurrentStartDate: currentStart.Format("2006-01-02"), CurrentEndDate: day.Format("2006-01-02"),
+			PreviousStartDate: previousStart.Format("2006-01-02"), PreviousEndDate: previousEnd.AddDate(0, 0, -1).Format("2006-01-02"),
+			TradeAmount:  opsPeriodMetric(current.tradeAmount, previous.tradeAmount),
+			NetAmount:    opsPeriodMetric(current.tradeAmount-current.refundAmount, previous.tradeAmount-previous.refundAmount),
+			OrderCount:   opsPeriodMetric(current.orderCount, previous.orderCount),
+			NewCustomers: opsPeriodMetric(current.newCustomers, previous.newCustomers),
+			RefundAmount: opsPeriodMetric(current.refundAmount, previous.refundAmount),
+		})
+	}
+	return &OpsPeriodComparisons{
+		MerchantID: merchantID, Date: day.Format("2006-01-02"), Periods: periods,
+		Source: EvidenceSystemRecorded,
+		Note:   "交易额、订单和新顾客按商家确认收款时间统计；退款按成功退款记录时间单列，净额=交易额-退款。上一周期为0时不计算涨跌百分比。",
+	}, nil
+}
+
 // opsChannelLabel maps a stored order channel to a display name. Unknown or
 // empty channels are shown as 未记录渠道, never silently folded into 扫码.
 func opsChannelLabel(channel string) string {

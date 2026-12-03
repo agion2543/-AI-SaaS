@@ -28,6 +28,27 @@ export function opsDeviationType(actual, target) {
   return 'danger'
 }
 
+// opsPeriodComparisonText renders a backend-computed equal-period change.
+// A zero previous period never becomes a percentage: positive current data
+// is 新增, and two empty periods are 暂无可比数据.
+export function opsPeriodComparisonText(metric) {
+  const current = Number(metric?.current || 0)
+  const previous = Number(metric?.previous || 0)
+  if (metric?.comparison_state === 'no_data' || (previous === 0 && current === 0)) return '暂无可比数据'
+  if (metric?.comparison_state === 'new' || previous === 0) return '新增'
+  const percent = Number(metric?.change_percent)
+  if (!Number.isFinite(percent)) return '暂无可比数据'
+  if (percent === 0) return '与上一周期持平'
+  return `${percent > 0 ? '较上一周期增长' : '较上一周期下降'} ${Math.abs(percent).toFixed(1)}%`
+}
+
+export function opsPeriodComparisonTone(metric, { lowerIsBetter = false } = {}) {
+  const delta = Number(metric?.delta || 0)
+  if (!delta || metric?.comparison_state === 'no_data') return 'muted'
+  const improved = lowerIsBetter ? delta < 0 : delta > 0
+  return improved ? 'positive' : 'negative'
+}
+
 // opsProductStatusLabel maps a product-health status to its display name.
 export function opsProductStatusLabel(status) {
   switch (status) {

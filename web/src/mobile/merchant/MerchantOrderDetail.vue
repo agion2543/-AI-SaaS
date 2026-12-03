@@ -408,7 +408,7 @@ async function confirmPayment() {
   await confirmPaymentGuard.run(async () => {
     try {
       await confirmMerchantOrderPayment(orderId)
-      showSuccessToast('已确认收款')
+      showSuccessToast('已按门店核对结果确认收款')
       loadOrder()
     } catch (e) {
       showFailToast(e.response?.data?.message || '操作失败')

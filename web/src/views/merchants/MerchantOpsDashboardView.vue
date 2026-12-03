@@ -45,6 +45,26 @@
 <div class="big-number"><span>新顾客</span><strong>{{ animated.customers }}</strong><small>当日首次有效交易的手机号</small></div>
 </div>
 </section>
+<section class="period-compare" aria-labelledby="period-compare-title">
+<header>
+<div><h2 id="period-compare-title">经营同环比</h2><p>{{ periodComparisons?.note || '与上一等长周期对比，上一周期为0时不计算涨跌百分比。' }}</p></div>
+<el-button size="small" :loading="periodLoading" @click="loadPeriodComparisons">重试</el-button>
+</header>
+<el-alert v-if="periodError" type="warning" show-icon :closable="false" :title="periodError" />
+<div v-if="periodComparisons?.periods?.length" class="period-grid">
+<article v-for="period in periodComparisons.periods" :key="period.key" class="period-card">
+<header><strong>{{ period.label }}</strong><small>{{ period.current_start_date }} 至 {{ period.current_end_date }}<br>对比 {{ period.previous_start_date }} 至 {{ period.previous_end_date }}</small></header>
+<dl>
+<div><dt>交易额</dt><dd>{{ formatCents(period.trade_amount_cents.current) }}</dd><small :class="opsPeriodComparisonTone(period.trade_amount_cents)">{{ opsPeriodComparisonText(period.trade_amount_cents) }}</small></div>
+<div><dt>净额（扣退款）</dt><dd>{{ formatCents(period.net_amount_cents.current) }}</dd><small :class="opsPeriodComparisonTone(period.net_amount_cents)">{{ opsPeriodComparisonText(period.net_amount_cents) }}</small></div>
+<div><dt>订单</dt><dd>{{ period.order_count.current }} 单</dd><small :class="opsPeriodComparisonTone(period.order_count)">{{ opsPeriodComparisonText(period.order_count) }}</small></div>
+<div><dt>新顾客</dt><dd>{{ period.new_customers.current }} 人</dd><small :class="opsPeriodComparisonTone(period.new_customers)">{{ opsPeriodComparisonText(period.new_customers) }}</small></div>
+<div><dt>退款</dt><dd>{{ formatCents(period.refund_amount_cents.current) }}</dd><small :class="opsPeriodComparisonTone(period.refund_amount_cents, { lowerIsBetter: true })">{{ opsPeriodComparisonText(period.refund_amount_cents) }}</small></div>
+</dl>
+</article>
+</div>
+<p v-else-if="!periodLoading" class="empty-note">同环比数据暂未加载，可点击重试。</p>
+</section>
 <el-table :data="daily.by_channel" style="width: 100%">
 <el-table-column prop="channel_name" label="渠道" />
 <el-table-column prop="order_count" label="订单数" width="100" />
@@ -286,6 +306,7 @@ import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
 fetchOpsDailySummary,
+fetchOpsPeriodComparisons,
 fetchOpsProductHealth,
 fetchOpsDormantCustomers,
 fetchOpsContentScript,
@@ -310,12 +331,17 @@ opsNextSuggestionActions,
 opsSourceLabel,
 opsVisibleText,
 opsTodayDate,
+opsPeriodComparisonText,
+opsPeriodComparisonTone,
 } from '../../utils/opsDashboard'
 
 const activeTab = ref('daily')
 const dailyDate = ref(opsTodayDate())
 const daily = ref(null)
 const dailyLoading = ref(false)
+const periodComparisons = ref(null)
+const periodLoading = ref(false)
+const periodError = ref('')
 const postmortems = ref([])
 const targets = ref([])
 const postmortemLoading = ref(false)
@@ -384,6 +410,21 @@ target_new_customers: 0,
 
 const fail = (err, fallback) => ElMessage.error(err?.response?.data?.message || fallback)
 
+const loadPeriodComparisons = async () => {
+periodLoading.value = true
+try {
+const res = await fetchOpsPeriodComparisons({ date: dailyDate.value })
+periodComparisons.value = res?.data || null
+periodError.value = ''
+} catch (err) {
+periodError.value = periodComparisons.value
+? '同环比刷新失败，当前显示上一次成功读取的数据，请检查网络后重试。'
+: '同环比加载失败，请检查网络后重试。'
+} finally {
+periodLoading.value = false
+}
+}
+
 const loadDaily = async () => {
 dailyLoading.value = true
 try {
@@ -394,6 +435,7 @@ fail(err, '加载每日总结失败')
 } finally {
 dailyLoading.value = false
 }
+loadPeriodComparisons()
 }
 
 const loadPostmortems = async () => {
@@ -600,6 +642,22 @@ onMounted(() => {
 .big-number span { color: #64748b; font-size: 13px; }
 .big-number strong { font-size: 32px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .big-number small { color: #94a3b8; font-size: 12px; }
+.period-compare { display: grid; gap: 12px; margin-bottom: 16px; padding: 20px; border: 1px solid #dce8f5; border-radius: 12px; background: #fff; }
+.period-compare > header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+.period-compare h2 { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
+.period-compare header p { margin: 0; color: #64748b; font-size: 12px; line-height: 1.6; }
+.period-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.period-card { padding: 16px; border: 1px solid #e2e8f0; border-radius: 12px; background: #f8fafc; }
+.period-card header { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.period-card header small { color: #94a3b8; font-size: 11px; line-height: 1.5; text-align: right; }
+.period-card dl { display: grid; gap: 10px; margin: 0; }
+.period-card dl div { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: baseline; }
+.period-card dt { color: #64748b; font-size: 13px; }
+.period-card dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.period-card dl small { grid-column: 1 / -1; color: #94a3b8; font-size: 12px; }
+.period-card .positive { color: #15803d; }
+.period-card .negative { color: #dc2626; }
+.period-card .muted { color: #94a3b8; }
 .manual-block { display: grid; gap: 8px; margin-top: 16px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; font-size: 13px; }
 .manual-block p { margin: 0; color: #64748b; font-size: 12px; line-height: 1.6; }
 .manual-block small { color: #94a3b8; font-size: 12px; }
@@ -634,7 +692,7 @@ onMounted(() => {
 .effect-row { margin-top: 8px; }
 .dormant-body .hint { margin: 0 0 4px; }
 @media (max-width: 900px) {
-  .daily-hero, .daily-skeleton { grid-template-columns: 1fr; }
+  .daily-hero, .daily-skeleton, .period-grid { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ops-dashboard :deep(.el-button) { transition: none; }

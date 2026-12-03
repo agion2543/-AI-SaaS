@@ -33,6 +33,22 @@ func (ctl *MerchantController) OpsDailySummary(c *gin.Context) {
 	utils.Success(c, summary)
 }
 
+// OpsPeriodComparisons returns today / 7-day / 30-day operating metrics
+// against the immediately preceding equal-length periods.
+func (ctl *MerchantController) OpsPeriodComparisons(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	comparisons, err := ctl.merchant.OpsPeriodComparisons(merchantID, c.Query("date"))
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, comparisons)
+}
+
 // OpsProductHealth returns the product health check for a window (default
 // 30 days, max 90) computed from order_items detail rows.
 func (ctl *MerchantController) OpsProductHealth(c *gin.Context) {

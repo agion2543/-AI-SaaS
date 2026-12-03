@@ -16,6 +16,8 @@ import {
   opsSourceLabel,
   opsVisibleText,
   opsTodayDate,
+  opsPeriodComparisonText,
+  opsPeriodComparisonTone,
 } from './opsDashboard.js'
 
 test('deviation percent: null without a target, rounded otherwise', () => {
@@ -34,6 +36,16 @@ test('deviation text and type follow the rate', () => {
   assert.equal(opsDeviationType(80000, 100000), 'warning')
   assert.equal(opsDeviationType(30000, 100000), 'danger')
   assert.equal(opsDeviationType(30000, 0), 'info')
+})
+
+test('period comparison never invents a percent from a zero base', () => {
+  assert.equal(opsPeriodComparisonText({ current: 120, previous: 100, delta: 20, change_percent: 20, comparison_state: 'comparable' }), '较上一周期增长 20.0%')
+  assert.equal(opsPeriodComparisonText({ current: 80, previous: 100, delta: -20, change_percent: -20, comparison_state: 'comparable' }), '较上一周期下降 20.0%')
+  assert.equal(opsPeriodComparisonText({ current: 100, previous: 100, delta: 0, change_percent: 0, comparison_state: 'comparable' }), '与上一周期持平')
+  assert.equal(opsPeriodComparisonText({ current: 100, previous: 0, delta: 100, change_percent: null, comparison_state: 'new' }), '新增')
+  assert.equal(opsPeriodComparisonText({ current: 0, previous: 0, delta: 0, change_percent: null, comparison_state: 'no_data' }), '暂无可比数据')
+  assert.equal(opsPeriodComparisonTone({ delta: 1 }), 'positive')
+  assert.equal(opsPeriodComparisonTone({ delta: 1 }, { lowerIsBetter: true }), 'negative')
 })
 
 test('product status labels and tag types', () => {

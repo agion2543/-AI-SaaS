@@ -89,6 +89,15 @@
           :title="maintenanceNotice.title"
           :description="maintenanceNoticeDescription"
         />
+        <el-alert
+          v-if="orderAlertConnectionError && !navigationLocked"
+          type="warning"
+          show-icon
+          :closable="false"
+          :title="orderAlertConnectionError"
+        >
+          <template #default><el-button size="small" plain @click="refreshOrderAlerts">立即重试</el-button></template>
+        </el-alert>
         <button
           v-if="orderAlertTotal > 0 && !navigationLocked"
           type="button"
@@ -201,6 +210,8 @@ const {
   latestAlert: latestOrderAlert,
   soundEnabled: orderAlertSoundEnabled,
   soundPlayCount: orderAlertSoundPlayCount,
+  connectionError: orderAlertConnectionError,
+  refresh: refreshOrderAlerts,
   setSoundEnabled: setOrderAlertSoundEnabled
 } = useMerchantOrderAlerts({
   enabled: orderAlertsEnabled,

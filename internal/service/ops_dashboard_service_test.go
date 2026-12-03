@@ -200,6 +200,50 @@ func TestOpsDailySummaryNumbersAndSources(t *testing.T) {
 	}
 }
 
+func TestOpsPeriodComparisonsUseEqualPreviousPeriods(t *testing.T) {
+	s, db := newOpsDashboardTestService(t)
+	seedOpsDashboardOrders(t, db)
+	todayStr := time.Now().In(beijingTimeZone).Format("2006-01-02")
+	result, err := s.OpsPeriodComparisons(1, todayStr)
+	if err != nil {
+		t.Fatalf("period comparisons: %v", err)
+	}
+	if len(result.Periods) != 3 {
+		t.Fatalf("periods=%d, want 3", len(result.Periods))
+	}
+	today := result.Periods[0]
+	if today.TradeAmount.Current != 18000 || today.TradeAmount.Previous != 14000 {
+		t.Fatalf("today trade=%+v, want 18000 vs 14000", today.TradeAmount)
+	}
+	if today.OrderCount.Current != 3 || today.OrderCount.Previous != 2 {
+		t.Fatalf("today orders=%+v, want 3 vs 2", today.OrderCount)
+	}
+	if today.NewCustomers.Current != 1 || today.NewCustomers.Previous != 2 {
+		t.Fatalf("today new customers=%+v, want 1 vs 2", today.NewCustomers)
+	}
+	if today.RefundAmount.Current != 2000 || today.RefundAmount.Previous != 0 || today.RefundAmount.ComparisonState != "new" || today.RefundAmount.ChangePercent != nil {
+		t.Fatalf("today refund=%+v, want new without percent", today.RefundAmount)
+	}
+	if today.NetAmount.Current != 16000 || today.NetAmount.Previous != 14000 {
+		t.Fatalf("today net=%+v, want 16000 vs 14000", today.NetAmount)
+	}
+	week := result.Periods[1]
+	if week.TradeAmount.Current != 32000 || week.TradeAmount.Previous != 6000 {
+		t.Fatalf("week trade=%+v, want 32000 vs 6000", week.TradeAmount)
+	}
+	month := result.Periods[2]
+	if month.TradeAmount.Current != 38000 || month.TradeAmount.Previous != 7000 {
+		t.Fatalf("month trade=%+v, want 38000 vs 7000", month.TradeAmount)
+	}
+	other, err := s.OpsPeriodComparisons(2, todayStr)
+	if err != nil {
+		t.Fatalf("period comparisons merchant 2: %v", err)
+	}
+	if other.Periods[0].TradeAmount.ComparisonState != "no_data" || other.Periods[0].TradeAmount.ChangePercent != nil {
+		t.Fatalf("empty merchant comparison=%+v, want no_data without percent", other.Periods[0].TradeAmount)
+	}
+}
+
 func TestOpsProductHealthClassification(t *testing.T) {
 	s, db := newOpsDashboardTestService(t)
 	seedOpsDashboardOrders(t, db)

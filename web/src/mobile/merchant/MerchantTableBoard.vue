@@ -416,7 +416,7 @@ const runOrderAction = async (action) => {
     if (action === 'accept_order') await acceptMerchantOrder(order.id)
     if (action === 'complete_order') await completeMerchantOrder(order.id)
     showSuccessToast({
-      confirm_payment: '收款已确认',
+      confirm_payment: '已按门店核对结果确认收款',
       accept_order: '订单已接单',
       complete_order: '出餐完成，桌台已转入就餐中'
     }[action])

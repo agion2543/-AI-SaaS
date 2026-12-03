@@ -89,7 +89,7 @@
             <p>{{ row.store?.name || '-' }} · {{ itemQuantity(row) }} 件 · {{ row.has_customer_note ? '顾客有备注，详情查看' : '无顾客备注' }}</p>
           </div>
           <div class="queue-actions">
-            <el-button v-if="canWrite && row.status === 'payment_confirming'" size="small" type="warning" @click="confirmPayment(row)">确认收款</el-button>
+            <el-button v-if="canWrite && row.status === 'payment_confirming'" size="small" type="warning" :loading="confirmingPaymentIds.has(row.id)" :disabled="confirmingPaymentIds.has(row.id)" @click="confirmPayment(row)">确认收款</el-button>
             <el-button v-if="canWrite && ['submitted', 'received'].includes(row.status)" size="small" type="primary" @click="acceptAndPrint(row)">接单打印</el-button>
             <el-button v-if="canWrite && ['preparing', 'accepted'].includes(row.status)" size="small" type="success" @click="complete(row)">完成</el-button>
             <el-button size="small" plain @click="goDetail(row)">详情</el-button>
@@ -295,7 +295,7 @@
             <div class="action-row">
               <el-button size="small" @click="goDetail(row)">详情</el-button>
               <el-button v-if="['pending', 'failed'].includes(row.status)" size="small" type="warning" plain @click="goDetail(row)">核对支付</el-button>
-              <el-button v-if="canWrite && row.status === 'payment_confirming'" size="small" type="warning" @click="confirmPayment(row)">确认收款</el-button>
+              <el-button v-if="canWrite && row.status === 'payment_confirming'" size="small" type="warning" :loading="confirmingPaymentIds.has(row.id)" :disabled="confirmingPaymentIds.has(row.id)" @click="confirmPayment(row)">确认收款</el-button>
               <el-button v-if="canWrite && ['submitted', 'received'].includes(row.status)" size="small" type="primary" @click="acceptAndPrint(row)">接单并打印</el-button>
               <el-button v-if="canWrite && ['preparing', 'accepted'].includes(row.status)" size="small" type="success" @click="complete(row)">完成</el-button>
               <el-button v-if="hasRefundRisk(row)" size="small" type="warning" plain @click="goDetail(row)">售后</el-button>
@@ -371,7 +371,7 @@ import {
   normalizeMerchantOrderRouteState,
   shouldReloadOrdersForQuickModeChange
 } from '../../utils/merchantOrderRouteState'
-import { printStoreOrderReceipt } from '../../utils/orderReceipt'
+import { orderReceiptPrintability, printStoreOrderReceipt } from '../../utils/orderReceipt'
 
 const route = useRoute()
 const router = useRouter()
@@ -384,6 +384,7 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = 10
 const loading = ref(false)
+const confirmingPaymentIds = ref(new Set())
 const tableRef = ref(null)
 const selectedRows = ref([])
 const noteDialogVisible = ref(false)
@@ -878,15 +879,27 @@ const accept = async (row) => {
 }
 
 const confirmPayment = async (row) => {
-  await ElMessageBox.confirm(confirmPaymentHtml(row), '确认收款核对', {
-    type: 'warning',
-    dangerouslyUseHTMLString: true,
-    confirmButtonText: '已核对到账，确认收款',
-    cancelButtonText: '先不确认'
-  })
-  await confirmMerchantOrderPayment(row.id)
-  ElMessage.success('已确认收款，订单进入已付款处理流程')
-  await loadOrders()
+  if (!row?.id || confirmingPaymentIds.value.has(row.id)) return
+  confirmingPaymentIds.value = new Set([...confirmingPaymentIds.value, row.id])
+  try {
+    await ElMessageBox.confirm(confirmPaymentHtml(row), '确认收款核对', {
+      type: 'warning',
+      dangerouslyUseHTMLString: true,
+      confirmButtonText: '已核对到账，确认收款',
+      cancelButtonText: '先不确认'
+    })
+    await confirmMerchantOrderPayment(row.id)
+    ElMessage.success('已按门店核对结果确认收款，订单进入已付款处理流程')
+    await loadOrders()
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') {
+      ElMessage.error(error?.response?.data?.message || '确认收款失败，请刷新订单状态后重试')
+    }
+  } finally {
+    const next = new Set(confirmingPaymentIds.value)
+    next.delete(row.id)
+    confirmingPaymentIds.value = next
+  }
 }
 
 const acceptAndPrint = async (row) => {
@@ -966,21 +979,27 @@ const printReceipt = async (row, targetWindow) => {
     ? window.open('', '_blank', 'width=420,height=720')
     : targetWindow
   if (!printWindow) {
-    ElMessage.warning('浏览器阻止了打印窗口，请允许弹窗后重试')
+    ElMessage.warning('打印窗口打开失败，可能是浏览器拦截弹窗，请允许弹窗后重试')
     return false
   }
   try {
     const response = await fetchMerchantOrderDetail(row.id)
     const detail = response.data?.order
-    if (!detail || !printStoreOrderReceipt(detail, printWindow)) {
+    const printability = orderReceiptPrintability(detail)
+    if (!printability.ok) {
       printWindow.close()
-      ElMessage.error('读取订单详情失败，未能生成小票')
+      ElMessage.warning(printability.message)
+      return false
+    }
+    if (!printStoreOrderReceipt(detail, printWindow)) {
+      printWindow.close()
+      ElMessage.error('小票生成失败，请刷新订单详情后重试')
       return false
     }
     return true
   } catch {
     printWindow.close()
-    ElMessage.error('读取订单详情失败，未能生成小票')
+    ElMessage.error('读取订单详情失败，未能生成小票，请检查网络后重试')
     return false
   }
 }
