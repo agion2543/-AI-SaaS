@@ -1,0 +1,518 @@
+package service
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"go-web-gin-health/internal/model"
+
+	"gorm.io/gorm"
+)
+
+// MerchantFinanceFilter mirrors the merchant finance page filters. Dates are
+// inclusive local calendar dates in YYYY-MM-DD form. Order rows are matched
+// by COALESCE(paid_at, updated_at, created_at), exactly as the previous
+// frontend aggregation did; refund rows are matched by refund created_at.
+type MerchantFinanceFilter struct {
+	StartDate      string
+	EndDate        string
+	StoreID        *uint
+	Status         string
+	PaymentChannel string
+}
+
+type merchantFinanceRange struct {
+	start *time.Time
+	end   *time.Time // exclusive
+}
+
+func parseMerchantFinanceRange(filter MerchantFinanceFilter) (merchantFinanceRange, error) {
+	var out merchantFinanceRange
+	if strings.TrimSpace(filter.StartDate) != "" {
+		start, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(filter.StartDate), time.Local)
+		if err != nil {
+			return out, errors.New("invalid start_date")
+		}
+		out.start = &start
+	}
+	if strings.TrimSpace(filter.EndDate) != "" {
+		endDay, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(filter.EndDate), time.Local)
+		if err != nil {
+			return out, errors.New("invalid end_date")
+		}
+		end := endDay.AddDate(0, 0, 1)
+		out.end = &end
+	}
+	if out.start != nil && out.end != nil && !out.start.Before(*out.end) {
+		return out, errors.New("start_date must not be after end_date")
+	}
+	return out, nil
+}
+
+func merchantFinanceChannelCondition(channel string) (string, []interface{}, error) {
+	switch strings.TrimSpace(channel) {
+	case "":
+		return "", nil, nil
+	case "merchant_qr":
+		return "payment_channel LIKE ?", []interface{}{"%merchant_qr%"}, nil
+	case "alipay":
+		return "payment_channel NOT LIKE ? AND payment_channel LIKE ?", []interface{}{"%merchant_qr%", "%alipay%"}, nil
+	case "mock_wechat":
+		return "payment_channel NOT LIKE ? AND payment_channel NOT LIKE ? AND (payment_channel LIKE ? OR payment_channel LIKE ?)",
+			[]interface{}{"%merchant_qr%", "%alipay%", "%wechat%", "%mock%"}, nil
+	case "other":
+		return "(payment_channel IS NULL OR payment_channel = '' OR (payment_channel NOT LIKE ? AND payment_channel NOT LIKE ? AND payment_channel NOT LIKE ? AND payment_channel NOT LIKE ?))",
+			[]interface{}{"%merchant_qr%", "%alipay%", "%wechat%", "%mock%"}, nil
+	default:
+		return "", nil, errors.New("invalid payment_channel")
+	}
+}
+
+func (s *OrderService) merchantFinanceOrderQuery(merchantID uint, filter MerchantFinanceFilter) (*gorm.DB, error) {
+	if merchantID == 0 {
+		return nil, errors.New("merchant id is required")
+	}
+	rng, err := parseMerchantFinanceRange(filter)
+	if err != nil {
+		return nil, err
+	}
+	query := s.db.Model(&model.Order{}).
+		Where("merchant_id = ? AND order_type = ?", merchantID, "store_order")
+	if rng.start != nil {
+		query = query.Where("COALESCE(paid_at, updated_at, created_at) >= ?", *rng.start)
+	}
+	if rng.end != nil {
+		query = query.Where("COALESCE(paid_at, updated_at, created_at) < ?", *rng.end)
+	}
+	if filter.StoreID != nil {
+		query = query.Where("store_id = ?", *filter.StoreID)
+	}
+	if strings.TrimSpace(filter.Status) != "" {
+		query = query.Where("status = ?", strings.TrimSpace(filter.Status))
+	}
+	condition, args, err := merchantFinanceChannelCondition(filter.PaymentChannel)
+	if err != nil {
+		return nil, err
+	}
+	if condition != "" {
+		query = query.Where(condition, args...)
+	}
+	return query, nil
+}
+
+const merchantFinanceExceptionCondition = `(
+	status IN ('pending', 'failed', 'payment_confirming')
+	OR refunded_amount > 0
+	OR refund_status IN ('partial', 'full')
+	OR (status IN ('accepted', 'completed') AND paid_at IS NOT NULL AND total_amount > 0 AND settlement_id IS NULL)
+	OR (status IN ('received', 'accepted', 'completed') AND total_amount > 0 AND paid_at IS NULL)
+)`
+
+// MerchantFinanceSummary is the backend aggregate behind the PC finance
+// page. Definitions intentionally match the old page:
+//   - receivable: SUM(total_amount) for filtered store orders;
+//   - paid/trade: paid_at IS NOT NULL AND total_amount > 0;
+//   - refund: SUM(refund_records.amount) for refunds created in range
+//     (store filter uses refund store, falling back to the order store);
+//   - net: MAX(paid_amount - refund_amount, 0).
+type MerchantFinanceSummary struct {
+	OrderCount             int64             `json:"order_count"`
+	ReceivableAmount       int64             `json:"receivable_amount"`
+	PendingCustomerCount   int64             `json:"pending_customer_count"`
+	PendingCustomerAmount  int64             `json:"pending_customer_amount"`
+	UnconfirmedCount       int64             `json:"unconfirmed_count"`
+	UnconfirmedAmount      int64             `json:"unconfirmed_amount"`
+	PaidCount              int64             `json:"paid_count"`
+	PaidAmount             int64             `json:"paid_amount"`
+	RefundCount            int64             `json:"refund_count"`
+	RefundAmount           int64             `json:"refund_amount"`
+	NetAmount              int64             `json:"net_amount"`
+	RefundRatePercent      int64             `json:"refund_rate_percent"`
+	ExceptionCount         int64             `json:"exception_count"`
+	PendingSettlementCount int64             `json:"pending_settlement_count"`
+	Definitions            map[string]string `json:"definitions"`
+}
+
+func (s *OrderService) MerchantFinanceSummary(merchantID uint, filter MerchantFinanceFilter) (*MerchantFinanceSummary, error) {
+	query, err := s.merchantFinanceOrderQuery(merchantID, filter)
+	if err != nil {
+		return nil, err
+	}
+	var row struct {
+		OrderCount             int64
+		ReceivableAmount       int64
+		PendingCustomerCount   int64
+		PendingCustomerAmount  int64
+		UnconfirmedCount       int64
+		UnconfirmedAmount      int64
+		PaidCount              int64
+		PaidAmount             int64
+		ExceptionCount         int64
+		PendingSettlementCount int64
+	}
+	err = query.Select(`
+		COUNT(*) AS order_count,
+		COALESCE(SUM(total_amount), 0) AS receivable_amount,
+		COALESCE(SUM(CASE WHEN status IN ('pending', 'failed') THEN 1 ELSE 0 END), 0) AS pending_customer_count,
+		COALESCE(SUM(CASE WHEN status IN ('pending', 'failed') THEN total_amount ELSE 0 END), 0) AS pending_customer_amount,
+		COALESCE(SUM(CASE WHEN status = 'payment_confirming' THEN 1 ELSE 0 END), 0) AS unconfirmed_count,
+		COALESCE(SUM(CASE WHEN status = 'payment_confirming' THEN total_amount ELSE 0 END), 0) AS unconfirmed_amount,
+		COALESCE(SUM(CASE WHEN paid_at IS NOT NULL AND total_amount > 0 THEN 1 ELSE 0 END), 0) AS paid_count,
+		COALESCE(SUM(CASE WHEN paid_at IS NOT NULL AND total_amount > 0 THEN total_amount ELSE 0 END), 0) AS paid_amount,
+		COALESCE(SUM(CASE WHEN ` + merchantFinanceExceptionCondition + ` THEN 1 ELSE 0 END), 0) AS exception_count,
+		COALESCE(SUM(CASE WHEN status IN ('accepted', 'completed') AND paid_at IS NOT NULL AND total_amount > 0 AND settlement_id IS NULL THEN 1 ELSE 0 END), 0) AS pending_settlement_count
+	`).Scan(&row).Error
+	if err != nil {
+		return nil, err
+	}
+
+	rng, _ := parseMerchantFinanceRange(filter)
+	refundQuery := s.db.Model(&model.RefundRecord{}).
+		Joins("LEFT JOIN orders ON orders.id = refund_records.order_id").
+		Where("refund_records.merchant_id = ?", merchantID)
+	if rng.start != nil {
+		refundQuery = refundQuery.Where("refund_records.created_at >= ?", *rng.start)
+	}
+	if rng.end != nil {
+		refundQuery = refundQuery.Where("refund_records.created_at < ?", *rng.end)
+	}
+	if filter.StoreID != nil {
+		refundQuery = refundQuery.Where("COALESCE(refund_records.store_id, orders.store_id) = ?", *filter.StoreID)
+	}
+	var refundRow struct {
+		RefundCount  int64
+		RefundAmount int64
+	}
+	if err := refundQuery.Select("COUNT(*) AS refund_count, COALESCE(SUM(refund_records.amount), 0) AS refund_amount").Scan(&refundRow).Error; err != nil {
+		return nil, err
+	}
+
+	summary := &MerchantFinanceSummary{
+		OrderCount:             row.OrderCount,
+		ReceivableAmount:       row.ReceivableAmount,
+		PendingCustomerCount:   row.PendingCustomerCount,
+		PendingCustomerAmount:  row.PendingCustomerAmount,
+		UnconfirmedCount:       row.UnconfirmedCount,
+		UnconfirmedAmount:      row.UnconfirmedAmount,
+		PaidCount:              row.PaidCount,
+		PaidAmount:             row.PaidAmount,
+		RefundCount:            refundRow.RefundCount,
+		RefundAmount:           refundRow.RefundAmount,
+		ExceptionCount:         row.ExceptionCount,
+		PendingSettlementCount: row.PendingSettlementCount,
+		Definitions: map[string]string{
+			"receivable_amount": "筛选范围内门店订单 total_amount 合计",
+			"paid_amount":       "paid_at 非空且 total_amount 大于 0 的订单 total_amount 合计",
+			"refund_amount":     "筛选范围内创建的退款记录 amount 合计",
+			"net_amount":        "MAX(paid_amount - refund_amount, 0)",
+		},
+	}
+	summary.NetAmount = summary.PaidAmount - summary.RefundAmount
+	if summary.NetAmount < 0 {
+		summary.NetAmount = 0
+	}
+	if summary.PaidAmount > 0 {
+		summary.RefundRatePercent = (summary.RefundAmount*100 + summary.PaidAmount/2) / summary.PaidAmount
+	}
+	return summary, nil
+}
+
+// MerchantFinanceOrders returns one page of income or exception detail rows.
+// kind=income keeps only confirmed-paid orders; kind=exception keeps the
+// finance page's exception definition. Other kinds return filtered orders.
+func (s *OrderService) MerchantFinanceOrders(merchantID uint, filter MerchantFinanceFilter, kind string, page, pageSize int) ([]model.Order, int64, error) {
+	query, err := s.merchantFinanceOrderQuery(merchantID, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	switch strings.TrimSpace(kind) {
+	case "", "all":
+	case "income":
+		query = query.Where("paid_at IS NOT NULL AND total_amount > 0")
+	case "exception":
+		query = query.Where(merchantFinanceExceptionCondition)
+	default:
+		return nil, 0, errors.New("invalid finance order kind")
+	}
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var orders []model.Order
+	if err := query.Preload("Store").Order("id desc").Offset((page - 1) * pageSize).Limit(pageSize).Find(&orders).Error; err != nil {
+		return nil, 0, err
+	}
+	if err := NewTableOrderingService(s.db, s).AttachTableNumbers(orders); err != nil {
+		return nil, 0, err
+	}
+	return orders, total, nil
+}
+
+func (s *OrderService) MerchantRefundsPage(merchantID uint, filter MerchantFinanceFilter, page, pageSize int) ([]model.RefundRecord, int64, error) {
+	if merchantID == 0 {
+		return nil, 0, errors.New("merchant id is required")
+	}
+	rng, err := parseMerchantFinanceRange(filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	query := s.db.Model(&model.RefundRecord{}).
+		Joins("LEFT JOIN orders ON orders.id = refund_records.order_id").
+		Where("refund_records.merchant_id = ?", merchantID)
+	if rng.start != nil {
+		query = query.Where("refund_records.created_at >= ?", *rng.start)
+	}
+	if rng.end != nil {
+		query = query.Where("refund_records.created_at < ?", *rng.end)
+	}
+	if filter.StoreID != nil {
+		query = query.Where("COALESCE(refund_records.store_id, orders.store_id) = ?", *filter.StoreID)
+	}
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var list []model.RefundRecord
+	err = query.Preload("Order").Preload("Order.Store").
+		Order("refund_records.id desc").Offset((page - 1) * pageSize).Limit(pageSize).Find(&list).Error
+	return list, total, err
+}
+
+func (s *OrderService) merchantSettlementSummary(merchantID uint) (*MerchantSettlementSummary, error) {
+	var settlementRow struct {
+		SettlementCount        int64
+		PendingSettlementCount int64
+		PaidSettlementCount    int64
+		PaidSettlementAmount   int64
+	}
+	err := s.db.Model(&model.MerchantSettlement{}).
+		Where("merchant_id = ?", merchantID).
+		Select(`
+			COUNT(*) AS settlement_count,
+			COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pending_settlement_count,
+			COALESCE(SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END), 0) AS paid_settlement_count,
+			COALESCE(SUM(CASE WHEN status = 'paid' THEN net_amount_cents ELSE 0 END), 0) AS paid_settlement_amount
+		`).Scan(&settlementRow).Error
+	if err != nil {
+		return nil, err
+	}
+	var pendingRow struct {
+		PendingOrderCount   int64
+		PendingOrderAmount  int64
+		PendingRefundAmount int64
+	}
+	err = s.db.Model(&model.Order{}).
+		Where("merchant_id = ? AND order_type = ? AND settlement_id IS NULL", merchantID, "store_order").
+		Where("status IN ? AND paid_at IS NOT NULL AND total_amount > 0", []string{"accepted", "completed"}).
+		Select(`
+			COUNT(*) AS pending_order_count,
+			COALESCE(SUM(total_amount), 0) AS pending_order_amount,
+			COALESCE(SUM(refunded_amount), 0) AS pending_refund_amount
+		`).Scan(&pendingRow).Error
+	if err != nil {
+		return nil, err
+	}
+	summary := &MerchantSettlementSummary{
+		PendingOrderCount:      pendingRow.PendingOrderCount,
+		PendingOrderAmount:     pendingRow.PendingOrderAmount,
+		PendingRefundAmount:    pendingRow.PendingRefundAmount,
+		SettlementCount:        settlementRow.SettlementCount,
+		PendingSettlementCount: settlementRow.PendingSettlementCount,
+		PaidSettlementCount:    settlementRow.PaidSettlementCount,
+		PaidSettlementAmount:   settlementRow.PaidSettlementAmount,
+	}
+	summary.PendingNetAmount = summary.PendingOrderAmount - summary.PendingRefundAmount
+	if summary.PendingNetAmount < 0 {
+		summary.PendingNetAmount = 0
+	}
+	return summary, nil
+}
+
+func (s *OrderService) MerchantSettlementsPage(merchantID uint, page, pageSize int) (*MerchantSettlementSummary, []model.MerchantSettlement, int64, error) {
+	summary, err := s.merchantSettlementSummary(merchantID)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	var total int64
+	query := s.db.Model(&model.MerchantSettlement{}).Where("merchant_id = ?", merchantID)
+	if err := query.Count(&total).Error; err != nil {
+		return nil, nil, 0, err
+	}
+	var list []model.MerchantSettlement
+	if err := query.Order("id desc").Offset((page - 1) * pageSize).Limit(pageSize).Find(&list).Error; err != nil {
+		return nil, nil, 0, err
+	}
+	return summary, list, total, nil
+}
+
+type MerchantFinanceMonthlyDay struct {
+	Day     string `json:"day"`
+	Orders  int64  `json:"orders"`
+	Revenue int64  `json:"revenue"`
+}
+
+// MerchantFinanceMonthly mirrors the mobile finance page: order counts by
+// created_at month; paid amount/count and daily trend by paid_at month;
+// refund amount is the refunded_amount recorded on orders created that
+// month. Paid and refund figures may belong to different months.
+type MerchantFinanceMonthly struct {
+	Month              string                      `json:"month"`
+	MonthOrders        int64                       `json:"month_orders"`
+	PaidCount          int64                       `json:"paid_count"`
+	PaidAmount         int64                       `json:"paid_amount"`
+	AvgPaidOrderAmount int64                       `json:"avg_paid_order_amount"`
+	RefundAmount       int64                       `json:"refund_amount"`
+	CompletedCount     int64                       `json:"completed_count"`
+	RefundedOrderCount int64                       `json:"refunded_order_count"`
+	RefundRatePercent  float64                     `json:"refund_rate_percent"`
+	Daily              []MerchantFinanceMonthlyDay `json:"daily"`
+}
+
+func (s *OrderService) MerchantFinanceMonthly(merchantID uint, month string) (*MerchantFinanceMonthly, error) {
+	if merchantID == 0 {
+		return nil, errors.New("merchant id is required")
+	}
+	start, err := time.ParseInLocation("2006-01", strings.TrimSpace(month), time.Local)
+	if err != nil {
+		return nil, errors.New("invalid month")
+	}
+	end := start.AddDate(0, 1, 0)
+	base := func() *gorm.DB {
+		return s.db.Model(&model.Order{}).Where("merchant_id = ? AND order_type = ?", merchantID, "store_order")
+	}
+	var createdRow struct {
+		MonthOrders        int64
+		CompletedCount     int64
+		RefundedOrderCount int64
+		RefundAmount       int64
+	}
+	err = base().Where("created_at >= ? AND created_at < ?", start, end).Select(`
+		COUNT(*) AS month_orders,
+		COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) AS completed_count,
+		COALESCE(SUM(CASE WHEN refunded_amount > 0 THEN 1 ELSE 0 END), 0) AS refunded_order_count,
+		COALESCE(SUM(CASE WHEN refunded_amount > 0 THEN refunded_amount ELSE 0 END), 0) AS refund_amount
+	`).Scan(&createdRow).Error
+	if err != nil {
+		return nil, err
+	}
+	var paidRow struct {
+		PaidCount  int64
+		PaidAmount int64
+	}
+	err = base().Where("paid_at >= ? AND paid_at < ? AND total_amount > 0", start, end).
+		Select("COUNT(*) AS paid_count, COALESCE(SUM(total_amount), 0) AS paid_amount").Scan(&paidRow).Error
+	if err != nil {
+		return nil, err
+	}
+	out := &MerchantFinanceMonthly{
+		Month:              start.Format("2006-01"),
+		MonthOrders:        createdRow.MonthOrders,
+		PaidCount:          paidRow.PaidCount,
+		PaidAmount:         paidRow.PaidAmount,
+		RefundAmount:       createdRow.RefundAmount,
+		CompletedCount:     createdRow.CompletedCount,
+		RefundedOrderCount: createdRow.RefundedOrderCount,
+		Daily:              []MerchantFinanceMonthlyDay{},
+	}
+	if out.PaidCount > 0 {
+		out.AvgPaidOrderAmount = out.PaidAmount / out.PaidCount
+	}
+	if out.MonthOrders > 0 {
+		out.RefundRatePercent = float64(out.RefundedOrderCount) * 100 / float64(out.MonthOrders)
+	}
+	daysInMonth := end.AddDate(0, 0, -1).Day()
+	firstDay := daysInMonth - 13
+	if firstDay < 1 {
+		firstDay = 1
+	}
+	for day := firstDay; day <= daysInMonth; day++ {
+		dayStart := time.Date(start.Year(), start.Month(), day, 0, 0, 0, 0, time.Local)
+		dayEnd := dayStart.AddDate(0, 0, 1)
+		var dayRow struct {
+			Orders  int64
+			Revenue int64
+		}
+		err = base().Where("paid_at >= ? AND paid_at < ? AND total_amount > 0", dayStart, dayEnd).
+			Select("COUNT(*) AS orders, COALESCE(SUM(total_amount), 0) AS revenue").Scan(&dayRow).Error
+		if err != nil {
+			return nil, err
+		}
+		out.Daily = append(out.Daily, MerchantFinanceMonthlyDay{
+			Day: fmt.Sprintf("%02d", day), Orders: dayRow.Orders, Revenue: dayRow.Revenue,
+		})
+	}
+	return out, nil
+}
+
+type MerchantPromotionEffect struct {
+	PromotionID    uint  `json:"promotion_id"`
+	OrderCount     int64 `json:"order_count"`
+	PaidCount      int64 `json:"paid_count"`
+	DiscountAmount int64 `json:"discount_amount"`
+	RevenueAmount  int64 `json:"revenue_amount"`
+}
+
+type MerchantPromotionEffects struct {
+	Summary         MerchantPromotionEffect   `json:"summary"`
+	Effects         []MerchantPromotionEffect `json:"effects"`
+	PromotionCounts map[string]int64          `json:"promotion_counts"`
+	Definitions     map[string]string         `json:"definitions"`
+}
+
+// MerchantPromotionEffects aggregates promotion-attributed store orders in
+// SQL. Discount is summed over all attributed orders; revenue only counts
+// confirmed-paid orders (paid_at non-null and total_amount > 0), matching
+// the previous frontend calculation.
+func (s *OrderService) MerchantPromotionEffects(merchantID uint) (*MerchantPromotionEffects, error) {
+	if merchantID == 0 {
+		return nil, errors.New("merchant id is required")
+	}
+	var effects []MerchantPromotionEffect
+	err := s.db.Model(&model.Order{}).
+		Where("merchant_id = ? AND order_type = ? AND promotion_id IS NOT NULL", merchantID, "store_order").
+		Select(`
+			promotion_id AS promotion_id,
+			COUNT(*) AS order_count,
+			COALESCE(SUM(CASE WHEN paid_at IS NOT NULL AND total_amount > 0 THEN 1 ELSE 0 END), 0) AS paid_count,
+			COALESCE(SUM(discount_amount), 0) AS discount_amount,
+			COALESCE(SUM(CASE WHEN paid_at IS NOT NULL AND total_amount > 0 THEN total_amount ELSE 0 END), 0) AS revenue_amount
+		`).
+		Group("promotion_id").Order("promotion_id ASC").Scan(&effects).Error
+	if err != nil {
+		return nil, err
+	}
+	if effects == nil {
+		effects = []MerchantPromotionEffect{}
+	}
+	out := &MerchantPromotionEffects{
+		Effects:         effects,
+		PromotionCounts: map[string]int64{"published": 0, "draft": 0, "inactive": 0},
+		Definitions: map[string]string{
+			"order_count":     "关联该活动的门店订单数",
+			"paid_count":      "其中 paid_at 非空且 total_amount 大于 0 的订单数",
+			"discount_amount": "关联订单 discount_amount 合计",
+			"revenue_amount":  "有效支付订单 total_amount 合计",
+		},
+	}
+	for _, effect := range effects {
+		out.Summary.OrderCount += effect.OrderCount
+		out.Summary.PaidCount += effect.PaidCount
+		out.Summary.DiscountAmount += effect.DiscountAmount
+		out.Summary.RevenueAmount += effect.RevenueAmount
+	}
+	type statusCount struct {
+		Status string
+		Count  int64
+	}
+	var counts []statusCount
+	if err := s.db.Model(&model.Promotion{}).Where("merchant_id = ?", merchantID).
+		Select("status, COUNT(*) AS count").Group("status").Scan(&counts).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range counts {
+		out.PromotionCounts[row.Status] = row.Count
+	}
+	return out, nil
+}

@@ -43,7 +43,7 @@
       </div>
 
       <p class="scope-note">
-        口径说明：订单数、已完成订单数、有退款记录订单数和退款金额按订单创建时间归入所选月份；付款金额、付款订单均额及趋势按付款时间（paid_at）归月。退款订单占比按订单笔数计算，不是退款金额比例。金额字段以分记录，本页换算为元显示；金额来自系统订单/退款记录，不代表支付渠道对账或净利润。付款与退款可能归入不同月份，不应直接相减。当前仅统计页面请求到的第 1 页订单（请求上限 500 条）。
+        口径说明：订单数、已完成订单数、有退款记录订单数和退款金额按订单创建时间归入所选月份；付款金额、付款订单均额及趋势按付款时间（paid_at）归月。退款订单占比按订单笔数计算，不是退款金额比例。金额字段以分记录，本页换算为元显示；金额来自系统订单/退款记录，不代表支付渠道对账或净利润。付款与退款可能归入不同月份，不应直接相减。本页数字由后端按所选月份聚合，不再在手机端拉取全部订单计算。
       </p>
 
       <!-- 退款金额只展示订单中已有的记录，不代表渠道到账核验 -->
@@ -110,13 +110,12 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
-import { fetchMerchantOrders } from '@/api/modules'
-import { fetchAllMerchantOrders } from '@/utils/merchantOrdersPagination'
+import { fetchMerchantFinanceMonthly } from '@/api/modules'
 
 const router = useRouter()
 
 const loading = ref(true)
-const orders = ref([])
+const monthly = ref({ daily: [] })
 const showDatePicker = ref(false)
 const currentDate = ref(['2024', '01'])
 
@@ -125,68 +124,24 @@ const currentMonth = computed(() => {
   return `${year}-${month}`
 })
 
-const stats = computed(() => {
-  const monthOrders = orders.value.filter(o => {
-    const orderDate = new Date(o.created_at)
-    return orderDate.getFullYear() === parseInt(currentDate.value[0]) &&
-           (orderDate.getMonth() + 1) === parseInt(currentDate.value[1])
-  })
+const stats = computed(() => ({
+  monthOrders: Number(monthly.value.month_orders || 0),
+  paidAmount: Number(monthly.value.paid_amount || 0),
+  avgPaidOrderAmount: Number(monthly.value.avg_paid_amount || 0),
+  refundAmount: Number(monthly.value.refund_amount || 0)
+}))
 
-  const paidOrdersInMonth = orders.value.filter(o => {
-    const paidDate = o.paid_at ? new Date(o.paid_at) : null
-    return paidDate && paidDate.getFullYear() === parseInt(currentDate.value[0]) && (paidDate.getMonth() + 1) === parseInt(currentDate.value[1]) && Number(o.total_amount ?? o.amount ?? 0) > 0
-  })
-  const refundedOrders = monthOrders.filter(o => Number(o.refunded_amount || 0) > 0)
+const orderStats = computed(() => ({
+  completed: Number(monthly.value.completed_count || 0),
+  refunded: Number(monthly.value.refunded_order_count || 0),
+  refundRate: Number(monthly.value.refund_order_rate_percent || 0).toFixed(1)
+}))
 
-  const paidAmount = paidOrdersInMonth.reduce((sum, o) => sum + Number(o.total_amount ?? o.amount ?? 0), 0)
-  const refundAmount = refundedOrders.reduce((sum, o) => sum + Number(o.refunded_amount || 0), 0)
-
-  return {
-    monthOrders: monthOrders.length,
-    paidAmount,
-    avgPaidOrderAmount: paidOrdersInMonth.length > 0 ? paidAmount / paidOrdersInMonth.length : 0,
-    refundAmount
-  }
-})
-
-const orderStats = computed(() => {
-  const monthOrders = orders.value.filter(o => {
-    const orderDate = new Date(o.created_at)
-    return orderDate.getFullYear() === parseInt(currentDate.value[0]) &&
-           (orderDate.getMonth() + 1) === parseInt(currentDate.value[1])
-  })
-
-  const completed = monthOrders.filter(o => o.status === 'completed').length
-  const refunded = monthOrders.filter(o => Number(o.refunded_amount || 0) > 0).length
-
-  return {
-    completed,
-    refunded,
-    refundRate: monthOrders.length > 0 ? ((refunded / monthOrders.length) * 100).toFixed(1) : '0'
-  }
-})
-
-const dailyStats = computed(() => {
-  const [year, month] = currentDate.value
-  const daysInMonth = new Date(parseInt(year), parseInt(month), 0).getDate()
-
-  const result = []
-  for (let day = 1; day <= daysInMonth; day++) {
-    const dayOrders = orders.value.filter(o => {
-      const orderDate = new Date(o.paid_at || o.created_at)
-      return orderDate.getFullYear() === parseInt(year) &&
-             orderDate.getMonth() + 1 === parseInt(month) &&
-             orderDate.getDate() === day &&
-             Boolean(o.paid_at) && Number(o.total_amount ?? o.amount ?? 0) > 0
-    })
-    result.push({
-      day: day.toString().padStart(2, '0'),
-      orders: dayOrders.length,
-      revenue: dayOrders.reduce((sum, o) => sum + Number(o.total_amount ?? o.amount ?? 0), 0)
-    })
-  }
-  return result.slice(-14) // 只显示最近14天
-})
+const dailyStats = computed(() => (monthly.value.daily || []).map((item) => ({
+  day: String(item.date || '').slice(-2),
+  orders: Number(item.paid_count || 0),
+  revenue: Number(item.paid_amount || 0)
+})))
 
 function formatPrice(price) {
   return (Number(price || 0) / 100).toFixed(2)
@@ -200,15 +155,16 @@ function getBarHeight(orders) {
 function onDateConfirm({ selectedValues }) {
   currentDate.value = selectedValues
   showDatePicker.value = false
-  loadOrders()
+  loadMonthly()
 }
 
-async function loadOrders() {
+async function loadMonthly() {
   loading.value = true
   try {
-    orders.value = await fetchAllMerchantOrders(fetchMerchantOrders, { status: '' })
+    const res = await fetchMerchantFinanceMonthly({ month: currentMonth.value })
+    monthly.value = res.data.summary || { daily: [] }
   } catch (e) {
-    console.error('加载订单失败:', e)
+    console.error('加载财务汇总失败:', e)
     showToast('加载失败')
   } finally {
     loading.value = false
@@ -222,7 +178,7 @@ onMounted(() => {
     now.getFullYear().toString(),
     (now.getMonth() + 1).toString().padStart(2, '0')
   ]
-  loadOrders()
+  loadMonthly()
 })
 </script>
 

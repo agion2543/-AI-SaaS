@@ -283,7 +283,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   createMerchantPromotion,
   deleteMerchantPromotion,
-  fetchMerchantOrders,
+  fetchMerchantPromotionEffects,
   fetchMerchantPromotions,
   fetchMerchantStores,
   updateMerchantPromotion
@@ -291,10 +291,9 @@ import {
 import DataPanel from '../../components/design/DataPanel.vue'
 import MetricCard from '../../components/design/MetricCard.vue'
 import PageHero from '../../components/design/PageHero.vue'
-import { promotionPaidAmountFen } from '../../utils/merchantPromotionMoney'
 import { exportRowsToXlsx } from '../../utils/xlsx'
 import { buildMerchantPromotionExportRows } from '../../utils/merchantExportRows'
-import { fetchAllMerchantOrders } from '../../utils/merchantOrdersPagination'
+import { emptyMerchantPromotionEffect, promotionEffectMap } from '../../utils/merchantAggregation'
 
 const route = useRoute()
 const router = useRouter()
@@ -304,7 +303,9 @@ const loading = ref(false)
 const saving = ref(false)
 const dialogVisible = ref(false)
 const promotions = ref([])
-const orders = ref([])
+const promotionEffects = ref({})
+const promotionSummary = ref(emptyMerchantPromotionEffect())
+const promotionCounts = ref({})
 const stores = ref([])
 const total = ref(0)
 const page = ref(1)
@@ -325,42 +326,12 @@ const form = reactive({
   valid_to: ''
 })
 
-const publishedCount = computed(() => promotions.value.filter((item) => item.status === 'published').length)
-const draftCount = computed(() => promotions.value.filter((item) => item.status === 'draft').length)
-const inactiveCount = computed(() => promotions.value.filter((item) => item.status === 'inactive').length)
+const publishedCount = computed(() => Number(promotionCounts.value.published || 0))
+const draftCount = computed(() => Number(promotionCounts.value.draft || 0))
+const inactiveCount = computed(() => Number(promotionCounts.value.inactive || 0))
 const latestAiDraft = computed(() => promotions.value.find((item) => (
   item.status === 'draft' && String(item.title || '').includes('AI')
 )))
-const promotionEffects = computed(() => {
-  const map = {}
-  orders.value.forEach((order) => {
-    const promotionId = Number(order.promotion_id || order.promotion?.id || 0)
-    if (!promotionId || order.order_type !== 'store_order') return
-    if (!map[promotionId]) {
-      map[promotionId] = {
-        order_count: 0,
-        paid_count: 0,
-        discount_amount: 0,
-        revenue_amount: 0
-      }
-    }
-    const bucket = map[promotionId]
-    bucket.order_count += 1
-    bucket.discount_amount += Number(order.discount_amount || 0)
-    if (Boolean(order.paid_at) && promotionPaidAmountFen(order) > 0) {
-      bucket.paid_count += 1
-      bucket.revenue_amount += promotionPaidAmountFen(order)
-    }
-  })
-  return map
-})
-const promotionSummary = computed(() => Object.values(promotionEffects.value).reduce((acc, item) => {
-  acc.order_count += item.order_count
-  acc.paid_count += item.paid_count
-  acc.discount_amount += item.discount_amount
-  acc.revenue_amount += item.revenue_amount
-  return acc
-}, { order_count: 0, paid_count: 0, discount_amount: 0, revenue_amount: 0 }))
 const marketingConversionRate = computed(() => promotionSummary.value.order_count
   ? Math.round((promotionSummary.value.paid_count / promotionSummary.value.order_count) * 100)
   : 0)
@@ -678,11 +649,16 @@ const loadStores = async () => {
   }
 }
 
-const loadPromotionOrders = async () => {
+const loadPromotionEffects = async () => {
   try {
-    orders.value = await fetchAllMerchantOrders(fetchMerchantOrders)
+    const res = await fetchMerchantPromotionEffects()
+    promotionEffects.value = promotionEffectMap(res.data.effects || [])
+    promotionSummary.value = { ...emptyMerchantPromotionEffect(), ...(res.data.summary || {}) }
+    promotionCounts.value = res.data.promotion_counts || {}
   } catch {
-    orders.value = []
+    promotionEffects.value = {}
+    promotionSummary.value = emptyMerchantPromotionEffect()
+    promotionCounts.value = {}
   }
 }
 
@@ -769,7 +745,7 @@ const savePromotion = async () => {
     ElMessage.success('优惠活动已保存')
     dialogVisible.value = false
     await loadPromotions()
-    await loadPromotionOrders()
+    await loadPromotionEffects()
     if (showAiDraftTip.value) {
       router.replace('/merchant/promotions')
       showAiDraftTip.value = false
@@ -808,7 +784,7 @@ const changeStatus = async (row, status) => {
     await updateMerchantPromotion(row.id, buildPayloadFromRow(row, { status: nextStatus }))
     ElMessage.success(nextStatus === 'published' ? '活动已发布' : (status === 'published' ? '已保留为草稿' : '活动已停用'))
     await loadPromotions()
-    await loadPromotionOrders()
+    await loadPromotionEffects()
   } catch (err) {
     if (err !== 'cancel' && err !== 'close') {
       ElMessage.error(err.response?.data?.message || '操作失败')
@@ -841,7 +817,7 @@ const handlePageChange = (nextPage) => {
 onMounted(() => {
   loadPromotions()
   loadStores()
-  loadPromotionOrders()
+  loadPromotionEffects()
 })
 </script>
 

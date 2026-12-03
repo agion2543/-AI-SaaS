@@ -156,7 +156,7 @@ func TestExpiredMerchantReadOnlyRoutesAndPausedFullLock(t *testing.T) {
 	for _, route := range []string{
 		"/leads", "/leads/stats", "/payment-config", "/stores", "/stores/:storeId/products",
 		"/store-tables/:storeId/board", "/orders", "/order-alerts/summary", "/quick-onboarding", "/customers", "/customers/export",
-		"/coupons", "/turnover", "/refunds", "/settlements", "/promotions", "/group-buy-links",
+		"/coupons", "/turnover", "/refunds", "/settlements", "/promotions", "/finance/summary", "/finance/orders", "/finance/monthly", "/promotions/effects", "/group-buy-links",
 		"/ops-dashboard/daily", "/ops-dashboard/dormant-customers",
 		"/ai/insights", "/ai/quota", "/ai/share-stats", "/share/config",
 	} {

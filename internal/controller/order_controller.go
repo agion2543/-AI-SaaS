@@ -629,7 +629,7 @@ func serializePendingReviewRefunds(records []model.RefundRecord) []gin.H {
 			"operator_role": record.OperatorRole,
 			"status":        record.Status, "created_at": record.CreatedAt,
 			"manual_record": merchantRefundIsManualRecord(record.RawPayload),
-			"reviewer_id": record.ReviewerID, "reviewer_role": record.ReviewerRole,
+			"reviewer_id":   record.ReviewerID, "reviewer_role": record.ReviewerRole,
 			"review_reason": record.ReviewReason, "reviewed_at": record.ReviewedAt,
 			"order": serializeAdminOrderFinanceSummary(record.Order),
 		})
@@ -833,10 +833,91 @@ func (ctl *OrderController) ResolveAdminRefundReconciliation(c *gin.Context) {
 	utils.Success(c, gin.H{"detail": detail})
 }
 
+func merchantFinanceFilterFromQuery(c *gin.Context) service.MerchantFinanceFilter {
+	filter := service.MerchantFinanceFilter{
+		StartDate:      strings.TrimSpace(c.Query("start_date")),
+		EndDate:        strings.TrimSpace(c.Query("end_date")),
+		Status:         strings.TrimSpace(c.Query("status")),
+		PaymentChannel: strings.TrimSpace(c.Query("payment_channel")),
+	}
+	if raw := atoi(c.Query("store_id")); raw > 0 {
+		value := uint(raw)
+		filter.StoreID = &value
+	}
+	return filter
+}
+
+func (ctl *OrderController) MerchantFinanceSummary(c *gin.Context) {
+	merchantID, ok := currentMerchantOrderMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	summary, err := ctl.service.MerchantFinanceSummary(merchantID, merchantFinanceFilterFromQuery(c))
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"summary": summary})
+}
+
+func (ctl *OrderController) MerchantFinanceOrders(c *gin.Context) {
+	merchantID, ok := currentMerchantOrderMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	page, pageSize := utils.NormalizePage(atoi(c.Query("page")), atoi(c.Query("page_size")))
+	list, total, err := ctl.service.MerchantFinanceOrders(merchantID, merchantFinanceFilterFromQuery(c), c.Query("kind"), page, pageSize)
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"list": serializeMerchantOrders(list), "total": total, "page": page, "page_size": pageSize})
+}
+
+func (ctl *OrderController) MerchantFinanceMonthly(c *gin.Context) {
+	merchantID, ok := currentMerchantOrderMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	summary, err := ctl.service.MerchantFinanceMonthly(merchantID, c.Query("month"))
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"summary": summary})
+}
+
+func (ctl *OrderController) MerchantPromotionEffects(c *gin.Context) {
+	merchantID, ok := currentMerchantOrderMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	effects, err := ctl.service.MerchantPromotionEffects(merchantID)
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"summary": effects.Summary, "effects": effects.Effects, "promotion_counts": effects.PromotionCounts, "definitions": effects.Definitions})
+}
+
 func (ctl *OrderController) MerchantRefunds(c *gin.Context) {
 	merchantID, ok := currentMerchantOrderMerchantID(c)
 	if !ok {
 		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	if c.Query("page") != "" || c.Query("page_size") != "" || c.Query("start_date") != "" || c.Query("end_date") != "" || c.Query("store_id") != "" {
+		page, pageSize := utils.NormalizePage(atoi(c.Query("page")), atoi(c.Query("page_size")))
+		list, total, err := ctl.service.MerchantRefundsPage(merchantID, merchantFinanceFilterFromQuery(c), page, pageSize)
+		if err != nil {
+			utils.Error(c, http.StatusBadRequest, err.Error())
+			return
+		}
+		utils.Success(c, gin.H{"list": serializeMerchantRefunds(list), "total": total, "page": page, "page_size": pageSize})
 		return
 	}
 	list, err := ctl.service.MerchantRefunds(merchantID)
@@ -851,6 +932,16 @@ func (ctl *OrderController) MerchantSettlements(c *gin.Context) {
 	merchantID, ok := currentMerchantOrderMerchantID(c)
 	if !ok {
 		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	if c.Query("page") != "" || c.Query("page_size") != "" {
+		page, pageSize := utils.NormalizePage(atoi(c.Query("page")), atoi(c.Query("page_size")))
+		summary, list, total, err := ctl.service.MerchantSettlementsPage(merchantID, page, pageSize)
+		if err != nil {
+			utils.Error(c, http.StatusInternalServerError, err.Error())
+			return
+		}
+		utils.Success(c, gin.H{"summary": summary, "list": list, "total": total, "page": page, "page_size": pageSize})
 		return
 	}
 	summary, list, err := ctl.service.MerchantSettlements(merchantID)
@@ -900,32 +991,33 @@ type merchantOrderItemDTO struct {
 }
 
 type merchantOrderResponseDTO struct {
-	ID              uint                          `json:"id"`
-	OrderNo         string                        `json:"order_no"`
-	OrderType       string                        `json:"order_type"`
-	SettlementID    *uint                         `json:"settlement_id,omitempty"`
-	StoreID         *uint                         `json:"store_id,omitempty"`
-	TableNo         int                           `json:"table_no"`
-	TableLabel      string                        `json:"table_label,omitempty"`
-	Store           *merchantOrderStoreSummaryDTO `json:"store,omitempty"`
-	CustomerPhone   string                        `json:"customer_phone"`
-	Amount          int64                         `json:"amount"`
-	TotalAmount     int64                         `json:"total_amount"`
-	DiscountAmount  int64                         `json:"discount_amount"`
-	RefundedAmount  int64                         `json:"refunded_amount"`
-	RefundStatus    string                        `json:"refund_status"`
-	Items           []merchantOrderItemDTO        `json:"items"`
-	HasCustomerNote bool                          `json:"has_customer_note"`
-	HasMerchantNote bool                          `json:"has_merchant_note"`
-	CustomerNote    string                        `json:"customer_note,omitempty"`
-	MerchantNote    string                        `json:"merchant_note,omitempty"`
-	OperationLogs   []service.OrderOperationLog   `json:"operation_logs,omitempty"`
-	Status          string                        `json:"status"`
-	PaymentChannel  string                        `json:"payment_channel"`
-	PaidAt          *time.Time                    `json:"paid_at,omitempty"`
-	CreatedAt       time.Time                     `json:"created_at"`
-	UpdatedAt       time.Time                     `json:"updated_at"`
-	CanRefund       bool                          `json:"can_refund"`
+	ID               uint                          `json:"id"`
+	OrderNo          string                        `json:"order_no"`
+	OrderType        string                        `json:"order_type"`
+	SettlementID     *uint                         `json:"settlement_id,omitempty"`
+	StoreID          *uint                         `json:"store_id,omitempty"`
+	TableNo          int                           `json:"table_no"`
+	TableLabel       string                        `json:"table_label,omitempty"`
+	Store            *merchantOrderStoreSummaryDTO `json:"store,omitempty"`
+	CustomerPhone    string                        `json:"customer_phone"`
+	Amount           int64                         `json:"amount"`
+	TotalAmount      int64                         `json:"total_amount"`
+	DiscountAmount   int64                         `json:"discount_amount"`
+	FinanceException bool                          `json:"finance_exception"`
+	RefundedAmount   int64                         `json:"refunded_amount"`
+	RefundStatus     string                        `json:"refund_status"`
+	Items            []merchantOrderItemDTO        `json:"items"`
+	HasCustomerNote  bool                          `json:"has_customer_note"`
+	HasMerchantNote  bool                          `json:"has_merchant_note"`
+	CustomerNote     string                        `json:"customer_note,omitempty"`
+	MerchantNote     string                        `json:"merchant_note,omitempty"`
+	OperationLogs    []service.OrderOperationLog   `json:"operation_logs,omitempty"`
+	Status           string                        `json:"status"`
+	PaymentChannel   string                        `json:"payment_channel"`
+	PaidAt           *time.Time                    `json:"paid_at,omitempty"`
+	CreatedAt        time.Time                     `json:"created_at"`
+	UpdatedAt        time.Time                     `json:"updated_at"`
+	CanRefund        bool                          `json:"can_refund"`
 }
 
 func serializeMerchantOrderSummary(order *model.Order) merchantOrderResponseDTO {
@@ -933,33 +1025,51 @@ func serializeMerchantOrderSummary(order *model.Order) merchantOrderResponseDTO 
 		return merchantOrderResponseDTO{Items: []merchantOrderItemDTO{}}
 	}
 	row := merchantOrderResponseDTO{
-		ID:              order.ID,
-		OrderNo:         order.OrderNo,
-		OrderType:       order.OrderType,
-		SettlementID:    order.SettlementID,
-		StoreID:         order.StoreID,
-		TableNo:         order.TableNo,
-		TableLabel:      order.TableLabel,
-		CustomerPhone:   utils.MaskPhone(order.CustomerPhone),
-		Amount:          order.Amount,
-		TotalAmount:     order.TotalAmount,
-		DiscountAmount:  order.DiscountAmount,
-		RefundedAmount:  order.RefundedAmount,
-		RefundStatus:    order.RefundStatus,
-		Items:           serializeMerchantOrderItems(order.Items, false),
-		HasCustomerNote: strings.TrimSpace(order.CustomerNote) != "",
-		HasMerchantNote: strings.TrimSpace(order.MerchantNote) != "",
-		Status:          order.Status,
-		PaymentChannel:  order.PaymentChannel,
-		PaidAt:          order.PaidAt,
-		CreatedAt:       order.CreatedAt,
-		UpdatedAt:       order.UpdatedAt,
-		CanRefund:       merchantOrderCanRefund(order),
+		ID:               order.ID,
+		OrderNo:          order.OrderNo,
+		OrderType:        order.OrderType,
+		SettlementID:     order.SettlementID,
+		StoreID:          order.StoreID,
+		TableNo:          order.TableNo,
+		TableLabel:       order.TableLabel,
+		CustomerPhone:    utils.MaskPhone(order.CustomerPhone),
+		Amount:           order.Amount,
+		TotalAmount:      order.TotalAmount,
+		DiscountAmount:   order.DiscountAmount,
+		FinanceException: merchantOrderFinanceException(order),
+		RefundedAmount:   order.RefundedAmount,
+		RefundStatus:     order.RefundStatus,
+		Items:            serializeMerchantOrderItems(order.Items, false),
+		HasCustomerNote:  strings.TrimSpace(order.CustomerNote) != "",
+		HasMerchantNote:  strings.TrimSpace(order.MerchantNote) != "",
+		Status:           order.Status,
+		PaymentChannel:   order.PaymentChannel,
+		PaidAt:           order.PaidAt,
+		CreatedAt:        order.CreatedAt,
+		UpdatedAt:        order.UpdatedAt,
+		CanRefund:        merchantOrderCanRefund(order),
 	}
 	if order.Store != nil {
 		row.Store = &merchantOrderStoreSummaryDTO{ID: order.Store.ID, Name: order.Store.Name}
 	}
 	return row
+}
+
+func merchantOrderFinanceException(order *model.Order) bool {
+	if order == nil {
+		return false
+	}
+	if order.Status == "pending" || order.Status == "failed" || order.Status == "payment_confirming" {
+		return true
+	}
+	if order.RefundedAmount > 0 || order.RefundStatus == "partial" || order.RefundStatus == "full" {
+		return true
+	}
+	paid := order.PaidAt != nil && order.TotalAmount > 0
+	if (order.Status == "accepted" || order.Status == "completed") && paid && order.SettlementID == nil {
+		return true
+	}
+	return (order.Status == "received" || order.Status == "accepted" || order.Status == "completed") && order.TotalAmount > 0 && order.PaidAt == nil
 }
 
 func serializeMerchantOrderDetail(order *model.Order) merchantOrderResponseDTO {

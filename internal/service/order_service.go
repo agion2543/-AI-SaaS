@@ -1495,39 +1495,14 @@ func (s *OrderService) MerchantRefunds(merchantID uint) ([]model.RefundRecord, e
 }
 
 func (s *OrderService) MerchantSettlements(merchantID uint) (*MerchantSettlementSummary, []model.MerchantSettlement, error) {
+	summary, err := s.merchantSettlementSummary(merchantID)
+	if err != nil {
+		return nil, nil, err
+	}
 	var settlements []model.MerchantSettlement
 	if err := s.db.Where("merchant_id = ?", merchantID).Order("id desc").Find(&settlements).Error; err != nil {
 		return nil, nil, err
 	}
-
-	summary := &MerchantSettlementSummary{}
-	summary.SettlementCount = int64(len(settlements))
-	for _, item := range settlements {
-		if item.Status == "paid" {
-			summary.PaidSettlementCount++
-			summary.PaidSettlementAmount += item.NetAmountCents
-		}
-		if item.Status == "pending" {
-			summary.PendingSettlementCount++
-		}
-	}
-
-	var orders []model.Order
-	if err := s.db.Where("merchant_id = ? AND order_type = ? AND settlement_id IS NULL", merchantID, "store_order").
-		Where("status IN ? AND paid_at IS NOT NULL AND total_amount > 0", []string{"accepted", "completed"}).
-		Find(&orders).Error; err != nil {
-		return nil, nil, err
-	}
-	for _, order := range orders {
-		summary.PendingOrderCount++
-		summary.PendingOrderAmount += settlementOrderAmount(order)
-		summary.PendingRefundAmount += order.RefundedAmount
-	}
-	summary.PendingNetAmount = summary.PendingOrderAmount - summary.PendingRefundAmount
-	if summary.PendingNetAmount < 0 {
-		summary.PendingNetAmount = 0
-	}
-
 	return summary, settlements, nil
 }
 
