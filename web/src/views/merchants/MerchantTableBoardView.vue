@@ -344,6 +344,7 @@ import {
   tableBoardPriorityOrder,
   tableBoardStatusMeta
 } from '../../utils/tableBoard'
+import { readMerchantOrderAlertSoundPreference, writeMerchantOrderAlertSoundPreference } from '../../utils/merchantOrderAlerts'
 
 const router = useRouter()
 const stores = ref([])
@@ -357,7 +358,7 @@ const board = ref({ tables: [], counts: {} })
 const activeFilter = ref('all')
 const now = ref(Date.now())
 const documentHidden = ref(false)
-const soundEnabled = ref(false)
+const soundEnabled = ref(readMerchantOrderAlertSoundPreference(window.localStorage))
 const newAttentionTables = ref(new Set())
 const selectedTableNo = ref(null)
 const selectedOrderId = ref(null)
@@ -420,6 +421,7 @@ const playAttentionSound = async () => {
 }
 
 const handleSoundToggle = async (enabled) => {
+  writeMerchantOrderAlertSoundPreference(window.localStorage, enabled)
   if (enabled) await playAttentionSound()
 }
 

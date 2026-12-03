@@ -22,6 +22,7 @@ var expiredMerchantReadOnlyRoutes = map[string]struct{}{
 	"/stores/:storeId/products":    {},
 	"/store-tables/:storeId/board": {},
 	"/orders":                      {},
+	"/order-alerts/summary":        {},
 	"/orders/:id":                  {},
 	"/customers":                   {},
 	"/coupons":                     {},

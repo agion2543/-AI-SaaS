@@ -360,6 +360,20 @@ func (ctl *OrderController) MerchantOrders(c *gin.Context) {
 	utils.Success(c, gin.H{"list": serializeMerchantOrders(list), "total": total})
 }
 
+func (ctl *OrderController) MerchantOrderAlertSummary(c *gin.Context) {
+	merchantID, ok := currentMerchantOrderMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	summary, err := ctl.service.MerchantOrderAlertSummary(merchantID)
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"summary": summary})
+}
+
 func (ctl *OrderController) MerchantOrderDetail(c *gin.Context) {
 	merchantID, ok := currentMerchantOrderMerchantID(c)
 	if !ok {

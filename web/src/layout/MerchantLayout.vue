@@ -20,7 +20,7 @@
       >
         <div class="menu-section">{{ text.sectionOrders }}</div>
         <el-menu-item index="/merchant/table-board" :disabled="navigationLocked"><el-icon class="menu-icon"><Grid /></el-icon><span>{{ text.tableBoard }}</span></el-menu-item>
-        <el-menu-item index="/merchant/orders" :disabled="navigationLocked"><el-icon class="menu-icon"><List /></el-icon><span>{{ text.orders }}</span></el-menu-item>
+        <el-menu-item index="/merchant/orders" :disabled="navigationLocked"><el-icon class="menu-icon"><List /></el-icon><span>{{ text.orders }}</span><span v-if="orderAlertBadgeText" class="order-alert-badge" data-testid="merchant-order-alert-badge">{{ orderAlertBadgeText }}</span></el-menu-item>
         <el-menu-item index="/merchant/finance" :disabled="navigationLocked"><el-icon class="menu-icon"><Wallet /></el-icon><span>{{ text.finance }}</span></el-menu-item>
         <div class="menu-section">{{ text.sectionStores }}</div>
         <el-menu-item index="/merchant/stores" :disabled="navigationLocked"><el-icon class="menu-icon"><Shop /></el-icon><span>{{ text.stores }}</span></el-menu-item>
@@ -68,6 +68,14 @@
           <div class="merchant-title">{{ text.title }}</div>
           <div class="merchant-subtitle">{{ text.description }}</div>
         </div>
+        <div class="order-alert-sound" :data-order-alert-total="orderAlertTotal" :data-order-alert-sound-count="orderAlertSoundPlayCount">
+          <span>订单提示音</span>
+          <el-switch
+            :model-value="orderAlertSoundEnabled"
+            aria-label="商家全局订单提示音开关"
+            @change="setOrderAlertSoundEnabled"
+          />
+        </div>
         <el-button type="primary" plain @click="logout">{{ text.logout }}</el-button>
       </header>
 
@@ -81,6 +89,16 @@
           :title="maintenanceNotice.title"
           :description="maintenanceNoticeDescription"
         />
+        <button
+          v-if="orderAlertTotal > 0 && !navigationLocked"
+          type="button"
+          class="order-alert-banner"
+          data-testid="merchant-order-alert-banner"
+          @click="openLatestOrderAlert"
+        >
+          <strong>待处理订单 {{ orderAlertTotal }} 单</strong>
+          <span>{{ orderAlertText }}</span>
+        </button>
         <el-alert
           v-if="subscriptionExpired && route.path !== '/merchant/subscription'"
           type="warning"
@@ -124,6 +142,8 @@ import { fetchMerchantInfo, fetchMerchantMaintenanceNotice } from '../api/module
 import { useMerchantAuthStore } from '../stores/merchantAuth'
 import { expiredMerchantReadOnlyNotice, merchantSubscriptionAccessState } from '../utils/merchantSubscriptionState'
 import { getMerchantPcActivePath } from '../utils/navigation'
+import { shouldPollMerchantOrderAlerts } from '../utils/merchantOrderAlerts'
+import { useMerchantOrderAlerts } from '../utils/useMerchantOrderAlerts'
 
 const text = {
   subtitle: '商家工作台',
@@ -169,6 +189,28 @@ const subscriptionExpired = computed(() => subscriptionState.value === 'expired'
 const subscriptionPaused = computed(() => subscriptionState.value === 'paused')
 const isPendingOnboarding = computed(() => merchant.value?.status === 'pending')
 const navigationLocked = computed(() => subscriptionPaused.value || isPendingOnboarding.value)
+const orderAlertsEnabled = computed(() => shouldPollMerchantOrderAlerts({
+  hasToken: Boolean(authStore.token),
+  accessState: subscriptionState.value,
+  pendingOnboarding: isPendingOnboarding.value
+}))
+const {
+  total: orderAlertTotal,
+  badgeText: orderAlertBadgeText,
+  alertText: orderAlertText,
+  latestAlert: latestOrderAlert,
+  soundEnabled: orderAlertSoundEnabled,
+  soundPlayCount: orderAlertSoundPlayCount,
+  setSoundEnabled: setOrderAlertSoundEnabled
+} = useMerchantOrderAlerts({
+  enabled: orderAlertsEnabled,
+  expired: subscriptionExpired,
+  suppressSound: computed(() => route.path === '/merchant/table-board')
+})
+const openLatestOrderAlert = () => {
+  if (latestOrderAlert.value?.id) router.push(`/merchant/orders/${latestOrderAlert.value.id}`)
+  else router.push('/merchant/orders')
+}
 const routeViewKey = computed(() => route.fullPath)
 const activeMenuPath = computed(() => getMerchantPcActivePath(route.path))
 const maintenanceNoticeDescription = computed(() => {
@@ -441,6 +483,53 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.order-alert-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.order-alert-sound {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.order-alert-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 16px;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  background: #fff1f2;
+  color: #991b1b;
+  text-align: left;
+  cursor: pointer;
+}
+
+.order-alert-banner strong {
+  flex: none;
+  font-size: 15px;
+}
+
+.order-alert-banner span {
+  line-height: 1.5;
 }
 
 .merchant-content {

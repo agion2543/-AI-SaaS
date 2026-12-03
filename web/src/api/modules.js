@@ -90,6 +90,7 @@ export const createMerchantStoreProduct = (payload) => http.post('/merchant/prod
 export const updateMerchantStoreProduct = (id, payload) => http.put(`/merchant/products/${id}`, payload)
 export const deleteMerchantStoreProduct = (id) => http.delete(`/merchant/products/${id}`)
 export const fetchMerchantOrders = (params) => http.get('/merchant/orders', { params })
+export const fetchMerchantOrderAlertSummary = () => http.get('/merchant/order-alerts/summary')
 export const fetchMerchantRefunds = () => http.get('/merchant/refunds')
 export const fetchMerchantSettlements = () => http.get('/merchant/settlements')
 export const fetchMerchantOrderDetail = (id) => http.get(`/merchant/orders/${id}`)

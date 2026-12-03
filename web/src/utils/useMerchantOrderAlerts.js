@@ -1,0 +1,164 @@
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { fetchMerchantOrderAlertSummary } from '../api/modules'
+import {
+  findNewMerchantOrderSoundAlerts,
+  merchantOrderAlertBadgeText,
+  merchantOrderAlertKey,
+  merchantOrderAlertPollDelay,
+  merchantOrderAlertSummaryText,
+  normalizeMerchantOrderAlertSummary,
+  readMerchantOrderAlertSoundPreference,
+  writeMerchantOrderAlertSoundPreference
+} from './merchantOrderAlerts'
+
+const emptySummary = () => normalizeMerchantOrderAlertSummary({})
+
+export const useMerchantOrderAlerts = ({ enabled, expired, suppressSound } = {}) => {
+  const summary = ref(emptySummary())
+  const soundEnabled = ref(readMerchantOrderAlertSoundPreference(window.localStorage))
+  const soundPlayCount = ref(0)
+  const lastSoundAt = ref('')
+  let initialized = false
+  let seenKeys = new Set()
+  let seenOrderIds = new Set()
+  let pollTimer = null
+  let requestInFlight = null
+  let audioContext = null
+  let stopped = false
+
+  const isEnabled = () => Boolean(typeof enabled === 'function' ? enabled() : enabled?.value)
+  const isExpired = () => Boolean(typeof expired === 'function' ? expired() : expired?.value)
+  const shouldSuppressSound = () => Boolean(typeof suppressSound === 'function' ? suppressSound() : suppressSound?.value)
+
+  const total = computed(() => summary.value.total)
+  const badgeText = computed(() => merchantOrderAlertBadgeText(total.value))
+  const alertText = computed(() => merchantOrderAlertSummaryText(summary.value, { expired: isExpired() }))
+  const latestAlert = computed(() => summary.value.latest)
+
+  const playSound = async () => {
+    if (!soundEnabled.value) return false
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext
+      if (!AudioContextClass) return false
+      audioContext ||= new AudioContextClass()
+      if (audioContext.state === 'suspended') await audioContext.resume()
+      const oscillator = audioContext.createOscillator()
+      const gain = audioContext.createGain()
+      oscillator.type = 'sine'
+      oscillator.frequency.value = 880
+      gain.gain.setValueAtTime(0.0001, audioContext.currentTime)
+      gain.gain.exponentialRampToValueAtTime(0.08, audioContext.currentTime + 0.02)
+      gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.22)
+      oscillator.connect(gain).connect(audioContext.destination)
+      oscillator.start()
+      oscillator.stop(audioContext.currentTime + 0.24)
+      soundPlayCount.value += 1
+      lastSoundAt.value = new Date().toISOString()
+      return true
+    } catch {
+      // Browser autoplay/audio failures must never hide the visual reminder.
+      return false
+    }
+  }
+
+  const setSoundEnabled = async (enabledValue) => {
+    soundEnabled.value = Boolean(enabledValue)
+    writeMerchantOrderAlertSoundPreference(window.localStorage, soundEnabled.value)
+    if (soundEnabled.value) await playSound()
+  }
+
+  const reset = () => {
+    summary.value = emptySummary()
+    initialized = false
+    seenKeys = new Set()
+    seenOrderIds = new Set()
+  }
+
+  const schedule = () => {
+    window.clearTimeout(pollTimer)
+    if (stopped || !isEnabled()) return
+    pollTimer = window.setTimeout(() => {
+      refresh()
+    }, merchantOrderAlertPollDelay(document.hidden))
+  }
+
+  const refresh = async () => {
+    if (!isEnabled()) {
+      reset()
+      schedule()
+      return summary.value
+    }
+    if (requestInFlight) return requestInFlight
+    requestInFlight = (async () => {
+      try {
+        const response = await fetchMerchantOrderAlertSummary()
+        const nextSummary = normalizeMerchantOrderAlertSummary(response.data)
+        const newSoundAlerts = findNewMerchantOrderSoundAlerts(
+          seenKeys,
+          seenOrderIds,
+          nextSummary.alerts,
+          { initialized }
+        )
+        summary.value = nextSummary
+        for (const alert of nextSummary.alerts) {
+          const key = merchantOrderAlertKey(alert)
+          if (key) seenKeys.add(key)
+          seenOrderIds.add(String(alert.id))
+        }
+        initialized = true
+        if (newSoundAlerts.length && !shouldSuppressSound()) {
+          await playSound()
+        }
+      } catch {
+        // Keep the last known reminder; polling failures stay silent.
+      } finally {
+        requestInFlight = null
+        schedule()
+      }
+      return summary.value
+    })()
+    return requestInFlight
+  }
+
+  const handleVisibilityChange = () => {
+    if (document.hidden) {
+      schedule()
+      return
+    }
+    refresh()
+  }
+
+  if (enabled && typeof enabled !== 'function') {
+    watch(enabled, (value) => {
+      if (value) refresh()
+      else {
+        reset()
+        schedule()
+      }
+    })
+  }
+
+  onMounted(() => {
+    stopped = false
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    refresh()
+  })
+  onBeforeUnmount(() => {
+    stopped = true
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
+    window.clearTimeout(pollTimer)
+  })
+
+  return {
+    summary,
+    total,
+    badgeText,
+    alertText,
+    latestAlert,
+    soundEnabled,
+    soundPlayCount,
+    lastSoundAt,
+    setSoundEnabled,
+    refresh
+  }
+}

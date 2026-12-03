@@ -13,6 +13,32 @@
       <span>{{ expiredMerchantReadOnlyNotice }}</span>
       <van-button size="small" type="warning" plain @click="router.push('/m/merchant/subscription')">查看续费</van-button>
     </section>
+    <section
+      v-if="orderAlertsEnabled"
+      class="order-alert-panel"
+      :data-order-alert-total="orderAlertTotal"
+      :data-order-alert-sound-count="orderAlertSoundPlayCount"
+    >
+      <button
+        v-if="orderAlertTotal > 0"
+        type="button"
+        class="order-alert-banner"
+        data-testid="merchant-order-alert-banner"
+        @click="openLatestOrderAlert"
+      >
+        <strong>待处理订单 {{ orderAlertTotal }} 单</strong>
+        <span>{{ orderAlertText }}</span>
+      </button>
+      <div class="order-alert-sound">
+        <span>订单提示音</span>
+        <van-switch
+          :model-value="orderAlertSoundEnabled"
+          size="20"
+          aria-label="商家全局订单提示音开关"
+          @change="setOrderAlertSoundEnabled"
+        />
+      </div>
+    </section>
     <router-view />
 
     <!-- 底部导航栏 -->
@@ -25,7 +51,7 @@
       <van-tabbar-item to="/m/merchant/home" icon="home-o">
         首页
       </van-tabbar-item>
-      <van-tabbar-item to="/m/merchant/orders" icon="orders-o">
+      <van-tabbar-item to="/m/merchant/orders" icon="orders-o" :badge="orderAlertBadgeText || undefined">
         订单
       </van-tabbar-item>
       <van-tabbar-item to="/m/merchant/products" icon="shop-o">
@@ -45,6 +71,8 @@ import { fetchMerchantMaintenanceNotice } from '../../api/modules'
 import { getMerchantMobileActiveTab } from '../../utils/navigation'
 import { expiredMerchantReadOnlyNotice } from '../../utils/merchantSubscriptionState'
 import { cachedMobileMerchantSubscriptionState } from '../../utils/mobileMerchantSubscription'
+import { shouldPollMerchantOrderAlerts } from '../../utils/merchantOrderAlerts'
+import { useMerchantOrderAlerts } from '../../utils/useMerchantOrderAlerts'
 
 const route = useRoute()
 const router = useRouter()
@@ -53,6 +81,37 @@ const subscriptionExpired = computed(() => {
   return cachedMobileMerchantSubscriptionState() === 'expired'
 })
 const activeTab = computed(() => getMerchantMobileActiveTab(route.path))
+const orderAlertsEnabled = computed(() => {
+  void route.fullPath
+  let pendingOnboarding = false
+  try {
+    pendingOnboarding = JSON.parse(localStorage.getItem('merchant_current') || 'null')?.status === 'pending'
+  } catch {
+    pendingOnboarding = false
+  }
+  return shouldPollMerchantOrderAlerts({
+    hasToken: Boolean(localStorage.getItem('merchant_token')),
+    accessState: cachedMobileMerchantSubscriptionState(),
+    pendingOnboarding
+  })
+})
+const {
+  total: orderAlertTotal,
+  badgeText: orderAlertBadgeText,
+  alertText: orderAlertText,
+  latestAlert: latestOrderAlert,
+  soundEnabled: orderAlertSoundEnabled,
+  soundPlayCount: orderAlertSoundPlayCount,
+  setSoundEnabled: setOrderAlertSoundEnabled
+} = useMerchantOrderAlerts({
+  enabled: orderAlertsEnabled,
+  expired: subscriptionExpired,
+  suppressSound: computed(() => route.path === '/m/merchant/table-board')
+})
+const openLatestOrderAlert = () => {
+  if (latestOrderAlert.value?.id) router.push(`/m/merchant/orders/${latestOrderAlert.value.id}`)
+  else router.push('/m/merchant/orders')
+}
 const maintenanceNotice = ref(null)
 let maintenanceNoticeTimer
 
@@ -77,6 +136,34 @@ onBeforeUnmount(() => window.clearInterval(maintenanceNoticeTimer))
 .merchant-layout {
   min-height: 100vh;
   background: #f7f8fa;
+}
+.order-alert-panel {
+  display: grid;
+  gap: 8px;
+  margin: 12px 12px 0;
+}
+.order-alert-banner {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  background: #fff1f2;
+  color: #991b1b;
+  text-align: left;
+}
+.order-alert-banner strong { font-size: 15px; }
+.order-alert-banner span { font-size: 13px; line-height: 1.5; }
+.order-alert-sound {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #fff;
+  color: #646566;
+  font-size: 13px;
 }
 .expired-readonly-banner {
   display: flex;

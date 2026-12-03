@@ -20,7 +20,7 @@
             <span class="refresh-state"><i :class="{ paused: documentHidden }"></i>{{ lastUpdatedText || '尚未更新' }}</span>
           </template>
         </van-cell>
-        <van-cell title="新待处理提示音" label="默认关闭，开启后仅在本页播放">
+        <van-cell title="新待处理提示音" label="默认关闭，与全局订单提示音共用开关">
           <template #value>
             <van-switch v-model="soundEnabled" size="20" aria-label="新待处理桌提示音开关" @change="handleSoundToggle" />
           </template>
@@ -238,6 +238,7 @@ import {
   tableBoardPriorityOrder,
   tableBoardStatusMeta
 } from '../../utils/tableBoard'
+import { readMerchantOrderAlertSoundPreference, writeMerchantOrderAlertSoundPreference } from '../../utils/merchantOrderAlerts'
 
 const router = useRouter()
 const canWrite = computed(() => mobileSubscriptionActions(cachedMobileMerchantSubscriptionState()).canWriteBusiness)
@@ -252,7 +253,7 @@ const board = ref({ tables: [], counts: {} })
 const activeFilter = ref('all')
 const now = ref(Date.now())
 const documentHidden = ref(false)
-const soundEnabled = ref(false)
+const soundEnabled = ref(readMerchantOrderAlertSoundPreference(window.localStorage))
 const newAttentionTables = ref(new Set())
 const storePickerVisible = ref(false)
 const selectedTableNo = ref(null)
@@ -304,6 +305,7 @@ const playAttentionSound = async () => {
   }
 }
 const handleSoundToggle = async (enabled) => {
+  writeMerchantOrderAlertSoundPreference(window.localStorage, enabled)
   if (enabled) await playAttentionSound()
 }
 

@@ -155,7 +155,7 @@ func TestExpiredMerchantReadOnlyRoutesAndPausedFullLock(t *testing.T) {
 	}
 	for _, route := range []string{
 		"/leads", "/leads/stats", "/payment-config", "/stores", "/stores/:storeId/products",
-		"/store-tables/:storeId/board", "/orders", "/customers", "/customers/export",
+		"/store-tables/:storeId/board", "/orders", "/order-alerts/summary", "/customers", "/customers/export",
 		"/coupons", "/turnover", "/refunds", "/settlements", "/promotions", "/group-buy-links",
 		"/ops-dashboard/daily", "/ops-dashboard/dormant-customers",
 		"/ai/insights", "/ai/quota", "/ai/share-stats", "/share/config",
@@ -163,6 +163,7 @@ func TestExpiredMerchantReadOnlyRoutesAndPausedFullLock(t *testing.T) {
 		engine.GET("/api/v1/merchant"+route, guard, read)
 	}
 	engine.GET("/api/merchant/coupons", guard, read)
+	engine.GET("/api/merchant/order-alerts/summary", guard, read)
 	engine.PUT("/api/v1/merchant/coupons/:id/redeem", guard, read)
 	engine.PUT("/api/v1/merchant/coupons/:id/void", guard, read)
 	engine.POST("/api/v1/merchant/ai/marketing-copy", guard, read)
@@ -188,7 +189,7 @@ func TestExpiredMerchantReadOnlyRoutesAndPausedFullLock(t *testing.T) {
 	}
 	for _, route := range []string{
 		"/leads", "/leads/stats", "/payment-config", "/stores", "/stores/42/products",
-		"/store-tables/42/board", "/orders", "/orders/42", "/customers", "/coupons",
+		"/store-tables/42/board", "/orders", "/order-alerts/summary", "/orders/42", "/customers", "/coupons",
 		"/turnover", "/refunds", "/settlements", "/promotions", "/group-buy-links",
 	} {
 		if got := request(http.MethodGet, "/api/v1/merchant"+route, expired.ID).Code; got != http.StatusNoContent {
@@ -197,6 +198,12 @@ func TestExpiredMerchantReadOnlyRoutesAndPausedFullLock(t *testing.T) {
 	}
 	if got := request(http.MethodGet, "/api/merchant/coupons", expired.ID).Code; got != http.StatusNoContent {
 		t.Errorf("expired merchant legacy GET /coupons status=%d, want %d", got, http.StatusNoContent)
+	}
+	if got := request(http.MethodGet, "/api/merchant/order-alerts/summary", expired.ID).Code; got != http.StatusNoContent {
+		t.Errorf("expired merchant legacy GET /order-alerts/summary status=%d, want %d", got, http.StatusNoContent)
+	}
+	if got := request(http.MethodGet, "/api/v1/merchant/order-alerts/summary", paused.ID).Code; got != http.StatusForbidden {
+		t.Errorf("paused merchant GET /order-alerts/summary status=%d, want %d", got, http.StatusForbidden)
 	}
 	for _, path := range []string{
 		"/api/v1/merchant/customers/export",
