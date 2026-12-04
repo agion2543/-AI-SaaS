@@ -154,7 +154,8 @@ const storeForm = ref({
   address: '',
   contact_phone: '',
   is_open: true,
-  business_hours: ''
+  business_hours: '',
+  order_mode: 'submit_later'
 })
 
 async function loadStores() {
@@ -179,7 +180,8 @@ function showAddStore() {
     address: '',
     contact_phone: '',
     is_open: true,
-    business_hours: ''
+    business_hours: '',
+    order_mode: 'submit_later'
   }
   showStorePopup.value = true
 }
@@ -192,7 +194,8 @@ function editStore(store) {
     address: store.address || '',
     contact_phone: store.contact_phone || '',
     is_open: store.is_open !== false,
-    business_hours: store.business_hours || ''
+    business_hours: store.business_hours || '',
+    order_mode: store.order_mode || 'submit_later'
   }
   showStorePopup.value = true
 }

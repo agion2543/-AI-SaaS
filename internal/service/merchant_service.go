@@ -903,7 +903,6 @@ func (s *MerchantService) UpdateStore(merchantID, storeID uint, req dto.UpdateSt
 	status := strings.TrimSpace(req.Status)
 	businessHours := strings.TrimSpace(req.BusinessHours)
 	pauseReason := strings.TrimSpace(req.PauseReason)
-	orderMode := normalizeStoreOrderMode(req.OrderMode)
 
 	if name == "" {
 		return nil, errors.New("\u95e8\u5e97\u540d\u79f0\u4e0d\u80fd\u4e3a\u7a7a")
@@ -946,7 +945,11 @@ func (s *MerchantService) UpdateStore(merchantID, storeID uint, req dto.UpdateSt
 	store.ContactPhone = phone
 	store.BusinessHours = businessHours
 	store.PauseReason = pauseReason
-	store.OrderMode = orderMode
+	if strings.TrimSpace(req.OrderMode) != "" {
+		store.OrderMode = normalizeStoreOrderMode(req.OrderMode)
+	} else {
+		store.OrderMode = normalizeStoreOrderMode(store.OrderMode)
+	}
 	if req.IsOpen != nil {
 		store.IsOpen = *req.IsOpen
 	}
@@ -987,10 +990,10 @@ func (s *MerchantService) DisableStore(merchantID, storeID uint, audit ...AuditE
 
 func normalizeStoreOrderMode(value string) string {
 	value = strings.TrimSpace(value)
-	if value == "submit_later" {
-		return "submit_later"
+	if value == "pay_first" {
+		return "pay_first"
 	}
-	return "pay_first"
+	return "submit_later"
 }
 
 func (s *MerchantService) ListStoreProducts(merchantID, storeID uint, page, pageSize int) ([]model.StoreProduct, int64, error) {
