@@ -184,13 +184,14 @@ func TestSupportTicketStatusMachine(t *testing.T) {
 	if _, err := move(999999, "resolved"); err == nil {
 		t.Fatal("status update unexpectedly succeeded on a missing ticket")
 	}
-	// The status audit records the event with purpose only.
+	// The status audit records the purpose plus the whitelisted
+	// status-before/after summary, nothing else.
 	var audit model.AuditLog
 	if err := db.Where("action = ? AND target_id = ?", "support_ticket_status_update", ticket.ID).First(&audit).Error; err != nil {
 		t.Fatalf("status update audit row missing: %v", err)
 	}
-	if audit.Detail != `{"purpose":"更新服务工单状态"}` || audit.MerchantID == nil || *audit.MerchantID != merchant.ID {
-		t.Fatalf("status audit=%+v, want purpose-only detail for merchant %d", audit, merchant.ID)
+	if !strings.Contains(audit.Detail, `"purpose":"更新服务工单状态"`) || !strings.Contains(audit.Detail, `"status_before":"open"`) || !strings.Contains(audit.Detail, `"status":"resolved"`) || audit.MerchantID == nil || *audit.MerchantID != merchant.ID {
+		t.Fatalf("status audit=%+v, want purpose/status summary detail for merchant %d", audit, merchant.ID)
 	}
 }
 

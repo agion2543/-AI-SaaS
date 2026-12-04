@@ -441,20 +441,35 @@ func loadPublicMerchantPaymentConfig(db *gorm.DB, merchantID uint) (*model.Merch
 	return &config, nil
 }
 
+// MarkCustomerStoreOrderPaid records the customer's "I have paid" report.
+// Repeating it is idempotent: an already-reported (payment_confirming) or
+// already-confirmed order is returned as-is without a second operation
+// log entry. The flip itself is a conditional update so concurrent
+// repeats cannot both append a log line.
 func (s *OrderService) MarkCustomerStoreOrderPaid(orderNo, accessToken string) (*model.Order, error) {
 	order, err := s.PublicOrderDetail(orderNo, accessToken)
 	if err != nil {
 		return nil, err
 	}
-	if order.PaidAt != nil {
+	if order.PaidAt != nil || order.Status == "payment_confirming" {
+		if err := NewTableOrderingService(s.db, s).AttachTableNumber(order); err != nil {
+			return nil, err
+		}
 		return order, nil
 	}
 	if order.TotalAmount <= 0 {
-		return nil, errors.New("this order does not require payment")
+		return nil, errors.New("该订单无需付款")
 	}
 	isPendingMerchantQR := order.PaymentChannel == "merchant_qr" && order.Status == "pending"
 	if order.Status != "submitted" && order.Status != "preparing" && !isPendingMerchantQR {
-		return nil, errors.New("only submitted orders or merchant-QR checkouts can be marked as paid")
+		switch order.Status {
+		case "closed":
+			return nil, errors.New("订单已取消，不能再标记付款")
+		case "completed":
+			return nil, errors.New("订单已完成，不能再标记付款")
+		default:
+			return nil, errors.New("当前订单状态不能标记付款，请刷新后重试")
+		}
 	}
 	if isPendingMerchantQR {
 		config, err := s.PublicPaymentConfigForOrder(order)
@@ -465,14 +480,20 @@ func (s *OrderService) MarkCustomerStoreOrderPaid(orderNo, accessToken string) (
 			return nil, errors.New("商家收款码当前不可用，请联系门店核实")
 		}
 	}
-	order.Status = "payment_confirming"
-	order.OperationLogs = s.appendOrderLog(order.OperationLogs, "customer_paid", "顾客已标记付款，等待商家确认收款")
-	if err := s.orders.Save(order); err != nil {
-		return nil, err
+	previousStatus := order.Status
+	operationLogs := s.appendOrderLog(order.OperationLogs, "customer_paid", "顾客已标记付款，等待商家确认收款")
+	result := s.db.Model(&model.Order{}).
+		Where("id = ? AND status = ? AND paid_at IS NULL", order.ID, previousStatus).
+		Updates(map[string]interface{}{"status": "payment_confirming", "operation_logs": operationLogs})
+	if result.Error != nil {
+		return nil, result.Error
 	}
 	updated, err := s.orders.FindByOrderNo(orderNo)
 	if err != nil {
 		return nil, err
+	}
+	if result.RowsAffected == 0 && updated.PaidAt == nil && updated.Status != "payment_confirming" {
+		return nil, errors.New("订单状态已变化，不能标记付款，请刷新后重试")
 	}
 	if err := NewTableOrderingService(s.db, s).AttachTableNumber(updated); err != nil {
 		return nil, err
@@ -783,11 +804,27 @@ func (s *OrderService) CancelOrder(userID uint, orderNo string) error {
 		return errors.New("order not found")
 	}
 	if order.Status != "pending" {
-		return errors.New("only pending orders can be cancelled")
+		switch order.Status {
+		case "closed":
+			return errors.New("订单已取消，不能重复取消")
+		case "completed":
+			return errors.New("订单已完成，不能取消")
+		default:
+			return errors.New("当前订单状态不能取消，请联系商家处理")
+		}
 	}
 
-	order.Status = "closed"
-	return s.orders.Save(order)
+	operationLogs := s.appendOrderLog(order.OperationLogs, "closed", "用户已取消订单")
+	result := s.db.Model(&model.Order{}).
+		Where("id = ? AND status = ?", order.ID, "pending").
+		Updates(map[string]interface{}{"status": "closed", "operation_logs": operationLogs})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return errors.New("订单状态已变化，不能取消，请刷新后重试")
+	}
+	return nil
 }
 
 type merchantSubscriptionOrderTerms struct {
@@ -1180,17 +1217,26 @@ func (s *OrderService) AcceptMerchantOrder(merchantID, orderID uint) error {
 	// order about which status is latest.
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		var order model.Order
-		if err := tx.Preload("Store").Preload("Promotion").Where("merchant_id = ? AND id = ?", merchantID, orderID).First(&order).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Preload("Store").Preload("Promotion").Where("merchant_id = ? AND id = ?", merchantID, orderID).First(&order).Error; err != nil {
 			return errors.New("order not found")
 		}
 		if order.OrderType != "store_order" {
 			return errors.New("order not found")
 		}
 		if order.Status != "received" && order.Status != "submitted" {
-			return errors.New("only submitted or received orders can be accepted")
+			switch order.Status {
+			case "accepted", "preparing":
+				return errors.New("订单已接单，不能重复接单")
+			case "completed":
+				return errors.New("订单已完成，不能再接单")
+			case "closed":
+				return errors.New("订单已取消，不能接单")
+			default:
+				return errors.New("当前订单状态不能接单，请刷新后重试")
+			}
 		}
 		if !orderCanProceedToFulfillment(order) {
-			return errors.New("payment must be confirmed before accepting this order")
+			return errors.New("请先确认收款，再接单")
 		}
 		order.Status = "accepted"
 		order.OperationLogs = s.appendOrderLog(order.OperationLogs, "accepted", "商家已接单")
@@ -1205,7 +1251,10 @@ func (s *OrderService) ConfirmMerchantOrderPayment(merchantID, orderID uint, aud
 	var result model.Order
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		var order model.Order
-		if err := tx.Preload("Store").Where("merchant_id = ? AND id = ?", merchantID, orderID).First(&order).Error; err != nil {
+		// Row lock: concurrent confirms serialize here, so the PaidAt
+		// check below cannot be passed twice and duplicate the
+		// PaymentRecord/audit rows.
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Preload("Store").Where("merchant_id = ? AND id = ?", merchantID, orderID).First(&order).Error; err != nil {
 			return errors.New("order not found")
 		}
 		if order.OrderType != "store_order" {
@@ -1216,11 +1265,21 @@ func (s *OrderService) ConfirmMerchantOrderPayment(merchantID, orderID uint, aud
 			return nil
 		}
 		if order.TotalAmount <= 0 {
-			return errors.New("this order does not require payment")
+			return errors.New("该订单无需付款，不能确认收款")
 		}
 		if order.Status != "payment_confirming" && order.Status != "submitted" && order.Status != "preparing" && order.Status != "accepted" {
-			return errors.New("only unpaid submitted, processing or accepted orders can be confirmed")
+			switch order.Status {
+			case "closed":
+				return errors.New("订单已取消，不能确认收款")
+			case "completed":
+				return errors.New("订单已完成，不能再确认收款")
+			case "pending":
+				return errors.New("顾客尚未标记付款，不能确认收款")
+			default:
+				return errors.New("当前订单状态不能确认收款，请刷新后重试")
+			}
 		}
+		statusBefore := order.Status
 		paidAt := time.Now()
 		transactionNo := fmt.Sprintf("manual-%s-%d", order.OrderNo, paidAt.Unix())
 		record := &model.PaymentRecord{
@@ -1263,14 +1322,19 @@ func (s *OrderService) ConfirmMerchantOrderPayment(merchantID, orderID uint, aud
 		}
 		// M1: merchant payment confirmation is a money-relevant act: record
 		// who confirmed it in the same transaction as the PaymentRecord.
-		// Amount and transaction number are recoverable from the order and
-		// its payment record; the audit row carries actor/action/target.
+		// The audit Detail carries only the whitelisted amount/status
+		// summary; the transaction number stays on the payment record.
 		if len(audit) > 0 {
 			event := audit[0]
 			event.Input.TargetType = "order"
 			event.Input.TargetID = order.ID
 			event.Input.TargetName = order.OrderNo
 			event.Input.MerchantID = &merchantID
+			event.Input.Detail = map[string]interface{}{
+				"status_before": statusBefore,
+				"status_after":  order.Status,
+				"amount_cents":  order.TotalAmount,
+			}
 			if err := appendOptionalAuditTx(tx, []AuditEvent{event}); err != nil {
 				return err
 			}
@@ -1291,17 +1355,24 @@ func (s *OrderService) ConfirmMerchantOrderPayment(merchantID, orderID uint, aud
 func (s *OrderService) CompleteMerchantOrder(merchantID, orderID uint) error {
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		var order model.Order
-		if err := tx.Preload("Store").Preload("Promotion").Where("merchant_id = ? AND id = ?", merchantID, orderID).First(&order).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Preload("Store").Preload("Promotion").Where("merchant_id = ? AND id = ?", merchantID, orderID).First(&order).Error; err != nil {
 			return errors.New("order not found")
 		}
 		if order.OrderType != "store_order" {
 			return errors.New("order not found")
 		}
 		if order.Status != "accepted" && order.Status != "preparing" {
-			return errors.New("only accepted or preparing orders can be completed")
+			switch order.Status {
+			case "completed":
+				return errors.New("订单已完成，不能重复完成")
+			case "closed":
+				return errors.New("订单已取消，不能完成")
+			default:
+				return errors.New("当前订单状态不能完成，请先接单")
+			}
 		}
 		if !orderPaymentSatisfied(order) {
-			return errors.New("payment must be confirmed before completing this order")
+			return errors.New("请先确认收款，再完成订单")
 		}
 		order.Status = "completed"
 		order.OperationLogs = s.appendOrderLog(order.OperationLogs, "completed", "商家已完成订单")
@@ -1315,22 +1386,50 @@ func (s *OrderService) CompleteMerchantOrder(merchantID, orderID uint) error {
 	})
 }
 
-func (s *OrderService) CloseMerchantOrder(merchantID, orderID uint) error {
+// CloseMerchantOrder cancels a merchant order. Besides the operation log
+// entry on the order itself, a merchant_order_close audit row (actor,
+// IP/UA, status before/after, amount) is written in the same transaction
+// when the caller supplies an audit event, matching the payment-confirm
+// and refund pattern.
+func (s *OrderService) CloseMerchantOrder(merchantID, orderID uint, audit ...AuditEvent) error {
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		var order model.Order
-		if err := tx.Preload("Store").Preload("Promotion").Where("merchant_id = ? AND id = ?", merchantID, orderID).First(&order).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Preload("Store").Preload("Promotion").Where("merchant_id = ? AND id = ?", merchantID, orderID).First(&order).Error; err != nil {
 			return errors.New("order not found")
 		}
 		if order.OrderType != "store_order" {
 			return errors.New("order not found")
 		}
 		if order.Status != "submitted" && order.Status != "payment_confirming" && order.Status != "preparing" && order.Status != "received" && order.Status != "accepted" {
-			return errors.New("only submitted, received or accepted orders can be cancelled")
+			switch order.Status {
+			case "closed":
+				return errors.New("订单已取消，不能重复取消")
+			case "completed":
+				return errors.New("订单已完成，不能取消")
+			default:
+				return errors.New("当前订单状态不能取消，请刷新后重试")
+			}
 		}
+		statusBefore := order.Status
 		order.Status = "closed"
 		order.OperationLogs = s.appendOrderLog(order.OperationLogs, "closed", "商家已取消订单")
 		if err := tx.Save(&order).Error; err != nil {
 			return err
+		}
+		if len(audit) > 0 {
+			event := audit[0]
+			event.Input.Action = "merchant_order_close"
+			event.Input.TargetType = "order"
+			event.Input.TargetID = order.ID
+			event.Input.MerchantID = &merchantID
+			event.Input.Detail = map[string]interface{}{
+				"status_before": statusBefore,
+				"status_after":  "closed",
+				"amount_cents":  order.TotalAmount,
+			}
+			if err := appendOptionalAuditTx(tx, []AuditEvent{event}); err != nil {
+				return err
+			}
 		}
 		if err := normalizeTableSessionAfterOrderClosedTx(tx, order); err != nil {
 			return err

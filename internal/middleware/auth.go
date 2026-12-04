@@ -70,6 +70,7 @@ var expiredMerchantReadOnlyRoutes = map[string]struct{}{
 	"/finance/summary":             {},
 	"/finance/orders":              {},
 	"/finance/monthly":             {},
+	"/finance/reconciliation":      {},
 	"/promotions/effects":          {},
 	"/refunds":                     {},
 	"/settlements":                 {},

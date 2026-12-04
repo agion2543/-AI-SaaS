@@ -93,3 +93,61 @@ export const buildMerchantPromotionExportRows = ({ summary, details = [] } = {})
   promotionExportRow(summary),
   ...details.map((row) => promotionExportRow(row))
 ]
+
+// Reconciliation export pack (weekly/monthly). Aggregate-only whitelist:
+// summary + daily buckets, no order rows and no customer identifiers even
+// if the API payload grows extra fields. The disclaimer row is always
+// first so the file can never circulate as a tax document or as the
+// store's total revenue.
+export const MERCHANT_RECONCILIATION_DISCLAIMER = '业务流水，非计税凭证；仅本平台交易，不等于门店全部营收'
+
+const reconciliationExportRow = (row = {}) => ({
+  类型: row.类型 || '',
+  日期: row.日期 || '',
+  订单数: row.订单数 ?? '',
+  实收金额: row.实收金额 ?? '',
+  折扣金额: row.折扣金额 ?? '',
+  赠券金额: row.赠券金额 ?? '',
+  成功退款笔数: row.成功退款笔数 ?? '',
+  成功退款金额: row.成功退款金额 ?? '',
+  净额: row.净额 ?? '',
+  说明: row.说明 || ''
+})
+
+export const buildMerchantReconciliationExportRows = ({ summary = {}, centsToYuan } = {}) => {
+  const yuan = typeof centsToYuan === 'function' ? centsToYuan : (value) => (Number(value || 0) / 100).toFixed(2)
+  const periodLabel = summary.period === 'week' ? '周对账' : summary.period === 'month' ? '月对账' : '自定义对账'
+  const amounts = (row = {}) => ({
+    订单数: row.order_count ?? 0,
+    实收金额: yuan(row.paid_amount),
+    折扣金额: yuan(row.discount_amount),
+    赠券金额: yuan(row.coupon_amount),
+    成功退款笔数: row.refund_count ?? 0,
+    成功退款金额: yuan(row.refund_amount),
+    净额: yuan(row.net_amount)
+  })
+  return [
+    reconciliationExportRow({ 类型: '免责标注', 说明: summary.disclaimer || MERCHANT_RECONCILIATION_DISCLAIMER }),
+    reconciliationExportRow({
+      类型: '周期',
+      日期: `${summary.start_date || ''} 至 ${summary.end_date || ''}`,
+      说明: `${periodLabel}；金额单位：元；实收按支付日期归集，成功退款按退款日期归集`
+    }),
+    reconciliationExportRow({
+      类型: '口径',
+      说明: '折扣为 discount_amount 扣除同单奖励券面额后的金额，赠券单列、不重复计；演示数据（DEMO- 前缀）已排除'
+    }),
+    reconciliationExportRow({
+      类型: '排除演示数据',
+      订单数: summary.excluded_demo_order_count ?? 0,
+      成功退款笔数: summary.excluded_demo_refund_count ?? 0,
+      说明: '排除的演示订单数 / 演示退款笔数，未计入任何金额'
+    }),
+    reconciliationExportRow({ 类型: '汇总', 日期: `${summary.start_date || ''} 至 ${summary.end_date || ''}`, ...amounts(summary) }),
+    ...(Array.isArray(summary.daily) ? summary.daily : []).map((day) => reconciliationExportRow({
+      类型: '每日',
+      日期: day.date || '',
+      ...amounts(day)
+    }))
+  ]
+}

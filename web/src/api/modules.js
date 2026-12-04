@@ -97,6 +97,7 @@ export const fetchMerchantOrderAlertSummary = () => http.get('/merchant/order-al
 export const fetchMerchantFinanceSummary = (params) => http.get('/merchant/finance/summary', { params })
 export const fetchMerchantFinanceOrders = (params) => http.get('/merchant/finance/orders', { params })
 export const fetchMerchantFinanceMonthly = (params) => http.get('/merchant/finance/monthly', { params })
+export const fetchMerchantFinanceReconciliation = (params) => http.get('/merchant/finance/reconciliation', { params })
 export const fetchMerchantPromotionEffects = () => http.get('/merchant/promotions/effects')
 export const fetchMerchantRefunds = (params) => http.get('/merchant/refunds', { params })
 export const fetchMerchantSettlements = (params) => http.get('/merchant/settlements', { params })

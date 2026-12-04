@@ -47,6 +47,8 @@ func appendCardBatchAuditTx(tx *gorm.DB, actor AuditActor, pkg model.MembershipP
 		Action:     "admin_card_batch_generate",
 		TargetType: "membership_package",
 		TargetID:   pkg.ID,
+		IP:         sanitizeAuditIP(actor.IP),
+		UserAgent:  truncateAuditUserAgent(actor.UserAgent),
 		Detail:     string(detail),
 	}).Error
 }

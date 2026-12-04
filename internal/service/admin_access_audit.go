@@ -70,6 +70,8 @@ func appendAdminAccessAuditTx(tx *gorm.DB, actor AuditActor, action, targetType 
 		Action:     action,
 		TargetType: targetType,
 		TargetID:   targetID,
+		IP:         sanitizeAuditIP(actor.IP),
+		UserAgent:  truncateAuditUserAgent(actor.UserAgent),
 		Detail:     string(detail),
 	}).Error
 }

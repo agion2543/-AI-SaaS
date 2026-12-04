@@ -58,7 +58,7 @@ func TestGenerateCardsCreatesSafeAuditAtomically(t *testing.T) {
 	if err := db.Where("action = ?", "admin_card_batch_generate").First(&audit).Error; err != nil {
 		t.Fatalf("load card batch audit: %v", err)
 	}
-	if audit.ActorID != actor.ID || audit.ActorType != actor.Type || audit.TargetType != "membership_package" || audit.TargetID != pkg.ID || audit.ActorName != "" || audit.TargetName != "" || audit.MerchantID != nil || audit.IP != "" || audit.UserAgent != "" {
+	if audit.ActorID != actor.ID || audit.ActorType != actor.Type || audit.TargetType != "membership_package" || audit.TargetID != pkg.ID || audit.ActorName != "" || audit.TargetName != "" || audit.MerchantID != nil || audit.IP != actor.IP || audit.UserAgent != actor.UserAgent {
 		t.Fatalf("card batch audit attribution or target unexpected: %+v", audit)
 	}
 	var detail struct {

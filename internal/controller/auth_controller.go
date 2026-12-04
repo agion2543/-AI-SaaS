@@ -169,7 +169,7 @@ func (ctl *AuthController) AdminLogin(c *gin.Context) {
 		return
 	}
 
-	admin, token, err := ctl.auth.AdminLogin(req)
+	admin, token, err := ctl.auth.AdminLogin(req, service.AuditActorFromContext(c))
 	if err != nil {
 		writeLoginError(c, err)
 		return

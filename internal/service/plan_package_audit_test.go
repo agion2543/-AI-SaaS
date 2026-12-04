@@ -149,7 +149,9 @@ func assertPlanConfigAudit(t *testing.T, db *gorm.DB, action, targetType string,
 	if err := db.Where("action = ?", action).First(&audit).Error; err != nil {
 		t.Fatalf("load %s audit: %v", action, err)
 	}
-	if audit.ActorID != actor.ID || audit.ActorType != actor.Type || audit.Action != action || audit.TargetType != targetType || audit.TargetID != targetID || audit.ActorName != "" || audit.TargetName != "" || audit.IP != "" || audit.UserAgent != "" {
+	// The synthetic actor IP is not a parseable IP, so it is dropped;
+	// the user-agent is stored (truncated) and names never are.
+	if audit.ActorID != actor.ID || audit.ActorType != actor.Type || audit.Action != action || audit.TargetType != targetType || audit.TargetID != targetID || audit.ActorName != "" || audit.TargetName != "" || audit.IP != "" || audit.UserAgent != actor.UserAgent {
 		t.Fatalf("%s audit contains unexpected attribution or identifying metadata: %+v", action, audit)
 	}
 	var detail struct {

@@ -8,6 +8,8 @@
       </template>
     </PageHeader>
 
+    <DiagnosisDisclaimer />
+
     <section class="page-card">
       <div class="quota-strip" :class="quotaStatus">
         <span>今日 AI 可用额度</span>
@@ -232,6 +234,7 @@ import {
 } from '../../api/modules'
 import { animateCountUp } from '../../utils/countUp'
 import PageHeader from '../../components/design/PageHeader.vue'
+import DiagnosisDisclaimer from '../../components/design/DiagnosisDisclaimer.vue'
 
 const router = useRouter()
 const route = useRoute()

@@ -4,7 +4,9 @@ import {
   buildMerchantDailyExportRows,
   buildMerchantIncomeExportRows,
   buildMerchantPromotionExportRows,
-  buildMerchantSettlementExportRows
+  buildMerchantReconciliationExportRows,
+  buildMerchantSettlementExportRows,
+  MERCHANT_RECONCILIATION_DISCLAIMER
 } from './merchantExportRows.js'
 
 const forbiddenKeys = [
@@ -125,4 +127,48 @@ test('merchant daily and promotion exports stay aggregate-only', () => {
   assertNoCustomerIdentifiers(promotionRows)
   assert.equal(dailyRows[0].数值, '2 单')
   assert.equal(promotionRows[1].活动实收, '88.50')
+})
+
+test('merchant reconciliation export pack carries disclaimer, summary and daily rows without customer identifiers', () => {
+  const rows = buildMerchantReconciliationExportRows({
+    centsToYuan: (value) => (Number(value || 0) / 100).toFixed(2),
+    summary: {
+      period: 'week',
+      start_date: '2026-11-30',
+      end_date: '2026-12-06',
+      order_count: 2,
+      paid_amount: 15000,
+      discount_amount: 600,
+      coupon_amount: 400,
+      refund_count: 1,
+      refund_amount: 2000,
+      net_amount: 13000,
+      excluded_demo_order_count: 1,
+      excluded_demo_refund_count: 1,
+      disclaimer: MERCHANT_RECONCILIATION_DISCLAIMER,
+      customer_phone: '13800138000',
+      customer_name: '测试顾客',
+      daily: [
+        { date: '2026-11-30', order_count: 1, paid_amount: 5000, discount_amount: 0, coupon_amount: 0, refund_count: 0, refund_amount: 0, net_amount: 5000, customer_phone: '138****8000' },
+        { date: '2026-12-02', order_count: 1, paid_amount: 10000, discount_amount: 600, coupon_amount: 400, refund_count: 1, refund_amount: 2000, net_amount: 8000 }
+      ]
+    }
+  })
+
+  assertNoCustomerIdentifiers(rows)
+  assert.equal(rows[0].类型, '免责标注')
+  assert.equal(rows[0].说明, '业务流水，非计税凭证；仅本平台交易，不等于门店全部营收')
+  const summaryRow = rows.find((row) => row.类型 === '汇总')
+  assert.equal(summaryRow.实收金额, '150.00')
+  assert.equal(summaryRow.折扣金额, '6.00')
+  assert.equal(summaryRow.赠券金额, '4.00')
+  assert.equal(summaryRow.成功退款金额, '20.00')
+  assert.equal(summaryRow.净额, '130.00')
+  const dailyRows = rows.filter((row) => row.类型 === '每日')
+  assert.equal(dailyRows.length, 2)
+  assert.equal(dailyRows[1].日期, '2026-12-02')
+  assert.equal(dailyRows[1].净额, '80.00')
+  const demoRow = rows.find((row) => row.类型 === '排除演示数据')
+  assert.equal(demoRow.订单数, 1)
+  assert.equal(demoRow.成功退款笔数, 1)
 })

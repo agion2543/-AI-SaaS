@@ -138,8 +138,8 @@ func TestAdminMerchantStoreMutationsAreAtomicAndPIISafe(t *testing.T) {
 		if audit.ActorID != actor.ID || audit.ActorType != actor.Type || audit.Action != wantActions[i] || audit.TargetType != "merchant_store" || audit.TargetID != created.ID || audit.MerchantID == nil || *audit.MerchantID != merchant.ID {
 			t.Errorf("audit row %d has unexpected actor/target attribution: %+v", i, audit)
 		}
-		if audit.ActorName != "" || audit.TargetName != "" || audit.IP != "" || audit.UserAgent != "" {
-			t.Errorf("audit row %d must not store names, IP, or user-agent: %+v", i, audit)
+		if audit.ActorName != "" || audit.TargetName != "" || audit.IP != actor.IP || audit.UserAgent != actor.UserAgent {
+			t.Errorf("audit row %d must store IP/UA but not names: %+v", i, audit)
 		}
 		if audit.Detail != `{"purpose":"`+wantPurposes[i]+`"}` {
 			t.Errorf("audit row %d should contain only its purpose, got %s", i, audit.Detail)

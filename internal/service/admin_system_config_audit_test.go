@@ -176,7 +176,7 @@ func assertSafeSystemConfigAudit(t *testing.T, audit model.AuditLog, actor Audit
 			t.Fatalf("config audit leaked sensitive value %q: %s", value, audit.Detail)
 		}
 	}
-	if audit.IP != "" || audit.UserAgent != "" || audit.ActorName != "" || audit.TargetName != "" {
-		t.Fatalf("config audit stored unnecessary identifying data: %+v", audit)
+	if audit.IP != actor.IP || audit.UserAgent != actor.UserAgent || audit.ActorName != "" || audit.TargetName != "" {
+		t.Fatalf("config audit must store IP/UA but not names: %+v", audit)
 	}
 }

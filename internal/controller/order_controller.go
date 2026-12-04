@@ -473,7 +473,10 @@ func (ctl *OrderController) CloseMerchantOrder(c *gin.Context) {
 	}
 
 	orderID := uint(atoi(c.Param("id")))
-	if err := ctl.service.CloseMerchantOrder(merchantID, orderID); err != nil {
+	if err := ctl.service.CloseMerchantOrder(merchantID, orderID, service.AuditEvent{
+		Actor: service.AuditActorFromContext(c),
+		Input: service.AuditRecordInput{Action: "merchant_order_close", TargetType: "order"},
+	}); err != nil {
 		utils.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}

@@ -298,7 +298,9 @@ func TestRefundAuditIntentFailurePreventsProviderDispatch(t *testing.T) {
 	if err := db.Where("action = ?", "merchant_order_refund").First(&log).Error; err != nil {
 		t.Fatal(err)
 	}
-	if log.Detail != `{"purpose":"商家退款处理"}` || strings.Contains(log.Detail, "synthetic regression") {
-		t.Fatalf("refund audit must retain only the purpose and omit free-text reason: %s", log.Detail)
+	// Detail keeps the purpose plus the whitelisted amount/status summary
+	// the refund flow attaches, and omits the free-text reason.
+	if !strings.Contains(log.Detail, `"purpose":"商家退款处理"`) || !strings.Contains(log.Detail, `"amount":300`) || strings.Contains(log.Detail, "synthetic regression") || strings.Contains(log.Detail, "reason") {
+		t.Fatalf("refund audit must retain purpose/amount summary and omit free-text reason: %s", log.Detail)
 	}
 }

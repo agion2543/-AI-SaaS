@@ -215,10 +215,11 @@ func (ctl *ShareController) updateMerchantCoupon(c *gin.Context, action string) 
 		coupon interface{}
 		err    error
 	)
+	audit := service.AuditEvent{Actor: service.AuditActorFromContext(c)}
 	if action == "redeem" {
-		coupon, err = ctl.shares.RedeemMerchantCoupon(merchantID, couponID, strings.TrimSpace(req.Remark))
+		coupon, err = ctl.shares.RedeemMerchantCoupon(merchantID, couponID, strings.TrimSpace(req.Remark), audit)
 	} else {
-		coupon, err = ctl.shares.VoidMerchantCoupon(merchantID, couponID, strings.TrimSpace(req.Remark))
+		coupon, err = ctl.shares.VoidMerchantCoupon(merchantID, couponID, strings.TrimSpace(req.Remark), audit)
 	}
 	if err != nil {
 		utils.Error(c, http.StatusBadRequest, err.Error())

@@ -100,8 +100,8 @@ func TestMerchantQRCodeStaysPrivateUntilExplicitSaveAndAuditIsPIISafe(t *testing
 	if audit.TargetType != "merchant_payment_config" || audit.TargetID != saved.ID || audit.MerchantID == nil || *audit.MerchantID != merchantID {
 		t.Fatalf("audit target binding is incorrect: %+v", audit)
 	}
-	if audit.TargetName != "" || audit.IP != "" || audit.UserAgent != "" {
-		t.Fatalf("audit contains unnecessary identifying fields: %+v", audit)
+	if audit.TargetName != "" || audit.IP != "127.0.0.1" || audit.UserAgent != "synthetic-test-agent" {
+		t.Fatalf("audit must store IP/UA but not the target name: %+v", audit)
 	}
 	var detail map[string]string
 	if err := json.Unmarshal([]byte(audit.Detail), &detail); err != nil {

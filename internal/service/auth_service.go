@@ -146,7 +146,11 @@ func (s *AuthService) ForgotPassword(req dto.ForgotPasswordRequest) error {
 	return s.users.Save(user)
 }
 
-func (s *AuthService) AdminLogin(req dto.AdminLoginRequest) (*model.AdminUser, string, error) {
+// AdminLogin verifies the admin password and, on success, writes an
+// admin_login_success audit row (actor, IP and truncated user-agent from
+// the optional request actor; never the password or token). The audit is
+// fail-closed: if it cannot be recorded the login does not proceed.
+func (s *AuthService) AdminLogin(req dto.AdminLoginRequest, requestActor ...AuditActor) (*model.AdminUser, string, error) {
 	found, err := s.admin.FindByUsername(strings.TrimSpace(req.Username))
 	if err != nil {
 		return nil, "", errors.New("账号或密码错误")
@@ -159,6 +163,22 @@ func (s *AuthService) AdminLogin(req dto.AdminLoginRequest) (*model.AdminUser, s
 	tokenRole := "admin"
 	if admin.Role.Code == "super_admin" {
 		tokenRole = "super_admin"
+	}
+	actor := AuditActor{ID: admin.ID, Type: tokenRole}
+	if len(requestActor) > 0 {
+		actor.IP = requestActor[0].IP
+		actor.UserAgent = requestActor[0].UserAgent
+	}
+	if err := AppendAuditTx(s.db, AuditEvent{
+		Actor: actor,
+		Input: AuditRecordInput{
+			Action:     "admin_login_success",
+			TargetType: "admin_user",
+			TargetID:   admin.ID,
+			Detail:     map[string]interface{}{"result": "success", "operator_role": tokenRole},
+		},
+	}); err != nil {
+		return nil, "", errors.New("登录审计记录失败，请稍后重试")
 	}
 	credentialVersion := utils.AdminCredentialVersion(s.cfg.JWTSecret, admin.AuthVersion, admin.PasswordHash, admin.Status, admin.RoleID, admin.Role.Code, admin.Role.Permissions)
 	token, err := utils.GenerateAdminToken(s.cfg.JWTSecret, admin.ID, admin.Username, tokenRole, credentialVersion, 24)

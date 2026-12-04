@@ -6,6 +6,8 @@
 </template>
 </PageHeader>
 
+<DiagnosisDisclaimer />
+
 <el-tabs v-model="activeTab" class="page-card tabs" @tab-change="loadActiveTab">
 <el-tab-pane label="顾客经营闭环" name="customer-loop">
 <div v-if="customerLoopLoading" class="skeleton-stack"><div class="motion-skeleton" style="height: 120px"></div></div>
@@ -405,6 +407,7 @@ import { formatCents } from '../../utils/aiCostControl'
 import { formatLocalDate, formatLocalDateTime } from '../../utils/visibleDisplay'
 import { animateCountUp } from '../../utils/countUp'
 import PageHeader from '../../components/design/PageHeader.vue'
+import DiagnosisDisclaimer from '../../components/design/DiagnosisDisclaimer.vue'
 import { campaignPlanAudience, campaignPlanMetrics, campaignPlanSteps } from '../../utils/campaignPlanPresentation'
 import {
 opsDeviationText,

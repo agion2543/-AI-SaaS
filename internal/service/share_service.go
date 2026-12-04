@@ -515,12 +515,12 @@ func (s *ShareService) ListMerchantCoupons(merchantID uint, params CouponListPar
 	return stats, items, total, nil
 }
 
-func (s *ShareService) RedeemMerchantCoupon(merchantID, couponID uint, remark string) (*model.ReferralCoupon, error) {
-	return s.updateCouponStatus(merchantID, couponID, "used", strings.TrimSpace(remark))
+func (s *ShareService) RedeemMerchantCoupon(merchantID, couponID uint, remark string, audit ...AuditEvent) (*model.ReferralCoupon, error) {
+	return s.updateCouponStatus(merchantID, couponID, "used", strings.TrimSpace(remark), audit...)
 }
 
-func (s *ShareService) VoidMerchantCoupon(merchantID, couponID uint, remark string) (*model.ReferralCoupon, error) {
-	return s.updateCouponStatus(merchantID, couponID, "voided", strings.TrimSpace(remark))
+func (s *ShareService) VoidMerchantCoupon(merchantID, couponID uint, remark string, audit ...AuditEvent) (*model.ReferralCoupon, error) {
+	return s.updateCouponStatus(merchantID, couponID, "voided", strings.TrimSpace(remark), audit...)
 }
 
 func (s *ShareService) ListUsableCoupons(storeID uint, phone string) ([]model.ReferralCoupon, error) {
@@ -586,20 +586,78 @@ func (s *ShareService) ValidateCouponForOrder(storeID uint, phone, couponNo stri
 	return &coupon, discount, nil
 }
 
+// ConsumeCouponForOrder atomically flips the order's coupon to used and
+// writes a merchant_coupon_consume audit row in the caller's transaction.
+// A coupon already used or voided (for example the same coupon carried by
+// two unpaid orders, or voided after ordering) is a hard error so the
+// payment confirmation rolls back instead of silently double-spending the
+// discount. A coupon that merely expired after the order locked it is
+// still consumed: it was valid when the order was placed.
 func (s *ShareService) ConsumeCouponForOrder(order *model.Order) error {
 	if order == nil || order.CouponID == nil {
 		return nil
 	}
 	now := time.Now()
-	return s.db.Model(&model.ReferralCoupon{}).
-		Where("id = ? AND status = ?", *order.CouponID, "unused").
+	result := s.db.Model(&model.ReferralCoupon{}).
+		Where("id = ? AND status IN ?", *order.CouponID, []string{"unused", "expired"}).
 		Updates(map[string]interface{}{
 			"status":  "used",
 			"used_at": &now,
-		}).Error
+		})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		var coupon model.ReferralCoupon
+		if err := s.db.First(&coupon, *order.CouponID).Error; err != nil {
+			return errors.New("订单使用的奖励券不存在，无法确认收款，请联系顾客核对")
+		}
+		switch coupon.Status {
+		case "used":
+			return errors.New("该奖励券已被核销，不能重复使用，无法确认收款，请联系顾客核对")
+		case "voided":
+			return errors.New("该奖励券已被作废，无法确认收款，请联系顾客核对")
+		default:
+			return errors.New("该奖励券当前不可用，无法确认收款，请联系顾客核对")
+		}
+	}
+	var coupon model.ReferralCoupon
+	if err := s.db.First(&coupon, *order.CouponID).Error; err != nil {
+		return err
+	}
+	merchantID := coupon.MerchantID
+	return AppendAuditTx(s.db, AuditEvent{
+		Actor: AuditActor{Type: "system"},
+		Input: AuditRecordInput{
+			Action:     "merchant_coupon_consume",
+			TargetType: "referral_coupon",
+			TargetID:   coupon.ID,
+			MerchantID: &merchantID,
+			Detail: map[string]interface{}{
+				"status_after": "used",
+				"amount_cents": coupon.Amount,
+				"order_id":     order.ID,
+			},
+		},
+	})
 }
 
-func (s *ShareService) updateCouponStatus(merchantID, couponID uint, targetStatus, remark string) (*model.ReferralCoupon, error) {
+// couponStatusHumanError explains, in merchant-facing words, why a coupon
+// in its current status cannot be redeemed or voided again.
+func couponStatusHumanError(status string) error {
+	switch status {
+	case "used":
+		return errors.New("该奖励券已核销，不能重复操作")
+	case "voided":
+		return errors.New("该奖励券已作废，不能再操作")
+	case "expired":
+		return errors.New("该奖励券已过期，不能再操作")
+	default:
+		return errors.New("只有未使用且未过期的奖励券可以操作")
+	}
+}
+
+func (s *ShareService) updateCouponStatus(merchantID, couponID uint, targetStatus, remark string, audit ...AuditEvent) (*model.ReferralCoupon, error) {
 	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
 		return nil, err
 	}
@@ -607,26 +665,63 @@ func (s *ShareService) updateCouponStatus(merchantID, couponID uint, targetStatu
 		return nil, err
 	}
 	var coupon model.ReferralCoupon
-	if err := s.db.Where("id = ? AND merchant_id = ?", couponID, merchantID).First(&coupon).Error; err != nil {
-		return nil, errors.New("奖励券不存在或不属于当前商家")
-	}
-	if coupon.Status != "unused" {
-		return nil, errors.New("只有未使用且未过期的奖励券可以操作")
-	}
-	now := time.Now()
-	updates := map[string]interface{}{
-		"status": targetStatus,
-	}
-	if targetStatus == "used" {
-		updates["used_at"] = &now
-	}
-	if remark != "" {
-		if coupon.Remark != "" {
-			remark = coupon.Remark + "；" + remark
+	// The status flip is a conditional update inside one transaction with
+	// its audit row: a concurrent redeem/void can win only once, and the
+	// loser gets a human-readable error instead of a duplicate record.
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("id = ? AND merchant_id = ?", couponID, merchantID).First(&coupon).Error; err != nil {
+			return errors.New("奖励券不存在或不属于当前商家")
 		}
-		updates["remark"] = remark
-	}
-	if err := s.db.Model(&coupon).Updates(updates).Error; err != nil {
+		if coupon.Status != "unused" {
+			return couponStatusHumanError(coupon.Status)
+		}
+		now := time.Now()
+		updates := map[string]interface{}{
+			"status": targetStatus,
+		}
+		if targetStatus == "used" {
+			updates["used_at"] = &now
+		}
+		if remark != "" {
+			merged := remark
+			if coupon.Remark != "" {
+				merged = coupon.Remark + "；" + remark
+			}
+			updates["remark"] = merged
+		}
+		result := tx.Model(&model.ReferralCoupon{}).
+			Where("id = ? AND merchant_id = ? AND status = ?", couponID, merchantID, "unused").
+			Updates(updates)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			var current model.ReferralCoupon
+			if err := tx.Where("id = ? AND merchant_id = ?", couponID, merchantID).First(&current).Error; err != nil {
+				return errors.New("奖励券不存在或不属于当前商家")
+			}
+			return couponStatusHumanError(current.Status)
+		}
+		action := "merchant_coupon_redeem"
+		if targetStatus == "voided" {
+			action = "merchant_coupon_void"
+		}
+		event := AuditEvent{Actor: AuditActor{Type: "merchant_admin"}}
+		if len(audit) > 0 {
+			event = audit[0]
+		}
+		event.Input.Action = action
+		event.Input.TargetType = "referral_coupon"
+		event.Input.TargetID = coupon.ID
+		event.Input.MerchantID = &merchantID
+		event.Input.Detail = map[string]interface{}{
+			"status_before": "unused",
+			"status_after":  targetStatus,
+			"amount_cents":  coupon.Amount,
+		}
+		return AppendAuditTx(tx, event)
+	})
+	if err != nil {
 		return nil, err
 	}
 	if err := s.db.Preload("Store").Preload("ShareCampaign").First(&coupon, coupon.ID).Error; err != nil {
@@ -723,6 +818,27 @@ func (s *ShareService) issueRewardCoupons(campaign *model.ShareCampaign, order *
 	}
 	if err := s.db.Create(&coupons).Error; err != nil {
 		return err
+	}
+	for _, coupon := range coupons {
+		merchantID := coupon.MerchantID
+		if err := AppendAuditTx(s.db, AuditEvent{
+			Actor: AuditActor{Type: "system"},
+			Input: AuditRecordInput{
+				Action:     "merchant_coupon_issue",
+				TargetType: "referral_coupon",
+				TargetID:   coupon.ID,
+				MerchantID: &merchantID,
+				Detail: map[string]interface{}{
+					"status_after": "unused",
+					"amount_cents": coupon.Amount,
+					"count":        1,
+					"owner_type":   coupon.OwnerType,
+					"order_id":     order.ID,
+				},
+			},
+		}); err != nil {
+			return err
+		}
 	}
 	return s.db.Model(campaign).Update("lead_count", gorm.Expr("lead_count + ?", len(coupons))).Error
 }

@@ -81,8 +81,8 @@ func TestAdminCustomerLeadUpdateAndAuditAreAtomicAndPIISafe(t *testing.T) {
 	if audit.ActorID != actor.ID || audit.ActorType != actor.Type || audit.Action != "admin_customer_lead_update" || audit.TargetType != "merchant_customer_lead" || audit.TargetID != lead.ID || audit.MerchantID == nil || *audit.MerchantID != merchant.ID {
 		t.Fatalf("customer lead audit actor/target metadata mismatch: %+v", audit)
 	}
-	if audit.ActorName != "" || audit.TargetName != "" || audit.IP != "" || audit.UserAgent != "" {
-		t.Errorf("customer lead audit must not store names, IP, or user-agent: %+v", audit)
+	if audit.ActorName != "" || audit.TargetName != "" || audit.IP != actor.IP || audit.UserAgent != actor.UserAgent {
+		t.Errorf("customer lead audit must store IP/UA but not names: %+v", audit)
 	}
 	if audit.Detail != `{"purpose":"更新商家顾客线索状态或跟进备注"}` {
 		t.Errorf("customer lead audit should contain only its purpose, got %s", audit.Detail)

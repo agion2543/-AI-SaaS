@@ -2344,6 +2344,8 @@ func appendSystemConfigAuditTx(tx *gorm.DB, actor AuditActor, action, purpose st
 		ActorType:  actorType,
 		Action:     action,
 		TargetType: "platform_system_config",
+		IP:         sanitizeAuditIP(actor.IP),
+		UserAgent:  truncateAuditUserAgent(actor.UserAgent),
 		Detail:     string(detail),
 	}).Error
 }

@@ -3,8 +3,12 @@ package service
 import (
 	"encoding/json"
 	"errors"
+	"math"
+	"net"
+	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -115,6 +119,13 @@ func (s *AuditService) RecordSensitiveRead(c *gin.Context, action, targetType st
 
 // AppendAuditTx appends one audit row using the caller's transaction. Sensitive
 // mutations must call it before commit and return its error to roll back state.
+//
+// Stored attribution is actor id/type, action, target, merchant, time, the
+// actor IP (only when it parses as an IP) and a truncated user-agent. Actor
+// and target names are never stored. Detail keeps the server-generated
+// purpose plus a whitelist of numeric/boolean/status-enum summary fields
+// (see sanitizeAuditDetail); free text such as remarks, reasons, notes,
+// phone numbers, passwords and tokens never enters the audit row.
 func AppendAuditTx(tx *gorm.DB, event AuditEvent) error {
 	if tx == nil {
 		return errors.New("audit transaction is unavailable")
@@ -124,7 +135,7 @@ func AppendAuditTx(tx *gorm.DB, event AuditEvent) error {
 	if action == "" {
 		return errors.New("audit action is required")
 	}
-	detail, err := json.Marshal(map[string]string{"purpose": auditPurposeForAction(action)})
+	detail, err := json.Marshal(sanitizeAuditDetail(action, input.Detail))
 	if err != nil {
 		return err
 	}
@@ -139,9 +150,134 @@ func AppendAuditTx(tx *gorm.DB, event AuditEvent) error {
 		TargetType: strings.TrimSpace(input.TargetType),
 		TargetID:   input.TargetID,
 		MerchantID: input.MerchantID,
+		IP:         sanitizeAuditIP(event.Actor.IP),
+		UserAgent:  truncateAuditUserAgent(event.Actor.UserAgent),
 		Detail:     string(detail),
 	}
 	return tx.Create(log).Error
+}
+
+// sanitizeAuditIP keeps the actor IP only when it really is an IP address,
+// so arbitrary caller text cannot be stuffed into the IP column.
+func sanitizeAuditIP(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" || net.ParseIP(value) == nil {
+		return ""
+	}
+	return trimTo(value, 80)
+}
+
+// truncateAuditUserAgent caps the user-agent at the column width and strips
+// control characters.
+func truncateAuditUserAgent(value string) string {
+	value = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(value))
+	return trimTo(value, 255)
+}
+
+// auditDetailNumericKeys / auditDetailBoolKeys / auditDetailStatusKeys are
+// the only caller-supplied Detail fields that may be persisted: amounts,
+// counts and ids as numbers, flags as booleans, and short status/role enums
+// as strings. Everything else (remark, reason, note, phone, password,
+// token, name, code, nested snapshots, ...) is dropped.
+var auditDetailNumericKeys = map[string]bool{
+	"amount": true, "amount_cents": true, "total_amount_cents": true,
+	"refund_amount_cents": true, "discount_amount_cents": true,
+	"threshold_cents": true, "price_cents": true, "count": true,
+	"quota": true, "quota_delta": true, "duration_days": true,
+	"package_id": true, "reviewer_id": true, "order_id": true,
+	"coupon_id": true, "merchant_id": true, "store_id": true,
+	"target_id": true, "quantity": true,
+}
+
+var auditDetailBoolKeys = map[string]bool{
+	"full_refund": true, "approve": true, "auto_renew": true,
+	"enabled": true, "is_lifetime": true,
+}
+
+var auditDetailStatusKeys = map[string]bool{
+	"status": true, "status_before": true, "status_after": true,
+	"audit_status": true, "subscription_status": true,
+	"refund_status": true, "payment_status": true, "review_status": true,
+	"result": true, "member_level": true, "subscription_plan": true,
+	"reviewer_role": true, "operator_role": true, "owner_type": true,
+	"channel": true, "payment_channel": true,
+}
+
+// auditStatusValuePattern accepts only short enum-like tokens starting with
+// a letter, so a bare phone number or other digit string can never pass as
+// a status value.
+var auditStatusValuePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,39}$`)
+
+// sanitizeAuditDetail builds the persisted Detail: the server-generated
+// purpose for the action (a caller-supplied purpose is ignored) plus the
+// whitelisted summary fields above, type-checked one by one.
+func sanitizeAuditDetail(action string, detail map[string]interface{}) map[string]interface{} {
+	sanitized := map[string]interface{}{"purpose": auditPurposeForAction(action)}
+	for key, value := range detail {
+		switch {
+		case auditDetailNumericKeys[key]:
+			if number, ok := auditDetailNumber(value); ok {
+				sanitized[key] = number
+			}
+		case auditDetailBoolKeys[key]:
+			if flag, ok := value.(bool); ok {
+				sanitized[key] = flag
+			}
+		case auditDetailStatusKeys[key]:
+			if text, ok := value.(string); ok && auditStatusValuePattern.MatchString(strings.TrimSpace(text)) {
+				sanitized[key] = strings.TrimSpace(text)
+			}
+		}
+	}
+	return sanitized
+}
+
+// auditDetailNumber accepts integer-valued numbers only; strings (which
+// could carry a phone number) and fractional values are dropped.
+func auditDetailNumber(value interface{}) (int64, bool) {
+	switch number := value.(type) {
+	case int:
+		return int64(number), true
+	case int8:
+		return int64(number), true
+	case int16:
+		return int64(number), true
+	case int32:
+		return int64(number), true
+	case int64:
+		return number, true
+	case uint:
+		return int64(number), number <= math.MaxInt64
+	case uint8:
+		return int64(number), true
+	case uint16:
+		return int64(number), true
+	case uint32:
+		return int64(number), true
+	case uint64:
+		return int64(number), number <= math.MaxInt64
+	case float32:
+		return auditDetailFloat(float64(number))
+	case float64:
+		return auditDetailFloat(number)
+	case json.Number:
+		parsed, err := number.Int64()
+		return parsed, err == nil
+	default:
+		return 0, false
+	}
+}
+
+func auditDetailFloat(value float64) (int64, bool) {
+	if math.IsNaN(value) || math.IsInf(value, 0) || value != math.Trunc(value) || value > math.MaxInt64 || value < math.MinInt64 {
+		return 0, false
+	}
+	return int64(value), true
 }
 
 func auditPurposeForAction(action string) string {
@@ -226,6 +362,18 @@ func auditPurposeForAction(action string) string {
 		return "修改用户手机号"
 	case "user_member_adjust":
 		return "调整用户会员权益"
+	case "admin_login_success":
+		return "管理员登录成功"
+	case "merchant_coupon_issue":
+		return "系统发放奖励优惠券"
+	case "merchant_coupon_redeem":
+		return "商家核销奖励优惠券"
+	case "merchant_coupon_void":
+		return "商家作废奖励优惠券"
+	case "merchant_coupon_consume":
+		return "订单付款核销奖励优惠券"
+	case "merchant_order_close":
+		return "商家取消订单"
 	case "admin_login_locked":
 		return "管理员密码登录失败次数过多，账号暂时锁定"
 	case "merchant_login_locked":

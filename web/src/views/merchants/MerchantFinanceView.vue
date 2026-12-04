@@ -31,6 +31,27 @@
         </div>
       </div>
 
+      <div v-if="canWrite" class="reconcile-export">
+        <div class="reconcile-export__text">
+          <strong>对账导出包</strong>
+          <p>按周/月汇总实收、折扣、赠券、成功退款与净额（含每日明细）。业务流水，非计税凭证；仅本平台交易，不等于门店全部营收。</p>
+        </div>
+        <div class="reconcile-export__controls">
+          <el-select v-model="reconcilePeriod" aria-label="对账周期">
+            <el-option label="按周" value="week" />
+            <el-option label="按月" value="month" />
+          </el-select>
+          <el-date-picker
+            v-model="reconcileAnchorDate"
+            type="date"
+            value-format="YYYY-MM-DD"
+            placeholder="周期内任意日期"
+            aria-label="周期内任意日期"
+          />
+          <el-button type="primary" plain :loading="reconcileExporting" @click="exportReconciliationXlsx">导出对账 XLSX</el-button>
+        </div>
+      </div>
+
       <div class="summary-strip">
         <div class="summary-strip__item summary-strip__item--hero">
           <span class="summary-strip__label">今日核账净实收</span>
@@ -320,6 +341,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   fetchMerchantFinanceOrders,
+  fetchMerchantFinanceReconciliation,
   fetchMerchantFinanceSummary,
   fetchMerchantRefunds,
   fetchMerchantSettlements,
@@ -328,7 +350,7 @@ import {
 import DataPanel from '../../components/design/DataPanel.vue'
 import PageHero from '../../components/design/PageHero.vue'
 import { exportRowsToXlsx } from '../../utils/xlsx'
-import { buildMerchantIncomeExportRows, buildMerchantSettlementExportRows } from '../../utils/merchantExportRows'
+import { buildMerchantIncomeExportRows, buildMerchantReconciliationExportRows, buildMerchantSettlementExportRows } from '../../utils/merchantExportRows'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
 import { emptyMerchantFinanceSummary, normalizeMerchantFinanceSummary } from '../../utils/merchantAggregation'
@@ -357,6 +379,9 @@ const refundTotal = ref(0)
 const settlementTotal = ref(0)
 const filters = reactive({ dateRange: [], storeId: undefined, status: '', paymentChannel: '' })
 const periodMode = ref('today')
+const reconcilePeriod = ref('week')
+const reconcileAnchorDate = ref('')
+const reconcileExporting = ref(false)
 
 const totalPaid = computed(() => financeSummary.value.paid_amount)
 const totalReceivable = computed(() => financeSummary.value.receivable_amount)
@@ -718,7 +743,25 @@ const exportSettlementXlsx = async () => {
   )
 }
 
+const exportReconciliationXlsx = async () => {
+  reconcileExporting.value = true
+  try {
+    const res = await fetchMerchantFinanceReconciliation({
+      period: reconcilePeriod.value,
+      anchor_date: reconcileAnchorDate.value || '',
+      store_id: filters.storeId || ''
+    })
+    const summary = res.data.summary || {}
+    const rows = buildMerchantReconciliationExportRows({ summary, centsToYuan })
+    const periodLabel = summary.period === 'month' ? '月对账' : '周对账'
+    exportRowsToXlsx(`商家财务${periodLabel}-${summary.start_date || ''}-${summary.end_date || ''}.xlsx`, '对账汇总', rows)
+  } finally {
+    reconcileExporting.value = false
+  }
+}
+
 onMounted(() => {
+  reconcileAnchorDate.value = formatInputDate(new Date())
   applyPeriodMode()
   load()
 })
@@ -783,6 +826,40 @@ onMounted(() => {
   gap: 12px;
   justify-content: flex-end;
 }
+
+.reconcile-export {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 14px 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.reconcile-export__text strong {
+  display: block;
+  color: #0f2747;
+  font-size: 14px;
+}
+
+.reconcile-export__text p {
+  margin: 4px 0 0;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.reconcile-export__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: flex-end;
+}
+
+.reconcile-export__controls :deep(.el-select) { width: 110px; }
+.reconcile-export__controls :deep(.el-date-editor) { width: 180px; }
 
 .refund-ledger-alert {
   margin-bottom: 12px;
