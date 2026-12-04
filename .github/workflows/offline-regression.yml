@@ -31,6 +31,9 @@ jobs:
       - name: Test backend
         run: go test ./...
 
+      - name: Vulnerability scan (govulncheck)
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
       - name: Set up Node.js
         uses: actions/setup-node@v4.4.0
         with:
@@ -38,3 +41,6 @@ jobs:
 
       - name: Run frontend navigation tests
         run: node --test web/src/utils/navigation.test.js
+
+      - name: Frontend dependency audit
+        run: npm audit --prefix web --audit-level=high

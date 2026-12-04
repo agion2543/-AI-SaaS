@@ -4,7 +4,7 @@
 
 ## 技术栈
 
-- 后端：Go 1.22 + Gin + GORM
+- 后端：Go 1.26 + Gin + GORM
 - 前端：Vue3 + Element Plus + Vite
 - 数据库：MySQL 8.0
 - 支付：支付宝沙箱/页面支付基础接入
