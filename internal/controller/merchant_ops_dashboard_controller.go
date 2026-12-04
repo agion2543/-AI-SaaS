@@ -156,6 +156,27 @@ func (ctl *MerchantController) OpsAnomalyReview(c *gin.Context) {
 	utils.Success(c, review)
 }
 
+// OpsCampaignPlan returns one self-service campaign draft from the
+// merchant's own aggregates and a method playbook. It writes nothing;
+// the merchant confirms in the promotion form before anything is created.
+func (ctl *MerchantController) OpsCampaignPlan(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	var req struct {
+		PlaybookKey string `json:"playbook_key"`
+	}
+	_ = c.ShouldBindJSON(&req)
+	plan, err := ctl.merchant.OpsCampaignPlan(c.Request.Context(), merchantID, req.PlaybookKey)
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, plan)
+}
+
 // GenerateOpsSuggestions derives suggestions from the merchant's own data
 // (slow/unsold products, dormant tiers, missed campaign targets) and opens
 // the execution loop for each. Identical pending suggestions are skipped.

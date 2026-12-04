@@ -1,6 +1,32 @@
 <template>
   <div class="merchant-ai">
     <van-nav-bar title="AI运营助手" left-arrow fixed placeholder @click-left="router.back()" />
+    <section class="intro campaign">
+      <strong>AI运营活动方案</strong>
+      <p>基于本店近30天真实聚合数据生成草稿。打法库为方法模板，非真实商家案例；不承诺流量或获客，商家确认后才创建活动。</p>
+      <div class="playbooks">
+        <button v-for="item in playbooks" :key="item.key" type="button" :class="{ active: selectedPlaybook === item.key }" @click="selectedPlaybook = item.key">
+          <strong>{{ item.title }}</strong><small>{{ item.suitable }}</small>
+        </button>
+      </div>
+      <small>方法模板，非真实商家案例</small>
+      <van-button type="primary" block :loading="campaignLoading" @click="generateCampaign">生成活动方案</van-button>
+      <article v-if="campaignPlan" class="plan">
+        <header><strong>{{ campaignPlan.selected_playbook.title }}</strong><van-tag :type="campaignPlan.explanation.fallback ? 'warning' : 'success'">{{ campaignPlan.explanation.fallback ? '模板兜底' : '模型解释' }}</van-tag></header>
+        <p><strong>下一步：</strong>确认优惠后去活动表单创建，系统不会自动发券或发消息。</p>
+        <p>目标：{{ campaignPlan.goal }}</p>
+        <p>玩法：{{ campaignPlan.mechanic }}</p>
+        <p>优惠建议：满{{ formatCents(campaignPlan.coupon_suggestion.threshold_cents) }}减{{ formatCents(campaignPlan.coupon_suggestion.discount_cents) }}，{{ campaignPlan.coupon_suggestion.valid_days }}天内有效（商家确认）</p>
+        <p>海报：{{ campaignPlan.poster_copy.headline }} · {{ campaignPlan.poster_copy.subheadline }}</p>
+        <small>{{ campaignPlan.explanation.text }}</small>
+        <ol><li v-for="step in campaignPlan.checklist" :key="step">{{ step }}</li></ol>
+        <small>复盘看：{{ campaignPlan.review_metrics.join('、') }}</small>
+        <div class="actions">
+          <van-button size="small" type="primary" @click="router.push('/m/merchant/coupons')">查看优惠券</van-button>
+          <van-button size="small" @click="copyPoster">复制海报文案</van-button>
+        </div>
+      </article>
+    </section>
     <div class="intro">
       <strong>异常分析与建议复盘</strong>
       <p>数字来自系统记录，异常判定为规则统计；无模型时解释为模板兜底并明确标注。系统不会自动改价、发消息或生成评价。</p>
@@ -54,7 +80,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
-import { fetchOpsAnomalyReview } from '@/api/modules'
+import { fetchOpsAnomalyReview, generateOpsCampaignPlan } from '@/api/modules'
 import { formatCents } from '@/utils/aiCostControl'
 import { opsExplanationLabel } from '@/utils/opsDashboard'
 
@@ -62,6 +88,32 @@ const router = useRouter()
 const review = ref(null)
 const loading = ref(false)
 const explaining = ref(false)
+const campaignLoading = ref(false)
+const campaignPlan = ref(null)
+const selectedPlaybook = ref('')
+const playbooks = [
+  { key: 'opening', title: '开业/上新尝鲜', suitable: '新店、新品先试一次' },
+  { key: 'off_peak', title: '淡时引流', suitable: '订单较少的时段' },
+  { key: 'dormant_wake', title: '沉睡顾客唤醒', suitable: '老顾客31天未到店' },
+  { key: 'add_on_combo', title: '加菜组合', suitable: '滞销商品可选加菜' },
+]
+async function generateCampaign() {
+  campaignLoading.value = true
+  try {
+    const res = await generateOpsCampaignPlan({ playbook_key: selectedPlaybook.value })
+    campaignPlan.value = res?.data || null
+    if (campaignPlan.value) selectedPlaybook.value = campaignPlan.value.selected_playbook.key
+  } catch (err) {
+    showToast(err?.response?.data?.message || '生成活动方案失败')
+  } finally { campaignLoading.value = false }
+}
+async function copyPoster() {
+  const copy = campaignPlan.value?.poster_copy
+  if (!copy) return
+  try { await navigator.clipboard.writeText(`${copy.headline}
+${copy.subheadline}
+${copy.cta}`); showToast('海报文案已复制') } catch { showToast('复制失败，请长按选择') }
+}
 
 function severityTag(severity) {
   if (severity === 'high') return 'danger'
@@ -97,4 +149,11 @@ onMounted(() => load(false))
 .loading { text-align: center; padding: 40px; }
 .section-title { font-size: 15px; font-weight: 600; margin: 4px 2px 10px; }
 .note { margin: 0 2px; }
+.playbooks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.playbooks button { text-align: left; border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 10px; padding: 10px; display: grid; gap: 4px; color: #0f172a; }
+.playbooks button.active { border-color: #2563eb; background: #eff6ff; }
+.playbooks small { color: #64748b; line-height: 1.4; }
+.plan { display: grid; gap: 8px; border-top: 1px solid #e2e8f0; padding-top: 10px; }
+.plan header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.plan ol { margin: 0; padding-left: 18px; color: #334155; font-size: 13px; line-height: 1.7; }
 </style>

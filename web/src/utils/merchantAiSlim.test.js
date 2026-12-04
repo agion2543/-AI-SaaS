@@ -52,9 +52,9 @@ test('effect entry links from dashboard, promotions and products go to the ops d
   assert.ok(productsView.includes("isBasicFree.value ? '/merchant/subscription' : '/merchant/ops-dashboard?tab=product'"))
 })
 
-test('ops dashboard honours ?tab= deep links to its eight tabs', () => {
+test('ops dashboard honours ?tab= deep links to its nine tabs', () => {
   assert.ok(opsView.includes('useRoute'))
-  assert.ok(opsView.includes("const opsTabs = ['customer-loop', 'daily', 'postmortem', 'product', 'dormant', 'content', 'anomaly', 'suggestions']"))
+  assert.ok(opsView.includes("const opsTabs = ['customer-loop', 'daily', 'postmortem', 'product', 'dormant', 'content', 'campaign', 'anomaly', 'suggestions']"))
   assert.ok(opsView.includes('route.query.tab'))
   assert.ok(opsView.includes('loadActiveTab()'))
 })

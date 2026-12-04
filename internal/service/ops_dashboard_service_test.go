@@ -23,7 +23,7 @@ func newOpsDashboardTestService(t *testing.T) (*MerchantService, *gorm.DB) {
 		&model.Order{}, &model.OrderItem{}, &model.Store{}, &model.StoreProduct{},
 		&model.RefundRecord{}, &model.GroupBuyManualRedemption{},
 		&model.CampaignTarget{}, &model.CampaignPostmortem{}, &model.AISuggestionExecution{},
-		&model.ReferralCoupon{}, &model.MerchantAIUsageLog{}, &model.CustomerProfile{},
+		&model.ReferralCoupon{}, &model.Promotion{}, &model.MerchantAIUsageLog{}, &model.CustomerProfile{},
 		&model.Merchant{}, &model.MerchantPlan{}, &model.SystemConfig{},
 		&model.AIEmergencySwitch{}, &model.MerchantAIBudget{}, &model.MerchantAIBudgetAlert{},
 		&model.AIModelPrice{},

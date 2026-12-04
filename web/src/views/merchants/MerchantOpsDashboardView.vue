@@ -278,6 +278,35 @@
 </div>
 </el-tab-pane>
 
+<el-tab-pane label="AI运营方案" name="campaign">
+<div class="tab-tools">
+<el-select v-model="campaignPlaybook" placeholder="自动按本店数据选择" clearable>
+<el-option label="开业/上新尝鲜" value="opening" />
+<el-option label="淡时引流" value="off_peak" />
+<el-option label="沉睡顾客唤醒" value="dormant_wake" />
+<el-option label="加菜组合" value="add_on_combo" />
+</el-select>
+<el-button type="primary" :loading="campaignLoading" @click="generateCampaignPlan">生成活动方案</el-button>
+<small class="hint">基于本店近30天真实聚合数据；打法库为方法模板，非真实商家案例。不承诺流量或获客，商家确认后才创建活动。</small>
+</div>
+<div v-if="campaignPlan" class="anomaly-body">
+<article class="anomaly-card">
+<header><strong>{{ campaignPlan.selected_playbook.title }}</strong><el-tag :type="campaignPlan.explanation.fallback ? 'warning' : 'success'">{{ campaignPlan.explanation.fallback ? '模板兜底' : '模型解释' }}</el-tag><small>{{ campaignPlan.selected_playbook.source }}</small></header>
+<p><strong>下一步：</strong>确认优惠后填入活动表单保存发布，系统不会自动发券或发消息。</p>
+<p>目标：{{ campaignPlan.goal }}</p><p>玩法：{{ campaignPlan.mechanic }}</p>
+<p>优惠建议：满{{ formatCents(campaignPlan.coupon_suggestion.threshold_cents) }}减{{ formatCents(campaignPlan.coupon_suggestion.discount_cents) }}，{{ campaignPlan.coupon_suggestion.valid_days }}天内有效（商家确认）</p>
+<p>海报：{{ campaignPlan.poster_copy.headline }} · {{ campaignPlan.poster_copy.subheadline }}</p>
+<small>{{ campaignPlan.explanation.text }}</small>
+<ol><li v-for="step in campaignPlan.checklist" :key="step">{{ step }}</li></ol>
+<small>复盘看：{{ campaignPlan.review_metrics.join('、') }}</small>
+<div class="tab-tools"><el-button type="primary" @click="prefillCampaignPromotion">填入活动表单</el-button><el-button @click="router.push('/merchant/coupons')">查看优惠券</el-button><el-button @click="copyText(campaignPlan.poster_copy.headline + '\n' + campaignPlan.poster_copy.subheadline)">复制海报文案</el-button></div>
+</article>
+<section class="loop-records"><h3>运营打法库</h3>
+<article v-for="item in campaignPlan.playbooks" :key="item.key" class="anomaly-card"><header><strong>{{ item.title }}</strong><small>{{ item.source }}</small></header><p>{{ item.suitable }}</p><small>{{ item.method.join('；') }}</small><div><el-button size="small" @click="campaignPlaybook = item.key; generateCampaignPlan()">套用此打法</el-button></div></article>
+</section></div>
+<div v-else class="empty-state"><strong>还没有生成活动方案</strong><p>点“生成活动方案”，按本店数据和方法模板生成可编辑草稿。</p></div>
+</el-tab-pane>
+
 <el-tab-pane label="异常与复盘" name="anomaly">
 <div class="tab-tools">
 <el-button @click="loadAnomalyReview(false)">刷新异常</el-button>
@@ -351,7 +380,7 @@ size="small"
 
 <script setup>
 import { onMounted, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
 fetchOpsDailySummary,
@@ -363,6 +392,7 @@ recordCustomerWakeConfirmation,
 fetchOpsContentScript,
 generateOpsSuggestions,
 fetchOpsAnomalyReview,
+generateOpsCampaignPlan,
 fetchMerchantCampaignPostmortems,
 fetchMerchantCampaignTargets,
 createMerchantCampaignTarget,
@@ -421,6 +451,10 @@ const effectNotes = reactive({})
 const anomalyReview = ref(null)
 const anomalyLoading = ref(false)
 const anomalyExplaining = ref(false)
+const campaignPlaybook = ref('')
+const campaignPlan = ref(null)
+const campaignLoading = ref(false)
+const router = useRouter()
 
 // 看板大数字的 Count Up 入场值（分/个，模板里再用 formatCents 统一成 ¥ 格式）。
 const animated = reactive({ trade: 0, orders: 0, refund: 0, customers: 0 })
@@ -633,6 +667,28 @@ anomalyExplaining.value = false
 }
 }
 
+const generateCampaignPlan = async () => {
+campaignLoading.value = true
+try {
+const res = await generateOpsCampaignPlan({ playbook_key: campaignPlaybook.value })
+campaignPlan.value = res?.data || null
+if (campaignPlan.value) campaignPlaybook.value = campaignPlan.value.selected_playbook.key
+} catch (err) { fail(err, '生成活动方案失败') } finally { campaignLoading.value = false }
+}
+const prefillCampaignPromotion = () => {
+if (!campaignPlan.value) return
+const plan = campaignPlan.value
+const dateAfter = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10) }
+sessionStorage.setItem('merchant_ai_promotion_draft', JSON.stringify({
+title: plan.coupon_suggestion.title,
+description: `${plan.mechanic}。${plan.poster_copy.subheadline}，规则以门店公示为准。`,
+type: 'amount', threshold_yuan: plan.coupon_suggestion.threshold_cents / 100,
+discount_yuan: plan.coupon_suggestion.discount_cents / 100, discount_rate: 85,
+valid_from: dateAfter(0), valid_to: dateAfter(plan.coupon_suggestion.valid_days),
+ai_note: `${plan.note} ${plan.explanation.text}`,
+}))
+router.push('/merchant/promotions?ai_prefill=1')
+}
 const loadSuggestions = async () => {
 suggestionsLoading.value = true
 try {
@@ -700,7 +756,7 @@ else if (activeTab.value === 'suggestions') loadSuggestions()
 }
 
 const route = useRoute()
-const opsTabs = ['customer-loop', 'daily', 'postmortem', 'product', 'dormant', 'content', 'anomaly', 'suggestions']
+const opsTabs = ['customer-loop', 'daily', 'postmortem', 'product', 'dormant', 'content', 'campaign', 'anomaly', 'suggestions']
 
 onMounted(() => {
   const tab = String(route.query.tab || '')

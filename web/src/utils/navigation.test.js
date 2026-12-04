@@ -14,6 +14,7 @@ const merchantHome = await readFile(new URL('../mobile/merchant/MerchantHome.vue
 const merchantAI = await readFile(new URL('../mobile/merchant/MerchantAI.vue', import.meta.url), 'utf8')
 const merchantSettings = await readFile(new URL('../mobile/merchant/MerchantSettings.vue', import.meta.url), 'utf8')
 const merchantProducts = await readFile(new URL('../mobile/merchant/MerchantProducts.vue', import.meta.url), 'utf8')
+const pcOpsDashboard = await readFile(new URL('../views/merchants/MerchantOpsDashboardView.vue', import.meta.url), 'utf8')
 
 test('H5 AI assistant is the third home section and only growth can see it', () => {
   assert.match(mobileLayout, /<van-tabbar-item to="\/m\/merchant\/products" icon="shop-o">\s*商品\s*<\/van-tabbar-item>/)
@@ -29,6 +30,12 @@ test('H5 AI assistant is the third home section and only growth can see it', () 
   assert.ok(merchantAI.includes('规则统计'))
   assert.ok(merchantAI.includes('模板兜底'))
   assert.ok(merchantSettings.includes('<li>商擎 AI 运营助手</li>'))
+  assert.ok(merchantAI.includes('AI运营活动方案'))
+  assert.ok(merchantAI.includes('方法模板，非真实商家案例'))
+  assert.ok(merchantAI.includes('generateOpsCampaignPlan'))
+  assert.ok(pcOpsDashboard.includes('label="AI运营方案"'))
+  assert.ok(pcOpsDashboard.includes('填入活动表单'))
+  assert.ok(pcOpsDashboard.includes('方法模板，非真实商家案例'))
 })
 
 test('H5 home order summary and to-dos use the merchant-wide order scope', () => {

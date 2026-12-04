@@ -437,6 +437,7 @@ func Register(engine *gin.Engine, db *gorm.DB, cfg *config.Config) {
 				merchantProtected.POST("/ops-dashboard/wake-records", merchantCtl.RecordCustomerWakeConfirmation)
 				merchantProtected.GET("/ops-dashboard/content-scripts", merchantCtl.OpsContentScripts)
 				merchantProtected.GET("/ops-dashboard/anomaly-review", merchantCtl.OpsAnomalyReview)
+				merchantProtected.POST("/ops-dashboard/campaign-plan", merchantCtl.OpsCampaignPlan)
 				merchantProtected.POST("/ops-dashboard/generate-suggestions", merchantCtl.GenerateOpsSuggestions)
 				merchantProtected.GET("/customers", merchantCtl.Customers)
 				merchantProtected.POST("/promotions/ai-draft", merchantCtl.GeneratePromotionDraft)

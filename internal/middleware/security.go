@@ -92,7 +92,8 @@ func sensitiveRouteClass(method, path string) (string, int) {
 			return "upload", 20
 		case strings.HasPrefix(path, "/merchant/ai/"),
 			path == "/merchant/promotions/ai-draft",
-			path == "/merchant/ops-dashboard/generate-suggestions":
+			path == "/merchant/ops-dashboard/generate-suggestions",
+			path == "/merchant/ops-dashboard/campaign-plan":
 			return "ai-generation", 20
 		}
 	}
