@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"go-web-gin-health/internal/adminrecovery"
+	"go-web-gin-health/internal/bootstrap"
 	"go-web-gin-health/internal/config"
 )
 
@@ -57,7 +58,7 @@ func run(username string, allowProduction bool) error {
 		return fmt.Errorf("两次输入不一致，未修改任何数据")
 	}
 
-	db, err := gorm.Open(mysql.Open(cfg.MySQLDSN), &gorm.Config{})
+	db, err := gorm.Open(mysql.Open(cfg.MySQLDSN), bootstrap.SafeGORMConfig())
 	if err != nil {
 		return fmt.Errorf("打开本地数据库失败: %w", err)
 	}

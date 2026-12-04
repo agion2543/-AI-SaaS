@@ -123,11 +123,25 @@ func TestSyntheticMerchantSubmitToAdminReviewAuditLoop(t *testing.T) {
 	}
 }
 
-func TestGroupBuyRedirectStaysLiveAfterExpiryButStopsForSafetyPause(t *testing.T) {
+func TestGroupBuyPublicEntryStopsAfterExpiryAndForSafetyPause(t *testing.T) {
 	db := newGroupBuyTestDB(t)
 	merchantService := NewMerchantGroupBuyService(db)
+	publicService := NewMerchantService(nil, db)
 
 	expiredMerchant, expiredStore := createGroupBuyTestMerchant(t, db, "合成普通到期团购商家")
+	expiredLink, err := merchantService.Save(expiredMerchant.ID, expiredStore.ID, GroupBuyChannelDouyin, "https://life.douyin.com/deal/expired-stops", true)
+	if err != nil {
+		t.Fatalf("save approved link for synthetic merchant: %v", err)
+	}
+	// While subscribed: listed on the public store page and redirecting.
+	listed, err := publicService.ListPublicGroupBuyLinks(expiredStore.ID)
+	if err != nil || len(listed) != 1 || listed[0].Code != expiredLink.Code {
+		t.Fatalf("subscribed merchant public links=%+v err=%v, want the approved link", listed, err)
+	}
+	if destination, err := merchantService.ResolveAndTrack(expiredLink.Code); err != nil || destination != expiredLink.DestinationURL {
+		t.Fatalf("subscribed merchant link should redirect: destination=%q err=%v", destination, err)
+	}
+	// After expiry: neither listed nor redirecting, and no click recorded.
 	past := time.Now().Add(-24 * time.Hour)
 	if err := db.Model(&model.Merchant{}).Where("id = ?", expiredMerchant.ID).Updates(map[string]interface{}{
 		"subscription_status":    "active",
@@ -135,12 +149,19 @@ func TestGroupBuyRedirectStaysLiveAfterExpiryButStopsForSafetyPause(t *testing.T
 	}).Error; err != nil {
 		t.Fatalf("expire synthetic merchant subscription: %v", err)
 	}
-	expiredLink, err := merchantService.Save(expiredMerchant.ID, expiredStore.ID, GroupBuyChannelDouyin, "https://life.douyin.com/deal/expired-but-live", true)
-	if err != nil {
-		t.Fatalf("save approved link for expired synthetic merchant: %v", err)
+	listed, err = publicService.ListPublicGroupBuyLinks(expiredStore.ID)
+	if err != nil || len(listed) != 0 {
+		t.Fatalf("expired merchant public links=%+v err=%v, want none", listed, err)
 	}
-	if destination, err := merchantService.ResolveAndTrack(expiredLink.Code); err != nil || destination != expiredLink.DestinationURL {
-		t.Fatalf("ordinary expiry should keep the approved public link live: destination=%q err=%v", destination, err)
+	if _, err := merchantService.ResolveAndTrack(expiredLink.Code); !errors.Is(err, ErrGroupBuyLinkNotFound) {
+		t.Fatalf("expired merchant must not redirect, got %v", err)
+	}
+	var storedExpiredLink model.MerchantGroupBuyLink
+	if err := db.First(&storedExpiredLink, expiredLink.ID).Error; err != nil {
+		t.Fatalf("reload synthetic expired link: %v", err)
+	}
+	if storedExpiredLink.ClickCount != 1 {
+		t.Fatalf("expired redirect recorded a click: count=%d, want 1 (only the pre-expiry click)", storedExpiredLink.ClickCount)
 	}
 
 	pausedMerchant, pausedStore := createGroupBuyTestMerchant(t, db, "合成安全暂停团购商家")
@@ -153,6 +174,9 @@ func TestGroupBuyRedirectStaysLiveAfterExpiryButStopsForSafetyPause(t *testing.T
 	}
 	if _, err := merchantService.ResolveAndTrack(pausedLink.Code); !errors.Is(err, ErrGroupBuyLinkNotFound) {
 		t.Fatalf("safety-paused merchant must not redirect, got %v", err)
+	}
+	if listed, err := publicService.ListPublicGroupBuyLinks(pausedStore.ID); err != nil || len(listed) != 0 {
+		t.Fatalf("safety-paused merchant public links=%+v err=%v, want none", listed, err)
 	}
 	var storedPausedLink model.MerchantGroupBuyLink
 	if err := db.First(&storedPausedLink, pausedLink.ID).Error; err != nil {

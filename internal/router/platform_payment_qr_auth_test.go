@@ -14,7 +14,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestPlatformQRCodeAndConfigRequireSystemAdminOnLegacyAndV1(t *testing.T) {
+func TestPlatformQRCodeUploadSuperOnlyAndOrdinaryConfigSystemAdminOnLegacyAndV1(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db, err := gorm.Open(sqlite.Open("file:"+uuid.NewString()+"?mode=memory&cache=shared"), &gorm.Config{})
 	if err != nil {
@@ -38,16 +38,20 @@ func TestPlatformQRCodeAndConfigRequireSystemAdminOnLegacyAndV1(t *testing.T) {
 	systemToken := syntheticAdminToken(t, db, cfg, system.ID)
 
 	tests := []struct {
-		name        string
-		method      string
-		path        string
-		contentType string
-		body        string
+		name         string
+		method       string
+		path         string
+		contentType  string
+		body         string
+		systemStatus int
 	}{
-		{name: "legacy upload", method: http.MethodPost, path: "/api/admin/payment-qrcode/upload"},
-		{name: "v1 upload", method: http.MethodPost, path: "/api/v1/admin/payment-qrcode/upload"},
-		{name: "legacy config save", method: http.MethodPost, path: "/api/admin/configs", contentType: "application/json", body: "{"},
-		{name: "v1 config save", method: http.MethodPost, path: "/api/v1/admin/configs", contentType: "application/json", body: "{"},
+		// Platform收款码 upload is super-admin only now.
+		{name: "legacy upload", method: http.MethodPost, path: "/api/admin/payment-qrcode/upload", systemStatus: http.StatusForbidden},
+		{name: "v1 upload", method: http.MethodPost, path: "/api/v1/admin/payment-qrcode/upload", systemStatus: http.StatusForbidden},
+		// Ordinary site config save still reaches the handler for
+		// system_admin (400 from the malformed JSON body).
+		{name: "legacy config save", method: http.MethodPost, path: "/api/admin/configs", contentType: "application/json", body: "{", systemStatus: http.StatusBadRequest},
+		{name: "v1 config save", method: http.MethodPost, path: "/api/v1/admin/configs", contentType: "application/json", body: "{", systemStatus: http.StatusBadRequest},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -56,8 +60,8 @@ func TestPlatformQRCodeAndConfigRequireSystemAdminOnLegacyAndV1(t *testing.T) {
 				t.Fatalf("finance-only account status=%d, want 403; body=%s", financeResponse.Code, financeResponse.Body.String())
 			}
 			systemResponse := callPlatformQRPermissionRoute(engine, test.method, test.path, test.body, test.contentType, systemToken)
-			if systemResponse.Code != http.StatusBadRequest {
-				t.Fatalf("system_admin did not reach the handler (status=%d, want handler's 400); body=%s", systemResponse.Code, systemResponse.Body.String())
+			if systemResponse.Code != test.systemStatus {
+				t.Fatalf("system_admin status=%d, want %d; body=%s", systemResponse.Code, test.systemStatus, systemResponse.Body.String())
 			}
 		})
 	}

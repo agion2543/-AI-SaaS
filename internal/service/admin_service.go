@@ -227,13 +227,16 @@ type CustomerProfileFilter struct {
 	Status    string
 	SortBy    string
 	SortOrder string
+	// IncludeContact mirrors UserListFilter.IncludeContact: only an
+	// authorized full-contact request may search/sort by phone.
+	IncludeContact bool
 }
 
 func (s *AdminService) ListCustomerProfiles(page, pageSize int, filter CustomerProfileFilter) ([]CustomerProfileRow, int64, error) {
 	if page <= 0 {
 		page = 1
 	}
-	sortClause := customerProfileSortClause(filter.SortBy, filter.SortOrder)
+	sortClause := customerProfileSortClause(filter.SortBy, filter.SortOrder, filter.IncludeContact)
 	aiTag := strings.TrimSpace(filter.AITag)
 	status := strings.TrimSpace(filter.Status)
 
@@ -244,7 +247,7 @@ func (s *AdminService) ListCustomerProfiles(page, pageSize int, filter CustomerP
 	// count and the page both come from SQL.
 	if aiTag != "" || status != "" {
 		var scanned []customerProfileListRow
-		if err := customerProfileListSelect(customerProfileBaseQuery(s.db, filter.Keyword)).
+		if err := customerProfileListSelect(customerProfileBaseQuery(s.db, filter.Keyword, filter.IncludeContact)).
 			Order(sortClause).Scan(&scanned).Error; err != nil {
 			return nil, 0, err
 		}
@@ -273,11 +276,11 @@ func (s *AdminService) ListCustomerProfiles(page, pageSize int, filter CustomerP
 	}
 
 	var total int64
-	if err := customerProfileBaseQuery(s.db, filter.Keyword).Model(&model.CustomerProfile{}).Count(&total).Error; err != nil {
+	if err := customerProfileBaseQuery(s.db, filter.Keyword, filter.IncludeContact).Model(&model.CustomerProfile{}).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 	var scanned []customerProfileListRow
-	if err := customerProfileListSelect(customerProfileBaseQuery(s.db, filter.Keyword)).
+	if err := customerProfileListSelect(customerProfileBaseQuery(s.db, filter.Keyword, filter.IncludeContact)).
 		Order(sortClause).Offset((page - 1) * pageSize).Limit(pageSize).Scan(&scanned).Error; err != nil {
 		return nil, 0, err
 	}
@@ -289,9 +292,9 @@ func (s *AdminService) ListMerchantCustomerProfiles(merchantID uint, limit int) 
 		limit = 10
 	}
 	var scanned []customerProfileListRow
-	err := customerProfileListSelect(customerProfileBaseQuery(s.db, "")).
+	err := customerProfileListSelect(customerProfileBaseQuery(s.db, "", false)).
 		Where("customer_profiles.merchant_id = ?", merchantID).
-		Order("customer_profiles.total_amount_cents DESC, customer_profiles.last_order_at DESC, customer_profiles.customer_phone ASC").
+		Order("customer_profiles.total_amount_cents DESC, customer_profiles.last_order_at DESC, customer_profiles.id ASC").
 		Limit(limit).
 		Scan(&scanned).Error
 	if err != nil {
@@ -305,8 +308,11 @@ func (s *AdminService) ListMerchantCustomerProfiles(merchantID uint, limit int) 
 }
 
 func buildCustomerInsight(row CustomerProfileRow) (string, string) {
-	daysSinceLastOrder := int(time.Since(row.LastOrderAt).Hours() / 24)
-	if !row.LastOrderAt.IsZero() && daysSinceLastOrder >= 30 {
+	// 沉睡口径与 dormant_tier / 经营看板沉睡分层一致：以 last_paid_at
+	// （最后一次有效交易）按北京时间自然日计，31 天起算沉睡（30 天内
+	// 不算）。不再用 last_order_at 的 30 天口径，避免同一顾客在 ai_tag
+	// 与 dormant_tier 两处结论不一致。
+	if dormantTierForPaidAt(row.LastPaidAt, time.Now()) != "" {
 		return "沉睡顾客", "建议推送限时唤醒券，并优先展示近期热销商品。"
 	}
 	if row.TotalAmount >= 10000 || row.OrderCount >= 5 {
@@ -2109,30 +2115,51 @@ func (s *AdminService) GenerateCards(req dto.BatchCardRequest, actor AuditActor)
 	return cards, nil
 }
 
+// SaveSystemConfig saves the full config including platform payment
+// keys; callers must gate it to super-admin.
 func (s *AdminService) SaveSystemConfig(req dto.SaveSystemConfigRequest, actor AuditActor) error {
+	return s.saveSystemConfig(req, actor, true)
+}
+
+// SaveOrdinarySystemConfig saves only ordinary site config
+// (site_name/filing_info/notice) for system_admin. Platform payment
+// fields in req are ignored and existing values are preserved, so a
+// system_admin can neither read (Configs filters them) nor change
+// payment_gateway / platform收款码 through this path.
+func (s *AdminService) SaveOrdinarySystemConfig(req dto.SaveSystemConfigRequest, actor AuditActor) error {
+	return s.saveSystemConfig(req, actor, false)
+}
+
+func (s *AdminService) saveSystemConfig(req dto.SaveSystemConfigRequest, actor AuditActor, includePlatformPayment bool) error {
 	if s == nil || s.db == nil {
 		return errors.New("system config database is unavailable")
 	}
-	if s.cfg == nil {
-		return errors.New("system config encryption is unavailable")
-	}
-	encrypted, err := utils.EncryptString(s.cfg.AESSecret, req.PaymentGateway)
-	if err != nil {
-		return err
-	}
-	values := []struct {
+	type configValue struct {
 		key       string
 		value     string
 		encrypted bool
-	}{
-		{key: "site_name", value: req.SiteName},
-		{key: "payment_gateway", value: encrypted, encrypted: true},
-		{key: "platform_alipay_qr_code", value: strings.TrimSpace(req.PlatformAlipayQRCode)},
-		{key: "platform_wechat_qr_code", value: strings.TrimSpace(req.PlatformWechatQRCode)},
-		{key: "platform_subscription_note", value: strings.TrimSpace(req.PlatformSubscriptionNote)},
-		{key: "filing_info", value: req.FilingInfo},
-		{key: "notice", value: req.Notice},
 	}
+	// Keep the historical key order so audit metadata is stable.
+	values := []configValue{{key: "site_name", value: req.SiteName}}
+	if includePlatformPayment {
+		if s.cfg == nil {
+			return errors.New("system config encryption is unavailable")
+		}
+		encrypted, err := utils.EncryptString(s.cfg.AESSecret, req.PaymentGateway)
+		if err != nil {
+			return err
+		}
+		values = append(values,
+			configValue{key: "payment_gateway", value: encrypted, encrypted: true},
+			configValue{key: "platform_alipay_qr_code", value: strings.TrimSpace(req.PlatformAlipayQRCode)},
+			configValue{key: "platform_wechat_qr_code", value: strings.TrimSpace(req.PlatformWechatQRCode)},
+			configValue{key: "platform_subscription_note", value: strings.TrimSpace(req.PlatformSubscriptionNote)},
+		)
+	}
+	values = append(values,
+		configValue{key: "filing_info", value: req.FilingInfo},
+		configValue{key: "notice", value: req.Notice},
+	)
 	keys := make([]string, 0, len(values))
 	for _, item := range values {
 		keys = append(keys, item.key)

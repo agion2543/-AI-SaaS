@@ -367,10 +367,23 @@ func TestCustomerProfileAITagBoundaries(t *testing.T) {
 	// Repeat (>= 2 orders, below the high-value lines).
 	seedPaidOrder("13800000103", "CP-TAG-REP-1", "received", 100, now.Add(-2*time.Hour))
 	seedPaidOrder("13800000103", "CP-TAG-REP-2", "received", 100, now.Add(-time.Hour))
-	// Sleeping: last order 31 days ago (30-day boundary, safely past it).
+	// Sleeping: last paid 31 Beijing calendar days ago (dormant starts at
+	// 31 days, matching dormant_tier).
 	seedPaidOrder("13800000104", "CP-TAG-SLEEP", "received", 100, now.AddDate(0, 0, -31))
-	// Not sleeping yet: last order 29 days ago.
-	seedPaidOrder("13800000105", "CP-TAG-AWAKE", "received", 100, now.AddDate(0, 0, -29))
+	// Not sleeping yet: last paid exactly 30 days ago.
+	seedPaidOrder("13800000105", "CP-TAG-AWAKE", "received", 100, now.AddDate(0, 0, -30))
+	// Basis is last_paid_at, not last_order_at: an old order paid recently
+	// is awake, a recent order paid 31 days ago is sleeping.
+	seedOrderTimes := func(phone, orderNo string, createdAt, paidAt time.Time) {
+		t.Helper()
+		_, _, _, order := createSyntheticStoreOrder(t, db, orderNo, "received", 100, nil)
+		if err := db.Exec("UPDATE orders SET merchant_id = ?, store_id = ?, customer_phone = ?, created_at = ?, paid_at = ?, discount_amount = 0 WHERE id = ?",
+			merchant.ID, store.ID, phone, createdAt, paidAt, order.ID).Error; err != nil {
+			t.Fatalf("seed tag order %s: %v", orderNo, err)
+		}
+	}
+	seedOrderTimes("13800000108", "CP-TAG-PAID-RECENT", now.AddDate(0, 0, -40), now.AddDate(0, 0, -1))
+	seedOrderTimes("13800000109", "CP-TAG-PAID-OLD", now.AddDate(0, 0, -1), now.AddDate(0, 0, -31))
 	// At-risk: latest order closed, recent, single order.
 	seedPaidOrder("13800000106", "CP-TAG-RISK", "closed", 100, now.Add(-time.Hour))
 	// New customer: one recent received order.
@@ -379,12 +392,12 @@ func TestCustomerProfileAITagBoundaries(t *testing.T) {
 	if _, err := adminSvc.RebuildCustomerProfiles(0); err != nil {
 		t.Fatalf("rebuild for AITag test: %v", err)
 	}
-	rows, total, err := adminSvc.ListCustomerProfiles(1, 100, CustomerProfileFilter{})
+	rows, total, err := adminSvc.ListCustomerProfiles(1, 100, CustomerProfileFilter{IncludeContact: true})
 	if err != nil {
 		t.Fatalf("list profiles: %v", err)
 	}
-	if total != 7 {
-		t.Fatalf("total=%d, want 7", total)
+	if total != 9 {
+		t.Fatalf("total=%d, want 9", total)
 	}
 	byPhone := map[string]CustomerProfileRow{}
 	for _, row := range rows {
@@ -398,6 +411,8 @@ func TestCustomerProfileAITagBoundaries(t *testing.T) {
 		"13800000105": "新顾客",
 		"13800000106": "流失风险",
 		"13800000107": "新顾客",
+		"13800000108": "新顾客",
+		"13800000109": "沉睡顾客",
 	}
 	for phone, tag := range want {
 		row, ok := byPhone[phone]
@@ -412,12 +427,16 @@ func TestCustomerProfileAITagBoundaries(t *testing.T) {
 		}
 	}
 	// The Go-side ai_tag filter must see the same rows.
-	filtered, filteredTotal, err := adminSvc.ListCustomerProfiles(1, 100, CustomerProfileFilter{AITag: "沉睡顾客"})
+	filtered, filteredTotal, err := adminSvc.ListCustomerProfiles(1, 100, CustomerProfileFilter{AITag: "沉睡顾客", IncludeContact: true})
 	if err != nil {
 		t.Fatalf("list sleeping profiles: %v", err)
 	}
-	if filteredTotal != 1 || len(filtered) != 1 || filtered[0].CustomerPhone != "13800000104" {
-		t.Fatalf("ai_tag filter total=%d rows=%v, want 1 sleeping row", filteredTotal, filtered)
+	sleepingPhones := map[string]bool{}
+	for _, row := range filtered {
+		sleepingPhones[row.CustomerPhone] = true
+	}
+	if filteredTotal != 2 || len(filtered) != 2 || !sleepingPhones["13800000104"] || !sleepingPhones["13800000109"] {
+		t.Fatalf("ai_tag filter total=%d rows=%v, want 2 sleeping rows (0104, 0109)", filteredTotal, filtered)
 	}
 	closed, closedTotal, err := adminSvc.ListCustomerProfiles(1, 100, CustomerProfileFilter{Status: "closed"})
 	if err != nil {
@@ -530,6 +549,7 @@ func legacyRowsFromScan(t *testing.T, db *gorm.DB, scanned []legacyProfileScanRo
 	}
 	return rows
 }
+
 // over orders), kept here as the equivalence oracle. It is a verbatim copy
 // of the old AdminService.ListCustomerProfiles logic, except for last_status:
 // the old SUBSTRING_INDEX(GROUP_CONCAT(...)) expression is MySQL-only, so
@@ -743,7 +763,7 @@ func TestCustomerProfileReadEquivalenceWithLegacyAggregation(t *testing.T) {
 		{"all", 1, 10000, CustomerProfileFilter{}},
 		{"page 2 of 2", 2, 2, CustomerProfileFilter{}},
 		{"page beyond end", 99, 2, CustomerProfileFilter{}},
-		{"keyword phone fragment", 1, 10000, CustomerProfileFilter{Keyword: "0301"}},
+		{"keyword phone fragment", 1, 10000, CustomerProfileFilter{Keyword: "0301", IncludeContact: true}},
 		{"keyword merchant name", 1, 10000, CustomerProfileFilter{Keyword: "CP-EQ-SEED"}},
 		{"ai_tag repeat", 1, 10000, CustomerProfileFilter{AITag: "复购顾客"}},
 		{"ai_tag high value", 1, 10000, CustomerProfileFilter{AITag: "高价值顾客"}},
@@ -752,7 +772,7 @@ func TestCustomerProfileReadEquivalenceWithLegacyAggregation(t *testing.T) {
 		{"sort order_count desc", 1, 10000, CustomerProfileFilter{SortBy: "order_count", SortOrder: "desc"}},
 		{"sort total_amount asc", 1, 10000, CustomerProfileFilter{SortBy: "total_amount", SortOrder: "asc"}},
 		{"sort discount desc", 1, 10000, CustomerProfileFilter{SortBy: "discount_amount", SortOrder: "desc"}},
-		{"sort phone asc", 1, 10000, CustomerProfileFilter{SortBy: "customer_phone", SortOrder: "asc"}},
+		{"sort phone asc", 1, 10000, CustomerProfileFilter{SortBy: "customer_phone", SortOrder: "asc", IncludeContact: true}},
 		{"export 10000 cap", 1, 10000, CustomerProfileFilter{SortBy: "total_amount", SortOrder: "desc"}},
 	}
 	for _, tc := range combos {

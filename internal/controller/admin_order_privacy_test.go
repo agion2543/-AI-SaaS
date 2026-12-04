@@ -263,7 +263,7 @@ func TestParseAdminOrderExportFiltersRejectsInvalidInput(t *testing.T) {
 		request := httptest.NewRequest(http.MethodGet, target, nil)
 		ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
 		ctx.Request = request
-		if _, ok := parseAdminOrderExportFilters(ctx); ok {
+		if _, ok := parseAdminOrderExportFilters(ctx, false); ok {
 			t.Errorf("parseAdminOrderExportFilters accepted invalid query %q", target)
 		}
 	}

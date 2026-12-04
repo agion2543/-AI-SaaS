@@ -27,8 +27,8 @@ import (
 // remaining-refundable-amount computed from success + reserved
 // (processing/unknown/pending_review) records. The only deliberate
 // differences are the channel gate (merchant_qr only) and the outcome:
-// at or below the M2 threshold the record is created directly as
-// "success" in the same transaction; above the threshold it waits as
+// at or below the cumulative M2 threshold the record is created directly
+// as "success" in the same transaction; above it waits as
 // "pending_review" for a super-admin decision in ReviewRefund, which
 // finalizes manual records without touching the gateway either.
 const manualRefundRawPayload = `{"mode":"manual_record"}`
@@ -204,8 +204,11 @@ func (s *OrderService) RecordManualRefund(order *model.Order, req dto.RefundOrde
 			return errors.New("only merchant_qr orders can be recorded as offline refunds")
 		}
 
+		// Cumulative threshold, same anti-splitting rule as the gateway
+		// path: successful + reserved + this amount.
 		threshold := refundReviewThresholdCentsTx(tx)
-		needsReview := amount > threshold
+		cumulative := committed + totals.ReservedAmount + amount
+		needsReview := cumulative > threshold
 		recordStatus := "success"
 		if needsReview {
 			recordStatus = "pending_review"
@@ -238,7 +241,7 @@ func (s *OrderService) RecordManualRefund(order *model.Order, req dto.RefundOrde
 		if needsReview {
 			pendingReview = true
 			locked.RefundStatus = "processing"
-			locked.OperationLogs = s.appendOrderLog(locked.OperationLogs, "refund_manual_record_pending_review", fmt.Sprintf("线下退款登记已提交，等待超管复核（金额 %s 元，超过复核阈值 %s 元），退款请求号：%s", formatFen(amount), formatFen(threshold), refundNo))
+			locked.OperationLogs = s.appendOrderLog(locked.OperationLogs, "refund_manual_record_pending_review", fmt.Sprintf("线下退款登记已提交，等待超管复核（金额 %s 元，累计退款 %s 元，超过复核阈值 %s 元），退款请求号：%s", formatFen(amount), formatFen(cumulative), formatFen(threshold), refundNo))
 		} else {
 			locked.RefundedAmount += amount
 			if err := recomputeOrderRefundStatusTx(tx, &locked); err != nil {
@@ -266,6 +269,7 @@ func (s *OrderService) RecordManualRefund(order *model.Order, req dto.RefundOrde
 			event.Input.Detail["refund_no"] = refundNo
 			event.Input.Detail["status"] = recordStatus
 			event.Input.Detail["threshold_cents"] = threshold
+			event.Input.Detail["cumulative_amount"] = cumulative
 			event.Input.Detail["manual_record"] = true
 			if needsReview {
 				event.Input.Detail["phase"] = "review_pending"

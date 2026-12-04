@@ -14,9 +14,16 @@ import (
 
 // P3 数据底座（P2 建表，P3 经营看板直接读取）：活动目标、活动复盘快照、
 // AI 建议执行跟踪、抖音团购手工核销录入。口径红线：
-//   - 目标是人工设定值；复盘实际值按统一交易口径统计
-//     （paid_at 不为空且金额大于 0），生成时落库快照，不现场重算；
-//   - 新增顾客指周期内首次出现有效交易的手机号（周期前无有效交易）；
+//   - 目标是人工设定值；复盘实际值只统计可归因到该活动的有效交易
+//     （paid_at 不为空且金额大于 0），生成时落库快照，不现场重算。
+//     归因口径：优惠活动按 orders.promotion_id 精确匹配；分享裂变按
+//     orders.share_code 等于活动 share_code（活动来源订单本身除外）
+//     或订单使用的奖励券属于该活动（orders.referral_coupon_id →
+//     referral_coupons.share_campaign_id）。无归因字段的订单（例如只
+//     看到活动后到店扫码下单）无法精确归因，一律不计入实际值，实际值
+//     因此是可归因下限，不是活动带来的全部交易；
+//   - 新增顾客指可归因订单中、周期内首次出现有效交易的手机号
+//     （周期前无任何有效交易）；
 //   - 手工核销数是人工事实陈述，只能与链接点击数对照参考，绝不可说成
 //     平台验证的核销。
 
@@ -179,7 +186,7 @@ func (s *AdminService) CreateCampaignPostmortem(merchantID uint, req dto.CreateC
 	if generatedBy == "" {
 		generatedBy = model.SuggestionGeneratedBySystem
 	}
-	actualOrders, actualAmount, actualNewCustomers, err := s.computeCampaignActuals(merchantID, start, end)
+	actualOrders, actualAmount, actualNewCustomers, err := s.computeCampaignActuals(merchantID, req.CampaignType, req.CampaignID, start, end)
 	if err != nil {
 		return nil, err
 	}
@@ -240,11 +247,54 @@ func (s *AdminService) ListCampaignPostmortems(merchantID uint, campaignType str
 	return rows, nil
 }
 
-// computeCampaignActuals counts valid trades (frozen definition) paid inside
-// [start, end] and the new customers among them: phones with a valid trade
-// in the period and no valid trade before the period. Empty phones never
-// count as customers.
-func (s *AdminService) computeCampaignActuals(merchantID uint, start, end time.Time) (orders int64, amount int64, newCustomers int64, err error) {
+// campaignAttributionCondition returns the SQL condition (over orders
+// columns) that attributes an order to one campaign, plus its arguments.
+// Only orders carrying an attribution field count; see the file header for
+// the definition. The caller has already verified the campaign belongs to
+// the merchant (checkCampaignExists).
+func (s *AdminService) campaignAttributionCondition(merchantID uint, campaignType string, campaignID uint) (string, []interface{}, error) {
+	switch campaignType {
+	case model.CampaignTypePromotion:
+		return "promotion_id = ?", []interface{}{campaignID}, nil
+	case model.CampaignTypeShareCampaign:
+		var campaign model.ShareCampaign
+		if err := s.db.Where("id = ? AND merchant_id = ?", campaignID, merchantID).First(&campaign).Error; err != nil {
+			return "", nil, errors.New("活动不存在或不属于该商家")
+		}
+		// Orders that spent a reward coupon issued by this campaign.
+		couponPath := "referral_coupon_id IN (SELECT id FROM referral_coupons WHERE share_campaign_id = ? AND merchant_id = ?)"
+		couponArgs := []interface{}{campaignID, merchantID}
+		code := strings.TrimSpace(campaign.ShareCode)
+		if code == "" {
+			// An empty code must never match: most orders carry no share
+			// code, so share_code = '' would attribute the whole store.
+			return couponPath, couponArgs, nil
+		}
+		// Orders placed through the campaign link, excluding the source
+		// order the campaign was created from: it cannot be its own
+		// conversion. A nil source order becomes id <> 0, always true.
+		var sourceOrderID uint
+		if campaign.OrderID != nil {
+			sourceOrderID = *campaign.OrderID
+		}
+		condition := "((share_code = ? AND id <> ?) OR " + couponPath + ")"
+		return condition, append([]interface{}{code, sourceOrderID}, couponArgs...), nil
+	default:
+		return "", nil, errors.New("活动类型无效")
+	}
+}
+
+// computeCampaignActuals counts valid trades (frozen definition) that are
+// attributable to the campaign and were paid inside [start, end], plus the
+// new customers among them: phones on attributable orders in the period
+// with no valid trade (attributable or not) before the period. Empty
+// phones never count as customers. Unattributable orders are excluded, so
+// the actuals are an attributable floor, not the campaign's total effect.
+func (s *AdminService) computeCampaignActuals(merchantID uint, campaignType string, campaignID uint, start, end time.Time) (orders int64, amount int64, newCustomers int64, err error) {
+	attribution, attributionArgs, err := s.campaignAttributionCondition(merchantID, campaignType, campaignID)
+	if err != nil {
+		return 0, 0, 0, err
+	}
 	periodEndExclusive := end.AddDate(0, 0, 1)
 	type tradeAgg struct {
 		Orders int64 `gorm:"column:orders"`
@@ -254,6 +304,7 @@ func (s *AdminService) computeCampaignActuals(merchantID uint, start, end time.T
 	tradeErr := s.db.Model(&model.Order{}).
 		Select("COUNT(*) AS orders, COALESCE(SUM(total_amount),0) AS amount").
 		Where("merchant_id = ? AND order_type = ? AND "+ValidTradeAmountCondition, merchantID, "store_order").
+		Where(attribution, attributionArgs...).
 		Where("paid_at >= ? AND paid_at < ?", start, periodEndExclusive).
 		Scan(&agg).Error
 	if tradeErr != nil {
@@ -263,6 +314,7 @@ func (s *AdminService) computeCampaignActuals(merchantID uint, start, end time.T
 	customerErr := s.db.Model(&model.Order{}).
 		Select("COUNT(DISTINCT customer_phone)").
 		Where("merchant_id = ? AND order_type = ? AND "+ValidTradeAmountCondition, merchantID, "store_order").
+		Where(attribution, attributionArgs...).
 		Where("paid_at >= ? AND paid_at < ?", start, periodEndExclusive).
 		Where("customer_phone <> ''").
 		Where("customer_phone NOT IN (?)", s.db.Model(&model.Order{}).
@@ -397,10 +449,10 @@ func (s *AdminService) UpdateAISuggestionExecution(id uint, req dto.UpdateAISugg
 // the totals over the returned scope, so the P3 dashboard can show the
 // manual numbers next to link clicks without recomputing them.
 type GroupBuyManualRedemptionList struct {
-	Rows                []model.GroupBuyManualRedemption `json:"rows"`
-	TotalCount          int64                           `json:"total_count"`
-	TotalAmountCents    int64                           `json:"total_amount_cents"`
-	SourceNote          string                          `json:"source_note"`
+	Rows             []model.GroupBuyManualRedemption `json:"rows"`
+	TotalCount       int64                            `json:"total_count"`
+	TotalAmountCents int64                            `json:"total_amount_cents"`
+	SourceNote       string                           `json:"source_note"`
 }
 
 // CreateGroupBuyManualRedemption records one manual redemption entry: after

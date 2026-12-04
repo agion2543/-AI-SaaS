@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"go-web-gin-health/internal/dto"
 	"go-web-gin-health/internal/model"
 	"gorm.io/gorm"
 )
@@ -230,5 +231,58 @@ func TestPauseMerchantSubscriptionRollsBackWhenAuditWriteFails(t *testing.T) {
 	}
 	if stored.SubscriptionStatus != "active" || stored.SubscriptionPauseReason != "" || stored.SubscriptionPausedAt != nil || stored.SubscriptionExpireAt == nil || !stored.SubscriptionExpireAt.Equal(expiry) {
 		t.Fatalf("failed audit write left a partial pause: %+v", stored)
+	}
+}
+
+func TestPausedSubscriptionCannotBeClearedByCardOrRenewalPayment(t *testing.T) {
+	db := newOrderBoundaryTestDB(t)
+	if err := db.AutoMigrate(&model.CardCode{}); err != nil {
+		t.Fatal(err)
+	}
+	expiry := time.Now().Add(48 * time.Hour)
+	merchant := createPauseTestMerchant(t, db, "paused", expiry, "平台暂停")
+	pausedAt := time.Now().Add(-time.Hour)
+	if err := db.Model(&model.Merchant{}).Where("id = ?", merchant.ID).Update("subscription_paused_at", pausedAt).Error; err != nil {
+		t.Fatal(err)
+	}
+	pkg := &model.MembershipPackage{Name: "合成暂停卡密套餐", Code: "paused-card", DurationDays: 30, Price: 1000, Status: "published"}
+	if err := db.Create(pkg).Error; err != nil {
+		t.Fatal(err)
+	}
+	card := &model.CardCode{Code: "PAUSED-CARD-1", PackageID: pkg.ID, Status: "unused"}
+	if err := db.Create(card).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := NewMerchantService(nil, db).RedeemSubscriptionCard(0, merchant.ID, dto.MerchantRedeemCardRequest{Code: card.Code}); err == nil {
+		t.Fatal("paused merchant redeemed a card and cleared the platform pause")
+	}
+	var storedCard model.CardCode
+	if err := db.First(&storedCard, card.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if storedCard.Status != "unused" {
+		t.Fatalf("rejected paused redemption consumed card: %+v", storedCard)
+	}
+
+	plan := &model.MerchantPlan{Name: "原月付", PriceCents: 19900, DurationDays: 30}
+	if err := db.Create(plan).Error; err != nil {
+		t.Fatal(err)
+	}
+	order, err := NewMerchantService(nil, db).CreateSubscriptionOrder(0, merchant.ID, dto.CreateMerchantSubscriptionOrderRequest{PlanID: plan.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewOrderService(db).ConfirmMerchantSubscriptionPayment(order.ID, "synthetic renewal"); err != nil {
+		t.Fatal(err)
+	}
+	var stored model.Merchant
+	if err := db.First(&stored, merchant.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored.SubscriptionStatus != "paused" || stored.SubscriptionPauseReason != "平台暂停" || stored.SubscriptionPausedAt == nil {
+		t.Fatalf("renewal payment cleared platform pause: %+v", stored)
+	}
+	if stored.SubscriptionExpireAt == nil || !stored.SubscriptionExpireAt.After(expiry) {
+		t.Fatalf("renewal payment did not extend expiry: before=%v after=%v", expiry, stored.SubscriptionExpireAt)
 	}
 }

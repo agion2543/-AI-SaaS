@@ -358,7 +358,8 @@ func invokePlatformQRHandlerWithRequest(t *testing.T, handler gin.HandlerFunc, m
 		ctx.Request.Header.Set("Content-Type", contentType)
 	}
 	ctx.Set("user_id", ownerID)
-	ctx.Set("role", "admin")
+	// Platform payment config (incl. QR staging) is super-admin only.
+	ctx.Set("role", "super_admin")
 	handler(ctx)
 	return response
 }

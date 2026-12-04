@@ -49,8 +49,8 @@ func serializeAdminOrder(order *model.Order, includeContact bool) gin.H {
 		// 状态与到期日，不补联系方式（隐私测试要求联系方式不外泄）。
 		row["merchant"] = gin.H{
 			"id": order.Merchant.ID, "name": order.Merchant.Name,
-			"subscription_status":    order.Merchant.SubscriptionStatus,
-			"subscription_expire_at": order.Merchant.SubscriptionExpireAt,
+			"subscription_status":     order.Merchant.SubscriptionStatus,
+			"subscription_expire_at":  order.Merchant.SubscriptionExpireAt,
 			"subscription_expired_at": order.Merchant.SubscriptionExpiredAt,
 		}
 	} else {
@@ -122,7 +122,7 @@ func serializeAdminRefunds(records []model.RefundRecord) []gin.H {
 			"reason": record.Reason, "operator_role": record.OperatorRole,
 			"status": record.Status, "created_at": record.CreatedAt,
 			"manual_record": merchantRefundIsManualRecord(record.RawPayload),
-			"order": serializeAdminOrderFinanceSummary(record.Order),
+			"order":         serializeAdminOrderFinanceSummary(record.Order),
 		})
 	}
 	return rows
@@ -138,7 +138,7 @@ func (ctl *OrderController) ExportAdminOrders(c *gin.Context) {
 		utils.Error(c, http.StatusInternalServerError, "failed to load platform orders")
 		return
 	}
-	filters, ok := parseAdminOrderExportFilters(c)
+	filters, ok := parseAdminOrderExportFilters(c, includeContact)
 	if !ok {
 		utils.Error(c, http.StatusBadRequest, "invalid order export filters")
 		return
@@ -153,7 +153,7 @@ func (ctl *OrderController) ExportAdminOrders(c *gin.Context) {
 	if truncated {
 		matched = matched[:adminOrderExportLimit]
 	}
-	if !recordAdminCustomerOrderExport(c, ctl.audit, "platform_orders") {
+	if !recordAdminCustomerOrderExport(c, ctl.audit, "platform_orders", 0, 0) {
 		return
 	}
 	c.Header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
@@ -222,14 +222,18 @@ type adminOrderExportFilters struct {
 	Exception         string
 	MerchantIDs       map[uint]struct{}
 	RestrictMerchants bool
+	// IncludeContact gates phone substring matching, same oracle rule
+	// as users/customers.
+	IncludeContact bool
 }
 
-func parseAdminOrderExportFilters(c *gin.Context) (adminOrderExportFilters, bool) {
+func parseAdminOrderExportFilters(c *gin.Context, includeContact bool) (adminOrderExportFilters, bool) {
 	filters := adminOrderExportFilters{
 		DateFrom: c.Query("date_from"), DateTo: c.Query("date_to"),
 		Keyword:   strings.ToLower(strings.TrimSpace(c.Query("keyword"))),
 		OrderType: strings.TrimSpace(c.Query("order_type")), Status: strings.TrimSpace(c.Query("status")),
-		Exception: strings.TrimSpace(c.Query("exception")),
+		Exception:      strings.TrimSpace(c.Query("exception")),
+		IncludeContact: includeContact,
 	}
 	for _, date := range []string{filters.DateFrom, filters.DateTo} {
 		if date != "" {
@@ -274,11 +278,14 @@ func adminOrderMatchesExportFilters(order model.Order, filters adminOrderExportF
 		}
 	}
 	if filters.Keyword != "" {
-		values := []string{order.OrderNo, order.CustomerPhone}
+		values := []string{order.OrderNo}
+		if filters.IncludeContact {
+			values = append(values, order.CustomerPhone)
+		}
 		if order.Merchant != nil {
 			values = append(values, order.Merchant.Name)
 		}
-		if order.User != nil {
+		if filters.IncludeContact && order.User != nil {
 			values = append(values, order.User.Phone)
 		}
 		if order.OrderType == "merchant_subscription" {

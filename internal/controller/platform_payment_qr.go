@@ -343,6 +343,24 @@ func (ctl *AdminController) SaveConfigs(c *gin.Context) {
 		utils.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
+	isSuperAdmin := c.GetString("role") == "super_admin"
+	if !isSuperAdmin {
+		// system_admin keeps ordinary site config only. A staged
+		// platform收款码 upload is a platform payment change: reject.
+		// Payment fields in the body are ignored by the ordinary save
+		// (existing values preserved), so the shared config form can
+		// still save site_name/filing_info/notice.
+		if req.PlatformAlipayQRUploadID != "" || req.PlatformWechatQRUploadID != "" {
+			utils.Error(c, http.StatusForbidden, "permission denied")
+			return
+		}
+		if err := ctl.admin.SaveOrdinarySystemConfig(req.SaveSystemConfigRequest, service.AuditActorFromContext(c)); err != nil {
+			utils.Error(c, http.StatusBadRequest, err.Error())
+			return
+		}
+		utils.Success(c, gin.H{"saved": true})
+		return
+	}
 	refs, err := ctl.platformQR.ReserveUploads(c.GetUint("user_id"), map[string]string{
 		"alipay": req.PlatformAlipayQRUploadID,
 		"wechat": req.PlatformWechatQRUploadID,

@@ -676,7 +676,13 @@ func (ctl *MerchantController) AdminPaymentConfig(c *gin.Context) {
 		utils.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	utils.Success(c, gin.H{"config": config})
+	// Sensitive read: audit (fail closed) even though the DTO masks
+	// account/contact, because QR/account-name review data is exposed.
+	if ctl.audit == nil || ctl.audit.RecordSensitiveRead(c, "admin_merchant_payment_config_view", "merchant_payment_config", config.ID, merchantID, "平台查看商家收款配置（账号与联系方式已脱敏）") != nil {
+		utils.Error(c, http.StatusInternalServerError, "failed to record sensitive access audit")
+		return
+	}
+	utils.Success(c, gin.H{"config": serializeAdminMerchantPaymentConfig(config)})
 }
 
 func (ctl *MerchantController) ReviewPaymentConfig(c *gin.Context) {
@@ -696,7 +702,7 @@ func (ctl *MerchantController) ReviewPaymentConfig(c *gin.Context) {
 		utils.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	utils.Success(c, gin.H{"config": config, "reviewed": true})
+	utils.Success(c, gin.H{"config": serializeAdminMerchantPaymentConfig(config), "reviewed": true})
 }
 
 func (ctl *MerchantController) Stores(c *gin.Context) {

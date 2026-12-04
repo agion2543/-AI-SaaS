@@ -28,12 +28,17 @@ type PermissionInfo struct {
 	Description string `json:"description"`
 }
 
+// permissionCatalog lists only permissions assignable to ordinary admin
+// roles. PermissionPlatformFinance is deliberately absent: platform
+// cost-centre routes are super-admin gated, so the key must neither be
+// offered in the role UI nor accepted by NormalizePermissions. It remains
+// a known code for ParsePermissions / route mapping so a future role
+// split can reuse it without re-mapping routes.
 var permissionCatalog = []PermissionInfo{
 	{Code: PermissionReadOnly, Name: "只读查询", Description: "查看经营概览、商家、顾客、团购入口及运营资料，不执行修改操作。"},
 	{Code: PermissionOperations, Name: "运营管理", Description: "处理商家、顾客、门店、线索及团购审核等日常运营动作。"},
 	{Code: PermissionFinance, Name: "财务管理", Description: "查看和处理套餐、订阅、订单、支付、退款、结算及卡密。"},
-	{Code: PermissionPlatformFinance, Name: "平台财务（成本中心）", Description: "查看和登记平台成本、时间成本、收入台账与保本测算；仅超管持有，预留未来角色拆分，不作商家端展示。"},
-	{Code: PermissionSystem, Name: "系统管理", Description: "查看审计与安全信息，维护站点配置和 AI 策略；管理员账号与角色仍仅限超管。"},
+	{Code: PermissionSystem, Name: "系统管理", Description: "查看审计与安全信息，维护普通站点配置和 AI 策略；平台收款配置、管理员账号与角色仍仅限超管。"},
 	{Code: PermissionViewCustomerContact, Name: "查看完整客户联系方式", Description: "按需查看客户与订单中的完整手机号、邮箱等联系方式；查看行为会写入审计。"},
 	{Code: PermissionExportCustomerOrder, Name: "导出客户/订单数据", Description: "下载客户档案或订单数据；导出行为会写入审计，完整联系方式仍需单独授权。"},
 }
@@ -44,11 +49,19 @@ func PermissionCatalog() []PermissionInfo {
 	return result
 }
 
+// NormalizePermissions validates permissions being assigned to an ordinary
+// admin role (its only callers are ordinary role create/update; the
+// super-admin role cannot be created or edited through them). The
+// platform_finance key is therefore rejected here even though it is a
+// known code: it must not be assignable to ordinary roles.
 func NormalizePermissions(values []string) (string, error) {
 	seen := make(map[string]struct{}, len(values))
 	for _, value := range values {
 		code := strings.TrimSpace(value)
-		if !isKnownPermission(code) {
+		if code == PermissionPlatformFinance {
+			return "", errors.New("平台财务权限仅限超管，不能分配给普通角色")
+		}
+		if !isAssignablePermission(code) {
 			return "", errors.New("包含无效的管理员权限")
 		}
 		seen[code] = struct{}{}
@@ -175,9 +188,15 @@ func buildAdminRouteAccess() map[string]RouteAccess {
 		"PUT /admin/merchants/:id/stores/:store_id",
 		"DELETE /admin/merchants/:id/stores/:store_id",
 		"PUT /admin/merchants/:id/leads/:lead_id",
+		"PUT /admin/group-buy-links/:id/review",
+	)
+
+	// Changing an arbitrary user's phone (account takeover surface) or
+	// status is super-admin only; operations keeps read access to the
+	// user directory but must not mutate identity/status.
+	setSuper(
 		"PUT /admin/users/:id/status",
 		"PUT /admin/users/:id/phone",
-		"PUT /admin/group-buy-links/:id/review",
 	)
 
 	set(PermissionFinance,
@@ -196,7 +215,6 @@ func buildAdminRouteAccess() map[string]RouteAccess {
 		"GET /admin/merchants/:id/settlements",
 		"POST /admin/merchants/:id/settlements",
 		"PUT /admin/settlements/:id/paid",
-		"GET /admin/settlements/:id/export",
 		"POST /admin/users/:id/member",
 		"GET /admin/packages",
 		"POST /admin/packages",
@@ -217,6 +235,9 @@ func buildAdminRouteAccess() map[string]RouteAccess {
 	)
 	setAnyAndAll([]string{PermissionFinance}, []string{PermissionExportCustomerOrder},
 		"GET /admin/orders/export",
+		// Settlement export downloads order-level data, so it needs the
+		// export permission on top of finance (handler also audits).
+		"GET /admin/settlements/:id/export",
 	)
 
 	// M2 refund review is super-admin only: an ordinary admin holding the
@@ -237,13 +258,16 @@ func buildAdminRouteAccess() map[string]RouteAccess {
 		"GET /admin/ai-config/status",
 		"POST /admin/ai-config/policy",
 		"GET /admin/ai-usage/overview",
-		"POST /admin/payment-qrcode/upload",
+		// Ordinary site config stays with system_admin; the handler
+		// filters/preserves platform payment keys for non-super admins.
 		"GET /admin/configs",
 		"POST /admin/configs",
 		"GET /admin/maintenance-notice",
 		"PUT /admin/maintenance-notice",
 	)
 	setSuper(
+		// Platform收款码 staging is part of platform payment config.
+		"POST /admin/payment-qrcode/upload",
 		"GET /admin/access/permissions",
 		"GET /admin/access/roles",
 		"POST /admin/access/roles",
@@ -322,11 +346,17 @@ func ResolveAdminRoute(method, fullPath string) (RouteAccess, bool) {
 	return access, ok
 }
 
-func isKnownPermission(code string) bool {
+func isAssignablePermission(code string) bool {
 	for _, permission := range permissionCatalog {
 		if permission.Code == code {
 			return true
 		}
 	}
 	return false
+}
+
+// isKnownPermission also recognizes the non-assignable platform_finance
+// key so stored values and route AllPermissions checks keep parsing it.
+func isKnownPermission(code string) bool {
+	return code == PermissionPlatformFinance || isAssignablePermission(code)
 }

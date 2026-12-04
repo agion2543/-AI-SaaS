@@ -1,0 +1,8 @@
+[Unit]
+Description=Shangqing trial encrypted database backup
+After=network.target mysql.service
+Requires=mysql.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ai-saas/scripts/shangqing-backup.sh

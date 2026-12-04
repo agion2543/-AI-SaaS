@@ -126,7 +126,7 @@
 <span>实际：{{ row.actual_orders }} 单 / {{ formatCents(row.actual_amount_cents) }} / 新客 {{ row.actual_new_customers }} 人</span>
 </div>
 <p v-if="row.conclusion">{{ row.conclusion }}</p>
-<small>实际值由系统按统一交易口径统计并保存，生成后不再重算。</small>
+<small>实际值只统计可归因到该活动的已支付订单（优惠活动按订单活动标记，分享裂变按分享码或所用奖励券归属），无归因标记的订单不计入；生成后不再重算。</small>
 </article>
 </div>
 

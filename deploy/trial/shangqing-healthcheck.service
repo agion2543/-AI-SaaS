@@ -1,0 +1,7 @@
+[Unit]
+Description=Shangqing trial health check
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ai-saas/scripts/shangqing-healthcheck.sh

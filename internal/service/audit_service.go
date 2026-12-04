@@ -281,25 +281,48 @@ func (s *AuditService) List(filter AuditListFilter, page, pageSize int) ([]model
 	return logs, total, nil
 }
 
+// MarkReviewed marks a pending audit log reviewed. The reviewer is an
+// admin (route is system_admin/super-admin), so self-review is prohibited
+// when the log's actor is the same admin account (admin/super_admin
+// actor types share the admin_users id space; merchant/user actor ids
+// are a different space and do not collide). Already-reviewed logs keep
+// their first reviewer (idempotent repeat).
 func (s *AuditService) MarkReviewed(id uint, reviewerID uint, _ string) (*model.AuditLog, error) {
+	if reviewerID == 0 {
+		return nil, errors.New("audit reviewer is required")
+	}
 	var log model.AuditLog
 	if err := s.db.First(&log, id).Error; err != nil {
 		return nil, err
 	}
+	if log.ReviewStatus == "pending" && isAuditSelfReview(log, reviewerID) {
+		return nil, errors.New("不能复核自己产生的审计记录")
+	}
 	now := time.Now()
-	if err := s.db.Model(&model.AuditLog{}).
+	result := s.db.Model(&model.AuditLog{}).
 		Where("id = ? AND review_status = ?", id, "pending").
+		Where("NOT (actor_id = ? AND actor_type IN ?)", reviewerID, []string{"admin", "super_admin"}).
 		UpdateColumns(map[string]interface{}{
 			"review_status": "reviewed",
 			"reviewed_by":   reviewerID,
 			"reviewed_at":   now,
-		}).Error; err != nil {
-		return nil, err
+		})
+	if result.Error != nil {
+		return nil, result.Error
 	}
 	if err := s.db.First(&log, id).Error; err != nil {
 		return nil, err
 	}
+	if result.RowsAffected == 0 && log.ReviewStatus == "pending" {
+		// Lost a race with the self-review guard above.
+		return nil, errors.New("不能复核自己产生的审计记录")
+	}
 	return &log, nil
+}
+
+func isAuditSelfReview(log model.AuditLog, reviewerID uint) bool {
+	return reviewerID != 0 && log.ActorID == reviewerID &&
+		(log.ActorType == "admin" || log.ActorType == "super_admin")
 }
 
 func (s *AuditService) actorName(actorID uint, actorType string) string {

@@ -985,7 +985,9 @@ func (s *OrderService) HandlePaymentCallback(req dto.PaymentCallbackRequest) (*m
 			merchant.SubscriptionPlanID = order.MerchantPlanID
 			merchant.SubscriptionExpireAt = &expire
 			merchant.SubscriptionPlan = subscriptionTerms.Name
-			merchant.SubscriptionStatus = "active"
+			if merchant.SubscriptionStatus != "paused" {
+				merchant.SubscriptionStatus = "active"
+			}
 			merchant.SubscriptionExpiredAt = &expire
 			if err := tx.Save(&merchant).Error; err != nil {
 				return err
@@ -1100,10 +1102,15 @@ func (s *OrderService) ConfirmMerchantSubscriptionPayment(orderID uint, remark s
 
 		merchant.SubscriptionPlanID = order.MerchantPlanID
 		merchant.SubscriptionPlan = terms.Name
-		merchant.SubscriptionStatus = "active"
+		if merchant.SubscriptionStatus != "paused" {
+			merchant.SubscriptionStatus = "active"
+		}
 		merchant.SubscriptionExpireAt = &expire
 		merchant.SubscriptionExpiredAt = &expire
 		merchant.SubscriptionNote = "平台确认订阅款到账后开通"
+		if merchant.SubscriptionStatus == "paused" {
+			merchant.SubscriptionNote = "平台确认订阅款到账并延长到期日；平台暂停未解除"
+		}
 		if err := tx.Save(&merchant).Error; err != nil {
 			return err
 		}

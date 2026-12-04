@@ -7,15 +7,18 @@ import "testing"
 // super-admin gated today; the key is recorded on each route so a future
 // role split can replace the gate without re-mapping routes.
 func TestPlatformFinanceRoutesCarryDistinctPermissionKey(t *testing.T) {
-	found := false
+	// Not assignable to ordinary roles: absent from the catalog (role UI)
+	// and rejected by NormalizePermissions, while still a known code.
 	for _, info := range PermissionCatalog() {
 		if info.Code == PermissionPlatformFinance {
-			found = true
-			break
+			t.Fatalf("platform_finance must not be in the assignable permission catalog")
 		}
 	}
-	if !found {
-		t.Fatalf("platform_finance is missing from the permission catalog")
+	if _, err := NormalizePermissions([]string{PermissionPlatformFinance}); err == nil {
+		t.Fatal("platform_finance must not be assignable to ordinary roles")
+	}
+	if got := ParsePermissions(PermissionPlatformFinance); len(got) != 1 || got[0] != PermissionPlatformFinance {
+		t.Fatalf("platform_finance should remain a known code, ParsePermissions=%v", got)
 	}
 	routes := []string{
 		"GET /admin/platform-costs/overview",

@@ -168,7 +168,9 @@ func (s *OrderService) ReviewLegacyMerchantSubscriptionOrder(
 
 		merchant.SubscriptionPlanID = nil
 		merchant.SubscriptionPlan = manualReviewSubscriptionPlanMarker
-		merchant.SubscriptionStatus = "active"
+		if merchant.SubscriptionStatus != "paused" {
+			merchant.SubscriptionStatus = "active"
+		}
 		merchant.SubscriptionExpireAt = &expiry
 		merchant.SubscriptionExpiredAt = &expiry
 		merchant.SubscriptionNote = "管理员声明已核对历史证据并确认外部付款已实际发生；由人工核验流程授予权益，非支付渠道自动确认"

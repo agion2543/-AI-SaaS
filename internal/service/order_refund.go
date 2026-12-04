@@ -165,10 +165,14 @@ func (s *OrderService) processReservedRefund(order *model.Order, req dto.RefundO
 		// M2: an above-threshold refund stops here as a pending-review
 		// reservation. The amount stays reserved (pending_review counts in
 		// the totals above), the provider is not called, and a super-admin
-		// decides through ReviewRefund. At or below the threshold the
-		// existing direct-dispatch path runs unchanged.
+		// decides through ReviewRefund. The threshold applies to the
+		// cumulative refunded total (already successful + reserved + this
+		// amount), so splitting one large refund into below-threshold
+		// pieces still triggers review once the cumulative total crosses
+		// it. Rejected/failed records do not count.
 		threshold := refundReviewThresholdCentsTx(tx)
-		needsReview := amount > threshold
+		cumulative := committed + totals.ReservedAmount + amount
+		needsReview := cumulative > threshold
 		reservationStatus := "processing"
 		if needsReview {
 			reservationStatus = "pending_review"
@@ -199,7 +203,7 @@ func (s *OrderService) processReservedRefund(order *model.Order, req dto.RefundO
 		}
 		locked.RefundStatus = "processing"
 		if needsReview {
-			locked.OperationLogs = s.appendOrderLog(locked.OperationLogs, "refund_pending_review", fmt.Sprintf("退款申请已提交，等待超管复核（金额 %s 元，超过复核阈值 %s 元），退款请求号：%s", formatFen(amount), formatFen(threshold), refundNo))
+			locked.OperationLogs = s.appendOrderLog(locked.OperationLogs, "refund_pending_review", fmt.Sprintf("退款申请已提交，等待超管复核（金额 %s 元，累计退款 %s 元，超过复核阈值 %s 元），退款请求号：%s", formatFen(amount), formatFen(cumulative), formatFen(threshold), refundNo))
 		} else {
 			locked.OperationLogs = s.appendOrderLog(locked.OperationLogs, "refund_processing", fmt.Sprintf("已预占退款额度，等待支付渠道确认：%s 元，退款请求号：%s", formatFen(amount), refundNo))
 		}
@@ -221,6 +225,7 @@ func (s *OrderService) processReservedRefund(order *model.Order, req dto.RefundO
 			event.Input.Detail["refund_no"] = refundNo
 			event.Input.Detail["status"] = reservationStatus
 			event.Input.Detail["threshold_cents"] = threshold
+			event.Input.Detail["cumulative_amount"] = cumulative
 			if needsReview {
 				event.Input.Detail["phase"] = "review_pending"
 			} else {

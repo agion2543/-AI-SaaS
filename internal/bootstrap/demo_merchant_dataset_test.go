@@ -209,14 +209,16 @@ func TestSeedDemoMerchantDatasetIsIdempotent(t *testing.T) {
 		}
 	}
 
-	// Postmortem actuals must match the orders in its 7-day period:
-	// 12 paid orders, 58500 cents, 12 new customers.
+	// Postmortem actuals count only orders attributable to the share
+	// campaign in its 7-day period: the converted order (seq 8) alone,
+	// 4500 cents, 1 new customer. The other paid orders carry no share
+	// attribution and the source order (seq 7) is not its own conversion.
 	var postmortem model.CampaignPostmortem
 	if err := db.Where("merchant_id = ?", merchant.ID).First(&postmortem).Error; err != nil {
 		t.Fatalf("load synthetic demo postmortem: %v", err)
 	}
-	if postmortem.ActualOrders != 12 || postmortem.ActualAmountCents != 58500 || postmortem.ActualNewCustomers != 12 {
-		t.Errorf("postmortem actuals orders=%d amount=%d new=%d, want 12/58500/12",
+	if postmortem.ActualOrders != 1 || postmortem.ActualAmountCents != 4500 || postmortem.ActualNewCustomers != 1 {
+		t.Errorf("postmortem actuals orders=%d amount=%d new=%d, want 1/4500/1",
 			postmortem.ActualOrders, postmortem.ActualAmountCents, postmortem.ActualNewCustomers)
 	}
 	if postmortem.TargetOrders != 15 || postmortem.TargetAmountCents != 80000 {

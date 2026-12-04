@@ -172,10 +172,14 @@ func (s *MerchantGroupBuyService) ResolveAndTrack(code string) (string, error) {
 		}
 		return "", err
 	}
+	// The public redirect is a growth entry: an expired (or paused/free/
+	// inactive) subscription stops it, exactly like the public store page
+	// stops listing the link. No click is recorded for a stopped link.
+	now := time.Now()
 	var activeStoreCount int64
 	if err := s.db.Table("stores").
 		Joins("JOIN merchants ON merchants.id = stores.merchant_id").
-		Where("stores.id = ? AND stores.merchant_id = ? AND stores.status = ? AND merchants.status = ? AND COALESCE(merchants.subscription_status, '') NOT IN ?", link.StoreID, link.MerchantID, "active", "active", []string{"paused", model.MerchantSubscriptionStatusFree}).
+		Where("stores.id = ? AND stores.merchant_id = ? AND stores.status = ? AND merchants.status = ? AND "+merchantGrowthSubscriptionCondition, link.StoreID, link.MerchantID, "active", "active", now, now).
 		Count(&activeStoreCount).Error; err != nil {
 		return "", err
 	}
@@ -190,8 +194,8 @@ func (s *MerchantGroupBuyService) ResolveAndTrack(code string) (string, error) {
 		Where(`id = ? AND enabled = ? AND review_status = ? AND admin_suspended = ?
 			AND EXISTS (SELECT 1 FROM stores JOIN merchants ON merchants.id = stores.merchant_id
 				WHERE stores.id = ? AND stores.merchant_id = ? AND stores.status = ? AND merchants.status = ?
-				AND COALESCE(merchants.subscription_status, '') NOT IN ?)`,
-			link.ID, true, "approved", false, link.StoreID, link.MerchantID, "active", "active", []string{"paused", model.MerchantSubscriptionStatusFree}).
+				AND `+merchantGrowthSubscriptionCondition+`)`,
+			link.ID, true, "approved", false, link.StoreID, link.MerchantID, "active", "active", now, now).
 		Updates(map[string]interface{}{
 			"click_count":     gorm.Expr("click_count + ?", 1),
 			"last_clicked_at": time.Now(),

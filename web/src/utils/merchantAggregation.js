@@ -23,6 +23,42 @@ export const normalizeMerchantFinanceSummary = (summary = {}) => ({
   ...(summary || {})
 })
 
+// Mobile monthly finance contract (MerchantFinanceMonthly in
+// merchant_finance_aggregation.go): amounts are fen, the daily trend rows are
+// { day, orders, revenue } for the last 14 days of the selected month.
+export const emptyMerchantFinanceMonthly = () => ({
+  month: '',
+  month_orders: 0,
+  paid_count: 0,
+  paid_amount: 0,
+  avg_paid_order_amount: 0,
+  refund_amount: 0,
+  completed_count: 0,
+  refunded_order_count: 0,
+  refund_rate_percent: 0,
+  daily: []
+})
+
+export const normalizeMerchantFinanceMonthly = (summary) => {
+  const data = summary && typeof summary === 'object' ? summary : {}
+  return {
+    month: String(data.month || ''),
+    month_orders: Number(data.month_orders || 0),
+    paid_count: Number(data.paid_count || 0),
+    paid_amount: Number(data.paid_amount || 0),
+    avg_paid_order_amount: Number(data.avg_paid_order_amount || 0),
+    refund_amount: Number(data.refund_amount || 0),
+    completed_count: Number(data.completed_count || 0),
+    refunded_order_count: Number(data.refunded_order_count || 0),
+    refund_rate_percent: Number(data.refund_rate_percent || 0),
+    daily: (Array.isArray(data.daily) ? data.daily : []).map((item) => ({
+      day: String(item?.day || ''),
+      orders: Number(item?.orders || 0),
+      revenue: Number(item?.revenue || 0)
+    }))
+  }
+}
+
 export const emptyMerchantPromotionEffect = () => ({
   order_count: 0,
   paid_count: 0,

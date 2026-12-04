@@ -12,7 +12,8 @@ import (
 )
 
 // MerchantFinanceFilter mirrors the merchant finance page filters. Dates are
-// inclusive local calendar dates in YYYY-MM-DD form. Order rows are matched
+// inclusive Asia/Shanghai calendar dates in YYYY-MM-DD form (never the
+// server-local zone, which may be UTC). Order rows are matched
 // by COALESCE(paid_at, updated_at, created_at), exactly as the previous
 // frontend aggregation did; refund rows are matched by refund created_at.
 type MerchantFinanceFilter struct {
@@ -31,14 +32,14 @@ type merchantFinanceRange struct {
 func parseMerchantFinanceRange(filter MerchantFinanceFilter) (merchantFinanceRange, error) {
 	var out merchantFinanceRange
 	if strings.TrimSpace(filter.StartDate) != "" {
-		start, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(filter.StartDate), time.Local)
+		start, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(filter.StartDate), beijingTimeZone)
 		if err != nil {
 			return out, errors.New("invalid start_date")
 		}
 		out.start = &start
 	}
 	if strings.TrimSpace(filter.EndDate) != "" {
-		endDay, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(filter.EndDate), time.Local)
+		endDay, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(filter.EndDate), beijingTimeZone)
 		if err != nil {
 			return out, errors.New("invalid end_date")
 		}
@@ -114,8 +115,10 @@ const merchantFinanceExceptionCondition = `(
 // page. Definitions intentionally match the old page:
 //   - receivable: SUM(total_amount) for filtered store orders;
 //   - paid/trade: paid_at IS NOT NULL AND total_amount > 0;
-//   - refund: SUM(refund_records.amount) for refunds created in range
-//     (store filter uses refund store, falling back to the order store);
+//   - refund: SUM(refund_records.amount) for successful refunds
+//     (status = 'success' only; processing/unknown/pending_review/failed
+//     rows are not money returned yet) created in range (store filter
+//     uses refund store, falling back to the order store);
 //   - net: MAX(paid_amount - refund_amount, 0).
 type MerchantFinanceSummary struct {
 	OrderCount             int64             `json:"order_count"`
@@ -171,7 +174,7 @@ func (s *OrderService) MerchantFinanceSummary(merchantID uint, filter MerchantFi
 	rng, _ := parseMerchantFinanceRange(filter)
 	refundQuery := s.db.Model(&model.RefundRecord{}).
 		Joins("LEFT JOIN orders ON orders.id = refund_records.order_id").
-		Where("refund_records.merchant_id = ?", merchantID)
+		Where("refund_records.merchant_id = ? AND refund_records.status = ?", merchantID, "success")
 	if rng.start != nil {
 		refundQuery = refundQuery.Where("refund_records.created_at >= ?", *rng.start)
 	}
@@ -205,7 +208,7 @@ func (s *OrderService) MerchantFinanceSummary(merchantID uint, filter MerchantFi
 		Definitions: map[string]string{
 			"receivable_amount": "筛选范围内门店订单 total_amount 合计",
 			"paid_amount":       "paid_at 非空且 total_amount 大于 0 的订单 total_amount 合计",
-			"refund_amount":     "筛选范围内创建的退款记录 amount 合计",
+			"refund_amount":     "筛选范围内创建的成功退款（status=success）amount 合计，处理中/待复核/失败退款不计",
 			"net_amount":        "MAX(paid_amount - refund_amount, 0)",
 		},
 	}
@@ -250,6 +253,11 @@ func (s *OrderService) MerchantFinanceOrders(merchantID uint, filter MerchantFin
 	return orders, total, nil
 }
 
+// MerchantRefundsPage is the refund detail list behind the finance page.
+// Unlike the summary aggregate it keeps every status visible (with the
+// status on each row) so the merchant can reconcile processing or
+// pending-review refunds; only the summary counts success rows as money
+// returned.
 func (s *OrderService) MerchantRefundsPage(merchantID uint, filter MerchantFinanceFilter, page, pageSize int) ([]model.RefundRecord, int64, error) {
 	if merchantID == 0 {
 		return nil, 0, errors.New("merchant id is required")
@@ -356,7 +364,10 @@ type MerchantFinanceMonthlyDay struct {
 // MerchantFinanceMonthly mirrors the mobile finance page: order counts by
 // created_at month; paid amount/count and daily trend by paid_at month;
 // refund amount is the refunded_amount recorded on orders created that
-// month. Paid and refund figures may belong to different months.
+// month (refunded_amount only ever increases on a successful refund, so
+// processing/pending-review refunds are excluded). All month boundaries
+// are Asia/Shanghai. Paid and refund figures may belong to different
+// months.
 type MerchantFinanceMonthly struct {
 	Month              string                      `json:"month"`
 	MonthOrders        int64                       `json:"month_orders"`
@@ -374,7 +385,7 @@ func (s *OrderService) MerchantFinanceMonthly(merchantID uint, month string) (*M
 	if merchantID == 0 {
 		return nil, errors.New("merchant id is required")
 	}
-	start, err := time.ParseInLocation("2006-01", strings.TrimSpace(month), time.Local)
+	start, err := time.ParseInLocation("2006-01", strings.TrimSpace(month), beijingTimeZone)
 	if err != nil {
 		return nil, errors.New("invalid month")
 	}
@@ -428,7 +439,7 @@ func (s *OrderService) MerchantFinanceMonthly(merchantID uint, month string) (*M
 		firstDay = 1
 	}
 	for day := firstDay; day <= daysInMonth; day++ {
-		dayStart := time.Date(start.Year(), start.Month(), day, 0, 0, 0, 0, time.Local)
+		dayStart := time.Date(start.Year(), start.Month(), day, 0, 0, 0, 0, beijingTimeZone)
 		dayEnd := dayStart.AddDate(0, 0, 1)
 		var dayRow struct {
 			Orders  int64
@@ -462,24 +473,33 @@ type MerchantPromotionEffects struct {
 }
 
 // MerchantPromotionEffects aggregates promotion-attributed store orders in
-// SQL. Discount is summed over all attributed orders; revenue only counts
-// confirmed-paid orders (paid_at non-null and total_amount > 0), matching
-// the previous frontend calculation.
+// SQL. Only confirmed-paid orders count (paid_at non-null and
+// total_amount > 0, the frozen valid-trade definition): an unpaid order
+// locked a promotion but produced no effect yet. orders.discount_amount
+// mixes the promotion discount with any reward-coupon discount spent on
+// the same order, so the coupon face amount (joined via
+// orders.referral_coupon_id) is subtracted back out — the coupon part is
+// reported by the coupon/share stats and must not be counted twice as
+// promotion effect. For a paid order with total_amount > 0 the coupon was
+// applied in full (a capped coupon would have zeroed the payable), so the
+// subtraction is exact; the per-order floor at 0 only guards legacy rows.
 func (s *OrderService) MerchantPromotionEffects(merchantID uint) (*MerchantPromotionEffects, error) {
 	if merchantID == 0 {
 		return nil, errors.New("merchant id is required")
 	}
 	var effects []MerchantPromotionEffect
 	err := s.db.Model(&model.Order{}).
-		Where("merchant_id = ? AND order_type = ? AND promotion_id IS NOT NULL", merchantID, "store_order").
+		Joins("LEFT JOIN referral_coupons ON referral_coupons.id = orders.referral_coupon_id AND referral_coupons.merchant_id = orders.merchant_id").
+		Where("orders.merchant_id = ? AND orders.order_type = ? AND orders.promotion_id IS NOT NULL", merchantID, "store_order").
+		Where(ValidTradeAmountConditionFor("orders")).
 		Select(`
-			promotion_id AS promotion_id,
+			orders.promotion_id AS promotion_id,
 			COUNT(*) AS order_count,
-			COALESCE(SUM(CASE WHEN paid_at IS NOT NULL AND total_amount > 0 THEN 1 ELSE 0 END), 0) AS paid_count,
-			COALESCE(SUM(discount_amount), 0) AS discount_amount,
-			COALESCE(SUM(CASE WHEN paid_at IS NOT NULL AND total_amount > 0 THEN total_amount ELSE 0 END), 0) AS revenue_amount
+			COUNT(*) AS paid_count,
+			COALESCE(SUM(CASE WHEN orders.discount_amount > COALESCE(referral_coupons.amount, 0) THEN orders.discount_amount - COALESCE(referral_coupons.amount, 0) ELSE 0 END), 0) AS discount_amount,
+			COALESCE(SUM(orders.total_amount), 0) AS revenue_amount
 		`).
-		Group("promotion_id").Order("promotion_id ASC").Scan(&effects).Error
+		Group("orders.promotion_id").Order("orders.promotion_id ASC").Scan(&effects).Error
 	if err != nil {
 		return nil, err
 	}
@@ -490,10 +510,10 @@ func (s *OrderService) MerchantPromotionEffects(merchantID uint) (*MerchantPromo
 		Effects:         effects,
 		PromotionCounts: map[string]int64{"published": 0, "draft": 0, "inactive": 0},
 		Definitions: map[string]string{
-			"order_count":     "关联该活动的门店订单数",
-			"paid_count":      "其中 paid_at 非空且 total_amount 大于 0 的订单数",
-			"discount_amount": "关联订单 discount_amount 合计",
-			"revenue_amount":  "有效支付订单 total_amount 合计",
+			"order_count":     "关联该活动且已支付（paid_at 非空且 total_amount 大于 0）的门店订单数，未支付订单不计",
+			"paid_count":      "同 order_count：活动效果只统计已支付订单",
+			"discount_amount": "已支付关联订单的活动优惠合计（discount_amount 扣除同单使用的奖励券面额，奖励券不在活动效果里重复计）",
+			"revenue_amount":  "已支付关联订单 total_amount 合计",
 		},
 	}
 	for _, effect := range effects {

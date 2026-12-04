@@ -697,16 +697,38 @@ var opsContentScriptTemplates = map[string]OpsContentScript{
 	},
 }
 
-// OpsContentScripts returns a content script for one scenario. It tries the
-// configured AI provider first; when no model is wired (the normal state:
-// NewAIService installs the disabled provider) it returns the template and
-// marks fallback=true, exactly like MerchantAIView's “模板兜底” label.
+// opsContentScriptCall is one in-flight content-script generation that
+// concurrent refreshes for the same merchant+scenario+day join instead of
+// generating (and recording usage) in parallel.
+type opsContentScriptCall struct {
+	done   chan struct{}
+	script OpsContentScript
+	ok     bool
+}
+
+func copyOpsContentScript(script OpsContentScript) OpsContentScript {
+	script.Lines = append([]string(nil), script.Lines...)
+	return script
+}
+
+// OpsContentScripts returns a content script for one scenario. Generation
+// goes through the same AI gate as every other merchant AI entry
+// (checkAIAccess: emergency switch → merchant budget → over-limit policy,
+// then the daily quota); a denied gate, an exhausted quota or no wired
+// model (the normal state: NewAIService installs the disabled provider)
+// returns the template with fallback=true, exactly like MerchantAIView's
+// “模板兜底” label, and records no usage — a page refresh must not write
+// a failed usage row or consume quota when nothing was generated. A
+// successful generation is cached per merchant+scenario+Beijing date, so
+// refreshing the page returns the same script without calling the model
+// or recording usage again; only the first generation of the day records
+// one usage row.
 func (s *MerchantService) OpsContentScripts(ctx context.Context, merchantID uint, scenario string) (*OpsContentScript, error) {
-	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
-		return nil, err
-	}
 	if s == nil || s.db == nil {
 		return nil, errors.New("经营数据暂不可用")
+	}
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return nil, err
 	}
 	if merchantID == 0 {
 		return nil, errors.New("merchant id is required")
@@ -719,29 +741,100 @@ func (s *MerchantService) OpsContentScripts(ctx context.Context, merchantID uint
 	if !ok {
 		return nil, errors.New("内容脚本场景无效")
 	}
-	out := template
+	out := copyOpsContentScript(template)
 	out.GeneratedBy = "template"
 	out.Fallback = true
 	out.Source = EvidenceTemplate
+	if s.ai == nil {
+		return &out, nil
+	}
 
-	// 尝试走模型：系统提示里写死红线（只写商家自己的宣传脚本，不写评价、
-	// 不编销量价格）。未接模型时 Generate 直接返回 ErrAIUnavailable，走模板。
-	if s.ai != nil {
-		start := time.Now()
-		result, err := s.ai.Generate(ctx, AIRequest{
-			SystemPrompt: "你是本地生活商家短视频脚本助手。只写商家自己账号发布的宣传脚本：开头钩子 + 分镜 + 口播文案 + 发布文案。绝不写顾客评价，绝不编造销量、评分与价格，价格与权益一律写占位。",
-			UserPrompt:   "场景：" + template.Title + "。给一家本地餐饮小店写一条 15 秒短视频脚本。",
-		})
-		_ = s.recordAIUsage(merchantID, "ops_content_script", result, err, time.Since(start))
-		if err == nil && result != nil && strings.TrimSpace(result.Content) != "" {
-			out.Lines = []string{strings.TrimSpace(result.Content)}
-			out.Caption = "模型生成，请商家核对价格、权益与时间后再发布。"
-			out.GeneratedBy = "ai"
-			out.Fallback = result.Fallback
-			out.Source = EvidenceModelEstimate
+	cacheKey := fmt.Sprintf("%d|%s|%s", merchantID, scenario, time.Now().In(beijingTimeZone).Format("2006-01-02"))
+	s.opsScriptCacheMu.Lock()
+	if s.opsScriptCache == nil {
+		s.opsScriptCache = map[string]OpsContentScript{}
+	}
+	if s.opsScriptCalls == nil {
+		s.opsScriptCalls = map[string]*opsContentScriptCall{}
+	}
+	if cached, hit := s.opsScriptCache[cacheKey]; hit {
+		s.opsScriptCacheMu.Unlock()
+		script := copyOpsContentScript(cached)
+		return &script, nil
+	}
+	if call, flying := s.opsScriptCalls[cacheKey]; flying {
+		s.opsScriptCacheMu.Unlock()
+		select {
+		case <-call.done:
+			if call.ok {
+				script := copyOpsContentScript(call.script)
+				return &script, nil
+			}
+			return &out, nil
+		case <-ctx.Done():
+			return &out, nil
 		}
 	}
-	return &out, nil
+	call := &opsContentScriptCall{done: make(chan struct{})}
+	s.opsScriptCalls[cacheKey] = call
+	s.opsScriptCacheMu.Unlock()
+
+	script, generated := s.generateOpsContentScript(ctx, merchantID, template, out)
+
+	s.opsScriptCacheMu.Lock()
+	if generated {
+		s.opsScriptCache[cacheKey] = copyOpsContentScript(script)
+		// Drop other days' entries so the cache cannot grow unbounded.
+		for key := range s.opsScriptCache {
+			if key != cacheKey && !strings.HasSuffix(key, cacheKey[len(cacheKey)-10:]) {
+				delete(s.opsScriptCache, key)
+			}
+		}
+		call.script = copyOpsContentScript(script)
+		call.ok = true
+	}
+	delete(s.opsScriptCalls, cacheKey)
+	close(call.done)
+	s.opsScriptCacheMu.Unlock()
+
+	result := copyOpsContentScript(script)
+	return &result, nil
+}
+
+// generateOpsContentScript runs one gated generation attempt. It returns
+// the template (generated=false) whenever the gate, quota or provider
+// does not produce model content; usage is recorded exactly once for a
+// real provider attempt, and never for a gate/quota denial or for
+// ErrAIUnavailable (no model wired — nothing was consumed).
+func (s *MerchantService) generateOpsContentScript(ctx context.Context, merchantID uint, template, out OpsContentScript) (OpsContentScript, bool) {
+	decision, err := s.checkAIAccess(merchantID, "ops_content_script")
+	if err != nil || !decision.Allowed {
+		return out, false
+	}
+	if _, err := s.ensureAIQuota(merchantID); err != nil {
+		return out, false
+	}
+	// 尝试走模型：系统提示里写死红线（只写商家自己的宣传脚本，不写评价、
+	// 不编销量价格）。预算降级时必须用门禁给出的降级模型。
+	start := time.Now()
+	result, err := s.ai.Generate(ctx, AIRequest{
+		Model:        decision.DowngradeModel,
+		SystemPrompt: "你是本地生活商家短视频脚本助手。只写商家自己账号发布的宣传脚本：开头钩子 + 分镜 + 口播文案 + 发布文案。绝不写顾客评价，绝不编造销量、评分与价格，价格与权益一律写占位。",
+		UserPrompt:   "场景：" + template.Title + "。给一家本地餐饮小店写一条 15 秒短视频脚本。",
+	})
+	if errors.Is(err, ErrAIUnavailable) {
+		return out, false
+	}
+	_ = s.recordAIUsage(merchantID, "ops_content_script", result, err, time.Since(start))
+	if err != nil || result == nil || strings.TrimSpace(result.Content) == "" {
+		return out, false
+	}
+	out.Lines = []string{strings.TrimSpace(result.Content)}
+	out.Caption = "模型生成，请商家核对价格、权益与时间后再发布。"
+	out.GeneratedBy = "ai"
+	out.Fallback = result.Fallback
+	out.Source = EvidenceModelEstimate
+	return out, true
 }
 
 // --- 建议执行闭环：从数据自动生成建议 ---

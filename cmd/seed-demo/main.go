@@ -50,7 +50,7 @@ func run() error {
 	if !cfg.DevPasswordResetEnabled {
 		return fmt.Errorf("refuses to run: APP_ENV must be explicitly \"development\" (demo data must never be seeded into a non-development database)")
 	}
-	db, err := gorm.Open(mysql.Open(cfg.MySQLDSN), &gorm.Config{})
+	db, err := gorm.Open(mysql.Open(cfg.MySQLDSN), bootstrap.SafeGORMConfig())
 	if err != nil {
 		return fmt.Errorf("open MySQL database: %w", err)
 	}

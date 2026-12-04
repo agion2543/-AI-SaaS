@@ -1,448 +1,398 @@
 <template>
   <div class="merchant-coupons">
-    <!-- 顶部导航 -->
     <van-nav-bar
-      title="优惠券管理"
+      title="奖励券"
       left-arrow
       fixed
       placeholder
       @click-left="router.back()"
-    >
-      <template #right>
-        <van-button v-if="canWrite" size="small" type="primary" @click="showAddCoupon">创建优惠券</van-button>
-      </template>
-    </van-nav-bar>
+    />
 
-    <!-- 优惠券列表 -->
-    <van-tabs v-model:active="activeTab" sticky @change="onTabChange">
-      <van-tab title="全部" name="all" />
-      <van-tab title="生效中" name="active" />
-      <van-tab title="未开始" name="pending" />
-      <van-tab title="已失效" name="expired" />
+    <van-notice-bar
+      v-if="subscriptionState === 'expired'"
+      color="#8a5b13"
+      background="#fff7e8"
+      left-icon="info-o"
+    >
+      订阅已到期，当前只读查看奖励券；手动核销与作废需续费后恢复。
+    </van-notice-bar>
+
+    <section class="stats-grid" aria-label="奖励券统计">
+      <div v-for="item in statCards" :key="item.key" class="stat-card">
+        <strong>{{ item.value }}</strong>
+        <span>{{ item.label }}</span>
+      </div>
+    </section>
+
+    <van-search
+      v-model="phone"
+      shape="round"
+      inputmode="tel"
+      maxlength="11"
+      placeholder="输入顾客手机号查询奖励券"
+      @search="reload"
+      @clear="reload"
+    />
+
+    <van-tabs v-model:active="activeStatus" sticky @change="reload">
+      <van-tab
+        v-for="tab in merchantCouponStatusTabs"
+        :key="tab.value || 'all'"
+        :title="tab.label"
+        :name="tab.value"
+      />
     </van-tabs>
+
+    <p class="list-meta">共 {{ total }} 张奖励券</p>
 
     <van-list
       v-model:loading="loading"
+      v-model:error="loadError"
       :finished="finished"
       finished-text="没有更多了"
+      error-text="加载失败，点击重试"
       @load="loadCoupons"
     >
-      <div v-if="coupons.length === 0 && !loading" class="empty-coupons">
-        <van-empty description="暂无优惠券">
-          <van-button v-if="canWrite" type="primary" size="small" @click="showAddCoupon">创建优惠券</van-button>
-        </van-empty>
+      <div v-if="coupons.length === 0 && !loading && (finished || loadError)" class="empty-coupons">
+        <van-empty :description="emptyDescription" />
       </div>
 
-      <div v-for="coupon in coupons" :key="coupon.id" class="coupon-item">
-        <van-card class="coupon-card">
-          <template #title>
-            <div class="coupon-header">
-              <div class="coupon-value">
-                <span class="currency">¥</span>
-                <span class="amount">{{ couponAmountYuan(coupon) }}</span>
-                <span class="desc">优惠券</span>
-              </div>
-              <div class="coupon-status">
-                <van-tag :type="getStatusType(coupon)">
-                  {{ getStatusText(coupon) }}
-                </van-tag>
-              </div>
-            </div>
-          </template>
-          <template #desc>
-            <div class="coupon-info">
-              <div class="coupon-name">{{ coupon.name || '满减优惠券' }}</div>
-              <div class="coupon-condition">满{{ couponThresholdYuan(coupon) }}元可用</div>
-              <div class="coupon-time">
-                {{ formatTime(coupon.start_time) }} - {{ formatTime(coupon.end_time) }}
-              </div>
-            </div>
-          </template>
-          <template #footer>
-            <div class="coupon-stats">
-              <span>已使用: {{ coupon.used_count || 0 }}</span>
-              <span>剩余: {{ coupon.stock - (coupon.used_count || 0) }}</span>
-            </div>
-            <div class="coupon-actions">
-              <van-button
-                v-if="canWrite && coupon.status === 'active'"
-                size="mini"
-                plain
-                type="danger"
-                @click="disableCoupon(coupon)"
-              >
-                禁用
-              </van-button>
-              <van-button
-                v-if="canWrite && coupon.status === 'disabled'"
-                size="mini"
-                plain
-                type="success"
-                @click="enableCoupon(coupon)"
-              >
-                启用
-              </van-button>
-              <van-button v-if="canWrite" size="mini" plain @click="editCoupon(coupon)">
-                编辑
-              </van-button>
-            </div>
-          </template>
-        </van-card>
-      </div>
-    </van-list>
-
-    <!-- 创建/编辑优惠券弹窗 -->
-    <van-popup
-      v-model:show="showCouponPopup"
-      position="bottom"
-      round
-      style="max-height: 90%;"
-    >
-      <div class="coupon-form">
-        <div class="form-header">
-          <span>{{ isEditing ? '编辑优惠券' : '创建优惠券' }}</span>
-          <van-icon name="cross" @click="showCouponPopup = false" />
+      <article v-for="coupon in coupons" :key="coupon.id" class="coupon-item">
+        <div class="coupon-head">
+          <div class="coupon-value">
+            <span class="currency">¥</span>
+            <span class="amount">{{ couponAmountYuan(coupon) }}</span>
+            <span class="threshold">{{ thresholdText(coupon) }}</span>
+          </div>
+          <van-tag :type="merchantCouponStatusType(coupon.status)">
+            {{ merchantCouponStatusLabel(coupon.status) }}
+          </van-tag>
         </div>
 
-        <van-form @submit="saveCoupon">
-          <van-cell-group inset>
-            <van-field
-              v-model="couponForm.name"
-              label="优惠券名称"
-              placeholder="如: 新用户专享"
-            />
-            <van-field
-              v-model="couponForm.value"
-              type="number"
-              label="优惠金额"
-              placeholder="请输入优惠金额"
-              :rules="[{ required: true, message: '请输入优惠金额' }]"
-            />
-            <van-field
-              v-model="couponForm.min_amount"
-              type="number"
-              label="使用门槛"
-              placeholder="满多少元可用"
-              :rules="[{ required: true, message: '请输入使用门槛' }]"
-            />
-            <van-field
-              v-model="couponForm.stock"
-              type="number"
-              label="发放数量"
-              placeholder="请输入发放数量"
-              :rules="[{ required: true, message: '请输入发放数量' }]"
-            />
-            <van-field
-              v-model="couponForm.start_time"
-              is-link
-              readonly
-              label="开始时间"
-              placeholder="请选择开始时间"
-              @click="showStartPicker = true"
-            />
-            <van-field
-              v-model="couponForm.end_time"
-              is-link
-              readonly
-              label="结束时间"
-              placeholder="请选择结束时间"
-              @click="showEndPicker = true"
-            />
-          </van-cell-group>
-
-          <div class="form-actions">
-            <van-button block type="primary" native-type="submit">
-              保存
-            </van-button>
+        <h2 class="coupon-title">{{ coupon.title || '奖励券' }}</h2>
+        <dl class="coupon-lines">
+          <div><dt>归属手机号</dt><dd>{{ coupon.owner_phone || '-' }}</dd></div>
+          <div><dt>券码</dt><dd>{{ coupon.coupon_no || '-' }}</dd></div>
+          <div><dt>门店</dt><dd>{{ coupon.store?.name || '-' }}</dd></div>
+          <div><dt>来源</dt><dd>{{ merchantCouponOwnerTypeLabel(coupon.owner_type) }}</dd></div>
+          <div v-if="coupon.source_order?.order_no">
+            <dt>来源订单</dt><dd>{{ coupon.source_order.order_no }}</dd>
           </div>
-        </van-form>
-      </div>
-    </van-popup>
+          <div><dt>有效期</dt><dd>{{ formatTime(coupon.valid_from) }} 至 {{ formatTime(coupon.valid_to) }}</dd></div>
+          <div v-if="coupon.used_at"><dt>核销时间</dt><dd>{{ formatTime(coupon.used_at) }}</dd></div>
+          <div v-if="coupon.remark"><dt>备注</dt><dd>{{ coupon.remark }}</dd></div>
+        </dl>
 
-    <!-- 日期选择 -->
-    <van-popup v-model:show="showStartPicker" position="bottom">
-      <van-date-picker
-        v-model="startDate"
-        title="选择开始时间"
-        @confirm="onStartConfirm"
-        @cancel="showStartPicker = false"
-      />
-    </van-popup>
-
-    <van-popup v-model:show="showEndPicker" position="bottom">
-      <van-date-picker
-        v-model="endDate"
-        title="选择结束时间"
-        @confirm="onEndConfirm"
-        @cancel="showEndPicker = false"
-      />
-    </van-popup>
+        <div v-if="canActOnMerchantCoupon(coupon, canWrite)" class="coupon-actions">
+          <van-button
+            size="small"
+            type="success"
+            :loading="actingId === coupon.id"
+            :disabled="actingId !== null"
+            @click="redeemCoupon(coupon)"
+          >
+            手动核销
+          </van-button>
+          <van-button
+            size="small"
+            plain
+            type="danger"
+            :loading="actingId === coupon.id"
+            :disabled="actingId !== null"
+            @click="voidCoupon(coupon)"
+          >
+            作废
+          </van-button>
+        </div>
+        <p v-else-if="subscriptionState === 'expired' && coupon.status === 'unused'" class="readonly-note">
+          只读查看，续费后可核销或作废
+        </p>
+      </article>
+    </van-list>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { showToast, showSuccessToast, showFailToast, showDialog } from 'vant'
-import { fetchMerchantCoupons, voidMerchantCoupon, redeemMerchantCoupon } from '@/api/modules'
+import { showConfirmDialog, showFailToast, showSuccessToast, showToast } from 'vant'
+import { fetchMerchantCoupons, redeemMerchantCoupon, voidMerchantCoupon } from '@/api/modules'
 import { couponAmountYuan, couponThresholdYuan } from '@/utils/merchantCouponMoney'
+import {
+  buildMerchantCouponParams,
+  canActOnMerchantCoupon,
+  emptyMerchantCouponStats,
+  merchantCouponOwnerTypeLabel,
+  merchantCouponStatusLabel,
+  merchantCouponStatusTabs,
+  merchantCouponStatusType,
+  normalizeMerchantCouponPage
+} from '@/utils/mobileMerchantCoupons'
 import { cachedMobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
 
 const router = useRouter()
-const canWrite = mobileSubscriptionActions(cachedMobileMerchantSubscriptionState()).canWriteBusiness
+const subscriptionState = computed(() => cachedMobileMerchantSubscriptionState())
+// Reward coupons are a growth feature: only an active subscription can
+// redeem/void; an expired subscription keeps this page read-only.
+const canWrite = computed(() => mobileSubscriptionActions(subscriptionState.value).canUseGrowth)
 
-const loading = ref(false)
-const finished = ref(false)
-const activeTab = ref('all')
 const coupons = ref([])
+const stats = ref(emptyMerchantCouponStats())
+const total = ref(0)
+const phone = ref('')
+const activeStatus = ref('')
+const page = ref(1)
+const pageSize = 20
+const loading = ref(false)
+const loadError = ref(false)
+const finished = ref(false)
+const actingId = ref(null)
+let requestSequence = 0
 
-const showCouponPopup = ref(false)
-const isEditing = ref(false)
-const couponForm = ref({
-  name: '',
-  value: '',
-  min_amount: '',
-  stock: '',
-  start_time: '',
-  end_time: ''
+const statCards = computed(() => [
+  { key: 'total', label: '全部', value: stats.value.total },
+  { key: 'unused', label: '未使用', value: stats.value.unused },
+  { key: 'used', label: '已核销', value: stats.value.used },
+  { key: 'expired', label: '已过期', value: stats.value.expired },
+  { key: 'voided', label: '已作废', value: stats.value.voided }
+])
+
+const emptyDescription = computed(() => {
+  if (loadError.value) return '奖励券加载失败'
+  if (phone.value.trim()) return '该手机号暂无符合条件的奖励券'
+  const tab = merchantCouponStatusTabs.find((item) => item.value === activeStatus.value)
+  return tab?.value ? `暂无${tab.label}奖励券` : '暂无奖励券'
 })
 
-const showStartPicker = ref(false)
-const showEndPicker = ref(false)
-const startDate = ref(['2024', '01', '01'])
-const endDate = ref(['2024', '12', '31'])
-
-function getStatusType(coupon) {
-  const now = new Date()
-  const start = new Date(coupon.start_time)
-  const end = new Date(coupon.end_time)
-
-  if (coupon.is_void || coupon.status === 'disabled') return 'default'
-  if (now < start) return 'primary'
-  if (now > end) return 'warning'
-  return 'success'
-}
-
-function getStatusText(coupon) {
-  const now = new Date()
-  const start = new Date(coupon.start_time)
-  const end = new Date(coupon.end_time)
-
-  if (coupon.is_void || coupon.status === 'disabled') return '已禁用'
-  if (now < start) return '未开始'
-  if (now > end) return '已过期'
-  return '生效中'
+function thresholdText(coupon) {
+  return Number(coupon?.threshold || 0) > 0
+    ? `满 ¥${couponThresholdYuan(coupon)} 可用`
+    : '无使用门槛'
 }
 
 function formatTime(time) {
   if (!time) return '-'
-  return new Date(time).toLocaleDateString('zh-CN')
+  const date = new Date(time)
+  if (Number.isNaN(date.getTime())) return '-'
+  return date.toLocaleString('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  })
 }
 
 async function loadCoupons() {
+  const sequence = ++requestSequence
   loading.value = true
+  loadError.value = false
   try {
-    const statusMap = {
-      all: '',
-      active: 'active',
-      pending: 'pending',
-      expired: 'expired'
+    const res = await fetchMerchantCoupons(buildMerchantCouponParams({
+      phone: phone.value,
+      status: activeStatus.value,
+      page: page.value,
+      pageSize
+    }))
+    if (sequence !== requestSequence) return
+    const data = normalizeMerchantCouponPage(res.data)
+    stats.value = data.stats
+    total.value = data.total
+    coupons.value = page.value === 1 ? data.list : [...coupons.value, ...data.list]
+    if (data.list.length < pageSize || coupons.value.length >= total.value) {
+      finished.value = true
+    } else {
+      page.value += 1
     }
-
-    const res = await fetchMerchantCoupons({ status: statusMap[activeTab.value] })
-    coupons.value = res.data || []
   } catch (e) {
-    console.error('加载优惠券失败:', e)
-    showToast('加载失败')
+    if (sequence !== requestSequence) return
+    console.error('加载奖励券失败:', e)
+    loadError.value = true
+    showToast(e?.response?.data?.message || '加载失败')
   } finally {
-    loading.value = false
-    finished.value = true
+    if (sequence === requestSequence) loading.value = false
   }
 }
 
-function onTabChange() {
+function reload() {
+  page.value = 1
+  finished.value = false
+  coupons.value = []
   loadCoupons()
 }
 
-function showAddCoupon() {
-  if (!canWrite) return
-  isEditing.value = false
-  couponForm.value = {
-    name: '',
-    value: '',
-    min_amount: '',
-    stock: '',
-    start_time: '',
-    end_time: ''
-  }
-  const now = new Date()
-  const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1)
-  startDate.value = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(String)
-  endDate.value = [nextMonth.getFullYear(), nextMonth.getMonth() + 1, 1].map(String)
-  couponForm.value.start_time = formatDate(startDate.value)
-  couponForm.value.end_time = formatDate(endDate.value)
-  showCouponPopup.value = true
-}
-
-function editCoupon(coupon) {
-  if (!canWrite) return
-  isEditing.value = true
-  couponForm.value = {
-    name: coupon.name || '',
-    value: coupon.amount == null ? '' : couponAmountYuan(coupon),
-    min_amount: coupon.threshold == null ? '' : couponThresholdYuan(coupon),
-    stock: coupon.stock?.toString() || '',
-    start_time: formatDate(new Date(coupon.start_time).toISOString().split('T')[0].split('-')),
-    end_time: formatDate(new Date(coupon.end_time).toISOString().split('T')[0].split('-'))
-  }
-  startDate.value = new Date(coupon.start_time).toISOString().split('T')[0].split('-')
-  endDate.value = new Date(coupon.end_time).toISOString().split('T')[0].split('-')
-  showCouponPopup.value = true
-}
-
-function formatDate(dateArr) {
-  return dateArr.map(d => d.padStart(2, '0')).join('-')
-}
-
-function onStartConfirm({ selectedValues }) {
-  couponForm.value.start_time = formatDate(selectedValues)
-  startDate.value = selectedValues
-  showStartPicker.value = false
-}
-
-function onEndConfirm({ selectedValues }) {
-  couponForm.value.end_time = formatDate(selectedValues)
-  endDate.value = selectedValues
-  showEndPicker.value = false
-}
-
-function saveCoupon() {
-  if (!canWrite) return
-  showFailToast('优惠券创建/编辑功能暂未接入，所填内容未保存')
-}
-
-async function disableCoupon(coupon) {
-  if (!canWrite) return
+async function actOnCoupon(coupon, action) {
+  if (!canActOnMerchantCoupon(coupon, canWrite.value) || actingId.value !== null) return
+  const isRedeem = action === 'redeem'
   try {
-    await voidMerchantCoupon(coupon.id)
-    showSuccessToast('已禁用')
-    loadCoupons()
-  } catch (e) {
-    showFailToast(e.response?.data?.message || '操作失败')
+    await showConfirmDialog({
+      title: isRedeem ? '手动核销奖励券' : '作废奖励券',
+      message: isRedeem
+        ? `确认手动核销 ${coupon.owner_phone || ''} 的“${coupon.title || '奖励券'}”（¥${couponAmountYuan(coupon)}）吗？核销后顾客不能再用这张券抵扣。`
+        : `确认作废 ${coupon.owner_phone || ''} 的“${coupon.title || '奖励券'}”（¥${couponAmountYuan(coupon)}）吗？作废后顾客不能继续抵扣。`,
+      confirmButtonText: isRedeem ? '确认核销' : '确认作废'
+    })
+  } catch {
+    return
   }
-}
 
-async function enableCoupon(coupon) {
-  if (!canWrite) return
+  actingId.value = coupon.id
   try {
-    await redeemMerchantCoupon(coupon.id)
-    showSuccessToast('已启用')
-    loadCoupons()
+    if (isRedeem) {
+      await redeemMerchantCoupon(coupon.id, { remark: '商家手动核销' })
+      showSuccessToast('奖励券已核销')
+    } else {
+      await voidMerchantCoupon(coupon.id, { remark: '商家手动作废' })
+      showSuccessToast('奖励券已作废')
+    }
+    reload()
   } catch (e) {
-    showFailToast(e.response?.data?.message || '操作失败')
+    showFailToast(e?.response?.data?.message || '操作失败')
+  } finally {
+    actingId.value = null
   }
 }
 
-onMounted(() => {
-  loadCoupons()
-})
+const redeemCoupon = (coupon) => actOnCoupon(coupon, 'redeem')
+const voidCoupon = (coupon) => actOnCoupon(coupon, 'void')
 </script>
 
 <style scoped>
 .merchant-coupons {
   min-height: 100vh;
-  background: #f7f8fa;
-  padding-bottom: 20px;
+  padding-bottom: 76px;
+  background: #f5f7fa;
+  color: #172033;
+  box-sizing: border-box;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px 12px 0;
+}
+
+.stat-card {
+  min-width: 0;
+  padding: 10px 2px;
+  border: 1px solid #e5eaf2;
+  border-radius: 12px;
+  background: #fff;
+  text-align: center;
+}
+
+.stat-card strong,
+.stat-card span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stat-card strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-card span {
+  margin-top: 4px;
+  color: #64748b;
+  font-size: 11px;
+}
+
+.list-meta {
+  margin: 10px 16px 0;
+  color: #64748b;
+  font-size: 12px;
 }
 
 .empty-coupons {
-  padding: 60px 0;
+  padding: 40px 0;
 }
 
 .coupon-item {
   margin: 12px;
+  padding: 14px;
+  border: 1px solid #e5eaf2;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .04);
 }
 
-.coupon-card {
-  border-radius: 8px;
-}
-
-.coupon-header {
+.coupon-head {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .coupon-value {
   display: flex;
   align-items: baseline;
+  gap: 4px;
+  min-width: 0;
 }
 
-.currency {
-  font-size: 16px;
-  color: #ee0a24;
+.currency,
+.amount {
+  color: #dc2626;
+  font-weight: 700;
 }
 
 .amount {
   font-size: 28px;
-  font-weight: bold;
-  color: #ee0a24;
-  margin: 0 4px;
+  font-variant-numeric: tabular-nums;
 }
 
-.desc {
-  font-size: 14px;
-  color: #666;
-}
-
-.coupon-info {
-  padding: 8px 0;
-}
-
-.coupon-name {
-  font-size: 14px;
-  font-weight: bold;
-  margin-bottom: 4px;
-}
-
-.coupon-condition {
+.threshold {
+  color: #64748b;
   font-size: 12px;
-  color: #666;
-  margin-bottom: 4px;
+  white-space: nowrap;
 }
 
-.coupon-time {
-  font-size: 12px;
-  color: #999;
+.coupon-title {
+  margin: 8px 0 0;
+  font-size: 15px;
 }
 
-.coupon-stats {
+.coupon-lines {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+
+.coupon-lines div {
   display: flex;
-  gap: 16px;
-  font-size: 12px;
-  color: #999;
-  margin-bottom: 8px;
+  gap: 12px;
+}
+
+.coupon-lines dt {
+  flex: 0 0 76px;
+  color: #64748b;
+}
+
+.coupon-lines dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .coupon-actions {
   display: flex;
   gap: 8px;
+  margin-top: 14px;
 }
 
-.coupon-form {
-  padding: 16px;
+.coupon-actions .van-button {
+  flex: 1;
 }
 
-.form-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 16px;
-  font-weight: bold;
-  margin-bottom: 16px;
-}
-
-.form-actions {
-  padding: 16px;
+.readonly-note {
+  margin: 12px 0 0;
+  color: #8a5b13;
+  font-size: 12px;
 }
 </style>

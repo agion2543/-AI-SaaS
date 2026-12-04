@@ -129,7 +129,7 @@ func (s *MerchantService) CustomerOpsLoop(merchantID uint) (*CustomerOpsLoop, er
 		MerchantID: merchantID,
 		AsOfDate:   now.In(beijingTimeZone).Format("2006-01-02"),
 		Source:     EvidenceSystemRecorded,
-		Note:       "顾客分层、优惠券和活动实际值来自系统记录；唤醒草稿为模板生成，商家确认只记录处理结果，系统不会自动发送短信或微信。优惠券核销率=已使用/已发放，未发放时不计算。",
+		Note:       "顾客分层、优惠券和活动实际值来自系统记录；唤醒草稿为模板生成，商家确认只记录处理结果，系统不会自动发送短信或微信。优惠券核销率=已使用/已发放，未发放时不计算。用券优惠金额与用券订单金额按实际用券订单统计（orders.referral_coupon_id 关联已使用券且订单已支付），不是发券来源订单。",
 	}
 	result.Wake.Records = []CustomerOpsWakeRecord{}
 	result.Suggestions.Results = []CustomerOpsSuggestionResult{}
@@ -219,17 +219,24 @@ func (s *MerchantService) CustomerOpsLoop(merchantID uint) (*CustomerOpsLoop, er
 		rate := float64(result.Coupons.Used) * 100 / float64(result.Coupons.Issued)
 		result.Coupons.RedemptionRate = &rate
 	}
-	if err := couponQuery().Where("status = ?", "used").
-		Select("COALESCE(SUM(amount),0)").Scan(&result.Coupons.DiscountAmountCents).Error; err != nil {
-		return nil, err
+	// 用券金额按实际用券订单归因：orders.referral_coupon_id 指向被使用的
+	// 券。referral_coupons.order_id 是发券来源订单（分享人原单），不是
+	// 用券订单，不能拿它算用券订单金额。只统计已支付订单（有效交易
+	// 口径）；手工核销、无订单关联的已用券不计入金额（仍计入已用张数）。
+	var couponAmounts struct {
+		DiscountAmountCents  int64 `gorm:"column:discount_amount_cents"`
+		UsedOrderAmountCents int64 `gorm:"column:used_order_amount_cents"`
 	}
 	if err := s.db.Table("referral_coupons").
-		Joins("JOIN orders ON orders.id = referral_coupons.order_id").
+		Joins("JOIN orders ON orders.referral_coupon_id = referral_coupons.id").
 		Where("referral_coupons.merchant_id = ? AND referral_coupons.status = ?", merchantID, "used").
 		Where("orders.merchant_id = ? AND orders.order_type = ? AND "+ValidTradeAmountConditionFor("orders"), merchantID, "store_order").
-		Select("COALESCE(SUM(orders.total_amount),0)").Scan(&result.Coupons.UsedOrderAmountCents).Error; err != nil {
+		Select("COALESCE(SUM(referral_coupons.amount),0) AS discount_amount_cents, COALESCE(SUM(orders.total_amount),0) AS used_order_amount_cents").
+		Scan(&couponAmounts).Error; err != nil {
 		return nil, err
 	}
+	result.Coupons.DiscountAmountCents = couponAmounts.DiscountAmountCents
+	result.Coupons.UsedOrderAmountCents = couponAmounts.UsedOrderAmountCents
 
 	var target model.CampaignTarget
 	if err := s.db.Where("merchant_id = ?", merchantID).Order("period_start DESC, id DESC").First(&target).Error; err == nil {

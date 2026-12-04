@@ -6,6 +6,7 @@ DB_NAME="${DB_NAME:-saas_billing}"
 DB_USER="${DB_USER:-root}"
 DB_PASSWORD="${DB_PASSWORD:-}"
 DB_HOST="${DB_HOST:-127.0.0.1}"
+DB_PORT="${DB_PORT:-3306}"
 BACKUP_DIR="${BACKUP_DIR:-./backups}"
 AGE_BIN="${AGE_BIN:-age}"
 AGE_RECIPIENTS_FILE="${AGE_RECIPIENTS_FILE:-}"
@@ -38,6 +39,7 @@ TMP_AGE="$(mktemp "$BACKUP_DIR/.${DB_NAME}-${STAMP}.XXXXXX.tmp")"
 MYSQLDUMP=(
   mysqldump
   -h "$DB_HOST"
+  -P "$DB_PORT"
   -u "$DB_USER"
   --default-character-set=utf8mb4
   --single-transaction

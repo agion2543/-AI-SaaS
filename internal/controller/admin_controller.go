@@ -78,12 +78,13 @@ func (ctl *AdminController) Users(c *gin.Context) {
 	}
 	page, pageSize := utils.NormalizePage(atoi(c.Query("page")), atoi(c.Query("page_size")))
 	users, total, err := ctl.admin.ListUsersFiltered(page, pageSize, repository.UserListFilter{
-		Keyword:     c.Query("keyword"),
-		MemberLevel: c.Query("member_level"),
-		Status:      c.Query("status"),
-		Role:        c.Query("role"),
-		SortBy:      c.Query("sort_by"),
-		SortOrder:   c.Query("sort_order"),
+		Keyword:        c.Query("keyword"),
+		MemberLevel:    c.Query("member_level"),
+		Status:         c.Query("status"),
+		Role:           c.Query("role"),
+		SortBy:         c.Query("sort_by"),
+		SortOrder:      c.Query("sort_order"),
+		IncludeContact: includeContact,
 	})
 	if err != nil {
 		utils.Error(c, http.StatusInternalServerError, err.Error())
@@ -106,11 +107,12 @@ func (ctl *AdminController) Customers(c *gin.Context) {
 	}
 	page, pageSize := utils.NormalizePage(atoi(c.Query("page")), atoi(c.Query("page_size")))
 	customers, total, err := ctl.admin.ListCustomerProfiles(page, pageSize, service.CustomerProfileFilter{
-		Keyword:   c.Query("keyword"),
-		AITag:     c.Query("ai_tag"),
-		Status:    c.Query("status"),
-		SortBy:    c.Query("sort_by"),
-		SortOrder: c.Query("sort_order"),
+		Keyword:        c.Query("keyword"),
+		AITag:          c.Query("ai_tag"),
+		Status:         c.Query("status"),
+		SortBy:         c.Query("sort_by"),
+		SortOrder:      c.Query("sort_order"),
+		IncludeContact: includeContact,
 	})
 	if err != nil {
 		utils.Error(c, http.StatusInternalServerError, err.Error())
@@ -134,13 +136,13 @@ func (ctl *AdminController) ExportCustomerProfiles(c *gin.Context) {
 	}
 	customers, total, err := ctl.admin.ListCustomerProfiles(1, 10000, service.CustomerProfileFilter{
 		Keyword: c.Query("keyword"), AITag: c.Query("ai_tag"), Status: c.Query("status"),
-		SortBy: c.Query("sort_by"), SortOrder: c.Query("sort_order"),
+		SortBy: c.Query("sort_by"), SortOrder: c.Query("sort_order"), IncludeContact: includeContact,
 	})
 	if err != nil {
 		utils.Error(c, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if !recordAdminCustomerOrderExport(c, ctl.audit, "customer_profiles") {
+	if !recordAdminCustomerOrderExport(c, ctl.audit, "customer_profiles", 0, 0) {
 		return
 	}
 	c.Header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
@@ -298,7 +300,9 @@ func (ctl *AdminController) CreateMerchantSettlement(c *gin.Context) {
 		utils.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	utils.Success(c, gin.H{"settlement": settlement, "orders": orders})
+	// Finance creating a settlement gets the same masked order DTO as
+	// settlement-prepare, never raw order rows with customer phones.
+	utils.Success(c, gin.H{"settlement": settlement, "orders": serializeAdminOrders(orders, false)})
 }
 
 func (ctl *AdminController) MarkMerchantSettlementPaid(c *gin.Context) {
@@ -321,6 +325,10 @@ func (ctl *AdminController) ExportMerchantSettlement(c *gin.Context) {
 	settlement, orders, err := ctl.admin.GetMerchantSettlement(id)
 	if err != nil {
 		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	// Route requires finance+customer_order_export; audit before writing.
+	if !recordAdminCustomerOrderExport(c, ctl.audit, "merchant_settlement", settlement.ID, settlement.MerchantID) {
 		return
 	}
 	c.Header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
@@ -809,7 +817,21 @@ func (ctl *AdminController) Cards(c *gin.Context) {
 		utils.Error(c, http.StatusInternalServerError, err.Error())
 		return
 	}
-	utils.Success(c, list)
+	utils.Success(c, serializeAdminCards(list))
+}
+
+// platformPaymentConfigKeys are system-config keys only a super-admin may
+// read or change. system_admin keeps ordinary site config (site_name,
+// filing_info, notice); encrypted values are likewise super-only.
+var platformPaymentConfigKeys = map[string]bool{
+	"payment_gateway":            true,
+	"platform_alipay_qr_code":    true,
+	"platform_wechat_qr_code":    true,
+	"platform_subscription_note": true,
+}
+
+func isPlatformPaymentConfigKey(key string) bool {
+	return platformPaymentConfigKeys[key]
 }
 
 func (ctl *AdminController) Configs(c *gin.Context) {
@@ -817,6 +839,16 @@ func (ctl *AdminController) Configs(c *gin.Context) {
 	if err != nil {
 		utils.Error(c, http.StatusInternalServerError, err.Error())
 		return
+	}
+	if c.GetString("role") != "super_admin" {
+		filtered := list[:0]
+		for _, item := range list {
+			if item.IsEncrypted || isPlatformPaymentConfigKey(item.ConfigKey) {
+				continue
+			}
+			filtered = append(filtered, item)
+		}
+		list = filtered
 	}
 	utils.Success(c, list)
 }

@@ -184,13 +184,21 @@ func TestAIEntryPointsAttributeUsageToDefaultStore(t *testing.T) {
 	}
 	assertAttributed("share_campaign_review")
 
-	// OpsContentScripts 走模板兜底、本身返回 nil error，但失败的模型调用
-	// 同样要记一条带归属的用量行。
+	// OpsContentScripts 走模板兜底、本身返回 nil error；未接模型时刷新
+	// 不写用量行（不消耗配额、不污染统计），与上面显式生成入口不同。
 	script, err := svc.OpsContentScripts(context.Background(), merchant.ID, "new_dish")
 	if err != nil || script == nil {
 		t.Fatalf("ops content scripts must fall back to template: script=%v err=%v", script, err)
 	}
-	assertAttributed("ops_content_script")
+	var opsUsage int64
+	if err := db.Model(&model.MerchantAIUsageLog{}).
+		Where("merchant_id = ? AND scenario = ?", merchant.ID, "ops_content_script").
+		Count(&opsUsage).Error; err != nil {
+		t.Fatalf("count ops content script usage: %v", err)
+	}
+	if opsUsage != 0 {
+		t.Fatalf("ops content script template fallback wrote %d usage rows, want 0", opsUsage)
+	}
 }
 
 func TestAIUsageStatsGroupsNewRowsByRealStore(t *testing.T) {

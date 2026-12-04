@@ -24,6 +24,9 @@ func newOpsDashboardTestService(t *testing.T) (*MerchantService, *gorm.DB) {
 		&model.RefundRecord{}, &model.GroupBuyManualRedemption{},
 		&model.CampaignTarget{}, &model.CampaignPostmortem{}, &model.AISuggestionExecution{},
 		&model.ReferralCoupon{}, &model.MerchantAIUsageLog{}, &model.CustomerProfile{},
+		&model.Merchant{}, &model.MerchantPlan{}, &model.SystemConfig{},
+		&model.AIEmergencySwitch{}, &model.MerchantAIBudget{}, &model.MerchantAIBudgetAlert{},
+		&model.AIModelPrice{},
 	); err != nil {
 		t.Fatalf("migrate synthetic ops dashboard tables: %v", err)
 	}
@@ -316,20 +319,156 @@ func TestOpsDormantCustomersTiersAndMasking(t *testing.T) {
 }
 
 func TestOpsContentScriptsTemplateFallback(t *testing.T) {
-	s, _ := newOpsDashboardTestService(t)
-	script, err := s.OpsContentScripts(context.Background(), 1, "new_dish")
-	if err != nil {
-		t.Fatalf("content script: %v", err)
+	s, db := newOpsDashboardTestService(t)
+	// Refreshing with no model wired returns the template every time and
+	// must not write usage rows or consume quota.
+	for i := 0; i < 2; i++ {
+		script, err := s.OpsContentScripts(context.Background(), 1, "new_dish")
+		if err != nil {
+			t.Fatalf("content script: %v", err)
+		}
+		if !script.Fallback || script.GeneratedBy != "template" {
+			t.Fatalf("no model wired: must be template fallback, got %+v", script)
+		}
+		if script.Title != "新品上市" || len(script.Lines) == 0 || script.Caption == "" {
+			t.Fatalf("template script incomplete: %+v", script)
+		}
 	}
-	if !script.Fallback || script.GeneratedBy != "template" {
-		t.Fatalf("no model wired: must be template fallback, got %+v", script)
+	var usage int64
+	if err := db.Model(&model.MerchantAIUsageLog{}).Where("scenario = ?", "ops_content_script").Count(&usage).Error; err != nil {
+		t.Fatalf("count usage: %v", err)
 	}
-	if script.Title != "新品上市" || len(script.Lines) == 0 || script.Caption == "" {
-		t.Fatalf("template script incomplete: %+v", script)
+	if usage != 0 {
+		t.Fatalf("template fallback wrote %d usage rows, want 0", usage)
 	}
 	if _, err := s.OpsContentScripts(context.Background(), 1, "nope"); err == nil {
 		t.Fatalf("unknown scenario must fail")
 	}
+}
+
+type countingAIProvider struct {
+	calls int
+}
+
+func (p *countingAIProvider) Name() string { return "synthetic-provider" }
+func (p *countingAIProvider) Generate(_ context.Context, _ AIRequest) (*AIResult, error) {
+	p.calls++
+	return &AIResult{
+		Provider: "synthetic-provider", Model: "synthetic-model",
+		Content: "模型生成的脚本内容", PromptTokens: 10, CompletionTokens: 20, TotalTokens: 30,
+	}, nil
+}
+
+func seedOpsContentScriptMerchant(t *testing.T, db *gorm.DB) model.Merchant {
+	t.Helper()
+	expiry := time.Now().Add(24 * time.Hour)
+	merchant := model.Merchant{
+		Name: "合成内容脚本商家", Status: "active",
+		SubscriptionStatus: "active", SubscriptionExpireAt: &expiry,
+	}
+	if err := db.Create(&merchant).Error; err != nil {
+		t.Fatalf("create merchant: %v", err)
+	}
+	if err := db.Create(&model.Store{MerchantID: merchant.ID, Name: "合成内容脚本门店", Status: "active", IsOpen: true}).Error; err != nil {
+		t.Fatalf("create store: %v", err)
+	}
+	return merchant
+}
+
+func countOpsContentScriptUsage(t *testing.T, db *gorm.DB, merchantID uint) int64 {
+	t.Helper()
+	var usage int64
+	if err := db.Model(&model.MerchantAIUsageLog{}).
+		Where("merchant_id = ? AND scenario = ?", merchantID, "ops_content_script").
+		Count(&usage).Error; err != nil {
+		t.Fatalf("count usage: %v", err)
+	}
+	return usage
+}
+
+func TestOpsContentScriptsRefreshDoesNotRegenerateOrRecordUsageTwice(t *testing.T) {
+	s, db := newOpsDashboardTestService(t)
+	merchant := seedOpsContentScriptMerchant(t, db)
+	provider := &countingAIProvider{}
+	s.ai = NewAIServiceWithProvider(provider)
+
+	first, err := s.OpsContentScripts(context.Background(), merchant.ID, "new_dish")
+	if err != nil {
+		t.Fatalf("first content script: %v", err)
+	}
+	if first.GeneratedBy != "ai" || first.Fallback || len(first.Lines) != 1 || first.Lines[0] != "模型生成的脚本内容" {
+		t.Fatalf("first script=%+v, want model content", first)
+	}
+	second, err := s.OpsContentScripts(context.Background(), merchant.ID, "new_dish")
+	if err != nil {
+		t.Fatalf("refresh content script: %v", err)
+	}
+	if second.GeneratedBy != "ai" || len(second.Lines) != 1 || second.Lines[0] != first.Lines[0] {
+		t.Fatalf("refresh script=%+v, want cached first script", second)
+	}
+	if provider.calls != 1 {
+		t.Fatalf("provider calls=%d, want 1 (refresh served from cache)", provider.calls)
+	}
+	if usage := countOpsContentScriptUsage(t, db, merchant.ID); usage != 1 {
+		t.Fatalf("usage rows=%d, want exactly 1", usage)
+	}
+}
+
+func TestOpsContentScriptsEmergencySwitchAndBudgetBlockGeneration(t *testing.T) {
+	t.Run("emergency switch", func(t *testing.T) {
+		s, db := newOpsDashboardTestService(t)
+		merchant := seedOpsContentScriptMerchant(t, db)
+		provider := &countingAIProvider{}
+		s.ai = NewAIServiceWithProvider(provider)
+		if err := db.Create(&model.AIEmergencySwitch{ID: 1, Disabled: true, Reason: "合成紧急关闭"}).Error; err != nil {
+			t.Fatalf("seed emergency switch: %v", err)
+		}
+		script, err := s.OpsContentScripts(context.Background(), merchant.ID, "new_dish")
+		if err != nil {
+			t.Fatalf("content script: %v", err)
+		}
+		if !script.Fallback || script.GeneratedBy != "template" {
+			t.Fatalf("emergency-disabled script=%+v, want template fallback", script)
+		}
+		if provider.calls != 0 {
+			t.Fatalf("provider calls=%d, want 0 under emergency switch", provider.calls)
+		}
+		if usage := countOpsContentScriptUsage(t, db, merchant.ID); usage != 0 {
+			t.Fatalf("usage rows=%d, want 0 under emergency switch", usage)
+		}
+	})
+
+	t.Run("budget exceeded", func(t *testing.T) {
+		s, db := newOpsDashboardTestService(t)
+		merchant := seedOpsContentScriptMerchant(t, db)
+		provider := &countingAIProvider{}
+		s.ai = NewAIServiceWithProvider(provider)
+		if err := db.Create(&model.MerchantAIBudget{
+			MerchantID: merchant.ID, DailyBudgetCents: 100,
+			OverLimitAction: model.AIBudgetOverLimitStop, UpdatedBy: 1,
+		}).Error; err != nil {
+			t.Fatalf("seed budget: %v", err)
+		}
+		if err := db.Create(&model.MerchantAIUsageLog{
+			MerchantID: merchant.ID, Scenario: "synthetic-prior", Success: true,
+			EstimatedCostCents: 100, UsedAt: time.Now(),
+		}).Error; err != nil {
+			t.Fatalf("seed prior usage: %v", err)
+		}
+		script, err := s.OpsContentScripts(context.Background(), merchant.ID, "new_dish")
+		if err != nil {
+			t.Fatalf("content script: %v", err)
+		}
+		if !script.Fallback || script.GeneratedBy != "template" {
+			t.Fatalf("over-budget script=%+v, want template fallback", script)
+		}
+		if provider.calls != 0 {
+			t.Fatalf("provider calls=%d, want 0 over budget", provider.calls)
+		}
+		if usage := countOpsContentScriptUsage(t, db, merchant.ID); usage != 0 {
+			t.Fatalf("usage rows=%d, want 0 over budget", usage)
+		}
+	})
 }
 
 func TestGenerateOpsSuggestionsLoopAndDedup(t *testing.T) {

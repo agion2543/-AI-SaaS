@@ -38,3 +38,18 @@ func TestMaskEmail(t *testing.T) {
 		}
 	}
 }
+
+func TestMaskSensitiveValue(t *testing.T) {
+	tests := []struct{ value, want string }{
+		{value: "CARD-0123456789abcdef", want: "****cdef"},
+		{value: "6222021234567890", want: "****7890"},
+		{value: "1234", want: "****"},
+		{value: "12", want: "**"},
+		{value: "", want: ""},
+	}
+	for _, tt := range tests {
+		if got := MaskSensitiveValue(tt.value); got != tt.want {
+			t.Errorf("MaskSensitiveValue(%q) = %q, want %q", tt.value, got, tt.want)
+		}
+	}
+}

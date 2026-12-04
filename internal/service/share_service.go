@@ -428,7 +428,9 @@ func (s *ShareService) ListMerchantCoupons(merchantID uint, params CouponListPar
 	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
 		return nil, nil, 0, err
 	}
-	if err := s.expireCoupons(time.Now()); err != nil {
+	// Expire only this merchant's coupons: listing one merchant's coupons
+	// must never write rows across the whole platform.
+	if err := s.expireMerchantCoupons(merchantID, time.Now()); err != nil {
 		return nil, nil, 0, err
 	}
 
@@ -531,10 +533,10 @@ func (s *ShareService) ListUsableCoupons(storeID uint, phone string) ([]model.Re
 		return []model.ReferralCoupon{}, nil
 	}
 	now := time.Now()
-	if err := s.expireCoupons(now); err != nil {
+	if err := s.expireStoreCoupons(storeID, now); err != nil {
 		return nil, err
 	}
-	// Lookup is read-only: it explains usable and unusable coupons for the
+	// Lookup explains usable and unusable coupons for the
 	// phone the customer entered, but never creates a customer record.
 	var coupons []model.ReferralCoupon
 	err := s.db.Where("store_id = ? AND owner_phone = ?", storeID, phone).
@@ -558,9 +560,6 @@ func (s *ShareService) ValidateCouponForOrder(storeID uint, phone, couponNo stri
 		return nil, 0, errors.New("该门店当前不支持奖励券")
 	}
 	now := time.Now()
-	if err := s.expireCoupons(now); err != nil {
-		return nil, 0, err
-	}
 	var coupon model.ReferralCoupon
 	if err := s.db.Where("coupon_no = ? AND store_id = ? AND owner_phone = ?", couponNo, storeID, phone).First(&coupon).Error; err != nil {
 		return nil, 0, errors.New("奖励券不存在或不属于当前手机号")
@@ -572,8 +571,9 @@ func (s *ShareService) ValidateCouponForOrder(storeID uint, phone, couponNo stri
 		return nil, 0, errors.New("奖励券尚未生效")
 	}
 	if coupon.ValidTo != nil && coupon.ValidTo.Before(now) {
-		coupon.Status = "expired"
-		_ = s.db.Save(&coupon).Error
+		_ = s.db.Model(&model.ReferralCoupon{}).
+			Where("id = ? AND merchant_id = ? AND status = ?", coupon.ID, coupon.MerchantID, "unused").
+			Update("status", "expired").Error
 		return nil, 0, errors.New("奖励券已过期")
 	}
 	if amount < coupon.Threshold {
@@ -603,7 +603,7 @@ func (s *ShareService) updateCouponStatus(merchantID, couponID uint, targetStatu
 	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
 		return nil, err
 	}
-	if err := s.expireCoupons(time.Now()); err != nil {
+	if err := s.expireMerchantCoupons(merchantID, time.Now()); err != nil {
 		return nil, err
 	}
 	var coupon model.ReferralCoupon
@@ -635,9 +635,21 @@ func (s *ShareService) updateCouponStatus(merchantID, couponID uint, targetStatu
 	return &coupon, nil
 }
 
-func (s *ShareService) expireCoupons(now time.Time) error {
+// expireMerchantCoupons flips one merchant's past-validity unused coupons
+// to expired. Expiry writes are always scoped to the merchant (or store)
+// being served; there is deliberately no platform-wide variant, so one
+// merchant's list view cannot write every other merchant's rows.
+func (s *ShareService) expireMerchantCoupons(merchantID uint, now time.Time) error {
 	return s.db.Model(&model.ReferralCoupon{}).
-		Where("status = ? AND valid_to IS NOT NULL AND valid_to < ?", "unused", now).
+		Where("merchant_id = ? AND status = ? AND valid_to IS NOT NULL AND valid_to < ?", merchantID, "unused", now).
+		Update("status", "expired").Error
+}
+
+// expireStoreCoupons is the store-scoped twin for customer-facing coupon
+// lookups, which know the store but not a merchant session.
+func (s *ShareService) expireStoreCoupons(storeID uint, now time.Time) error {
+	return s.db.Model(&model.ReferralCoupon{}).
+		Where("store_id = ? AND status = ? AND valid_to IS NOT NULL AND valid_to < ?", storeID, "unused", now).
 		Update("status", "expired").Error
 }
 

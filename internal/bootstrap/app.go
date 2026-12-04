@@ -31,7 +31,7 @@ func NewApplication() (*Application, error) {
 		return nil, err
 	}
 
-	db, err := gorm.Open(mysql.Open(cfg.MySQLDSN), &gorm.Config{})
+	db, err := gorm.Open(mysql.Open(cfg.MySQLDSN), SafeGORMConfig())
 	if err != nil {
 		return nil, err
 	}
@@ -51,6 +51,9 @@ func NewApplication() (*Application, error) {
 		return nil, err
 	}
 
+	if gin.Mode() == gin.DebugMode {
+		gin.SetMode(gin.ReleaseMode)
+	}
 	engine := gin.New()
 	app := &Application{
 		Config: cfg,

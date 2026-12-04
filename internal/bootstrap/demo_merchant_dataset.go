@@ -560,7 +560,7 @@ func seedDemoMerchantDataset(db *gorm.DB) error {
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
-		actualOrders, actualAmount, actualNewCustomers, err := demoCampaignActuals(db, merchant.ID, targetPeriodStart, targetPeriodEnd)
+		actualOrders, actualAmount, actualNewCustomers, err := demoCampaignActuals(db, merchant.ID, campaign, targetPeriodStart, targetPeriodEnd)
 		if err != nil {
 			return err
 		}
@@ -787,10 +787,18 @@ func seedDemoRiversideDataset(db *gorm.DB, now time.Time) error {
 	return err
 }
 
-// demoCampaignActuals mirrors service.computeCampaignActuals: valid trades
-// (paid_at set, total_amount > 0) paid inside [start, end], and the new
+// demoCampaignActuals mirrors service.computeCampaignActuals for the demo
+// share campaign: valid trades (paid_at set, total_amount > 0) attributable
+// to the campaign (share_code match excluding the source order, or a spent
+// reward coupon issued by it) paid inside [start, end], and the new
 // customers among them (no valid trade before the period).
-func demoCampaignActuals(db *gorm.DB, merchantID uint, start, end time.Time) (orders int64, amount int64, newCustomers int64, err error) {
+func demoCampaignActuals(db *gorm.DB, merchantID uint, campaign model.ShareCampaign, start, end time.Time) (orders int64, amount int64, newCustomers int64, err error) {
+	var sourceOrderID uint
+	if campaign.OrderID != nil {
+		sourceOrderID = *campaign.OrderID
+	}
+	attribution := "((share_code =? AND id <>?) OR referral_coupon_id IN (SELECT id FROM referral_coupons WHERE share_campaign_id =? AND merchant_id =?))"
+	attributionArgs := []interface{}{campaign.ShareCode, sourceOrderID, campaign.ID, merchantID}
 	periodEndExclusive := end.AddDate(0, 0, 1)
 	type tradeAgg struct {
 		Orders int64 `gorm:"column:orders"`
@@ -800,6 +808,7 @@ func demoCampaignActuals(db *gorm.DB, merchantID uint, start, end time.Time) (or
 	tradeErr := db.Model(&model.Order{}).
 		Select("COUNT(*) AS orders, COALESCE(SUM(total_amount),0) AS amount").
 		Where("merchant_id =? AND order_type =? AND "+service.ValidTradeAmountCondition, merchantID, "store_order").
+		Where(attribution, attributionArgs...).
 		Where("paid_at >=? AND paid_at <?", start, periodEndExclusive).
 		Scan(&agg).Error
 	if tradeErr != nil {
@@ -809,6 +818,7 @@ func demoCampaignActuals(db *gorm.DB, merchantID uint, start, end time.Time) (or
 	customerErr := db.Model(&model.Order{}).
 		Select("COUNT(DISTINCT customer_phone)").
 		Where("merchant_id =? AND order_type =? AND "+service.ValidTradeAmountCondition, merchantID, "store_order").
+		Where(attribution, attributionArgs...).
 		Where("paid_at >=? AND paid_at <?", start, periodEndExclusive).
 		Where("customer_phone <> ''").
 		Where("customer_phone NOT IN (?)", db.Model(&model.Order{}).

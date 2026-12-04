@@ -32,3 +32,10 @@ tmp/
 
 # Repo-root backup archives (kept outside the repo)
 saas-backup.zip
+
+# Local encrypted backups and keys (never commit)
+backups/
+backup-manifests/
+*.sql
+*.sql.age
+*backup-identity*.txt

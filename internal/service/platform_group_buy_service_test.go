@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"go-web-gin-health/internal/model"
@@ -30,7 +31,11 @@ func newGroupBuyTestDB(t *testing.T) *gorm.DB {
 
 func createGroupBuyTestMerchant(t *testing.T, db *gorm.DB, name string) (model.Merchant, model.Store) {
 	t.Helper()
-	merchant := model.Merchant{Name: name, Status: "active"}
+	// Group-buy is a growth entry: the fixture merchant holds an active,
+	// unexpired subscription so public listing/redirect are live unless a
+	// test explicitly expires or pauses it.
+	expiry := time.Now().Add(24 * time.Hour)
+	merchant := model.Merchant{Name: name, Status: "active", SubscriptionStatus: "active", SubscriptionExpireAt: &expiry}
 	if err := db.Create(&merchant).Error; err != nil {
 		t.Fatalf("create merchant: %v", err)
 	}

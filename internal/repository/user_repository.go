@@ -93,6 +93,11 @@ type UserListFilter struct {
 	Role        string
 	SortBy      string
 	SortOrder   string
+	// IncludeContact is true only when the caller was authorized for
+	// full contact viewing (customer_contact_view / super-admin with
+	// include_contact). Without it keyword must not match phone
+	// substrings: masked rows would otherwise be a phone oracle.
+	IncludeContact bool
 }
 
 func (r *UserRepository) ListFiltered(filter UserListFilter, offset, limit int) ([]model.User, int64, error) {
@@ -102,8 +107,15 @@ func (r *UserRepository) ListFiltered(filter UserListFilter, offset, limit int) 
 
 	keyword := strings.TrimSpace(filter.Keyword)
 	if keyword != "" {
-		like := "%" + keyword + "%"
-		query = query.Where("display_name LIKE ? OR email LIKE ? OR phone LIKE ?", like, like, like)
+		escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(keyword)
+		like := "%" + escaped + "%"
+		if filter.IncludeContact {
+			query = query.Where("display_name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\'", like, like, like)
+		} else {
+			// No phone (or email) substring search without contact-view
+			// authorization; display name remains searchable.
+			query = query.Where("display_name LIKE ? ESCAPE '\\'", like)
+		}
 	}
 	if filter.MemberLevel != "" {
 		query = query.Where("member_level = ?", filter.MemberLevel)
@@ -119,6 +131,8 @@ func (r *UserRepository) ListFiltered(filter UserListFilter, offset, limit int) 
 		return nil, 0, err
 	}
 
+	// Sort whitelist deliberately excludes phone/email: ordering by a
+	// masked contact field would leak it digit by digit.
 	sortBy := map[string]string{
 		"id":              "id",
 		"created_at":      "created_at",
@@ -132,6 +146,10 @@ func (r *UserRepository) ListFiltered(filter UserListFilter, offset, limit int) 
 	sortOrder := "desc"
 	if strings.EqualFold(filter.SortOrder, "asc") {
 		sortOrder = "asc"
+	}
+	if filter.SortBy == "phone" || filter.SortBy == "email" {
+		// Unauthorized contact sort is ignored entirely (default order).
+		sortBy, sortOrder = "id", "desc"
 	}
 
 	err := query.Order(sortBy + " " + sortOrder).Offset(offset).Limit(limit).Find(&users).Error

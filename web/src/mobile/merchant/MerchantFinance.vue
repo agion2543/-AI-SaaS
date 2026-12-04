@@ -37,6 +37,7 @@
 
       <section class="finance-card">
         <h2>订单统计</h2>
+        <div class="detail-row"><span>付款订单</span><strong>{{ stats.paidCount }}</strong></div>
         <div class="detail-row"><span>已完成订单</span><strong>{{ orderStats.completed }}</strong></div>
         <div class="detail-row"><span>有退款记录订单</span><strong>{{ orderStats.refunded }}</strong></div>
         <div class="detail-row"><span>有退款记录订单占比</span><strong>{{ orderStats.refundRate }}%</strong></div>
@@ -54,38 +55,41 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { fetchMerchantFinanceMonthly } from '@/api/modules'
+import { emptyMerchantFinanceMonthly, normalizeMerchantFinanceMonthly } from '@/utils/merchantAggregation'
 
 const router = useRouter()
 
 const loading = ref(true)
-const monthly = ref({ daily: [] })
+const monthly = ref(emptyMerchantFinanceMonthly())
 const showDatePicker = ref(false)
 const scopeExpanded = ref(false)
-const currentDate = ref(['2024', '01'])
+const now = new Date()
+const currentDate = ref([
+  now.getFullYear().toString(),
+  (now.getMonth() + 1).toString().padStart(2, '0')
+])
 
 const currentMonth = computed(() => {
   const [year, month] = currentDate.value
   return `${year}-${month}`
 })
 
+// Field names mirror MerchantFinanceMonthly in merchant_finance_aggregation.go.
 const stats = computed(() => ({
-  monthOrders: Number(monthly.value.month_orders || 0),
-  paidAmount: Number(monthly.value.paid_amount || 0),
-  avgPaidOrderAmount: Number(monthly.value.avg_paid_amount || 0),
-  refundAmount: Number(monthly.value.refund_amount || 0)
+  monthOrders: monthly.value.month_orders,
+  paidCount: monthly.value.paid_count,
+  paidAmount: monthly.value.paid_amount,
+  avgPaidOrderAmount: monthly.value.avg_paid_order_amount,
+  refundAmount: monthly.value.refund_amount
 }))
 
 const orderStats = computed(() => ({
-  completed: Number(monthly.value.completed_count || 0),
-  refunded: Number(monthly.value.refunded_order_count || 0),
-  refundRate: Number(monthly.value.refund_order_rate_percent || 0).toFixed(1)
+  completed: monthly.value.completed_count,
+  refunded: monthly.value.refunded_order_count,
+  refundRate: monthly.value.refund_rate_percent.toFixed(1)
 }))
 
-const dailyStats = computed(() => (monthly.value.daily || []).map((item) => ({
-  day: String(item.date || '').slice(-2),
-  orders: Number(item.paid_count || 0),
-  revenue: Number(item.paid_amount || 0)
-})))
+const dailyStats = computed(() => monthly.value.daily)
 
 function formatPrice(price) {
   return (Number(price || 0) / 100).toFixed(2)
@@ -106,7 +110,7 @@ async function loadMonthly() {
   loading.value = true
   try {
     const res = await fetchMerchantFinanceMonthly({ month: currentMonth.value })
-    monthly.value = res.data.summary || { daily: [] }
+    monthly.value = normalizeMerchantFinanceMonthly(res.data?.summary)
   } catch (e) {
     console.error('加载财务汇总失败:', e)
     showToast('加载失败')
@@ -115,15 +119,7 @@ async function loadMonthly() {
   }
 }
 
-onMounted(() => {
-  // 设置当前月份
-  const now = new Date()
-  currentDate.value = [
-    now.getFullYear().toString(),
-    (now.getMonth() + 1).toString().padStart(2, '0')
-  ]
-  loadMonthly()
-})
+onMounted(loadMonthly)
 </script>
 
 <style scoped>

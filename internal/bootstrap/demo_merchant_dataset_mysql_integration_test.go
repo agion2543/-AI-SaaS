@@ -178,8 +178,9 @@ func TestMySQLDemoSeedDatasetAndOpsDashboard(t *testing.T) {
 		}
 	}
 
-	// Postmortem snapshot read through the service: 12 orders, 58500,
-	// 12 new customers against targets 15 / 80000.
+	// Postmortem snapshot read through the service: only the share-
+	// attributable converted order counts, 1 order, 4500, 1 new customer
+	// against targets 15 / 80000.
 	adminSvc := service.NewAdminService(cfg, db)
 	postmortems, err := adminSvc.ListCampaignPostmortems(merchant.ID, "", 20, 0)
 	if err != nil {
@@ -189,9 +190,9 @@ func TestMySQLDemoSeedDatasetAndOpsDashboard(t *testing.T) {
 		t.Fatalf("got %d postmortems, want 1", len(postmortems))
 	}
 	pm := postmortems[0]
-	if pm.ActualOrders != 12 || pm.ActualAmountCents != 58500 || pm.ActualNewCustomers != 12 ||
+	if pm.ActualOrders != 1 || pm.ActualAmountCents != 4500 || pm.ActualNewCustomers != 1 ||
 		pm.TargetOrders != 15 || pm.TargetAmountCents != 80000 {
-		t.Errorf("postmortem actuals orders=%d amount=%d new=%d targets=%d/%d, want 12/58500/12 and 15/80000",
+		t.Errorf("postmortem actuals orders=%d amount=%d new=%d targets=%d/%d, want 1/4500/1 and 15/80000",
 			pm.ActualOrders, pm.ActualAmountCents, pm.ActualNewCustomers, pm.TargetOrders, pm.TargetAmountCents)
 	}
 

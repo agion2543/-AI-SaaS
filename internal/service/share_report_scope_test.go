@@ -92,6 +92,58 @@ func TestShareStatsByMerchantFiltersCreationCohortAndSumsCampaignCounters(t *tes
 	}
 }
 
+func TestListMerchantCouponsExpiresOnlyOwnMerchantCoupons(t *testing.T) {
+	db := shareReportScopeTestDB(t)
+	merchant := model.Merchant{Name: "合成券列表商家", Status: "active"}
+	otherMerchant := model.Merchant{Name: "另一合成券列表商家", Status: "active"}
+	for _, m := range []*model.Merchant{&merchant, &otherMerchant} {
+		if err := db.Create(m).Error; err != nil {
+			t.Fatalf("create synthetic merchant: %v", err)
+		}
+	}
+	store := model.Store{MerchantID: merchant.ID, Name: "合成券列表门店", Status: "active", IsOpen: true}
+	otherStore := model.Store{MerchantID: otherMerchant.ID, Name: "另一合成券列表门店", Status: "active", IsOpen: true}
+	for _, st := range []*model.Store{&store, &otherStore} {
+		if err := db.Create(st).Error; err != nil {
+			t.Fatalf("create synthetic store: %v", err)
+		}
+	}
+	past := time.Now().Add(-time.Hour)
+	future := time.Now().Add(time.Hour)
+	coupons := []model.ReferralCoupon{
+		{MerchantID: merchant.ID, StoreID: store.ID, CouponNo: "SYNTHETIC-OWN-EXPIRED", OwnerPhone: "13800000001", Status: "unused", ValidTo: &past},
+		{MerchantID: merchant.ID, StoreID: store.ID, CouponNo: "SYNTHETIC-OWN-VALID", OwnerPhone: "13800000001", Status: "unused", ValidTo: &future},
+		{MerchantID: otherMerchant.ID, StoreID: otherStore.ID, CouponNo: "SYNTHETIC-OTHER-EXPIRED", OwnerPhone: "13800000002", Status: "unused", ValidTo: &past},
+	}
+	for i := range coupons {
+		if err := db.Create(&coupons[i]).Error; err != nil {
+			t.Fatalf("create synthetic coupon %q: %v", coupons[i].CouponNo, err)
+		}
+	}
+
+	stats, items, total, err := NewShareService(db).ListMerchantCoupons(merchant.ID, CouponListParams{Page: 1, PageSize: 20})
+	if err != nil {
+		t.Fatalf("list merchant coupons: %v", err)
+	}
+	if total != 2 || len(items) != 2 || stats.Total != 2 || stats.Expired != 1 || stats.Unused != 1 {
+		t.Fatalf("own coupon list stats=%+v total=%d items=%d, want 2 total / 1 expired / 1 unused", stats, total, len(items))
+	}
+	var other model.ReferralCoupon
+	if err := db.First(&other, coupons[2].ID).Error; err != nil {
+		t.Fatalf("reload other merchant coupon: %v", err)
+	}
+	if other.Status != "unused" {
+		t.Fatalf("listing one merchant's coupons expired another merchant's coupon: status=%q, want unused (untouched)", other.Status)
+	}
+	var own model.ReferralCoupon
+	if err := db.First(&own, coupons[0].ID).Error; err != nil {
+		t.Fatalf("reload own coupon: %v", err)
+	}
+	if own.Status != "expired" {
+		t.Fatalf("own past-validity coupon status=%q, want expired", own.Status)
+	}
+}
+
 func TestTrackScanCountsEachRequestWithoutDeduplication(t *testing.T) {
 	db := shareReportScopeTestDB(t)
 	merchant := model.Merchant{Name: "合成扫码计数商家", Status: "active"}

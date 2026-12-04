@@ -17,16 +17,34 @@ func TestCustomerOpsLoopConnectsExistingRecords(t *testing.T) {
 	if err := db.Where("merchant_id = ? AND paid_at IS NOT NULL AND total_amount > 0", 1).Order("id ASC").First(&paidOrder).Error; err != nil {
 		t.Fatalf("read paid order: %v", err)
 	}
+	// The coupon's OrderID is the issuing (source) order, a different paid
+	// order with a different amount; the order that actually spent the
+	// coupon is paidOrder, linked via orders.referral_coupon_id. The loop
+	// must report the spending order's amount, not the issuing order's.
+	var issuingOrder model.Order
+	if err := db.Where("merchant_id = ? AND customer_phone = ? AND paid_at IS NOT NULL", 1, "13800000003").First(&issuingOrder).Error; err != nil {
+		t.Fatalf("read issuing order: %v", err)
+	}
+	if issuingOrder.TotalAmount == paidOrder.TotalAmount {
+		t.Fatalf("fixture amounts must differ to prove attribution: both %d", paidOrder.TotalAmount)
+	}
 	usedAt := time.Now()
 	coupons := []model.ReferralCoupon{
-		{MerchantID: 1, StoreID: 1, CouponNo: "LOOP-USED", OwnerPhone: "13800000001", Amount: 500, Status: "used", OrderID: &paidOrder.ID, UsedAt: &usedAt},
+		{MerchantID: 1, StoreID: 1, CouponNo: "LOOP-USED", OwnerPhone: "13800000001", Amount: 500, Status: "used", OrderID: &issuingOrder.ID, UsedAt: &usedAt},
 		{MerchantID: 1, StoreID: 1, CouponNo: "LOOP-UNUSED", OwnerPhone: "13800000002", Amount: 500, Status: "unused"},
 		{MerchantID: 2, StoreID: 1, CouponNo: "LOOP-OTHER", OwnerPhone: "13800000003", Amount: 900, Status: "used"},
+		// Used but no order spent it (manual redemption): counts as used,
+		// contributes no discount/order amount.
+		{MerchantID: 1, StoreID: 1, CouponNo: "LOOP-USED-NO-ORDER", OwnerPhone: "13800000002", Amount: 700, Status: "used", OrderID: &issuingOrder.ID, UsedAt: &usedAt},
 	}
 	for i := range coupons {
 		if err := db.Create(&coupons[i]).Error; err != nil {
 			t.Fatalf("seed coupon %d: %v", i, err)
 		}
+	}
+	if err := db.Model(&model.Order{}).Where("id = ?", paidOrder.ID).
+		Update("referral_coupon_id", coupons[0].ID).Error; err != nil {
+		t.Fatalf("link spending order to coupon: %v", err)
 	}
 	if err := db.Create(&model.CampaignTarget{
 		MerchantID: 1, CampaignType: "share_campaign", CampaignID: 9,
@@ -74,10 +92,10 @@ func TestCustomerOpsLoopConnectsExistingRecords(t *testing.T) {
 	if loop.Wake.Confirmed != 1 || loop.Wake.Executed != 1 || len(loop.Wake.Records) != 1 {
 		t.Fatalf("wake=%+v", loop.Wake)
 	}
-	if loop.Coupons.Issued != 2 || loop.Coupons.Used != 1 || loop.Coupons.Unused != 1 ||
-		loop.Coupons.RedemptionRate == nil || *loop.Coupons.RedemptionRate != 50 ||
+	if loop.Coupons.Issued != 3 || loop.Coupons.Used != 2 || loop.Coupons.Unused != 1 ||
+		loop.Coupons.RedemptionRate == nil || *loop.Coupons.RedemptionRate != float64(2)*100/3 ||
 		loop.Coupons.DiscountAmountCents != 500 || loop.Coupons.UsedOrderAmountCents != paidOrder.TotalAmount {
-		t.Fatalf("coupons=%+v paid order amount=%d", loop.Coupons, paidOrder.TotalAmount)
+		t.Fatalf("coupons=%+v paid order amount=%d issuing order amount=%d", loop.Coupons, paidOrder.TotalAmount, issuingOrder.TotalAmount)
 	}
 	if loop.Campaign.LatestTarget == nil || loop.Campaign.LatestTarget.TargetOrders != 12 ||
 		loop.Campaign.LatestPostmortem == nil || loop.Campaign.LatestPostmortem.ActualOrders != 5 {

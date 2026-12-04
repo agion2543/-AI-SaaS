@@ -141,8 +141,8 @@ func TestReanchorDemoMerchantDatasetMovesOldSeedToDemoDay(t *testing.T) {
 	if err := db.Where("merchant_id = ?", merchant.ID).First(&postmortem).Error; err != nil {
 		t.Fatalf("load reanchored postmortem: %v", err)
 	}
-	if postmortem.ActualOrders != 12 || postmortem.ActualAmountCents != 58500 || postmortem.ActualNewCustomers != 12 {
-		t.Errorf("postmortem actuals=%d/%d/%d, want 12/58500/12",
+	if postmortem.ActualOrders != 1 || postmortem.ActualAmountCents != 4500 || postmortem.ActualNewCustomers != 1 {
+		t.Errorf("postmortem actuals=%d/%d/%d, want 1/4500/1",
 			postmortem.ActualOrders, postmortem.ActualAmountCents, postmortem.ActualNewCustomers)
 	}
 	var redemption model.GroupBuyManualRedemption

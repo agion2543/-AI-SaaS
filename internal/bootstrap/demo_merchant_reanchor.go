@@ -274,7 +274,7 @@ func moveDemoMerchantDataset(db *gorm.DB, now time.Time) (DemoReanchorResult, er
 	if len(postmortems) != 1 || !strings.HasPrefix(postmortems[0].Conclusion, "演示数据") {
 		return result, fmt.Errorf("demo campaign postmortem count=%d, want exactly 1 labeled demo row before reanchor", len(postmortems))
 	}
-	actualOrders, actualAmount, actualNewCustomers, err := demoCampaignActuals(db, merchant.ID, periodStart, periodEnd)
+	actualOrders, actualAmount, actualNewCustomers, err := demoCampaignActuals(db, merchant.ID, campaign, periodStart, periodEnd)
 	if err != nil {
 		return result, err
 	}

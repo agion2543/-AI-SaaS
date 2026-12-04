@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -36,6 +37,13 @@ type MerchantService struct {
 	codes      *repository.VerificationCodeRepository
 	systems    *repository.SystemRepository
 	ai         *AIService
+	// opsScriptCache holds the AI-generated content script per
+	// merchant+scenario+Beijing date so a page refresh returns the same
+	// script instead of generating (and recording usage) again. See
+	// OpsContentScripts in ops_dashboard_service.go.
+	opsScriptCacheMu sync.Mutex
+	opsScriptCache   map[string]OpsContentScript
+	opsScriptCalls   map[string]*opsContentScriptCall
 }
 
 func NewMerchantService(cfg *config.Config, db *gorm.DB) *MerchantService {
@@ -382,6 +390,9 @@ func (s *MerchantService) RedeemSubscriptionCard(userID, merchantID uint, req dt
 	}
 	if merchant.Status == "pending" {
 		return nil, nil, errors.New("历史待处理账号需平台处置后才能兑换卡密开通订阅")
+	}
+	if merchant.SubscriptionStatus == "paused" {
+		return nil, nil, errors.New("订阅已被平台暂停，续费或兑换卡密不会自动解除暂停，请联系平台处理")
 	}
 	durationDays := card.Package.DurationDays
 	if durationDays <= 0 && card.Package.IsLifetime {
@@ -1340,14 +1351,19 @@ func (s *MerchantService) ListPublicPromotions(storeID uint) ([]model.Promotion,
 	return s.promotions.ListActiveForStore(store.MerchantID, store.ID)
 }
 
+// ListPublicGroupBuyLinks lists the group-buy entries shown on the public
+// store page. Group-buy is a growth feature: once the merchant's
+// subscription expires (or is paused/free/inactive) the entries stop
+// being shown, matching ResolveAndTrack refusing the redirect.
 func (s *MerchantService) ListPublicGroupBuyLinks(storeID uint) ([]dto.PublicGroupBuyLink, error) {
 	links := make([]dto.PublicGroupBuyLink, 0)
+	now := time.Now()
 	err := s.db.Model(&model.MerchantGroupBuyLink{}).
 		Select("merchant_group_buy_links.channel, merchant_group_buy_links.code").
 		Joins("JOIN stores ON stores.id = merchant_group_buy_links.store_id AND stores.merchant_id = merchant_group_buy_links.merchant_id").
 		Joins("JOIN merchants ON merchants.id = stores.merchant_id").
 		Where("merchant_group_buy_links.store_id = ? AND merchant_group_buy_links.enabled = ? AND merchant_group_buy_links.review_status = ? AND merchant_group_buy_links.admin_suspended = ?", storeID, true, "approved", false).
-		Where("stores.status = ? AND merchants.status = ? AND COALESCE(merchants.subscription_status, '') NOT IN ?", "active", "active", []string{"paused", model.MerchantSubscriptionStatusFree}).
+		Where("stores.status = ? AND merchants.status = ? AND "+merchantGrowthSubscriptionCondition, "active", "active", now, now).
 		Order("merchant_group_buy_links.channel ASC").
 		Find(&links).Error
 	return links, err

@@ -179,12 +179,23 @@ type customerProfileListRow struct {
 	LastStatus     string     `gorm:"column:last_status"`
 }
 
-func customerProfileBaseQuery(db *gorm.DB, keyword string) *gorm.DB {
+// customerProfileBaseQuery builds the keyword-filtered profile query.
+// searchPhone must be true only for callers authorized to see full
+// customer phones (admin contact-view, or a merchant searching its own
+// customers); otherwise keyword matches merchant/store names only, so
+// masked rows cannot be used as a phone-substring oracle. LIKE
+// wildcards in the keyword are escaped and matched literally.
+func customerProfileBaseQuery(db *gorm.DB, keyword string, searchPhone bool) *gorm.DB {
 	query := db.Table("customer_profiles").
 		Joins("LEFT JOIN merchants ON merchants.id = customer_profiles.merchant_id")
 	if keyword = strings.TrimSpace(keyword); keyword != "" {
-		like := "%" + keyword + "%"
-		query = query.Where("customer_profiles.customer_phone LIKE ? OR merchants.name LIKE ? OR customer_profiles.last_store_name LIKE ?", like, like, like)
+		escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(keyword)
+		like := "%" + escaped + "%"
+		if searchPhone {
+			query = query.Where("customer_profiles.customer_phone LIKE ? ESCAPE '\\' OR merchants.name LIKE ? ESCAPE '\\' OR customer_profiles.last_store_name LIKE ? ESCAPE '\\'", like, like, like)
+		} else {
+			query = query.Where("merchants.name LIKE ? ESCAPE '\\' OR customer_profiles.last_store_name LIKE ? ESCAPE '\\'", like, like)
+		}
 	}
 	return query
 }
@@ -206,9 +217,13 @@ func customerProfileListSelect(query *gorm.DB) *gorm.DB {
 
 // customerProfileSortClause maps the caller-facing sort key to the
 // materialized columns. Unknown keys fall back to last_order_at, as the old
-// Go sort did. The trailing last_order_at / customer_phone keys keep the
-// order deterministic when the primary key ties.
-func customerProfileSortClause(sortBy, sortOrder string) string {
+// Go sort did. The trailing keys keep the order deterministic when the
+// primary key ties. Sorting (or tie-breaking) by customer_phone is only
+// allowed when sortByPhone is true (full-contact authorized caller, or a
+// merchant listing its own customers); otherwise ordering masked rows by
+// the full phone would leak it, so the phone key falls back to
+// last_order_at and ties break on the row id.
+func customerProfileSortClause(sortBy, sortOrder string, sortByPhone bool) string {
 	column := "customer_profiles.last_order_at"
 	switch strings.TrimSpace(sortBy) {
 	case "order_count":
@@ -218,19 +233,30 @@ func customerProfileSortClause(sortBy, sortOrder string) string {
 	case "discount_amount":
 		column = "customer_profiles.discount_amount_cents"
 	case "customer_phone":
-		column = "customer_profiles.customer_phone"
+		if sortByPhone {
+			column = "customer_profiles.customer_phone"
+		}
 	}
 	direction := "DESC"
 	if strings.ToLower(strings.TrimSpace(sortOrder)) == "asc" {
 		direction = "ASC"
 	}
+	if strings.TrimSpace(sortBy) == "customer_phone" && !sortByPhone {
+		// Unauthorized phone sort is ignored entirely (default order),
+		// including its direction.
+		direction = "DESC"
+	}
+	tieBreaker := "customer_profiles.id ASC"
+	if sortByPhone {
+		tieBreaker = "customer_profiles.customer_phone ASC"
+	}
 	if column == "customer_profiles.last_order_at" {
-		return column + " " + direction + ", customer_profiles.customer_phone ASC"
+		return column + " " + direction + ", " + tieBreaker
 	}
 	// The old Go sort broke primary-key ties with last_order_at in the
 	// same direction as the primary key; keep that so paginated results
 	// match the legacy order row for row.
-	return column + " " + direction + ", customer_profiles.last_order_at " + direction + ", customer_profiles.customer_phone ASC"
+	return column + " " + direction + ", customer_profiles.last_order_at " + direction + ", " + tieBreaker
 }
 
 func customerProfileRowFromListRow(row customerProfileListRow) CustomerProfileRow {
@@ -265,9 +291,8 @@ func customerProfileRowsFromListRows(scanned []customerProfileListRow) []Custome
 // 重度 91 天以上，30 天以内不算沉睡。沉睡优先于新客/常客：新客
 // （order_count==1）与常客（order_count>=2）的划分只在 dormant_tier==""
 // 时成立，由调用方按 order_count 区分，本函数只返回沉睡档。
-// 注意 buildCustomerInsight 的 ai_tag 用另一口径（time.Since(last_order_at)
-// >= 30 天，下单时间），与本口径有 30 天缝；本批不改它，沉睡筛选与标签
-// 一律以 dormant_tier 为准。
+// buildCustomerInsight 的 ai_tag 沉睡标签用同一口径（last_paid_at、
+// 北京时间自然日、31 天起），与 dormant_tier 结论一致。
 func dormantTierForDays(days int) string {
 	switch {
 	case days >= 91:
@@ -357,14 +382,17 @@ func (s *MerchantService) ListMerchantCustomers(merchantID uint, page, pageSize 
 		hasDormantFilter = true
 	}
 	baseQuery := func() *gorm.DB {
-		query := customerProfileBaseQuery(s.db, filter.Keyword).
+		// A merchant searching its own customers by phone fragment is the
+		// established product behaviour; the admin oracle restriction is
+		// applied in ListCustomerProfiles via IncludeContact.
+		query := customerProfileBaseQuery(s.db, filter.Keyword, true).
 			Where("customer_profiles.merchant_id = ?", merchantID)
 		if filter.StoreID > 0 {
 			query = query.Where("customer_profiles.last_store_id = ?", filter.StoreID)
 		}
 		return query
 	}
-	sortClause := customerProfileSortClause(filter.SortBy, filter.SortOrder)
+	sortClause := customerProfileSortClause(filter.SortBy, filter.SortOrder, true)
 	now := time.Now()
 
 	// Every returned row carries its dormant tier (derived from

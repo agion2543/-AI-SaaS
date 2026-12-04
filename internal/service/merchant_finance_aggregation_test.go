@@ -9,6 +9,9 @@ import (
 
 func TestMerchantFinanceAggregationMatchesPageDefinitionsAndTenantIsolation(t *testing.T) {
 	db := newOrderBoundaryTestDB(t)
+	if err := db.AutoMigrate(&model.ReferralCoupon{}); err != nil {
+		t.Fatal(err)
+	}
 	merchant, store, _, baseOrder := createSyntheticStoreOrder(t, db, "FIN-AGG-BASE", "completed", 1000, nil)
 	otherMerchant, otherStore, _, _ := createSyntheticStoreOrder(t, db, "FIN-AGG-OTHER-BASE", "completed", 1000, nil)
 	promotion := model.Promotion{MerchantID: merchant.ID, StoreID: &store.ID, Title: "合成活动", Status: "published"}
@@ -70,6 +73,35 @@ func TestMerchantFinanceAggregationMatchesPageDefinitionsAndTenantIsolation(t *t
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
+	// Non-success refunds in range are not money returned yet: the summary
+	// must ignore them (detail list below still shows them for reconcile).
+	for _, pending := range []model.RefundRecord{
+		{OrderID: paidOrder.ID, MerchantID: &merchant.ID, StoreID: &store.ID, RefundNo: "FIN-AGG-REFUND-REVIEW", Amount: 3000, Status: "pending_review"},
+		{OrderID: paidOrder.ID, MerchantID: &merchant.ID, StoreID: &store.ID, RefundNo: "FIN-AGG-REFUND-PROCESSING", Amount: 1000, Status: "processing"},
+	} {
+		if err := db.Create(&pending).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Model(&model.RefundRecord{}).Where("id = ?", pending.ID).Updates(map[string]interface{}{
+			"created_at": day, "updated_at": day,
+		}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The paid promotion order also spent a 400 reward coupon, already
+	// included in its 1000 discount_amount: promotion effect discount is
+	// 600, the coupon part must not be counted again here.
+	coupon := model.ReferralCoupon{
+		MerchantID: merchant.ID, StoreID: store.ID, CouponNo: "FIN-AGG-COUPON",
+		OwnerPhone: "13800000001", Amount: 400, Status: "used",
+	}
+	if err := db.Create(&coupon).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&model.Order{}).Where("id = ?", paidOrder.ID).
+		Update("referral_coupon_id", coupon.ID).Error; err != nil {
+		t.Fatal(err)
+	}
 	settlement := model.MerchantSettlement{MerchantID: merchant.ID, Status: "paid", NetAmountCents: 8000}
 	if err := db.Create(&settlement).Error; err != nil {
 		t.Fatal(err)
@@ -96,8 +128,8 @@ func TestMerchantFinanceAggregationMatchesPageDefinitionsAndTenantIsolation(t *t
 		t.Fatalf("exception page total=%d rows=%d err=%v", total, len(exceptions), err)
 	}
 	refunds, total, err := service.MerchantRefundsPage(merchant.ID, filter, 1, 10)
-	if err != nil || total != 1 || len(refunds) != 1 {
-		t.Fatalf("refund page total=%d rows=%d err=%v", total, len(refunds), err)
+	if err != nil || total != 3 || len(refunds) != 3 {
+		t.Fatalf("refund detail page keeps every status for reconcile: total=%d rows=%d err=%v", total, len(refunds), err)
 	}
 	settlementSummary, settlements, total, err := service.MerchantSettlementsPage(merchant.ID, 1, 10)
 	if err != nil || total != 1 || len(settlements) != 1 || settlementSummary.PendingOrderCount != 1 ||
@@ -116,8 +148,61 @@ func TestMerchantFinanceAggregationMatchesPageDefinitionsAndTenantIsolation(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if effects.Summary.OrderCount != 2 || effects.Summary.PaidCount != 1 || effects.Summary.DiscountAmount != 1500 ||
+	// Only the paid promotion order counts (the payment_confirming one is
+	// excluded entirely), and its discount excludes the 400 reward coupon.
+	if effects.Summary.OrderCount != 1 || effects.Summary.PaidCount != 1 || effects.Summary.DiscountAmount != 600 ||
 		effects.Summary.RevenueAmount != 10000 || effects.PromotionCounts["published"] != 1 || effects.PromotionCounts["draft"] != 1 {
 		t.Fatalf("unexpected promotion effects: %+v", effects)
+	}
+}
+
+func TestMerchantFinanceUsesShanghaiTimezone(t *testing.T) {
+	// Server-local zone must not matter: run with Local=UTC and check an
+	// order paid at 00:30 Beijing on Dec 3 (Dec 2 16:30 UTC) lands on
+	// Dec 3 / in December, not on the UTC date.
+	originalLocal := time.Local
+	time.Local = time.UTC
+	defer func() { time.Local = originalLocal }()
+
+	db := newOrderBoundaryTestDB(t)
+	paidAt := time.Date(2026, time.December, 3, 0, 30, 0, 0, beijingTimeZone)
+	merchant, store, _, order := createSyntheticStoreOrder(t, db, "FIN-TZ-1", "completed", 10000, &paidAt)
+	if err := db.Model(&model.Order{}).Where("id = ?", order.ID).Updates(map[string]interface{}{
+		"created_at": paidAt, "updated_at": paidAt,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	service := NewOrderService(db)
+	summary, err := service.MerchantFinanceSummary(merchant.ID, MerchantFinanceFilter{
+		StartDate: "2026-12-03", EndDate: "2026-12-03", StoreID: &store.ID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.PaidCount != 1 || summary.PaidAmount != 10000 {
+		t.Fatalf("Dec 3 Beijing summary paid=%d/%d, want 1/10000", summary.PaidCount, summary.PaidAmount)
+	}
+	previous, err := service.MerchantFinanceSummary(merchant.ID, MerchantFinanceFilter{
+		StartDate: "2026-12-02", EndDate: "2026-12-02", StoreID: &store.ID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if previous.PaidCount != 0 {
+		t.Fatalf("Dec 2 Beijing summary paid=%d, want 0", previous.PaidCount)
+	}
+	monthly, err := service.MerchantFinanceMonthly(merchant.ID, "2026-12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if monthly.PaidCount != 1 || monthly.PaidAmount != 10000 || monthly.MonthOrders != 1 {
+		t.Fatalf("December Beijing monthly=%+v, want paid 1/10000 orders 1", monthly)
+	}
+	november, err := service.MerchantFinanceMonthly(merchant.ID, "2026-11")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if november.PaidCount != 0 || november.MonthOrders != 0 {
+		t.Fatalf("November Beijing monthly=%+v, want zero", november)
 	}
 }
