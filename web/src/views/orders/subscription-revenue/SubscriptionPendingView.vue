@@ -153,7 +153,7 @@
       </el-table>
     </DataPanel>
 
-<DataPanel title="已过期未付款订阅订单（平台静态码）" description="30 分钟内未确认付款的静态码订单已关闭；只有管理员核对平台收款账户确认实际到账后，才能在此人工对账并开通权益。">
+<DataPanel title="已过期未付款订阅订单（平台静态码）" description="10 分钟内未确认付款的静态码订单已关闭；只有管理员核对平台收款账户确认实际到账后，才能在此人工对账并开通权益。">
       <el-alert
         type="warning"
         show-icon

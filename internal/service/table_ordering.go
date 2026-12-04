@@ -716,7 +716,7 @@ func (s *TableOrderingService) reopenTableSessionIfOrderEnded(tx *gorm.DB, sessi
 
 	if isUnpaidCheckoutExpired(order, time.Now()) {
 		order.Status = "closed"
-		order.OperationLogs = s.orders.appendOrderLog(order.OperationLogs, "checkout_expired", "未付款订单超过30分钟有效期，系统已关闭")
+		order.OperationLogs = s.orders.appendOrderLog(order.OperationLogs, "checkout_expired", "未付款订单超过10分钟有效期，系统已关闭")
 		if err := tx.Model(&model.Order{}).Where("id = ? AND paid_at IS NULL AND status IN ?", order.ID, []string{"pending", "failed"}).Updates(map[string]interface{}{"status": order.Status, "operation_logs": order.OperationLogs}).Error; err != nil {
 			return err
 		}

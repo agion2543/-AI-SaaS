@@ -1,140 +1,124 @@
 <template>
   <div class="customer-order-status">
-    <!-- 顶部导航 -->
-    <van-nav-bar
-      title="订单详情"
-      left-arrow
-      fixed
-      placeholder
-      @click-left="goBack"
-    />
+    <van-nav-bar title="订单详情" left-arrow fixed placeholder @click-left="goBack" />
 
     <van-notice-bar v-if="isSyntheticPreview" type="warning" left-icon="info-o" :scrollable="false">
       合成演示数据 · 非真实交易
     </van-notice-bar>
-    <van-notice-bar v-if="paymentSetupUnavailable && !isConfirmedPaid && !isTableOrder" type="warning" left-icon="warning-o" :scrollable="false">
-      支付入口暂不可用 · 仍未确认收款
-    </van-notice-bar>
 
-    <!-- 加载状态 -->
     <div v-if="loading" class="loading-container">
-      <van-loading type="spinner" size="40px">加载中...</van-loading>
+      <van-loading type="spinner" size="32px">加载中...</van-loading>
     </div>
 
     <template v-else-if="order">
-      <!-- 订单状态 -->
-      <div class="order-status-card" :class="statusClass">
-        <div class="status-icon">
-          <van-icon :name="statusIcon" size="48" />
+      <section class="compact-status-bar" :class="statusClass">
+        <div class="status-main">
+          <strong>{{ statusText }}</strong>
+          <span>{{ storeTableText }}</span>
         </div>
-        <div class="status-text">{{ statusText }}</div>
-        <div class="status-desc">{{ statusDesc }}</div>
-      </div>
+        <div class="status-side">
+          <strong>¥{{ formatPrice(payableAmount) }}</strong>
+          <van-count-down
+            v-if="isUnpaidCheckout && order.expire_time && !checkoutDeadlineReached"
+            :time="getExpireTime()"
+            format="剩余 mm:ss"
+            @finish="onCountdownFinish"
+          />
+          <span v-else>{{ paymentStatusText }}</span>
+        </div>
+        <p>{{ statusDesc }}</p>
+      </section>
 
-      <!-- 订单信息 -->
-      <van-cell-group inset title="订单信息">
-        <van-cell title="订单编号">
-          <template #value>
-            <span class="order-no">{{ order.order_no }}</span>
-            <van-button size="mini" plain type="primary" @click="copyOrderNo">复制安全链接</van-button>
-          </template>
-        </van-cell>
-        <van-cell v-if="Number(order.table_no) > 0" title="桌位" :value="order.table_label || `${order.table_no}号桌`" />
-        <van-cell title="下单时间" :value="formatTime(order.created_at)" />
-        <van-cell title="门店" :value="order.store_name" />
-      </van-cell-group>
-
-      <!-- 商品明细 -->
-      <van-cell-group inset title="商品明细">
-        <van-cell
-          v-for="item in order.items"
-          :key="item.product_id"
-          :title="item.product_name"
-          :label="orderItemLabel(item)"
-        >
-          <template #value>
-            <span class="item-price">¥{{ formatPrice(item.price * item.quantity) }}</span>
-          </template>
-        </van-cell>
-        <van-cell :title="isConfirmedPaid ? '实付金额' : '应付金额'">
-          <template #value>
-            <span class="final-price">¥{{ formatPrice(payableAmount) }}</span>
-          </template>
-        </van-cell>
-        <van-cell title="收款状态" :value="paymentStatusText" />
-      </van-cell-group>
-
-      <!-- 订单备注 -->
-      <van-cell-group v-if="order.customer_note || order.remark" inset title="备注">
-        <van-cell :value="order.customer_note || order.remark" />
-      </van-cell-group>
-
-      <!-- 支付信息 -->
-      <van-cell-group v-if="order.paid_at" inset title="支付信息">
-        <van-cell title="支付方式" :value="getPayTypeText(order.payment_channel || order.pay_type)" />
-        <van-cell title="支付时间" :value="formatTime(order.paid_at)" />
-      </van-cell-group>
-
-      <van-cell-group v-if="canUseMerchantQr" inset title="商户自有收款码">
-        <van-cell title="应付金额" :value="`¥${formatPrice(payableAmount)}`" />
-        <div class="merchant-qr-options">
+      <section v-if="canUseMerchantQr" class="payment-panel">
+        <div class="payment-head">
+          <div>
+            <strong>商家收款码</strong>
+            <span>长按识别 · 款项直接付给门店</span>
+          </div>
+          <b>¥{{ formatPrice(payableAmount) }}</b>
+        </div>
+        <div class="merchant-qr-options" :class="{ single: merchantPayOptions.length === 1 }">
           <div v-for="option in merchantPayOptions" :key="option.key" class="merchant-qr-option">
-            <strong>{{ option.label }}</strong>
-            <img :src="option.value" :alt="option.label" />
+            <img
+              :src="option.value"
+              :alt="option.label"
+              @pointerdown="armPaymentReturnPrompt"
+              @touchstart.passive="armPaymentReturnPrompt"
+              @contextmenu="armPaymentReturnPrompt"
+              @click="armPaymentReturnPrompt"
+            />
+            <span>{{ option.label }}</span>
           </div>
         </div>
-        <p class="manual-payment-note">这是门店配置的商户自有收款码，款项直接付给门店，平台不代收。付款后点击下方按钮仅通知门店核对；门店确认实际到账前，系统不会把订单计为已收款。</p>
-        <van-button type="primary" block :loading="paying" @click="markPaid">已转账，通知门店核对</van-button>
-      </van-cell-group>
-      <van-cell-group v-else-if="showMerchantQrMissing" inset title="门店收款">
-        <van-cell :title="isTableOrder ? '桌位收款方式待核实' : '收款码未配置'" :value="isTableOrder ? '请联系门店确认，勿使用平台支付入口' : '请联系门店核对付款方式'" />
-        <p v-if="isTableOrder" class="manual-payment-note">当前订单未返回可用的商家收款码。请联系门店核对；在商家确认前，系统不会把订单计为已收款。</p>
-      </van-cell-group>
+        <p class="manual-payment-note">平台不代收，返回本页不代表已付款。付完后点底部按钮，商家核对实际到账后才会确认收款。</p>
+      </section>
 
-      <!-- 倒计时（待支付状态） -->
-      <van-count-down
-        v-if="isUnpaidCheckout && order.expire_time && !checkoutDeadlineReached"
-        :time="getExpireTime()"
-        format="剩余支付时间: HH:mm:ss"
-        class="countdown"
-        @finish="onCountdownFinish"
-      />
-      <div v-else-if="order.expired_unpaid" class="countdown-expired" role="status">
-        支付期限已过，订单已关闭且未付款；如仍需购买，请重新下单。
-      </div>
-      <div v-else-if="checkoutDeadlineReached" class="countdown-expired" role="status">
-        支付时间已到，正在同步订单关闭状态；请勿再次发起付款。
-      </div>
+      <section v-else-if="showMerchantQrMissing" class="payment-panel payment-missing">
+        <strong>商家收款码未配置或未审核</strong>
+        <p>请联系门店或到店付款；不要使用平台支付入口。商家确认前，本单不会计为已收款。</p>
+      </section>
 
-      <!-- 操作按钮 -->
-      <div class="action-buttons">
-        <template v-if="order.status === 'pending' && canInitiatePayment">
-          <van-button type="primary" block :loading="paying" @click="handlePayment">继续支付</van-button>
-        </template>
-        <template v-else-if="order.status === 'payment_confirming'">
-          <van-button type="warning" plain block disabled>等待门店确认到账</van-button>
-        </template>
-        <template v-else-if="order.status === 'failed' && canInitiatePayment">
-          <van-button type="primary" block :loading="paying" @click="handlePayment">重新发起支付</van-button>
-        </template>
-        <template v-else-if="checkoutDeadlineReached">
-          <van-button type="warning" plain block disabled>支付期限已到，正在确认订单状态</van-button>
-        </template>
-        <template v-else-if="order.status === 'completed'">
-          <van-button v-if="tableAccess" type="primary" block @click="continueAddDishes">继续加菜</van-button>
-          <van-button v-else type="primary" block @click="viewStore">再来一单</van-button>
-          <p v-if="isTableOrder && !tableAccess" class="add-dishes-hint">如需在同一桌继续加菜，请再次扫描桌上的二维码。</p>
-        </template>
-        <template v-else-if="['closed', 'cancelled', 'refunded'].includes(order.status)">
-          <van-button type="primary" block @click="viewStore">返回门店</van-button>
-        </template>
-        <van-button v-if="order.store_id && !['completed', 'closed', 'cancelled'].includes(order.status)" plain block @click="viewStore">联系门店 / 查看门店</van-button>
-      </div>
+      <section v-else-if="canInitiatePayment" class="payment-panel payment-compact">
+        <div>
+          <strong>待支付 ¥{{ formatPrice(payableAmount) }}</strong>
+          <span>请在倒计时结束前完成支付</span>
+        </div>
+      </section>
+
+      <section class="order-section">
+        <div class="section-head">
+          <strong>{{ order.store_name || '门店订单' }}</strong>
+          <span>{{ totalQuantity }} 件</span>
+        </div>
+        <div v-for="item in order.items" :key="item.product_id || item.product_name" class="item-row">
+          <div>
+            <strong>{{ item.product_name }}</strong>
+            <span>{{ orderItemLabel(item) }}</span>
+          </div>
+          <b>¥{{ formatPrice(item.price * item.quantity) }}</b>
+        </div>
+        <div class="fee-row"><span>商品金额</span><span>¥{{ formatPrice(order.subtotal_amount ?? order.amount ?? payableAmount) }}</span></div>
+        <div v-if="Number(order.discount_amount || 0) > 0" class="fee-row discount"><span>优惠抵扣</span><span>-¥{{ formatPrice(order.discount_amount) }}</span></div>
+        <div class="fee-row total"><span>{{ isConfirmedPaid ? '已确认收款' : '应付金额' }}</span><strong>¥{{ formatPrice(payableAmount) }}</strong></div>
+      </section>
+
+      <van-collapse v-model="expandedSections" class="detail-collapse">
+        <van-collapse-item title="订单信息" name="order">
+          <div class="detail-row">
+            <span>订单号</span>
+            <span class="detail-value">{{ truncatedOrderNo(order.order_no) }}</span>
+            <van-button size="mini" plain type="primary" @click="copyOrderNo">复制链接</van-button>
+          </div>
+          <div class="detail-row"><span>下单时间</span><span>{{ formatTime(order.created_at) }}</span></div>
+          <div class="detail-row"><span>收款状态</span><span>{{ paymentStatusText }}</span></div>
+          <div v-if="order.paid_at" class="detail-row"><span>确认收款时间</span><span>{{ formatTime(order.paid_at) }}</span></div>
+          <div v-if="order.customer_note || order.remark" class="detail-row"><span>备注</span><span>{{ order.customer_note || order.remark }}</span></div>
+          <div v-if="contactPhone" class="detail-row">
+            <span>门店电话</span><span>{{ contactPhone }}</span>
+            <a :href="`tel:${contactPhone}`">拨打</a>
+          </div>
+        </van-collapse-item>
+        <van-collapse-item title="订单进度" name="progress">
+          <div v-for="step in progressSteps" :key="step.key" class="progress-row" :class="{ done: step.done, active: step.active }">
+            <i></i><span>{{ step.title }}</span><small>{{ step.time }}</small>
+          </div>
+        </van-collapse-item>
+      </van-collapse>
     </template>
 
     <van-empty v-else description="订单不存在">
       <van-button size="small" type="primary" plain @click="goBack">返回</van-button>
     </van-empty>
+
+    <footer v-if="order" class="bottom-actions">
+      <van-button v-if="secondaryAction" plain @click="runSecondaryAction">{{ secondaryAction.label }}</van-button>
+      <van-button
+        type="primary"
+        :loading="paying"
+        :disabled="primaryAction.disabled"
+        @click="runPrimaryAction"
+      >{{ primaryAction.label }}</van-button>
+    </footer>
   </div>
 </template>
 
@@ -147,26 +131,28 @@ import { captureCustomerOrderAccessToken, getCustomerOrderAccessToken, mobileCus
 import { isCustomerOrderPaid } from '@/utils/mobileCustomerOrder'
 import { customerOrderPollIntervalMs, isCustomerOrderStatusPollable } from '@/utils/customerOrderPolling'
 import { isCheckoutDeadlineReached, isUnpaidCheckoutOrder, remainingCheckoutTime } from '@/utils/customerOrderExpiry'
+import { isMerchantQrPayableOrder, merchantQrPaymentState, shouldPromptMerchantQrPaymentReturn, truncatedOrderNo } from '@/utils/customerOrderPayment'
 import { readTableAccess } from '@/utils/tableCustomer'
 
 const route = useRoute()
 const router = useRouter()
 const orderNo = computed(() => route.params.orderNo)
 const isSyntheticPreview = computed(() => import.meta.env.DEV && route.query.synthetic === '1')
-const paymentSetupUnavailable = computed(() => route.query.payment_setup_unavailable === '1')
 
-// 状态
 const loading = ref(true)
 const order = ref(null)
 const paying = ref(false)
 const paymentConfig = ref({})
 const checkoutExpiredLocally = ref(false)
+const expandedSections = ref([])
+const paymentReturnArmed = ref(false)
+const paymentReturnPrompting = ref(false)
 let pollTimer = null
 let pollAttempts = 0
 let orderRequestSeq = 0
 
-// 计算属性
 const payableAmount = computed(() => Number(order.value?.total_amount ?? order.value?.amount ?? 0))
+const totalQuantity = computed(() => (order.value?.items || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0))
 const isConfirmedPaid = computed(() => isCustomerOrderPaid(order.value) && payableAmount.value > 0)
 const isUnpaidCheckout = computed(() => isUnpaidCheckoutOrder(order.value))
 const checkoutDeadlineReached = computed(() => isUnpaidCheckout.value && (checkoutExpiredLocally.value || isCheckoutDeadlineReached(order.value)))
@@ -174,180 +160,119 @@ const isTableOrder = computed(() => Number(order.value?.table_no || 0) > 0)
 const tableAccess = computed(() => isTableOrder.value
   ? readTableAccess(window.sessionStorage, order.value?.store_id, order.value?.table_no)
   : null)
-const isPendingMerchantQrTableOrder = computed(() => isTableOrder.value && order.value?.payment_channel === 'merchant_qr' && order.value?.status === 'pending')
-const canInitiatePayment = computed(() => isUnpaidCheckout.value && !checkoutDeadlineReached.value && !isTableOrder.value)
-const paymentStatusText = computed(() => {
-  if (order.value?.expired_unpaid) return '已过期 · 未付款'
-  if (checkoutDeadlineReached.value) return '支付时间已到，正在同步关闭状态'
-  if (payableAmount.value <= 0) return '无需付款'
-  if (order.value?.status === 'payment_confirming') return '等待门店确认到账'
-  if (isConfirmedPaid.value) return '已确认收款'
-  if (order.value?.status === 'failed') return '支付未完成'
-  if (isPendingMerchantQrTableOrder.value) return '待支付 · 商家收款码'
-  if (['pending', 'submitted', 'preparing'].includes(order.value?.status)) return '待付款或核对'
-  return '待核对'
-})
+const contactPhone = computed(() => order.value?.store?.contact_phone || paymentConfig.value?.contact_phone || '')
+const storeTableText = computed(() => [
+  order.value?.store_name,
+  isTableOrder.value ? (order.value.table_label || `${order.value.table_no}号桌`) : ''
+].filter(Boolean).join(' · ') || '门店订单')
+const paymentStatusText = computed(() => checkoutDeadlineReached.value
+  ? '支付时间已到'
+  : merchantQrPaymentState(order.value))
 const merchantPayOptions = computed(() => {
   const options = []
-  if (paymentConfig.value?.alipay_qr_code) options.push({ key: 'alipay', label: '商户支付宝收款码', value: paymentConfig.value.alipay_qr_code })
-  if (paymentConfig.value?.wechat_qr_code) options.push({ key: 'wechat', label: '商户微信收款码', value: paymentConfig.value.wechat_qr_code })
+  if (paymentConfig.value?.wechat_qr_code) options.push({ key: 'wechat', label: '微信收款码', value: paymentConfig.value.wechat_qr_code })
+  if (paymentConfig.value?.alipay_qr_code) options.push({ key: 'alipay', label: '支付宝收款码', value: paymentConfig.value.alipay_qr_code })
   return options
 })
-const canUseMerchantQr = computed(() => payableAmount.value > 0 && (['submitted', 'preparing'].includes(order.value?.status) || isPendingMerchantQrTableOrder.value) && !order.value?.paid_at && merchantPayOptions.value.length > 0)
+const canUseMerchantQr = computed(() => !checkoutDeadlineReached.value && isMerchantQrPayableOrder(order.value, merchantPayOptions.value.length))
 const showMerchantQrMissing = computed(() => {
-  if (payableAmount.value <= 0 || order.value?.paid_at) return false
-  if (['submitted', 'preparing'].includes(order.value?.status)) return merchantPayOptions.value.length === 0
-  return isTableOrder.value && order.value?.status === 'pending' && (!isPendingMerchantQrTableOrder.value || merchantPayOptions.value.length === 0)
+  if (payableAmount.value <= 0 || order.value?.paid_at || merchantPayOptions.value.length > 0) return false
+  if (['submitted', 'preparing'].includes(order.value?.status)) return true
+  return isTableOrder.value && order.value?.status === 'pending'
 })
+const canInitiatePayment = computed(() => isUnpaidCheckout.value && !checkoutDeadlineReached.value && !isTableOrder.value)
 
 const statusClass = computed(() => {
-  if (checkoutDeadlineReached.value) return 'status-cancelled'
-  const statusMap = {
-    pending: 'status-pending',
-    submitted: 'status-pending',
-    payment_confirming: 'status-pending',
-    paid: 'status-paid',
-    received: 'status-paid',
-    accepted: 'status-paid',
-    preparing: 'status-preparing',
-    ready: 'status-ready',
-    completed: 'status-completed',
-    cancelled: 'status-cancelled',
-    closed: 'status-cancelled',
-    failed: 'status-cancelled',
-    refunded: 'status-refunded'
-  }
-  return statusMap[order.value?.status] || ''
+  if (checkoutDeadlineReached.value || order.value?.expired_unpaid) return 'is-closed'
+  if (['pending', 'failed', 'payment_confirming'].includes(order.value?.status)) return 'is-waiting'
+  if (['submitted', 'preparing', 'received', 'accepted', 'ready'].includes(order.value?.status)) return 'is-processing'
+  return 'is-done'
 })
-
-const statusIcon = computed(() => {
-  if (checkoutDeadlineReached.value) return 'cross'
-  const iconMap = {
-    pending: 'clock-o',
-    submitted: 'clock-o',
-    payment_confirming: 'clock-o',
-    paid: 'paid',
-    received: 'paid',
-    accepted: 'orders-o',
-    preparing: 'orders-o',
-    ready: 'bag-o',
-    completed: 'success',
-    cancelled: 'cross',
-    closed: 'cross',
-    failed: 'warning-o',
-    refunded: 'refund-o'
-  }
-  return iconMap[order.value?.status] || 'info-o'
-})
-
 const statusText = computed(() => {
   if (order.value?.expired_unpaid) return '订单已过期'
   if (checkoutDeadlineReached.value) return '支付时间已到'
   const textMap = {
-    pending: '待支付',
-    submitted: payableAmount.value <= 0 ? '订单已提交，无需付款' : '订单已提交',
-    payment_confirming: '等待门店确认收款',
-    paid: '已确认收款',
-    received: '已确认收款，待接单',
+    pending: '待付款',
+    failed: '支付未完成',
+    submitted: payableAmount.value <= 0 ? '已提交 · 无需付款' : '已提交 · 待付款',
+    preparing: order.value?.paid_at ? '商家处理中' : '商家处理中 · 待付款',
+    payment_confirming: '待商家核对收款',
+    paid: '商家已确认收款',
+    received: '已确认收款 · 待接单',
     accepted: '商家已接单',
-    preparing: '制作中',
     ready: '待取餐',
     completed: '已完成',
     cancelled: '已取消',
-    closed: '订单已关闭',
-    failed: '支付未完成',
+    closed: '已关闭',
     refunded: '已退款'
   }
   return textMap[order.value?.status] || '订单处理中'
 })
-
 const statusDesc = computed(() => {
-  if (order.value?.expired_unpaid) return '订单已超过30分钟支付期限并关闭，尚未确认收款；如仍需购买，请重新下单。'
-  if (checkoutDeadlineReached.value) return '支付期限已结束，正在同步订单关闭状态；请勿再次付款。'
-  if (isPendingMerchantQrTableOrder.value) return '请使用门店配置的商家收款码付款；付款后由门店人工核对到账，页面返回本身不代表已收款。'
-  if (paymentSetupUnavailable.value && !isConfirmedPaid.value && payableAmount.value > 0 && !isTableOrder.value) {
-    return '支付宝付款入口暂不可用；订单尚未确认收款，可稍后重试或联系门店核对。'
+  if (order.value?.expired_unpaid) return '超过10分钟未付款，订单已关闭；如仍需购买请重新下单。'
+  if (checkoutDeadlineReached.value) return '正在同步关闭状态，请勿再次付款。'
+  if (canUseMerchantQr.value) return '长按商家收款码付款，付完后通知商家核对。'
+  if (showMerchantQrMissing.value) return '收款码不可用，请联系门店或到店付款。'
+  if (order.value?.status === 'payment_confirming') return '已通知商家核对，请勿重复付款。'
+  if (isConfirmedPaid.value) return '商家已确认收款，可继续加菜或返回门店。'
+  if (['submitted', 'preparing'].includes(order.value?.status)) return '订单已提交给商家，收款状态以商家核对为准。'
+  return '订单状态会自动刷新。'
+})
+const progressSteps = computed(() => {
+  const rank = { pending: 1, failed: 1, submitted: 2, payment_confirming: 2, received: 3, accepted: 3, preparing: 3, ready: 3, completed: 4, closed: 4, cancelled: 4 }
+  const current = rank[order.value?.status] || 1
+  return [
+    { key: 'created', title: '订单创建', time: formatTime(order.value?.created_at), done: current >= 1, active: current === 1 },
+    { key: 'payment', title: order.value?.status === 'payment_confirming' ? '待商家核对收款' : '付款/核对', time: order.value?.paid_at ? formatTime(order.value.paid_at) : '-', done: current >= 2, active: current === 2 },
+    { key: 'processing', title: '商家处理', time: '-', done: current >= 3, active: current === 3 },
+    { key: 'completed', title: ['closed', 'cancelled'].includes(order.value?.status) ? '订单关闭' : '订单完成', time: '-', done: current >= 4, active: current === 4 }
+  ]
+})
+const primaryAction = computed(() => {
+  if (canUseMerchantQr.value) return { key: 'mark_paid', label: '我已付款，通知商家核对' }
+  if (canInitiatePayment.value) return { key: 'pay', label: order.value?.status === 'failed' ? '重新支付' : '继续支付' }
+  if (order.value?.status === 'payment_confirming') return { key: 'refresh', label: '刷新核对状态' }
+  if (order.value?.status === 'completed' && tableAccess.value) return { key: 'add_dishes', label: '继续加菜' }
+  if (checkoutDeadlineReached.value) return { key: 'refresh', label: '刷新订单状态' }
+  return { key: 'store', label: order.value?.status === 'completed' ? '再来一单' : '返回门店' }
+})
+const secondaryAction = computed(() => {
+  if (canUseMerchantQr.value || canInitiatePayment.value) {
+    return tableAccess.value
+      ? { key: 'add_dishes', label: '返回继续加菜' }
+      : { key: 'store', label: '返回门店' }
   }
-  const descMap = {
-    pending: '请尽快完成支付',
-    submitted: payableAmount.value <= 0 ? '本单应付金额为 0 元，不计入实收' : '订单已提交，请按门店提供的方式付款或核对',
-    payment_confirming: '你已通知门店核对到账；门店确认前，系统不会计为已收款',
-    paid: '门店已确认收款',
-    received: '门店已确认收款，等待接单',
-    accepted: '门店已接单，正在处理',
-    preparing: '您的订单正在制作中',
-    ready: '订单已准备好，请取餐',
-    completed: '感谢您的光临，欢迎再次光临',
-    cancelled: '订单已取消',
-    closed: '订单已关闭',
-    failed: '尚未确认付款；可重新发起支付',
-    refunded: '退款已原路返回'
-  }
-  return descMap[order.value?.status] || ''
+  if (primaryAction.value.key !== 'store' && contactPhone.value) return { key: 'call', label: '联系门店' }
+  if (primaryAction.value.key !== 'store') return { key: 'store', label: '返回门店' }
+  return contactPhone.value ? { key: 'call', label: '联系门店' } : null
 })
 
-// 方法
-function formatPrice(price) {
-  return (Number(price ?? 0) / 100).toFixed(2)
-}
-
+function formatPrice(price) { return (Number(price ?? 0) / 100).toFixed(2) }
 function orderItemLabel(item) {
-  const unit = item.sales_unit ? `/${item.sales_unit}` : ''
-  const quantityUnit = item.sales_unit ? ` ${item.sales_unit}` : ''
   const details = []
   if (item.specification) details.push(item.specification)
-  if (Number(item.minimum_order_quantity || 1) > 1) details.push(`下单时最低 ${item.minimum_order_quantity}${item.sales_unit || '件'}`)
-  if (Number(item.applied_tier_min_quantity || 0) > 0) details.push(`应用 ${item.applied_tier_min_quantity}${item.sales_unit || '件'}档`)
-  details.push(`¥${formatPrice(item.price)}${unit} × ${item.quantity}${quantityUnit}`)
+  details.push(`¥${formatPrice(item.price)} × ${item.quantity}${item.sales_unit || ''}`)
   return details.join(' · ')
 }
-
-function formatTime(time) {
-  if (!time) return '-'
-  return new Date(time).toLocaleString('zh-CN')
-}
-
-function getExpireTime() {
-  return remainingCheckoutTime(order.value) ?? 0
-}
-
-function getPayTypeText(payType) {
-  const typeMap = {
-    wechat: '微信支付',
-    alipay: '支付宝',
-    merchant_qr: '商户自有收款码（直接付给门店）',
-    mock: '模拟支付'
-  }
-  return typeMap[payType] || payType || '-'
-}
+function formatTime(time) { return time ? new Date(time).toLocaleString('zh-CN', { hour12: false }) : '-' }
+function getExpireTime() { return remainingCheckoutTime(order.value) ?? 0 }
 
 function copyOrderNo() {
   const accessToken = getCustomerOrderAccessToken(order.value?.order_no)
-  if (!accessToken) {
-    showToast('缺少订单访问凭证，无法生成安全链接')
-    return
-  }
-  const path = mobileCustomerOrderAccessPath(order.value.order_no, accessToken)
-  const secureLink = `${window.location.origin}${path}`
-  navigator.clipboard.writeText(secureLink).then(() => {
-    showToast('安全订单链接已复制，请勿公开分享')
-  }).catch(() => {
-    showToast('复制失败')
-  })
+  if (!accessToken) return showToast('缺少订单访问凭证，无法生成安全链接')
+  const secureLink = `${window.location.origin}${mobileCustomerOrderAccessPath(order.value.order_no, accessToken)}`
+  navigator.clipboard.writeText(secureLink)
+    .then(() => showToast('安全订单链接已复制，请勿公开分享'))
+    .catch(() => showToast('复制失败'))
 }
-
 function goBack() {
-  if (order.value?.store_id) {
-    router.replace(`/m/store/${order.value.store_id}`)
-  } else {
-    router.back()
-  }
+  if (order.value?.store_id) router.replace(`/m/store/${order.value.store_id}`)
+  else router.back()
 }
-
 function onCountdownFinish() {
   checkoutExpiredLocally.value = true
   showToast('支付时间已到，正在同步订单状态')
-  loadOrderData()
+  loadOrderData({ silent: true })
 }
 
 async function loadOrderData({ silent = false } = {}) {
@@ -357,20 +282,22 @@ async function loadOrderData({ silent = false } = {}) {
   try {
     const accessToken = getCustomerOrderAccessToken(requestedOrderNo)
     if (!accessToken) {
-      if (requestSeq !== orderRequestSeq) return
+      if (requestSeq !== orderRequestSeq) return false
       order.value = null
       showToast('订单链接缺少访问凭证，旧的仅含订单号链接已停用')
-      return
+      return false
     }
     const res = await fetchCustomerOrder(requestedOrderNo)
-    if (requestSeq !== orderRequestSeq || requestedOrderNo !== orderNo.value) return
+    if (requestSeq !== orderRequestSeq || requestedOrderNo !== orderNo.value) return false
     order.value = res.data.order || res.data
     paymentConfig.value = res.data.payment_config || {}
     if (!isCustomerOrderStatusPollable(order.value?.status)) stopPolling()
+    return true
   } catch (e) {
-    if (requestSeq !== orderRequestSeq) return
+    if (requestSeq !== orderRequestSeq) return false
     console.error('加载订单失败:', e)
     if (!silent) showToast(e.response?.status === 404 ? '订单不存在或访问凭证无效' : '加载失败')
+    return false
   } finally {
     if (requestSeq === orderRequestSeq) loading.value = false
   }
@@ -380,39 +307,71 @@ function scheduleNextPoll() {
   if (pollTimer || document.visibilityState !== 'visible' || !isCustomerOrderStatusPollable(order.value?.status)) return
   pollTimer = setTimeout(async () => {
     pollTimer = null
-    if (document.visibilityState !== 'visible' || !isCustomerOrderStatusPollable(order.value?.status)) {
-      stopPolling()
-      return
-    }
+    if (document.visibilityState !== 'visible' || !isCustomerOrderStatusPollable(order.value?.status)) return stopPolling()
     pollAttempts += 1
     await loadOrderData({ silent: true })
     scheduleNextPoll()
   }, customerOrderPollIntervalMs(pollAttempts))
 }
-
 function startPolling(resetAttempts = true) {
   stopPolling(false)
   if (resetAttempts) pollAttempts = 0
   scheduleNextPoll()
 }
-
 function stopPolling(resetAttempts = true) {
-  if (pollTimer) {
-    clearTimeout(pollTimer)
-    pollTimer = null
-  }
+  if (pollTimer) clearTimeout(pollTimer)
+  pollTimer = null
   if (resetAttempts) pollAttempts = 0
 }
 
-async function onVisibilityChange() {
-  if (document.visibilityState !== 'visible') {
-    stopPolling(false)
-    return
+function paymentReturnStorageKey() { return `merchant-qr-viewed:${orderNo.value || ''}` }
+function armPaymentReturnPrompt() {
+  if (!canUseMerchantQr.value) return
+  paymentReturnArmed.value = true
+  try { window.sessionStorage.setItem(paymentReturnStorageKey(), String(Date.now())) } catch {}
+}
+function clearPaymentReturnPrompt() {
+  paymentReturnArmed.value = false
+  try { window.sessionStorage.removeItem(paymentReturnStorageKey()) } catch {}
+}
+function restorePaymentReturnPrompt() {
+  try { paymentReturnArmed.value = Boolean(window.sessionStorage.getItem(paymentReturnStorageKey())) } catch { paymentReturnArmed.value = false }
+}
+async function maybePromptPaymentReturn() {
+  if (!shouldPromptMerchantQrPaymentReturn({
+    armed: paymentReturnArmed.value,
+    order: order.value,
+    merchantQrCount: merchantPayOptions.value.length,
+    deadlineReached: checkoutDeadlineReached.value,
+    prompting: paymentReturnPrompting.value
+  })) return
+  paymentReturnPrompting.value = true
+  clearPaymentReturnPrompt()
+  try {
+    await showConfirmDialog({
+      title: '已完成付款？',
+      message: `平台无法自动识别商家收款码到账。确认已付 ¥${formatPrice(payableAmount.value)} 后，才会通知商家核对。`,
+      confirmButtonText: '已付款，通知商家',
+      cancelButtonText: '还没付款'
+    })
+    await markPaid({ skipConfirm: true })
+  } catch {
+    showToast('订单仍为待付款，可继续付款')
+  } finally {
+    paymentReturnPrompting.value = false
   }
-  if (!isCustomerOrderStatusPollable(order.value?.status)) return
-  await loadOrderData({ silent: true })
+}
+async function refreshAfterReturn() {
+  if (!isCustomerOrderStatusPollable(order.value?.status) && !paymentReturnArmed.value) return
+  const loaded = await loadOrderData({ silent: true })
+  if (loaded) await maybePromptPaymentReturn()
   scheduleNextPoll()
 }
+async function onVisibilityChange() {
+  if (document.visibilityState !== 'visible') return stopPolling(false)
+  await refreshAfterReturn()
+}
+async function onPageShow() { await refreshAfterReturn() }
 
 async function handlePayment() {
   if (!orderNo.value || !canInitiatePayment.value || paying.value) return
@@ -422,232 +381,144 @@ async function handlePayment() {
     order.value = res.data.order || order.value
     const payment = res.data.payment || {}
     const paymentUrl = payment.payment_url || payment.payment_form || payment.form
-    if (paymentUrl) {
-      if (paymentUrl.trim().startsWith('<form')) {
-        document.open()
-        document.write(paymentUrl)
-        document.close()
-        document.querySelector('form')?.submit()
-      } else {
-        window.location.href = paymentUrl
-      }
-      return
-    }
-    showFailToast('支付渠道未返回有效付款入口；订单仍未确认收款')
+    if (!paymentUrl) return showFailToast('支付渠道未返回有效付款入口；订单仍未确认收款')
+    if (paymentUrl.trim().startsWith('<form')) {
+      document.open(); document.write(paymentUrl); document.close(); document.querySelector('form')?.submit()
+    } else window.location.href = paymentUrl
   } catch (e) {
     showFailToast(e.response?.data?.message || '发起支付失败，订单仍未确认收款')
-  } finally {
-    paying.value = false
-  }
+  } finally { paying.value = false }
 }
 
-async function markPaid() {
+async function markPaid({ skipConfirm = false } = {}) {
   if (!canUseMerchantQr.value || paying.value) return
-  try {
-    await showConfirmDialog({
-      title: '通知门店核对到账',
-      message: `请确认已完成转账，金额为 ¥${formatPrice(payableAmount.value)}。提交后只会通知门店核对，不会自动认定收款。`,
-      confirmButtonText: '确认已转账',
-      cancelButtonText: '返回检查'
-    })
-  } catch {
-    return
+  if (!skipConfirm) {
+    try {
+      await showConfirmDialog({
+        title: '已完成付款？',
+        message: `请确认已向商家付款 ¥${formatPrice(payableAmount.value)}。提交后仅通知商家核对，平台不会自动认定到账。`,
+        confirmButtonText: '已付款，通知商家',
+        cancelButtonText: '还没付款'
+      })
+    } catch { return }
   }
   paying.value = true
   try {
     const res = await markCustomerOrderPaid(orderNo.value)
     order.value = res.data.order || order.value
     paymentConfig.value = res.data.payment_config || paymentConfig.value
-    showSuccessToast('已通知门店核对到账；门店确认前不会计为实收')
+    clearPaymentReturnPrompt()
+    showSuccessToast('已通知商家核对，确认前请勿重复付款')
     startPolling()
   } catch (e) {
-    showFailToast(e.response?.data?.message || '通知门店失败')
-  } finally {
-    paying.value = false
-  }
+    showFailToast(e.response?.data?.message || '通知商家失败')
+  } finally { paying.value = false }
+}
+
+function continueAddDishes() {
+  if (!tableAccess.value) return viewStore()
+  router.push({ path: `/m/store/${tableAccess.value.storeId}`, query: { table_no: tableAccess.value.tableNo, table_code: tableAccess.value.tableCode } })
+}
+function viewStore() { if (order.value?.store_id) router.push(`/m/store/${order.value.store_id}`) }
+function callStore() { if (contactPhone.value) window.location.href = `tel:${contactPhone.value}` }
+async function runPrimaryAction() {
+  if (primaryAction.value.key === 'mark_paid') return markPaid()
+  if (primaryAction.value.key === 'pay') return handlePayment()
+  if (primaryAction.value.key === 'refresh') return loadOrderData()
+  if (primaryAction.value.key === 'add_dishes') return continueAddDishes()
+  return viewStore()
+}
+function runSecondaryAction() {
+  if (secondaryAction.value?.key === 'add_dishes') return continueAddDishes()
+  if (secondaryAction.value?.key === 'call') return callStore()
+  return viewStore()
 }
 
 function removeAccessTokenFromRoute() {
   if (!Object.prototype.hasOwnProperty.call(route.query, 'access_token')) return
-  const query = { ...route.query }
-  delete query.access_token
+  const query = { ...route.query }; delete query.access_token
   router.replace({ path: route.path, query, hash: route.hash }).catch(() => {})
 }
-
-function continueAddDishes() {
-  if (!tableAccess.value) return
-  router.push({
-    path: `/m/store/${tableAccess.value.storeId}`,
-    query: { table_no: tableAccess.value.tableNo, table_code: tableAccess.value.tableCode }
-  })
-}
-
-function viewStore() {
-  if (order.value?.store_id) {
-    router.push(`/m/store/${order.value.store_id}`)
-  }
-}
-
 async function initializeOrder() {
   stopPolling()
   order.value = null
   paymentConfig.value = {}
   paying.value = false
   checkoutExpiredLocally.value = false
+  expandedSections.value = []
+  restorePaymentReturnPrompt()
   const accessToken = captureCustomerOrderAccessToken(orderNo.value, route)
-  if (!accessToken) {
-    await loadOrderData()
-    return
-  }
+  if (!accessToken) return loadOrderData()
   removeAccessTokenFromRoute()
   await loadOrderData()
   startPolling()
+  await maybePromptPaymentReturn()
 }
 
-watch(orderNo, (next, prev) => {
-  if (!next || next === prev) return
-  initializeOrder()
-})
-
+watch(orderNo, (next, prev) => { if (next && next !== prev) initializeOrder() })
 onMounted(async () => {
   document.addEventListener('visibilitychange', onVisibilityChange)
+  window.addEventListener('pageshow', onPageShow)
   await initializeOrder()
 })
-
 onUnmounted(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange)
+  window.removeEventListener('pageshow', onPageShow)
   stopPolling()
 })
 </script>
 
 <style scoped>
-.customer-order-status {
-  min-height: 100vh;
-  background: #f7f8fa;
-  padding-bottom: 80px;
-}
-
-.loading-container {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 50vh;
-}
-
-.order-status-card {
-  padding: 32px 20px;
-  text-align: center;
-  color: white;
-}
-
-.status-pending {
-  background: #c2410c;
-}
-
-.status-paid,
-.status-preparing,
-.status-ready {
-  background: #15803d;
-}
-
-.status-completed {
-  background: #2563eb;
-}
-
-.status-cancelled,
-.status-refunded {
-  background: #6b7280;
-}
-
-.status-icon {
-  margin-bottom: 12px;
-}
-
-.status-text {
-  font-size: 22px;
-  font-weight: 600;
-  margin-bottom: 4px;
-}
-
-.status-desc {
-  font-size: 14px;
-  opacity: 0.9;
-}
-
-.order-no {
-  font-family: monospace;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.item-price {
-  color: #666;
-  font-variant-numeric: tabular-nums;
-}
-
-.final-price {
-  color: #ee0a24;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  font-size: 16px;
-}
-
-.countdown {
-  display: block;
-  text-align: center;
-  padding: 16px;
-  background: #fff;
-  margin: 12px 16px;
-  border-radius: 12px;
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-}
-
-.countdown-expired {
-  margin: 12px 16px;
-  padding: 16px;
-  border-radius: 12px;
-  background: #fff7e8;
-  color: #8a5b13;
-  font-size: 14px;
-  line-height: 1.6;
-  text-align: center;
-}
-
-.add-dishes-hint { margin: 0; color: #64748b; font-size: 13px; line-height: 1.6; text-align: center; }
-.action-buttons {
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.merchant-qr-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  padding: 12px 16px;
-}
-
-.merchant-qr-option {
-  flex: 1 1 140px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-}
-
-.merchant-qr-option img {
-  width: 180px;
-  max-width: 100%;
-  height: auto;
-  object-fit: contain;
-}
-
-.manual-payment-note {
-  padding: 0 16px;
-  color: #8a5a00;
-  font-size: 13px;
-  line-height: 1.6;
-}
+.customer-order-status { min-height: 100vh; background: #f5f6f8; padding: 10px 12px calc(76px + env(safe-area-inset-bottom)); color: #1f2937; }
+.loading-container { display: flex; align-items: center; justify-content: center; min-height: 50vh; }
+.compact-status-bar { padding: 12px 14px; border-radius: 12px; color: #fff; background: #2563eb; }
+.compact-status-bar.is-waiting { background: #b45309; }
+.compact-status-bar.is-processing { background: #15803d; }
+.compact-status-bar.is-closed { background: #6b7280; }
+.status-main, .status-side, .payment-head, .section-head, .item-row, .fee-row, .detail-row { display: flex; align-items: center; gap: 10px; }
+.status-main { justify-content: space-between; }
+.status-main strong { font-size: 19px; }
+.status-main span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; opacity: .9; }
+.status-side { justify-content: space-between; margin-top: 5px; font-size: 14px; }
+.status-side strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.status-side :deep(.van-count-down) { color: #fff; font-size: 14px; font-variant-numeric: tabular-nums; }
+.compact-status-bar p { margin: 5px 0 0; font-size: 13px; line-height: 1.45; opacity: .94; }
+.payment-panel, .order-section { margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: #fff; }
+.payment-head { justify-content: space-between; }
+.payment-head strong { display: block; font-size: 16px; }
+.payment-head span, .payment-compact span { display: block; margin-top: 2px; color: #6b7280; font-size: 12px; }
+.payment-head b { color: #dc2626; font-size: 20px; font-variant-numeric: tabular-nums; }
+.merchant-qr-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
+.merchant-qr-options.single { grid-template-columns: minmax(0, 220px); justify-content: center; }
+.merchant-qr-option { text-align: center; color: #374151; font-size: 13px; }
+.merchant-qr-option img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff; }
+.merchant-qr-option span { display: block; margin-top: 5px; }
+.manual-payment-note, .payment-missing p { margin: 9px 0 0; color: #92400e; font-size: 12px; line-height: 1.5; }
+.payment-missing strong { color: #92400e; }
+.payment-compact { display: flex; justify-content: space-between; }
+.section-head { justify-content: space-between; padding-bottom: 8px; border-bottom: 1px solid #eef0f3; }
+.section-head span { color: #6b7280; font-size: 13px; }
+.item-row { justify-content: space-between; padding: 9px 0; border-bottom: 1px solid #f3f4f6; }
+.item-row div { min-width: 0; }
+.item-row strong, .item-row span { display: block; }
+.item-row strong { font-size: 15px; }
+.item-row span { margin-top: 2px; color: #6b7280; font-size: 12px; }
+.item-row b, .fee-row { font-variant-numeric: tabular-nums; }
+.fee-row { justify-content: space-between; padding-top: 7px; color: #4b5563; font-size: 13px; }
+.fee-row.discount { color: #dc2626; }
+.fee-row.total { margin-top: 5px; padding-top: 9px; border-top: 1px solid #eef0f3; color: #111827; font-size: 15px; }
+.fee-row.total strong { color: #dc2626; font-size: 18px; }
+.detail-collapse { margin-top: 10px; border-radius: 12px; overflow: hidden; }
+.detail-row { justify-content: space-between; padding: 7px 0; font-size: 13px; }
+.detail-row > span:first-child { color: #6b7280; }
+.detail-value { font-family: monospace; }
+.detail-row a { color: #2563eb; }
+.progress-row { display: flex; align-items: center; gap: 9px; padding: 7px 0; color: #9ca3af; font-size: 13px; }
+.progress-row i { width: 8px; height: 8px; border-radius: 50%; background: #d1d5db; }
+.progress-row.done { color: #374151; }
+.progress-row.done i { background: #16a34a; }
+.progress-row.active { color: #2563eb; font-weight: 600; }
+.progress-row small { margin-left: auto; color: #9ca3af; }
+.bottom-actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 10px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: rgba(255,255,255,.97); border-top: 1px solid #e5e7eb; }
+.bottom-actions .van-button:only-child { grid-column: 1 / -1; }
 </style>

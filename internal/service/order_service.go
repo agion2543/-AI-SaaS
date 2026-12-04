@@ -837,7 +837,7 @@ func (s *OrderService) HandlePaymentCallback(req dto.PaymentCallbackRequest) (*m
 		}
 		if isUnpaidCheckoutExpired(order, time.Now()) {
 			order.Status = "closed"
-			order.OperationLogs = s.appendOrderLog(order.OperationLogs, "checkout_expired", "未付款订单超过30分钟有效期，系统已关闭")
+			order.OperationLogs = s.appendOrderLog(order.OperationLogs, "checkout_expired", "未付款订单超过10分钟有效期，系统已关闭")
 			if err := tx.Save(&order).Error; err != nil {
 				return err
 			}

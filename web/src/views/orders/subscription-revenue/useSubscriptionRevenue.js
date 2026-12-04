@@ -151,7 +151,7 @@ export function useSubscriptionRevenue() {
     }
     const expiredUnpaid = isExpiredUnpaidOrder(row)
     const confirmationMessage = expiredUnpaid
-      ? `订单 ${row.order_no} 已因超过 30 分钟未确认付款而关闭。请先核对平台静态二维码收款账户的实际流水；只有确认这笔款项已到账后，才继续人工对账并开通“${row.merchant?.name || row.merchant_id || '-'}”的订阅。`
+      ? `订单 ${row.order_no} 已因超过 10 分钟未确认付款而关闭。请先核对平台静态二维码收款账户的实际流水；只有确认这笔款项已到账后，才继续人工对账并开通“${row.merchant?.name || row.merchant_id || '-'}”的订阅。`
       : `确认“${row.merchant?.name || row.merchant_id || '-'}”订阅款已到账，并立即开通套餐吗？`
     await ElMessageBox.confirm(confirmationMessage, expiredUnpaid ? '人工核对过期订阅收款' : '确认订阅收款', {
       type: 'warning',

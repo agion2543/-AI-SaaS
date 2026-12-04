@@ -67,9 +67,9 @@ func countProfiles(t *testing.T, db *gorm.DB) int64 {
 func TestCustomerProfileFirstPaymentCreatesRow(t *testing.T) {
 	orderSvc, adminSvc, _, db := newCustomerProfileServices(t)
 	merchant, store, _, order := createSyntheticStoreOrder(t, db, "CP-FIRST-001", "pending", 1800, nil)
-	// Within the 30-minute checkout window: an older created_at would take
+	// Within the 10-minute checkout window: an older created_at would take
 	// the late-payment exception path (status closed) instead of "received".
-	createdAt := time.Now().Add(-10 * time.Minute)
+	createdAt := time.Now().Add(-5 * time.Minute)
 	setProfileOrderFacts(t, db, order.ID, "13800000001", createdAt, 0)
 
 	paid := payProfileOrder(t, orderSvc, order, "cp-first-txn-001")
@@ -166,9 +166,9 @@ func TestCustomerProfileNonEventsDoNotCreateRow(t *testing.T) {
 func TestCustomerProfileSecondPaymentAccumulatesAndIsolates(t *testing.T) {
 	orderSvc, _, _, db := newCustomerProfileServices(t)
 	merchant, _, _, first := createSyntheticStoreOrder(t, db, "CP-ACC-001", "pending", 1800, nil)
-	// Both orders stay inside the 30-minute checkout window so the normal
+	// Both orders stay inside the 10-minute checkout window so the normal
 	// payment path (status received) is exercised.
-	base := time.Now().Add(-20 * time.Minute)
+	base := time.Now().Add(-8 * time.Minute)
 	setProfileOrderFacts(t, db, first.ID, "13800000011", base, 100)
 	payProfileOrder(t, orderSvc, first, "cp-acc-txn-001")
 
@@ -179,7 +179,7 @@ func TestCustomerProfileSecondPaymentAccumulatesAndIsolates(t *testing.T) {
 		t.Fatal(err)
 	}
 	second.StoreID = first.StoreID
-	setProfileOrderFacts(t, db, second.ID, "13800000011", base.Add(10*time.Minute), 300)
+	setProfileOrderFacts(t, db, second.ID, "13800000011", base.Add(4*time.Minute), 300)
 	payProfileOrder(t, orderSvc, second, "cp-acc-txn-002")
 
 	profile := readProfile(t, db, merchant.ID, "13800000011")
@@ -189,7 +189,7 @@ func TestCustomerProfileSecondPaymentAccumulatesAndIsolates(t *testing.T) {
 	if profile.LastOrderID != second.ID || profile.LastStatus != "received" {
 		t.Fatalf("last order=%d status=%q, want %d/received", profile.LastOrderID, profile.LastStatus, second.ID)
 	}
-	if profile.LastOrderAt == nil || profile.LastOrderAt.UnixMilli() != base.Add(10*time.Minute).UnixMilli() {
+	if profile.LastOrderAt == nil || profile.LastOrderAt.UnixMilli() != base.Add(4*time.Minute).UnixMilli() {
 		t.Fatalf("last_order_at=%v, want second order created_at", profile.LastOrderAt)
 	}
 
@@ -222,7 +222,7 @@ func TestCustomerProfileSecondPaymentAccumulatesAndIsolates(t *testing.T) {
 func TestCustomerProfilePaymentIdempotency(t *testing.T) {
 	orderSvc, _, _, db := newCustomerProfileServices(t)
 	merchant, _, _, order := createSyntheticStoreOrder(t, db, "CP-IDEM-001", "pending", 2500, nil)
-	setProfileOrderFacts(t, db, order.ID, "13800000021", time.Now().Add(-10*time.Minute), 0)
+	setProfileOrderFacts(t, db, order.ID, "13800000021", time.Now().Add(-5*time.Minute), 0)
 
 	payProfileOrder(t, orderSvc, order, "cp-idem-txn-001")
 	// Same transaction number again: the callback short-circuits on the
@@ -266,7 +266,7 @@ func TestCustomerProfilePaymentIdempotency(t *testing.T) {
 func TestCustomerProfileLastStatusOnlyForLatestOrder(t *testing.T) {
 	orderSvc, _, _, db := newCustomerProfileServices(t)
 	merchant, _, _, first := createSyntheticStoreOrder(t, db, "CP-STATUS-001", "pending", 1000, nil)
-	base := time.Now().Add(-20 * time.Minute)
+	base := time.Now().Add(-8 * time.Minute)
 	setProfileOrderFacts(t, db, first.ID, "13800000031", base, 0)
 	payProfileOrder(t, orderSvc, first, "cp-status-txn-001")
 
@@ -274,7 +274,7 @@ func TestCustomerProfileLastStatusOnlyForLatestOrder(t *testing.T) {
 	if err := db.Exec("UPDATE orders SET merchant_id = ?, store_id = ? WHERE id = ?", merchant.ID, first.StoreID, second.ID).Error; err != nil {
 		t.Fatal(err)
 	}
-	setProfileOrderFacts(t, db, second.ID, "13800000031", base.Add(10*time.Minute), 0)
+	setProfileOrderFacts(t, db, second.ID, "13800000031", base.Add(4*time.Minute), 0)
 	payProfileOrder(t, orderSvc, second, "cp-status-txn-002")
 
 	lastStatus := func() string { return readProfile(t, db, merchant.ID, "13800000031").LastStatus }
@@ -315,7 +315,7 @@ func TestCustomerProfileLastStatusOnlyForLatestOrder(t *testing.T) {
 	if err := db.Exec("UPDATE orders SET merchant_id = ?, store_id = ? WHERE id = ?", merchant.ID, first.StoreID, third.ID).Error; err != nil {
 		t.Fatal(err)
 	}
-	setProfileOrderFacts(t, db, third.ID, "13800000031", base.Add(15*time.Minute), 0)
+	setProfileOrderFacts(t, db, third.ID, "13800000031", base.Add(6*time.Minute), 0)
 	payProfileOrder(t, orderSvc, third, "cp-status-txn-003")
 	if lastStatus() != "received" {
 		t.Fatalf("last_status=%q after third payment, want received", lastStatus())
@@ -331,7 +331,7 @@ func TestCustomerProfileLastStatusOnlyForLatestOrder(t *testing.T) {
 	if err := db.Exec("UPDATE orders SET merchant_id = ?, store_id = ? WHERE id = ?", merchant.ID, first.StoreID, unpaid.ID).Error; err != nil {
 		t.Fatal(err)
 	}
-	setProfileOrderFacts(t, db, unpaid.ID, "13800000031", base.Add(15*time.Minute), 0)
+	setProfileOrderFacts(t, db, unpaid.ID, "13800000031", base.Add(6*time.Minute), 0)
 	if err := orderSvc.CloseMerchantOrder(merchant.ID, unpaid.ID); err != nil {
 		t.Fatalf("close unpaid order: %v", err)
 	}

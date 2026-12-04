@@ -11,7 +11,7 @@ import (
 	"go-web-gin-health/internal/model"
 )
 
-const checkoutOrderExpiryDuration = 30 * time.Minute
+const checkoutOrderExpiryDuration = 10 * time.Minute
 
 // CheckoutOrderExpireTime derives the customer-facing payment deadline from
 // existing order fields; non-checkout, paid, and zero-amount orders have none.
@@ -41,7 +41,7 @@ func (s *OrderService) expireCheckoutOrderIfDue(orderID uint, now time.Time) err
 			return nil
 		}
 		order.Status = "closed"
-		order.OperationLogs = s.appendOrderLog(order.OperationLogs, "checkout_expired", "未付款订单超过30分钟有效期，系统已关闭")
+		order.OperationLogs = s.appendOrderLog(order.OperationLogs, "checkout_expired", "未付款订单超过10分钟有效期，系统已关闭")
 		result := tx.Model(&model.Order{}).
 			Where("id = ? AND total_amount > ? AND paid_at IS NULL AND status IN ? AND created_at <= ?",
 				order.ID, 0, []string{"pending", "failed"}, now.Add(-checkoutOrderExpiryDuration)).
@@ -51,7 +51,7 @@ func (s *OrderService) expireCheckoutOrderIfDue(orderID uint, now time.Time) err
 }
 
 // ExpireUnpaidCheckoutOrders closes unpaid checkout orders whose creation-based
-// 30-minute payment window has elapsed. Expiration never records payment or
+// 10-minute payment window has elapsed. Expiration never records payment or
 // grants benefits; static QR receipts remain manual-only.
 func (s *OrderService) ExpireUnpaidCheckoutOrders(now time.Time) (int64, error) {
 	cutoff := now.Add(-checkoutOrderExpiryDuration)
@@ -67,7 +67,7 @@ func (s *OrderService) ExpireUnpaidCheckoutOrders(now time.Time) (int64, error) 
 		}
 		for _, order := range orders {
 			order.Status = "closed"
-			order.OperationLogs = s.appendOrderLog(order.OperationLogs, "checkout_expired", "未付款订单超过30分钟有效期，系统已关闭")
+			order.OperationLogs = s.appendOrderLog(order.OperationLogs, "checkout_expired", "未付款订单超过10分钟有效期，系统已关闭")
 			result := tx.Model(&model.Order{}).
 				Where("id = ? AND total_amount > ? AND paid_at IS NULL AND status IN ? AND created_at <= ?",
 					order.ID, 0, []string{"pending", "failed"}, cutoff).

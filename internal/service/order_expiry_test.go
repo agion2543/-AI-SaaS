@@ -9,7 +9,10 @@ import (
 	"go-web-gin-health/internal/model"
 )
 
-func TestExpireUnpaidCheckoutOrdersAtThirtyMinuteDeadline(t *testing.T) {
+func TestExpireUnpaidCheckoutOrdersAtTenMinuteDeadline(t *testing.T) {
+	if checkoutOrderExpiryDuration != 10*time.Minute {
+		t.Fatalf("checkout expiry duration = %s, want 10m", checkoutOrderExpiryDuration)
+	}
 	db := newOrderBoundaryTestDB(t)
 	now := time.Date(2026, time.November, 23, 14, 0, 0, 0, time.UTC)
 	paidAt := now.Add(-time.Minute)
@@ -19,6 +22,8 @@ func TestExpireUnpaidCheckoutOrdersAtThirtyMinuteDeadline(t *testing.T) {
 		{BaseModel: model.BaseModel{CreatedAt: now.Add(-checkoutOrderExpiryDuration + time.Second)}, OrderNo: "SYNTHETIC-EXPIRY-STILL-FRESH", OrderType: "user_membership", TotalAmount: 1000, Amount: 1000, PaymentChannel: "alipay", Status: "pending"},
 		{BaseModel: model.BaseModel{CreatedAt: now.Add(-checkoutOrderExpiryDuration - time.Hour)}, OrderNo: "SYNTHETIC-EXPIRY-STATIC-QR", OrderType: "merchant_subscription", TotalAmount: 1000, Amount: 1000, PaymentChannel: "platform_qr", Status: "pending"},
 		{BaseModel: model.BaseModel{CreatedAt: now.Add(-checkoutOrderExpiryDuration - time.Hour)}, OrderNo: "SYNTHETIC-EXPIRY-PAID", OrderType: "user_membership", TotalAmount: 1000, Amount: 1000, PaymentChannel: "alipay", Status: "pending", PaidAt: &paidAt},
+		{BaseModel: model.BaseModel{CreatedAt: now.Add(-checkoutOrderExpiryDuration - time.Hour)}, OrderNo: "SYNTHETIC-EXPIRY-SUBMITTED", OrderType: "store_order", TotalAmount: 1000, Amount: 1000, PaymentChannel: "merchant_qr", Status: "submitted"},
+		{BaseModel: model.BaseModel{CreatedAt: now.Add(-checkoutOrderExpiryDuration - time.Hour)}, OrderNo: "SYNTHETIC-EXPIRY-PREPARING", OrderType: "store_order", TotalAmount: 1000, Amount: 1000, PaymentChannel: "merchant_qr", Status: "preparing"},
 	}
 	for i := range orders {
 		if err := db.Create(&orders[i]).Error; err != nil {
@@ -44,6 +49,8 @@ func TestExpireUnpaidCheckoutOrdersAtThirtyMinuteDeadline(t *testing.T) {
 		{"SYNTHETIC-EXPIRY-STILL-FRESH", "pending", false},
 		{"SYNTHETIC-EXPIRY-STATIC-QR", "closed", true},
 		{"SYNTHETIC-EXPIRY-PAID", "pending", false},
+		{"SYNTHETIC-EXPIRY-SUBMITTED", "submitted", false},
+		{"SYNTHETIC-EXPIRY-PREPARING", "preparing", false},
 	} {
 		var current model.Order
 		if err := db.Where("order_no = ?", test.orderNo).First(&current).Error; err != nil {

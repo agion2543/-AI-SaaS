@@ -71,7 +71,7 @@ MYSQL_REFUND_IT_DSN='root@unix(/tmp/cue-refund-mysql-<id>/mysql.sock)/cue_refund
 平台后台“退款异常核对”同时显示 `processing` 与 `unknown` 预留。`processing`
 距持久化的 `updated_at` 已满 **15 分钟**时只作逾期提示（历史时间为空时回退至创建时间）；
 这不是渠道退款 SLA，也不代表成功、失败或可释放额度。当前仓库未定义退款渠道的更长处理 SLO；
-支付下单的 30 分钟有效期不是退款处理时限。正式接入渠道前须结合实际退款延迟复核此人工分流阈值。
+支付下单的 10 分钟有效期不是退款处理时限。正式接入渠道前须结合实际退款延迟复核此人工分流阈值。
 
 只有平台 `admin` / `super_admin` 可填写必填操作原因，将逾期 `processing` 转为 `unknown`。
 服务器在事务内重新检查时间与状态，按订单、退款的顺序加锁，并在同一事务追加操作员、时间、

@@ -95,7 +95,7 @@ func TestSerializePublicCustomerOrderDerivesCheckoutExpiry(t *testing.T) {
 			if !ok || deadline == nil {
 				t.Fatalf("expire_time = %#v, want derived deadline", got)
 			}
-			if want := createdAt.Add(30 * time.Minute); !deadline.Equal(want) {
+			if want := createdAt.Add(10 * time.Minute); !deadline.Equal(want) {
 				t.Errorf("expire_time = %s, want %s", deadline, want)
 			}
 		})
