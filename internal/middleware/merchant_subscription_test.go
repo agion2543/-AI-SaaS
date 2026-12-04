@@ -158,7 +158,7 @@ func TestExpiredMerchantReadOnlyRoutesAndPausedFullLock(t *testing.T) {
 		"/leads", "/leads/stats", "/payment-config", "/stores", "/stores/:storeId/products",
 		"/store-tables/:storeId/board", "/orders", "/order-alerts/summary", "/quick-onboarding", "/customers", "/customers/export",
 		"/coupons", "/turnover", "/refunds", "/settlements", "/promotions", "/finance/summary", "/finance/orders", "/finance/monthly", "/promotions/effects", "/group-buy-links",
-		"/ops-dashboard/daily", "/ops-dashboard/dormant-customers",
+		"/ops-dashboard/daily", "/ops-dashboard/dormant-customers", "/ops-dashboard/anomaly-review",
 		"/ai/insights", "/ai/quota", "/ai/share-stats", "/share/config",
 	} {
 		engine.GET("/api/v1/merchant"+route, guard, read)
@@ -210,6 +210,7 @@ func TestExpiredMerchantReadOnlyRoutesAndPausedFullLock(t *testing.T) {
 		"/api/v1/merchant/customers/export",
 		"/api/v1/merchant/ops-dashboard/daily",
 		"/api/v1/merchant/ops-dashboard/dormant-customers",
+		"/api/v1/merchant/ops-dashboard/anomaly-review",
 		"/api/v1/merchant/ai/insights", "/api/v1/merchant/ai/quota",
 		"/api/v1/merchant/ai/share-stats", "/api/v1/merchant/share/config",
 	} {
@@ -293,6 +294,7 @@ func TestBasicFreeMerchantRoutesAllowBasicWritesAndBlockGrowth(t *testing.T) {
 		{http.MethodGet, "/api/v1/merchant/customers"},
 		{http.MethodPost, "/api/v1/merchant/promotions"},
 		{http.MethodGet, "/api/v1/merchant/ops-dashboard/daily"},
+		{http.MethodGet, "/api/v1/merchant/ops-dashboard/anomaly-review"},
 		{http.MethodPost, "/api/v1/merchant/ai/marketing-copy"},
 		{http.MethodGet, "/api/v1/merchant/share/config"},
 		{http.MethodPut, "/api/v1/merchant/group-buy-links"},

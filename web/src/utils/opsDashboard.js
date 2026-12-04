@@ -240,3 +240,22 @@ export function opsWakeStatusLabel(status) {
 export function opsTodayDate() {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' })
 }
+
+// opsAnomalySeverityType maps a rule-stats severity to an Element Plus /
+// Vant tag type. Severity itself is backend rule statistics, never a model
+// judgement.
+export function opsAnomalySeverityType(severity) {
+  switch (severity) {
+    case 'high': return 'danger'
+    case 'medium': return 'warning'
+    case 'low': return 'info'
+    default: return 'success'
+  }
+}
+
+// opsExplanationLabel keeps model explanation and template fallback visibly
+// distinct; a template must never be presented as model output.
+export function opsExplanationLabel(explanation) {
+  if (explanation?.generated_by === 'ai' && !explanation?.fallback) return '模型解释'
+  return '模板兜底'
+}

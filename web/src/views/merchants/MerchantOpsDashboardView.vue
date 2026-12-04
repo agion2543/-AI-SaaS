@@ -278,6 +278,36 @@
 </div>
 </el-tab-pane>
 
+<el-tab-pane label="异常与复盘" name="anomaly">
+<div class="tab-tools">
+<el-button @click="loadAnomalyReview(false)">刷新异常</el-button>
+<el-button type="primary" :loading="anomalyExplaining" @click="loadAnomalyReview(true)">生成解释</el-button>
+<small class="hint">数字来自系统记录，异常判定为规则统计；无模型时解释为模板兜底并明确标注。系统不会自动改价、发消息或生成评价。</small>
+</div>
+<div v-if="anomalyLoading" class="skeleton-stack"><div class="motion-skeleton" style="height: 72px"></div><div class="motion-skeleton" style="height: 72px"></div></div>
+<div v-else-if="anomalyReview" class="anomaly-body">
+<p class="hint">{{ anomalyReview.note }}</p>
+<article v-for="item in anomalyReview.anomalies" :key="item.key" class="anomaly-card">
+<header><strong>{{ item.title }}</strong><el-tag :type="opsAnomalySeverityType(item.severity)">{{ item.severity_name }}</el-tag><small>{{ item.source }} · {{ item.analysis_source }}</small></header>
+<p>{{ item.evidence }}</p>
+<small>可能原因（规则推断，需核对）：{{ item.possible_causes.join('；') }}</small>
+<p><strong>下一步：</strong>{{ item.next_action }}</p>
+</article>
+<section class="anomaly-explanation">
+<header><strong>异常解释</strong><el-tag :type="opsExplanationLabel(anomalyReview.explanation) === '模型解释' ? 'success' : 'warning'">{{ opsExplanationLabel(anomalyReview.explanation) }}</el-tag><small>来源：{{ anomalyReview.explanation.source }}</small></header>
+<p>{{ anomalyReview.explanation.text }}</p>
+</section>
+<section class="loop-records"><h3>建议执行后效果复盘</h3>
+<p v-if="!anomalyReview.suggestion_reviews?.length" class="empty-note">暂无已执行建议。先到“建议执行”页采纳并执行一条建议，满7天后这里对比执行前后数字。</p>
+<article v-for="row in anomalyReview.suggestion_reviews" :key="row.id" class="anomaly-card">
+<header><strong>{{ row.title }}</strong><el-tag type="info">{{ row.verdict_name }}</el-tag></header>
+<small>执行前7天 {{ row.before_order_count }} 单 / 净额 {{ formatCents(row.before_net_amount_cents) }}；执行后{{ row.observation_days }}天 {{ row.after_order_count }} 单 / 净额 {{ formatCents(row.after_net_amount_cents) }}（{{ row.metrics_source }} · {{ row.analysis_source }}，只能说明同期变化）</small>
+<small v-if="row.effect_note">商家备注（{{ row.effect_note_source }}）：{{ row.effect_note }}</small>
+</article></section>
+</div>
+<div v-else class="empty-state"><strong>异常分析暂未加载</strong><el-button type="primary" @click="loadAnomalyReview(false)">重新加载</el-button></div>
+</el-tab-pane>
+
 <el-tab-pane label="建议执行" name="suggestions">
 <div class="tab-tools">
 <el-button type="primary" :loading="generatingSuggestions" @click="generateSuggestions">从数据生成建议</el-button>
@@ -332,6 +362,7 @@ fetchCustomerOpsLoop,
 recordCustomerWakeConfirmation,
 fetchOpsContentScript,
 generateOpsSuggestions,
+fetchOpsAnomalyReview,
 fetchMerchantCampaignPostmortems,
 fetchMerchantCampaignTargets,
 createMerchantCampaignTarget,
@@ -356,6 +387,8 @@ opsPeriodComparisonText,
 opsPeriodComparisonTone,
 opsCouponRedemptionText,
 opsWakeStatusLabel,
+opsAnomalySeverityType,
+opsExplanationLabel,
 } from '../../utils/opsDashboard'
 
 const activeTab = ref('daily')
@@ -385,6 +418,9 @@ const suggestions = ref([])
 const suggestionsLoading = ref(false)
 const generatingSuggestions = ref(false)
 const effectNotes = reactive({})
+const anomalyReview = ref(null)
+const anomalyLoading = ref(false)
+const anomalyExplaining = ref(false)
 
 // 看板大数字的 Count Up 入场值（分/个，模板里再用 formatCents 统一成 ¥ 格式）。
 const animated = reactive({ trade: 0, orders: 0, refund: 0, customers: 0 })
@@ -583,6 +619,20 @@ scriptLoading.value = false
 }
 }
 
+const loadAnomalyReview = async (explain) => {
+if (explain) anomalyExplaining.value = true
+else anomalyLoading.value = true
+try {
+const res = await fetchOpsAnomalyReview(explain ? { explain: 1 } : {})
+anomalyReview.value = res?.data || null
+} catch (err) {
+fail(err, '加载异常分析失败')
+} finally {
+anomalyLoading.value = false
+anomalyExplaining.value = false
+}
+}
+
 const loadSuggestions = async () => {
 suggestionsLoading.value = true
 try {
@@ -645,11 +695,12 @@ else if (activeTab.value === 'daily') loadDaily()
 else if (activeTab.value === 'postmortem') loadPostmortems()
 else if (activeTab.value === 'product') loadProductHealth()
 else if (activeTab.value === 'dormant') loadDormant()
+else if (activeTab.value === 'anomaly') loadAnomalyReview(false)
 else if (activeTab.value === 'suggestions') loadSuggestions()
 }
 
 const route = useRoute()
-const opsTabs = ['customer-loop', 'daily', 'postmortem', 'product', 'dormant', 'content', 'suggestions']
+const opsTabs = ['customer-loop', 'daily', 'postmortem', 'product', 'dormant', 'content', 'anomaly', 'suggestions']
 
 onMounted(() => {
   const tab = String(route.query.tab || '')
@@ -744,6 +795,12 @@ onMounted(() => {
 .effect-row { margin-top: 8px; }
 .dormant-body .hint { margin: 0 0 4px; }
 .customer-loop { display: grid; gap: 16px; }
+.anomaly-body { display: grid; gap: 12px; }
+.anomaly-card { display: grid; gap: 6px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 12px; }
+.anomaly-card header, .anomaly-explanation header { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.anomaly-card p, .anomaly-explanation p { margin: 0; color: #334155; font-size: 13px; line-height: 1.7; }
+.anomaly-card small, .anomaly-explanation small { color: #64748b; font-size: 12px; line-height: 1.6; }
+.anomaly-explanation { display: grid; gap: 6px; padding: 16px; border: 1px solid #dce8f5; border-radius: 12px; background: #f8fafc; }
 .loop-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
 .loop-grid article { display: grid; gap: 8px; align-content: start; padding: 16px; border: 1px solid #dce8f5; border-radius: 12px; background: #f8fafc; }
 .loop-grid span { color: #2563eb; font-size: 12px; font-weight: 600; }

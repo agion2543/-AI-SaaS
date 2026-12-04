@@ -97,6 +97,10 @@ func sensitiveRouteClass(method, path string) (string, int) {
 		}
 	}
 
+	if method == http.MethodGet && path == "/merchant/ops-dashboard/anomaly-review" {
+		return "ai-generation", 20
+	}
+
 	if strings.HasPrefix(path, "/customer/") {
 		if strings.HasSuffix(path, "/coupons") {
 			return "", 0 // dedicated IP+phone limiter already applies

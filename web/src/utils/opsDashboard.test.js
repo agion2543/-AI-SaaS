@@ -20,6 +20,8 @@ import {
   opsPeriodComparisonTone,
   opsCouponRedemptionText,
   opsWakeStatusLabel,
+  opsAnomalySeverityType,
+  opsExplanationLabel,
 } from './opsDashboard.js'
 
 test('deviation percent: null without a target, rounded otherwise', () => {
@@ -124,4 +126,14 @@ test('customer segment: dormant wins, otherwise new vs regular by order count', 
   assert.equal(opsCustomerSegmentType({ dormant_tier: 'deep', order_count: 1 }), 'danger')
   assert.equal(opsCustomerSegmentType({ dormant_tier: '', order_count: 2 }), 'success')
   assert.equal(opsCustomerSegmentType({ dormant_tier: '', order_count: 1 }), '')
+})
+
+test('anomaly severity and explanation labels keep rule/template/model distinct', () => {
+  assert.equal(opsAnomalySeverityType('high'), 'danger')
+  assert.equal(opsAnomalySeverityType('medium'), 'warning')
+  assert.equal(opsAnomalySeverityType('none'), 'success')
+  assert.equal(opsExplanationLabel({ generated_by: 'template', fallback: true }), '模板兜底')
+  assert.equal(opsExplanationLabel({ generated_by: 'ai', fallback: true }), '模板兜底')
+  assert.equal(opsExplanationLabel({ generated_by: 'ai', fallback: false }), '模型解释')
+  assert.equal(opsExplanationLabel(null), '模板兜底')
 })

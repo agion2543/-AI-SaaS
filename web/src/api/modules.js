@@ -273,6 +273,7 @@ export const fetchCustomerOpsLoop = () => http.get('/merchant/ops-dashboard/cust
 export const recordCustomerWakeConfirmation = (payload) => http.post('/merchant/ops-dashboard/wake-records', payload)
 export const fetchOpsContentScript = (params) => http.get('/merchant/ops-dashboard/content-scripts', { params })
 export const generateOpsSuggestions = () => http.post('/merchant/ops-dashboard/generate-suggestions')
+export const fetchOpsAnomalyReview = (params) => http.get('/merchant/ops-dashboard/anomaly-review', { params })
 export const createMerchantCampaignPostmortem = (payload) => http.post('/merchant/campaign-postmortems', payload)
 
 export const fetchAdminGroupBuyLinks = (params) => http.get('/admin/group-buy-links', { params })

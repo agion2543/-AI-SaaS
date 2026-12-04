@@ -136,6 +136,26 @@ func (ctl *MerchantController) RecordCustomerWakeConfirmation(c *gin.Context) {
 	utils.Success(c, row)
 }
 
+// OpsAnomalyReview returns rule-based anomaly analysis (payment-confirming
+// backlog, refunds, slow products, dormant growth) plus executed-suggestion
+// effect reviews. explain=1 additionally attempts one gated model
+// explanation; without a model the response carries a labelled template
+// fallback. Growth-plan only (middleware + service gate).
+func (ctl *MerchantController) OpsAnomalyReview(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	explain := c.Query("explain") == "1" || c.Query("explain") == "true"
+	review, err := ctl.merchant.OpsAnomalyReview(c.Request.Context(), merchantID, explain)
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, review)
+}
+
 // GenerateOpsSuggestions derives suggestions from the merchant's own data
 // (slow/unsold products, dormant tiers, missed campaign targets) and opens
 // the execution loop for each. Identical pending suggestions are skipped.
