@@ -2,29 +2,29 @@
   <div class="merchant-ai">
     <van-nav-bar title="AI运营助手" left-arrow fixed placeholder @click-left="router.back()" />
     <section class="intro campaign">
-      <strong>AI运营活动方案</strong>
-      <p>基于本店近30天真实聚合数据生成草稿。打法库为方法模板，非真实商家案例；不承诺流量或获客，商家确认后才创建活动。</p>
-      <div class="playbooks">
-        <button v-for="item in playbooks" :key="item.key" type="button" :class="{ active: selectedPlaybook === item.key }" @click="selectedPlaybook = item.key">
-          <strong>{{ item.title }}</strong><small>{{ item.suitable }}</small>
-        </button>
+      <div class="campaign-head"><strong>AI运营活动方案</strong><small>方法模板，非真实商家案例</small></div>
+      <div class="playbooks" aria-label="运营打法">
+        <button v-for="item in playbooks" :key="item.key" type="button" :class="{ active: selectedPlaybook === item.key }" @click="selectedPlaybook = item.key">{{ item.title }}</button>
       </div>
-      <small>方法模板，非真实商家案例</small>
       <van-button type="primary" block :loading="campaignLoading" @click="generateCampaign">生成活动方案</van-button>
       <article v-if="campaignPlan" class="plan">
         <header><strong>{{ campaignPlan.selected_playbook.title }}</strong><van-tag :type="campaignPlan.explanation.fallback ? 'warning' : 'success'">{{ campaignPlan.explanation.fallback ? '模板兜底' : '模型解释' }}</van-tag></header>
-        <p><strong>下一步：</strong>确认优惠后去活动表单创建，系统不会自动发券或发消息。</p>
-        <p>目标：{{ campaignPlan.goal }}</p>
-        <p>玩法：{{ campaignPlan.mechanic }}</p>
-        <p>优惠建议：满{{ formatCents(campaignPlan.coupon_suggestion.threshold_cents) }}减{{ formatCents(campaignPlan.coupon_suggestion.discount_cents) }}，{{ campaignPlan.coupon_suggestion.valid_days }}天内有效（商家确认）</p>
-        <p>海报：{{ campaignPlan.poster_copy.headline }} · {{ campaignPlan.poster_copy.subheadline }}</p>
-        <small>{{ campaignPlan.explanation.text }}</small>
-        <ol><li v-for="step in campaignPlan.checklist" :key="step">{{ step }}</li></ol>
-        <small>复盘看：{{ campaignPlan.review_metrics.join('、') }}</small>
+        <p class="audience">{{ campaignPlanAudience(campaignPlan) }}</p>
+        <div class="offer">满{{ formatCents(campaignPlan.coupon_suggestion.threshold_cents) }}减{{ formatCents(campaignPlan.coupon_suggestion.discount_cents) }}<small>{{ campaignPlan.coupon_suggestion.valid_days }}天有效 · 商家确认</small></div>
+        <ol class="steps"><li v-for="(step, index) in campaignPlanSteps(campaignPlan)" :key="step"><span>{{ index + 1 }}</span>{{ step }}</li></ol>
+        <div class="metrics"><div v-for="item in campaignPlanMetrics(campaignPlan)" :key="item.label"><strong>{{ item.value }}</strong><small>{{ item.label }}</small></div></div>
+        <div class="poster"><small>海报文案</small><strong>{{ campaignPlan.poster_copy.headline }}</strong><span>{{ campaignPlan.poster_copy.subheadline }}</span><van-button size="small" type="primary" plain @click="copyPoster">复制海报文案</van-button></div>
         <div class="actions">
-          <van-button size="small" type="primary" @click="router.push('/m/merchant/coupons')">查看优惠券</van-button>
-          <van-button size="small" @click="copyPoster">复制海报文案</van-button>
+          <van-button type="primary" @click="router.push('/m/merchant/coupons')">查看优惠券</van-button>
+          <van-button @click="copyPoster">复制文案</van-button>
         </div>
+        <details class="detail">
+          <summary>详细说明</summary>
+          <p>{{ campaignPlan.goal }}。{{ campaignPlan.mechanic }}。</p>
+          <p>{{ campaignPlan.explanation.text }}</p>
+          <label v-for="step in campaignPlan.checklist" :key="step" class="check"><input type="checkbox" />{{ step }}</label>
+          <small>复盘看：{{ campaignPlan.review_metrics.join('、') }}。{{ campaignPlan.note }}</small>
+        </details>
       </article>
     </section>
     <div class="intro">
@@ -83,6 +83,7 @@ import { showToast } from 'vant'
 import { fetchOpsAnomalyReview, generateOpsCampaignPlan } from '@/api/modules'
 import { formatCents } from '@/utils/aiCostControl'
 import { opsExplanationLabel } from '@/utils/opsDashboard'
+import { campaignPlanAudience, campaignPlanMetrics, campaignPlanSteps } from '@/utils/campaignPlanPresentation'
 
 const router = useRouter()
 const review = ref(null)
@@ -149,11 +150,31 @@ onMounted(() => load(false))
 .loading { text-align: center; padding: 40px; }
 .section-title { font-size: 15px; font-weight: 600; margin: 4px 2px 10px; }
 .note { margin: 0 2px; }
-.playbooks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.playbooks button { text-align: left; border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 10px; padding: 10px; display: grid; gap: 4px; color: #0f172a; }
-.playbooks button.active { border-color: #2563eb; background: #eff6ff; }
-.playbooks small { color: #64748b; line-height: 1.4; }
-.plan { display: grid; gap: 8px; border-top: 1px solid #e2e8f0; padding-top: 10px; }
-.plan header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.plan ol { margin: 0; padding-left: 18px; color: #334155; font-size: 13px; line-height: 1.7; }
+.campaign-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.campaign-head small { color: #94a3b8; font-size: 11px; white-space: nowrap; }
+.playbooks { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.playbooks::-webkit-scrollbar { display: none; }
+.playbooks button { flex: 0 0 auto; border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 999px; padding: 7px 12px; color: #334155; font-size: 13px; }
+.playbooks button.active { border-color: #2563eb; background: #2563eb; color: #fff; }
+.plan { display: grid; gap: 10px; border-top: 1px solid #e2e8f0; padding-top: 12px; }
+.plan header { display: flex; gap: 8px; align-items: center; }
+.plan header strong { font-size: 17px; }
+.audience { color: #64748b !important; font-size: 13px; }
+.offer { display: grid; gap: 2px; background: #eff6ff; color: #1d4ed8; border-radius: 12px; padding: 12px; font-size: 20px; font-weight: 700; }
+.offer small { color: #64748b; font-size: 12px; font-weight: 400; }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.steps li { display: grid; gap: 6px; justify-items: center; text-align: center; color: #334155; font-size: 12px; line-height: 1.4; }
+.steps span { width: 22px; height: 22px; border-radius: 50%; background: #2563eb; color: #fff; display: grid; place-items: center; font-size: 12px; }
+.metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.metrics div { display: grid; gap: 2px; text-align: center; background: #f8fafc; border-radius: 10px; padding: 9px 2px; }
+.metrics strong { font-size: 15px; }
+.metrics small { color: #94a3b8; font-size: 11px; }
+.poster { display: grid; gap: 4px; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 12px; }
+.poster small { color: #94a3b8; }
+.poster span { color: #64748b; font-size: 13px; }
+.poster .van-button { justify-self: start; margin-top: 4px; }
+.plan .actions .van-button { flex: 1; }
+.detail { border-top: 1px solid #f1f5f9; padding-top: 8px; color: #475569; font-size: 13px; line-height: 1.6; }
+.detail summary { color: #2563eb; cursor: pointer; }
+.check { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; }
 </style>

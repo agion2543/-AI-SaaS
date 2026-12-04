@@ -279,32 +279,33 @@
 </el-tab-pane>
 
 <el-tab-pane label="AI运营方案" name="campaign">
-<div class="tab-tools">
-<el-select v-model="campaignPlaybook" placeholder="自动按本店数据选择" clearable>
-<el-option label="开业/上新尝鲜" value="opening" />
-<el-option label="淡时引流" value="off_peak" />
-<el-option label="沉睡顾客唤醒" value="dormant_wake" />
-<el-option label="加菜组合" value="add_on_combo" />
-</el-select>
-<el-button type="primary" :loading="campaignLoading" @click="generateCampaignPlan">生成活动方案</el-button>
-<small class="hint">基于本店近30天真实聚合数据；打法库为方法模板，非真实商家案例。不承诺流量或获客，商家确认后才创建活动。</small>
+<div class="campaign-tools">
+<div class="playbook-chips" aria-label="运营打法">
+<button v-for="item in campaignPlaybookOptions" :key="item.key" type="button" :class="{ active: campaignPlaybook === item.key }" @click="campaignPlaybook = item.key">{{ item.title }}</button>
 </div>
-<div v-if="campaignPlan" class="anomaly-body">
-<article class="anomaly-card">
-<header><strong>{{ campaignPlan.selected_playbook.title }}</strong><el-tag :type="campaignPlan.explanation.fallback ? 'warning' : 'success'">{{ campaignPlan.explanation.fallback ? '模板兜底' : '模型解释' }}</el-tag><small>{{ campaignPlan.selected_playbook.source }}</small></header>
-<p><strong>下一步：</strong>确认优惠后填入活动表单保存发布，系统不会自动发券或发消息。</p>
-<p>目标：{{ campaignPlan.goal }}</p><p>玩法：{{ campaignPlan.mechanic }}</p>
-<p>优惠建议：满{{ formatCents(campaignPlan.coupon_suggestion.threshold_cents) }}减{{ formatCents(campaignPlan.coupon_suggestion.discount_cents) }}，{{ campaignPlan.coupon_suggestion.valid_days }}天内有效（商家确认）</p>
-<p>海报：{{ campaignPlan.poster_copy.headline }} · {{ campaignPlan.poster_copy.subheadline }}</p>
-<small>{{ campaignPlan.explanation.text }}</small>
-<ol><li v-for="step in campaignPlan.checklist" :key="step">{{ step }}</li></ol>
-<small>复盘看：{{ campaignPlan.review_metrics.join('、') }}</small>
-<div class="tab-tools"><el-button type="primary" @click="prefillCampaignPromotion">填入活动表单</el-button><el-button @click="router.push('/merchant/coupons')">查看优惠券</el-button><el-button @click="copyText(campaignPlan.poster_copy.headline + '\n' + campaignPlan.poster_copy.subheadline)">复制海报文案</el-button></div>
+<el-button type="primary" :loading="campaignLoading" @click="generateCampaignPlan">生成活动方案</el-button>
+<small class="hint">方法模板，非真实商家案例 · 商家确认后创建</small>
+</div>
+<div v-if="campaignPlan" class="campaign-plan">
+<article class="campaign-card">
+<header><strong>{{ campaignPlan.selected_playbook.title }}</strong><el-tag :type="campaignPlan.explanation.fallback ? 'warning' : 'success'">{{ campaignPlan.explanation.fallback ? '模板兜底' : '模型解释' }}</el-tag></header>
+<p class="campaign-audience">{{ campaignPlanAudience(campaignPlan) }}</p>
+<div class="campaign-offer">满{{ formatCents(campaignPlan.coupon_suggestion.threshold_cents) }}减{{ formatCents(campaignPlan.coupon_suggestion.discount_cents) }}<small>{{ campaignPlan.coupon_suggestion.valid_days }}天有效 · 商家确认</small></div>
+<ol class="campaign-steps"><li v-for="(step, index) in campaignPlanSteps(campaignPlan)" :key="step"><span>{{ index + 1 }}</span>{{ step }}</li></ol>
+<div class="campaign-metrics"><div v-for="item in campaignPlanMetrics(campaignPlan)" :key="item.label"><strong>{{ item.value }}</strong><small>{{ item.label }}</small></div></div>
+<div class="campaign-actions"><el-button type="primary" @click="prefillCampaignPromotion">填入活动表单</el-button><el-button @click="copyText(campaignPlan.poster_copy.headline + '\n' + campaignPlan.poster_copy.subheadline + '\n' + campaignPlan.poster_copy.cta)">复制海报文案</el-button><el-button text @click="router.push('/merchant/coupons')">查看优惠券</el-button></div>
 </article>
-<section class="loop-records"><h3>运营打法库</h3>
-<article v-for="item in campaignPlan.playbooks" :key="item.key" class="anomaly-card"><header><strong>{{ item.title }}</strong><small>{{ item.source }}</small></header><p>{{ item.suitable }}</p><small>{{ item.method.join('；') }}</small><div><el-button size="small" @click="campaignPlaybook = item.key; generateCampaignPlan()">套用此打法</el-button></div></article>
-</section></div>
-<div v-else class="empty-state"><strong>还没有生成活动方案</strong><p>点“生成活动方案”，按本店数据和方法模板生成可编辑草稿。</p></div>
+<article class="campaign-poster"><small>海报文案</small><strong>{{ campaignPlan.poster_copy.headline }}</strong><span>{{ campaignPlan.poster_copy.subheadline }}</span><el-button size="small" type="primary" plain @click="copyText(campaignPlan.poster_copy.headline + '\n' + campaignPlan.poster_copy.subheadline + '\n' + campaignPlan.poster_copy.cta)">一键复制</el-button></article>
+<details class="campaign-detail">
+<summary>详细说明与复盘指标</summary>
+<p>{{ campaignPlan.goal }}。{{ campaignPlan.mechanic }}。</p>
+<p>{{ campaignPlan.explanation.text }}</p>
+<label v-for="step in campaignPlan.checklist" :key="step" class="campaign-check"><input type="checkbox" />{{ step }}</label>
+<small>复盘看：{{ campaignPlan.review_metrics.join('、') }}。{{ campaignPlan.note }}</small>
+<div class="playbook-methods"><article v-for="item in campaignPlan.playbooks" :key="item.key"><strong>{{ item.title }}</strong><small>{{ item.source }}</small><span>{{ item.method.join('；') }}</span></article></div>
+</details>
+</div>
+<div v-else class="empty-state"><strong>还没有生成活动方案</strong><p>选一个打法，点“生成活动方案”。</p></div>
 </el-tab-pane>
 
 <el-tab-pane label="异常与复盘" name="anomaly">
@@ -404,6 +405,7 @@ import { formatCents } from '../../utils/aiCostControl'
 import { formatLocalDate, formatLocalDateTime } from '../../utils/visibleDisplay'
 import { animateCountUp } from '../../utils/countUp'
 import PageHeader from '../../components/design/PageHeader.vue'
+import { campaignPlanAudience, campaignPlanMetrics, campaignPlanSteps } from '../../utils/campaignPlanPresentation'
 import {
 opsDeviationText,
 opsDeviationType,
@@ -454,6 +456,12 @@ const anomalyExplaining = ref(false)
 const campaignPlaybook = ref('')
 const campaignPlan = ref(null)
 const campaignLoading = ref(false)
+const campaignPlaybookOptions = [
+{ key: 'opening', title: '开业/上新' },
+{ key: 'off_peak', title: '淡时引流' },
+{ key: 'dormant_wake', title: '沉睡唤醒' },
+{ key: 'add_on_combo', title: '加菜组合' },
+]
 const router = useRouter()
 
 // 看板大数字的 Count Up 入场值（分/个，模板里再用 formatCents 统一成 ¥ 格式）。
@@ -872,4 +880,35 @@ onMounted(() => {
 @media (prefers-reduced-motion: reduce) {
   .ops-dashboard :deep(.el-button) { transition: none; }
 }
+
+.campaign-tools { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 8px 0 16px; }
+.playbook-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.playbook-chips::-webkit-scrollbar { display: none; }
+.playbook-chips button { flex: 0 0 auto; border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 999px; padding: 7px 14px; color: #334155; cursor: pointer; }
+.playbook-chips button.active { border-color: #2563eb; background: #2563eb; color: #fff; }
+.campaign-plan { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(240px, 1fr); gap: 16px; align-items: start; }
+.campaign-card, .campaign-poster { display: grid; gap: 12px; padding: 18px; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; }
+.campaign-card header { display: flex; gap: 10px; align-items: center; }
+.campaign-card header strong { font-size: 19px; }
+.campaign-audience { margin: 0; color: #64748b; font-size: 13px; }
+.campaign-offer { display: grid; gap: 2px; background: #eff6ff; color: #1d4ed8; border-radius: 12px; padding: 14px; font-size: 24px; font-weight: 700; }
+.campaign-offer small { color: #64748b; font-size: 12px; font-weight: 400; }
+.campaign-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.campaign-steps li { display: grid; gap: 7px; justify-items: center; text-align: center; color: #334155; font-size: 13px; }
+.campaign-steps span { width: 24px; height: 24px; border-radius: 50%; background: #2563eb; color: #fff; display: grid; place-items: center; font-size: 12px; }
+.campaign-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.campaign-metrics div { display: grid; gap: 2px; text-align: center; background: #f8fafc; border-radius: 10px; padding: 10px 4px; }
+.campaign-metrics small, .campaign-poster small { color: #94a3b8; font-size: 12px; }
+.campaign-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.campaign-poster { border-style: dashed; }
+.campaign-poster strong { font-size: 18px; }
+.campaign-poster span { color: #64748b; font-size: 13px; }
+.campaign-poster .el-button { justify-self: start; }
+.campaign-detail { grid-column: 1 / -1; border-top: 1px solid #f1f5f9; padding-top: 10px; color: #475569; font-size: 13px; line-height: 1.65; }
+.campaign-detail summary { color: #2563eb; cursor: pointer; }
+.campaign-check { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; }
+.playbook-methods { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 12px; }
+.playbook-methods article { display: grid; gap: 4px; background: #f8fafc; border-radius: 10px; padding: 12px; }
+.playbook-methods small { color: #94a3b8; }
+@media (max-width: 760px) { .campaign-plan { grid-template-columns: 1fr; } .campaign-metrics { grid-template-columns: repeat(2, 1fr); } }
 </style>
