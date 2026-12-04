@@ -22,14 +22,14 @@ test('merchant mobile home has orders and tables, AI only for growth', () => {
 test('mine is a function center and free hides growth entries', () => {
   const free = merchantMobileMineGroups('free')
   assert.deepEqual(free.map((group) => group.key), ['daily', 'settings'])
-  assert.deepEqual(free[0].items.map((item) => item.key), ['products', 'stores', 'quick-onboarding', 'settings'])
+  assert.deepEqual(free[0].items.map((item) => item.key), ['products', 'stores', 'quick-onboarding'])
   const freeKeys = free.flatMap((group) => group.items.map((item) => item.key))
   for (const key of ['coupons', 'customers', 'group-buy', 'finance', 'ai']) assert.equal(freeKeys.includes(key), false, key)
 
   const growth = merchantMobileMineGroups('active')
   assert.deepEqual(growth.map((group) => group.key), ['daily', 'growth', 'settings'])
   assert.deepEqual(growth[1].items.map((item) => item.key), ['coupons', 'customers', 'group-buy', 'finance', 'ai'])
-  assert.deepEqual(growth[2].items.map((item) => item.key), ['account', 'tickets', 'account-settings', 'subscription'])
+  assert.deepEqual(growth[2].items.map((item) => item.key), ['account-settings', 'subscription', 'tickets'])
 })
 
 test('global order alert panel and sound switch are not rendered by layout', () => {
