@@ -534,10 +534,12 @@ func (s *ShareService) ListUsableCoupons(storeID uint, phone string) ([]model.Re
 	if err := s.expireCoupons(now); err != nil {
 		return nil, err
 	}
+	// Lookup is read-only: it explains usable and unusable coupons for the
+	// phone the customer entered, but never creates a customer record.
 	var coupons []model.ReferralCoupon
-	err := s.db.Where("store_id = ? AND owner_phone = ? AND status = ?", storeID, phone, "unused").
-		Where("(valid_from IS NULL OR valid_from <= ?) AND (valid_to IS NULL OR valid_to >= ?)", now, now).
-		Order("amount desc, id desc").
+	err := s.db.Where("store_id = ? AND owner_phone = ?", storeID, phone).
+		Order("CASE WHEN status = 'unused' THEN 0 ELSE 1 END, amount desc, id desc").
+		Limit(50).
 		Find(&coupons).Error
 	return coupons, err
 }

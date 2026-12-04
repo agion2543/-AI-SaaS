@@ -34,11 +34,11 @@
         <van-cell title="门店" :value="order.store?.name || '-'" />
         <van-cell
           title="顾客电话"
-          :value="order.customer_phone || '未留手机号'"
+          :value="maskedCustomerPhone"
           :is-link="Boolean(order.customer_phone)"
           @click="callCustomer"
         />
-        <van-cell v-if="order.payment_channel || order.pay_type" title="支付方式" :value="getPayTypeText(order.payment_channel || order.pay_type)" />
+        <van-cell v-if="order.payment_channel || order.pay_type" class="payment-method-cell" title="支付方式" :value="getPayTypeText(order.payment_channel || order.pay_type)" />
         <van-cell v-if="order.paid_at" title="支付时间" :value="formatTime(order.paid_at)" />
       </van-cell-group>
 
@@ -63,26 +63,11 @@
           </template>
         </van-cell>
 
-        <van-cell title="应付金额">
-          <template #value>
-            <span class="total-price">{{ formatCents(order.total_amount ?? order.amount ?? 0) }}</span>
-          </template>
-        </van-cell>
-        <van-cell title="已确认实收">
-          <template #value>
-            <span class="final-price">{{ formatCents(isConfirmedPaid ? (order.total_amount ?? order.amount ?? 0) : 0) }}</span>
-          </template>
-        </van-cell>
-        <van-cell v-if="order.discount_amount > 0" title="优惠">
-          <template #value>
-            <span class="discount">-{{ formatCents(order.discount_amount) }}</span>
-          </template>
-        </van-cell>
-        <van-cell v-if="Number(order.refunded_amount || 0) > 0" title="订单中已记录的退款金额">
-          <template #value>
-            <span class="refund-price">-{{ formatCents(order.refunded_amount) }}</span>
-          </template>
-        </van-cell>
+        <van-cell title="商品小计"><template #value><span class="amount-value">{{ formatCents(order.amount ?? order.total_amount ?? 0) }}</span></template></van-cell>
+        <van-cell v-if="order.discount_amount > 0" title="优惠"><template #value><span class="discount">-{{ formatCents(order.discount_amount) }}</span></template></van-cell>
+        <van-cell title="应付金额"><template #value><span class="total-price">{{ formatCents(order.total_amount ?? order.amount ?? 0) }}</span></template></van-cell>
+        <van-cell :title="receiptAmountLabel"><template #value><span class="receipt-price">{{ formatCents(receiptAmount) }}</span></template></van-cell>
+        <van-cell v-if="Number(order.refunded_amount || 0) > 0" title="订单中已记录的退款金额"><template #value><span class="refund-price">-{{ formatCents(order.refunded_amount) }}</span></template></van-cell>
       </van-cell-group>
 
       <!-- 备注信息 -->
@@ -295,6 +280,12 @@ const refundReason = ref('')
 const refundIdempotencyKey = ref('')
 const refundIdempotencyPayload = ref('')
 const isConfirmedPaid = computed(() => Boolean(order.value?.paid_at) && Number(order.value?.total_amount ?? order.value?.amount ?? 0) > 0)
+const maskedCustomerPhone = computed(() => {
+  const phone = String(order.value?.customer_phone || '')
+  return /^1\d{10}$/.test(phone) ? `${phone.slice(0, 3)}****${phone.slice(-4)}` : (phone || '未留手机号')
+})
+const receiptAmountLabel = computed(() => isConfirmedPaid.value ? '已确认实收' : order.value?.status === 'payment_confirming' ? '待核对金额' : '已确认实收')
+const receiptAmount = computed(() => (isConfirmedPaid.value || order.value?.status === 'payment_confirming') ? Number(order.value?.total_amount ?? order.value?.amount ?? 0) : 0)
 const canRefund = computed(() => Boolean(order.value?.can_refund))
 // 线下登记入口不依赖 can_refund：只看已付款、商户收款码渠道、订单状态与剩余可退金额。
 const canManualRefundRecord = computed(() => canShowManualRefundRecord(order.value))
@@ -663,25 +654,14 @@ onMounted(() => {
   color: #806217;
 }
 
-.product-subtotal {
-  color: #ee0a24;
-}
+.product-subtotal { color:#475569; font-variant-numeric:tabular-nums; }
 
-.total-price {
-  text-decoration: line-through;
-  color: #999;
-}
+.total-price { color:#172033; font-weight:700; font-variant-numeric:tabular-nums; }
 
-.discount {
-  color: #07c160;
-}
-.refund-price { color: #ee0a24; }
+.discount { color:#15803d; font-variant-numeric:tabular-nums; }
+.refund-price { color:#b45309; font-variant-numeric:tabular-nums; }
 
-.final-price {
-  color: #ee0a24;
-  font-weight: bold;
-  font-size: 16px;
-}
+.receipt-price { color:#334155; font-weight:600; font-variant-numeric:tabular-nums; }
 
 .action-buttons {
   padding: 16px;
@@ -726,4 +706,7 @@ onMounted(() => {
 .manual-refund-submit {
   min-height: 44px;
 }
+.amount-value { color:#334155; font-variant-numeric:tabular-nums; }
+.payment-method-cell :deep(.van-cell__value) { min-width:0; overflow-wrap:anywhere; word-break:break-word; }
+.merchant-order-detail :deep(.van-cell__value) { min-width:0; overflow-wrap:anywhere; }
 </style>

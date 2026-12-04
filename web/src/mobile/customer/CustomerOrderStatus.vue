@@ -48,6 +48,7 @@
               @click="armPaymentReturnPrompt"
             />
             <span>{{ option.label }}</span>
+            <small v-if="paymentConfig?.account_name">{{ paymentConfig.account_name }}</small>
           </div>
         </div>
         <p class="manual-payment-note">平台不代收，返回本页不代表已付款。付完后点底部按钮，商家核对实际到账后才会确认收款。</p>
@@ -178,7 +179,7 @@ const canUseMerchantQr = computed(() => !checkoutDeadlineReached.value && isMerc
 const showMerchantQrMissing = computed(() => {
   if (payableAmount.value <= 0 || order.value?.paid_at || merchantPayOptions.value.length > 0) return false
   if (['submitted', 'preparing'].includes(order.value?.status)) return true
-  return isTableOrder.value && order.value?.status === 'pending'
+  return order.value?.status === 'pending' && order.value?.payment_channel === 'merchant_qr'
 })
 const canInitiatePayment = computed(() => isUnpaidCheckout.value && !checkoutDeadlineReached.value && !isTableOrder.value)
 
@@ -491,6 +492,7 @@ onUnmounted(() => {
 .merchant-qr-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
 .merchant-qr-options.single { grid-template-columns: minmax(0, 220px); justify-content: center; }
 .merchant-qr-option { text-align: center; color: #374151; font-size: 13px; }
+.merchant-qr-option small { display:block; margin-top:3px; color:#b45309; font-size:12px; }
 .merchant-qr-option img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff; }
 .merchant-qr-option span { display: block; margin-top: 5px; }
 .manual-payment-note, .payment-missing p { margin: 9px 0 0; color: #92400e; font-size: 12px; line-height: 1.5; }

@@ -1297,7 +1297,7 @@ const checkout = async () => {
       store_id: Number(route.params.storeId),
       customer_phone: customerPhone.value.trim(),
       customer_note: customerNote.value.trim(),
-      payment_channel: 'alipay',
+      payment_channel: 'merchant_qr',
       pay_mode: payMode.value,
       share_code: shareCode.value,
       coupon_no: selectedCouponNo.value,

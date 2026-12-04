@@ -81,9 +81,12 @@ func customerOrderMatchesCreateRequest(order *model.Order, req dto.CreateCustome
 	}
 	expectedChannel := req.PaymentChannel
 	if expectedChannel == "" {
-		expectedChannel = "alipay"
-	}
-	if order.PaymentChannel != expectedChannel {
+		// Empty channel defaulted to Alipay before merchant-QR checkout became
+		// the customer default; accept either for safe request replay.
+		if order.PaymentChannel != "merchant_qr" && order.PaymentChannel != "alipay" {
+			return false
+		}
+	} else if order.PaymentChannel != expectedChannel {
 		return false
 	}
 

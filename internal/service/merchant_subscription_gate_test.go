@@ -27,7 +27,7 @@ func createGateTestStore(t *testing.T, db *gorm.DB, merchantStatus, subscription
 	if err := db.Create(&merchant).Error; err != nil {
 		t.Fatalf("create synthetic gate merchant: %v", err)
 	}
-	store := model.Store{MerchantID: merchant.ID, Name: "合成门控测试门店", Status: "active", IsOpen: true}
+	store := model.Store{MerchantID: merchant.ID, Name: "合成门控测试门店", Status: "active", IsOpen: true, OrderMode: "submit_later"}
 	if err := db.Create(&store).Error; err != nil {
 		t.Fatalf("create synthetic gate store: %v", err)
 	}

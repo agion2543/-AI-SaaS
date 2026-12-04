@@ -55,7 +55,7 @@ test('coupon query requires a valid phone and sends only the existing phone quer
   assert.deepEqual(calls, [['12', { phone: '13800000000' }]])
 })
 
-test('builds only fields supported by the customer order DTO and preserves the Alipay page path', () => {
+test('builds only fields supported by the customer order DTO and defaults to merchant QR checkout', () => {
   const payload = buildCustomerOrderPayload({
     storeId: '12',
     customerPhone: ' 13800000000 ',
@@ -71,7 +71,7 @@ test('builds only fields supported by the customer order DTO and preserves the A
     customer_note: '少辣',
     share_code: 'SHARE-SYN',
     coupon_no: 'COUPON-SYN',
-    payment_channel: 'alipay',
+    payment_channel: 'merchant_qr',
     pay_mode: 'page',
     items: [{ product_id: 7, quantity: 2, price: 1250 }]
   })

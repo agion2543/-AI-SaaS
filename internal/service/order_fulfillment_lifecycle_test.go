@@ -233,3 +233,39 @@ func TestSettlementCreationIncludesOnlyConfirmedPaidOrdersForRequestedTenant(t *
 		}
 	}
 }
+
+func TestPendingNonTableMerchantQROrderCanBeMarkedPaid(t *testing.T) {
+	db := newOrderBoundaryTestDB(t)
+	if err := db.AutoMigrate(&model.MerchantPaymentConfig{}); err != nil {
+		t.Fatal(err)
+	}
+	merchant, store, product, _ := createSyntheticStoreOrder(t, db, "SYNTHETIC-LIFECYCLE-QR-001", "submitted", 1200, nil)
+	store.OrderMode = "pay_first"
+	if err := db.Save(&store).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.MerchantPaymentConfig{
+		MerchantID: merchant.ID, Mode: "direct", Status: "enabled", AuditStatus: "approved",
+		WechatQRCode: "synthetic-test-qr", AccountName: "合成测试收款码",
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	service := NewOrderService(db)
+	order, err := service.CreateCustomerStoreOrder(dto.CreateCustomerOrderRequest{
+		StoreID: store.ID, PaymentChannel: "merchant_qr",
+		Items: []dto.CustomerOrderItemRequest{{ProductID: product.ID, Quantity: 1}},
+	})
+	if err != nil {
+		t.Fatalf("create pending merchant-QR order: %v", err)
+	}
+	if order.Status != "pending" || order.TableNo != 0 || order.PaymentChannel != "merchant_qr" {
+		t.Fatalf("unexpected pending merchant-QR order: %+v", order)
+	}
+	marked, err := service.MarkCustomerStoreOrderPaid(order.OrderNo, order.CustomerAccessToken)
+	if err != nil {
+		t.Fatalf("mark pending non-table merchant-QR order paid: %v", err)
+	}
+	if marked.Status != "payment_confirming" || marked.PaidAt != nil {
+		t.Fatalf("customer report must await merchant confirmation: status=%q paid_at=%v", marked.Status, marked.PaidAt)
+	}
+}

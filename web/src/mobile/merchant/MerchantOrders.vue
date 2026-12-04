@@ -2,6 +2,7 @@
   <div class="merchant-orders">
     <!-- 顶部导航 -->
     <van-nav-bar
+      class="orders-nav"
       title="订单管理"
       left-arrow
       fixed
@@ -14,7 +15,7 @@
     </van-nav-bar>
 
     <!-- 订单筛选 -->
-    <van-tabs v-model:active="activeTab" sticky offset-top="46">
+    <van-tabs v-model:active="activeTab" class="orders-tabs" sticky :offset-top="46">
       <van-tab title="全部" name="all" />
       <van-tab title="待付款" name="pending_payment" />
       <van-tab title="待处理" name="pending" />
@@ -36,111 +37,31 @@
         <van-empty :description="emptyOrdersDescription" />
       </div>
 
-      <div v-for="order in visibleOrders" :key="order.id" class="order-item">
-        <van-cell-group inset>
-          <van-cell>
-            <template #title>
-              <div class="order-header">
-                <span class="order-no">订单号: {{ order.order_no }}</span>
-                <van-tag v-if="Number(order.table_no) > 0" type="warning">{{ order.table_label || `${order.table_no}号桌` }}</van-tag>
-                <van-tag :type="getOrderType(order.status)">
-                  {{ getStatusText(order.status) }}
-                </van-tag>
-              </div>
-            </template>
-            <template #value>
-              <span class="order-time">{{ formatTime(order.created_at) }}</span>
-            </template>
-          </van-cell>
-
-          <van-cell>
-            <template #label>
-              <div class="order-products">
-                <div v-for="item in order.items" :key="item.id" class="product-item">
-                  <span>{{ item.product_name || item.name }}</span>
-                  <span>x{{ item.quantity }}</span>
-                  <span>{{ formatCents(item.price) }}</span>
-                </div>
-              </div>
-            </template>
-            <template #value>
-              <div class="order-price">
-                <span>应付</span>
-                <span class="price">{{ formatCents(order.total_amount ?? order.amount ?? 0) }}</span>
-                <span v-if="Number(order.refunded_amount || 0) > 0" class="refund-price">
-                  退款 {{ formatCents(order.refunded_amount) }}
-                </span>
-              </div>
-            </template>
-          </van-cell>
-
-          <van-cell v-if="order.has_customer_note">
-            <template #label>
-              <div class="order-remark">
-                <van-icon name="comment-o" />
-                顾客有备注，请进入详情查看
-              </div>
-            </template>
-          </van-cell>
-
-          <van-cell class="order-actions">
-            <template #value>
-              <div class="actions">
-                <van-button
-                  v-if="canWrite && order.status === 'payment_confirming'"
-                  size="small"
-                  type="warning"
-                  :loading="confirmingPaymentIds.has(order.id)"
-                  :disabled="confirmingPaymentIds.has(order.id)"
-                  @click="confirmPayment(order)"
-                >
-                  确认收款
-                </van-button>
-                <van-button
-                  v-if="canWrite && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid(order) || Number(order.total_amount ?? order.amount ?? 0) === 0)"
-                  size="small"
-                  type="primary"
-                  @click="acceptOrder(order.id)"
-                >
-                  接单
-                </van-button>
-                <van-button
-                  v-if="canWrite && ['submitted', 'received', 'payment_confirming'].includes(order.status)"
-                  size="small"
-                  type="danger"
-                  plain
-                  @click="showRejectDialog(order.id)"
-                >
-                  拒单
-                </van-button>
-                <van-button
-                  v-if="canWrite && ['accepted', 'preparing'].includes(order.status)"
-                  size="small"
-                  type="success"
-                  @click="completeOrder(order.id)"
-                >
-                  完成
-                </van-button>
-                <van-button
-                  v-if="canWrite && canRefund(order)"
-                  size="small"
-                  type="warning"
-                  @click="handleRefund(order)"
-                >
-                  处理退款
-                </van-button>
-                <van-button
-                  size="small"
-                  plain
-                  @click="viewOrderDetail(order.id)"
-                >
-                  查看详情
-                </van-button>
-              </div>
-            </template>
-          </van-cell>
-        </van-cell-group>
-      </div>
+      <article v-for="order in visibleOrders" :key="order.id" class="order-card" @click="viewOrderDetail(order.id)">
+        <div class="order-line order-line--head">
+          <div class="order-head-left">
+            <van-tag :type="getOrderType(order.status)">{{ getStatusText(order.status) }}</van-tag>
+            <strong>{{ orderLocation(order) }}</strong>
+          </div>
+          <time>{{ formatTime(order.created_at) }}</time>
+        </div>
+        <div class="order-line order-products">{{ productSummary(order) }}</div>
+        <div class="order-line order-meta">
+          <span>核对码 {{ checkCode(order) }}</span>
+          <span v-if="order.customer_phone">{{ order.customer_phone }}</span>
+          <span v-if="order.has_customer_note">有备注</span>
+          <span class="order-amount">{{ amountLabel(order) }} <strong>{{ formatCents(payable(order)) }}</strong></span>
+        </div>
+        <div v-if="Number(order.refunded_amount || 0) > 0" class="order-refund">已退款 {{ formatCents(order.refunded_amount) }}</div>
+        <div class="order-actions" @click.stop>
+          <van-button v-if="canWrite && order.status === 'payment_confirming'" size="small" type="warning" :loading="confirmingPaymentIds.has(order.id)" :disabled="confirmingPaymentIds.has(order.id)" @click="confirmPayment(order)">确认收款</van-button>
+          <van-button v-if="canWrite && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid(order) || payable(order) === 0)" size="small" type="primary" @click="acceptOrder(order.id)">接单</van-button>
+          <van-button v-if="canWrite && ['submitted', 'received', 'payment_confirming'].includes(order.status)" size="small" type="danger" plain @click="showRejectDialog(order.id)">拒单</van-button>
+          <van-button v-if="canWrite && ['accepted', 'preparing'].includes(order.status)" size="small" type="success" @click="completeOrder(order.id)">完成</van-button>
+          <van-button v-if="canWrite && canRefund(order)" size="small" type="warning" @click="handleRefund(order)">处理退款</van-button>
+          <van-button size="small" plain @click="viewOrderDetail(order.id)">详情</van-button>
+        </div>
+      </article>
     </van-list>
 
     <!-- 拒单弹窗 -->
@@ -246,6 +167,23 @@ const emptyOrdersDescription = computed(() => {
 })
 const isConfirmedPaid = (order) => Boolean(order?.paid_at) && Number(order.total_amount ?? order.amount ?? 0) > 0
 const canRefund = (order) => Boolean(order?.can_refund)
+
+
+const payable = (order) => Number(order?.total_amount ?? order?.amount ?? 0)
+const checkCode = (order) => String(order?.order_no || '').slice(-4).toUpperCase() || '-'
+const orderLocation = (order) => Number(order?.table_no) > 0 ? (order.table_label || `${order.table_no}号桌`) : (order?.store?.name || '门店订单')
+function productSummary(order) {
+  const items = Array.isArray(order?.items) ? order.items : []
+  if (!items.length) return '暂无商品明细'
+  const total = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0)
+  const first = items.slice(0, 2).map((item) => `${item.product_name || item.name || '商品'} ×${item.quantity || 1}`).join('、')
+  return `${first} · 共${total}件`
+}
+function amountLabel(order) {
+  if (isConfirmedPaid(order)) return '实收'
+  if (order?.status === 'payment_confirming') return '待核对'
+  return '应付'
+}
 
 function formatTime(time) {
   if (!time) return '-'
@@ -459,80 +397,24 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.merchant-orders {
-  min-height: 100vh;
-  background: #f7f8fa;
-  padding-bottom: 20px;
-}
-
-.empty-orders {
-  padding: 60px 0;
-}
-
-.order-item {
-  margin: 12px;
-}
-
-.order-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.order-no {
-  font-size: 14px;
-  font-weight: bold;
-}
-
-.order-time {
-  font-size: 12px;
-  color: #999;
-}
-
-.order-products {
-  padding: 8px 0;
-}
-
-.product-item {
-  display: flex;
-  justify-content: space-between;
-  padding: 4px 0;
-  font-size: 14px;
-}
-
-.order-price {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-}
-
-.order-price .price {
-  font-size: 16px;
-  font-weight: bold;
-  color: #ee0a24;
-}
-.order-price .refund-price { font-size: 12px; color: #ee0a24; }
-
-.order-remark {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: #666;
-}
-
-.order-actions .van-cell__value {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
+.merchant-orders { min-height: 100vh; background: #f5f7fa; padding-bottom: 20px; box-sizing: border-box; }
+.merchant-orders :deep(.orders-nav .van-nav-bar) { z-index: 30; }
+.merchant-orders :deep(.orders-tabs) { position: sticky; top: 46px; z-index: 20; background: #fff; box-shadow: 0 1px 0 #edf0f4; }
+.merchant-orders :deep(.orders-tabs .van-tabs__wrap) { background: #fff; }
+.empty-orders { padding: 60px 0; }
+.order-card { margin: 10px 12px 0; padding: 11px 12px 10px; border-radius: 14px; background: #fff; box-shadow: 0 1px 5px rgba(15,23,42,.05); box-sizing: border-box; }
+.order-line { display: flex; align-items: center; min-width: 0; }
+.order-line--head { justify-content: space-between; gap: 10px; }
+.order-head-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.order-head-left strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: #172033; }
+.order-line--head time { flex: 0 0 auto; font-size: 12px; color: #8a94a6; font-variant-numeric: tabular-nums; }
+.order-products { margin-top: 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: #475569; }
+.order-meta { gap: 10px; margin-top: 6px; font-size: 12px; color: #7a8494; white-space: nowrap; overflow: hidden; }
+.order-amount { margin-left: auto; color: #64748b; font-variant-numeric: tabular-nums; }
+.order-amount strong { font-size: 15px; color: #172033; }
+.order-refund { margin-top: 5px; text-align: right; font-size: 12px; color: #b45309; }
+.order-actions { display: flex; justify-content: flex-end; gap: 7px; flex-wrap: wrap; margin-top: 9px; }
+.order-actions :deep(.van-button) { min-width: 58px; height: 32px; min-height: 32px; padding: 0 11px; border-radius: 9px; }
 .refund-content {
   padding: 16px;
 }

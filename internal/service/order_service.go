@@ -261,9 +261,18 @@ func (s *OrderService) CreateCustomerStoreOrder(req dto.CreateCustomerOrderReque
 		payable = 0
 	}
 
-	channel := req.PaymentChannel
+	channel := strings.TrimSpace(req.PaymentChannel)
 	if channel == "" {
-		channel = "alipay"
+		channel = "merchant_qr"
+	}
+	if channel == "merchant_qr" && payable > 0 && store.OrderMode != "submit_later" {
+		config, err := loadPublicMerchantPaymentConfig(s.db, store.MerchantID)
+		if err != nil {
+			return nil, err
+		}
+		if config == nil {
+			return nil, errors.New("门店尚未启用已审核的商家收款码，暂不能进行线上结算")
+		}
 	}
 	status := "pending"
 	if store.OrderMode == "submit_later" {
@@ -443,11 +452,11 @@ func (s *OrderService) MarkCustomerStoreOrderPaid(orderNo, accessToken string) (
 	if order.TotalAmount <= 0 {
 		return nil, errors.New("this order does not require payment")
 	}
-	isPendingTableMerchantQR := order.TableNo > 0 && order.PaymentChannel == "merchant_qr" && order.Status == "pending"
-	if order.Status != "submitted" && order.Status != "preparing" && !isPendingTableMerchantQR {
-		return nil, errors.New("only submitted orders or merchant-QR table checkouts can be marked as paid")
+	isPendingMerchantQR := order.PaymentChannel == "merchant_qr" && order.Status == "pending"
+	if order.Status != "submitted" && order.Status != "preparing" && !isPendingMerchantQR {
+		return nil, errors.New("only submitted orders or merchant-QR checkouts can be marked as paid")
 	}
-	if isPendingTableMerchantQR {
+	if isPendingMerchantQR {
 		config, err := s.PublicPaymentConfigForOrder(order)
 		if err != nil {
 			return nil, err

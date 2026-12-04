@@ -6,7 +6,7 @@ const normalizedPayload = (payload) => ({
   customer_note: String(payload.customer_note || '').trim(),
   share_code: String(payload.share_code || '').trim(),
   coupon_no: String(payload.coupon_no || '').trim(),
-  payment_channel: payload.payment_channel || 'alipay',
+  payment_channel: payload.payment_channel || 'merchant_qr',
   items: [...(payload.items || [])]
     .map(({ product_id, quantity }) => ({ product_id: Number(product_id), quantity: Number(quantity) }))
     .sort((a, b) => a.product_id - b.product_id)

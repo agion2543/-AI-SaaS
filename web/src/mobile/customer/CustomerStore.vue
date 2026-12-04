@@ -46,6 +46,10 @@
           <span>共 {{ products.length }} 件商品</span>
         </p>
       </header>
+      <button v-if="storeInfo.coupon_enabled !== false" type="button" class="coupon-entry" @click="showCouponPanel = true">
+        <span><strong>本店优惠券</strong><small>分享领券后，用领取手机号查券并在结算时抵扣</small></span>
+        <span>查券 ›</span>
+      </button>
 
       <!-- 分类 + 商品列表 -->
       <div class="store-content">
@@ -121,6 +125,14 @@
         <span class="empty-cart-text">购物车是空的</span>
       </div>
     </template>
+
+    <van-popup v-model:show="showCouponPanel" position="bottom" round>
+      <div class="coupon-popup">
+        <div class="coupon-popup-head"><strong>本店优惠券</strong><van-icon name="cross" @click="showCouponPanel = false" /></div>
+        <CustomerCouponPanel v-model:phone="couponPhone" v-model:selected-coupon="couponSelection" :store-id="storeId" :order-amount="totalPrice" />
+        <p class="coupon-popup-tip">查到可用券后，结算页会自动带入手机号并优先选用可用券；不填手机号也能直接下单。</p>
+      </div>
+    </van-popup>
 
     <!-- 搜索弹窗 -->
     <van-popup v-model:show="showSearch" position="top" style="height: 100%; padding-top: 50px; background: #f7f8fa;">
@@ -225,6 +237,8 @@ import { loadCustomerCart, saveCustomerCart } from '@/utils/customerCart'
 import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
 import { rememberTableAccess, tableSessionCustomerState } from '@/utils/tableCustomer'
 import { positiveBadgeValue } from '@/utils/visibleDisplay'
+import CustomerCouponPanel from './CustomerCouponPanel.vue'
+import { readSavedCustomerPhone } from '@/utils/customerCoupons'
 
 const route = useRoute()
 const router = useRouter()
@@ -255,6 +269,9 @@ const showProductPopup = ref(false)
 const currentProduct = ref(null)
 const addCount = ref(1)
 const showCartPopup = ref(false)
+const showCouponPanel = ref(false)
+const couponPhone = ref(readSavedCustomerPhone(window.sessionStorage, storeId.value))
+const couponSelection = ref(null)
 
 const defaultProductImg = DEFAULT_PRODUCT_IMAGE
 
@@ -640,4 +657,11 @@ onUnmounted(() => { if (tablePollTimer) window.clearInterval(tablePollTimer) })
   margin-bottom: 16px;
   font-weight: 600;
 }
+.coupon-entry { display:flex; align-items:center; justify-content:space-between; gap:12px; width:calc(100% - 24px); margin:10px 12px 0; padding:11px 12px; border:1px solid #dbeafe; border-radius:13px; background:#eff6ff; color:#2563eb; text-align:left; box-sizing:border-box; }
+.coupon-entry strong,.coupon-entry small { display:block; }
+.coupon-entry strong { font-size:14px; color:#172033; }
+.coupon-entry small { margin-top:2px; font-size:12px; color:#64748b; }
+.coupon-popup { padding:14px 0 20px; background:#f7f8fa; }
+.coupon-popup-head { display:flex; justify-content:space-between; padding:0 16px; font-size:16px; }
+.coupon-popup-tip { margin:0 16px; font-size:12px; line-height:1.55; color:#7a8494; }
 </style>

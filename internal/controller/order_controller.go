@@ -80,11 +80,13 @@ func (ctl *OrderController) PublicStoreCoupons(c *gin.Context) {
 	list := make([]gin.H, 0, len(coupons))
 	for _, coupon := range coupons {
 		list = append(list, gin.H{
-			"coupon_no": coupon.CouponNo,
-			"title":     coupon.Title,
-			"amount":    coupon.Amount,
-			"threshold": coupon.Threshold,
-			"valid_to":  coupon.ValidTo,
+			"coupon_no":  coupon.CouponNo,
+			"title":      coupon.Title,
+			"amount":     coupon.Amount,
+			"threshold":  coupon.Threshold,
+			"status":     coupon.Status,
+			"valid_from": coupon.ValidFrom,
+			"valid_to":   coupon.ValidTo,
 		})
 	}
 	utils.Success(c, gin.H{"list": list})
@@ -109,6 +111,16 @@ func (ctl *OrderController) CreateCustomerOrder(c *gin.Context) {
 		return
 	}
 
+	if req.PaymentChannel == "merchant_qr" {
+		paymentConfig, _ := ctl.service.PublicPaymentConfigForOrder(order)
+		utils.Success(c, gin.H{
+			"order": publicOrder, "access_token": accessToken,
+			"payment_method": "merchant_qr", "payment_required": order.Status == "pending",
+			"manual_reconciliation_required": order.TotalAmount > 0,
+			"payment_config":                 serializePublicPaymentConfig(paymentConfig),
+		})
+		return
+	}
 	if req.PaymentChannel != "" && req.PaymentChannel != "alipay" {
 		utils.Success(c, gin.H{"order": publicOrder, "access_token": accessToken})
 		return

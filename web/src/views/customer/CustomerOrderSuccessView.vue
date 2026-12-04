@@ -274,7 +274,7 @@ const canUseMerchantQr = computed(() => !checkoutDeadlineReached.value && isMerc
 const showMerchantQrMissing = computed(() => {
   if (payableAmount.value <= 0 || order.value.paid_at || order.value.expired_unpaid || checkoutDeadlineReached.value) return false
   if (['submitted', 'preparing'].includes(status.value)) return merchantPayOptions.value.length === 0
-  return isTableOrder.value && status.value === 'pending' && merchantPayOptions.value.length === 0
+  return status.value === 'pending' && order.value.payment_channel === 'merchant_qr' && merchantPayOptions.value.length === 0
 })
 const canRetry = computed(() => isUnpaidCheckout.value && !checkoutDeadlineReached.value && !isTableOrder.value)
 const tableAccess = computed(() => isTableOrder.value ? readTableAccess(window.sessionStorage, storeId.value, order.value.table_no) : null)

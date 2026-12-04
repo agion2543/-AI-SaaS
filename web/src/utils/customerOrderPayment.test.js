@@ -16,9 +16,9 @@ const tablePending = {
   paid_at: null
 }
 
-test('merchant QR is payable only for table checkout or submitted/preparing unpaid orders', () => {
+test('merchant QR is payable for pending checkout or submitted/preparing unpaid orders', () => {
   assert.equal(isMerchantQrPayableOrder(tablePending, 1), true)
-  assert.equal(isMerchantQrPayableOrder({ ...tablePending, table_no: 0 }, 1), false)
+  assert.equal(isMerchantQrPayableOrder({ ...tablePending, table_no: 0 }, 1), true)
   assert.equal(isMerchantQrPayableOrder({ status: 'submitted', total_amount: 3500 }, 1), true)
   assert.equal(isMerchantQrPayableOrder({ status: 'preparing', total_amount: 3500 }, 2), true)
   assert.equal(isMerchantQrPayableOrder({ status: 'payment_confirming', total_amount: 3500 }, 1), false)

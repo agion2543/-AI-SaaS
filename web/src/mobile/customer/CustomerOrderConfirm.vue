@@ -53,19 +53,7 @@
           show-word-limit
         />
       </van-cell-group>
-
-      <van-cell-group inset title="顾客手机（选填）">
-        <van-field v-model="customerPhone" type="tel" maxlength="11" placeholder="填写手机号后可查询奖励券">
-          <template #button>
-            <van-button size="small" type="primary" @click="loadCoupons">查询奖励券</van-button>
-          </template>
-        </van-field>
-      </van-cell-group>
-
-      <!-- 优惠信息 -->
-      <van-cell-group inset title="优惠">
-        <van-cell title="优惠券" is-link :value="selectedCoupon ? `-¥${formatPrice(selectedCoupon.value)}` : '暂无可用'" @click="showCouponPicker = true" />
-      </van-cell-group>
+      <CustomerCouponPanel v-model:phone="customerPhone" v-model:selected-coupon="selectedCoupon" :store-id="storeId" :order-amount="originalPrice" />
 
       <!-- 价格明细 -->
       <van-cell-group inset title="费用明细">
@@ -100,34 +88,21 @@
         @submit="submitOrder"
       />
     </template>
-
-    <!-- 优惠券弹窗 -->
-    <van-popup v-model:show="showCouponPicker" position="bottom" style="max-height: 60%;">
-      <div class="coupon-picker">
-        <div class="coupon-header">
-          <span>选择优惠券</span>
-          <van-icon name="cross" @click="showCouponPicker = false" />
-        </div>
-        <van-coupon-list
-          :coupons="availableCoupons"
-          :chosen-coupon="chosenCouponIndex"
-          @change="onCouponChange"
-        />
-      </div>
-    </van-popup>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast } from 'vant'
-import { fetchCustomerStore, fetchCustomerStoreProducts, fetchCustomerStoreCoupons, createCustomerStoreOrder, recoverCustomerStoreOrder, fetchCustomerTableSession, checkoutCustomerTableSession, fetchPublicMaintenanceStatus } from '@/api/modules'
+import { fetchCustomerStore, fetchCustomerStoreProducts, createCustomerStoreOrder, recoverCustomerStoreOrder, fetchCustomerTableSession, checkoutCustomerTableSession, fetchPublicMaintenanceStatus } from '@/api/modules'
+import CustomerCouponPanel from './CustomerCouponPanel.vue'
 import { mobileCustomerOrderAccessPath, saveCustomerOrderAccessToken } from '@/utils/customerOrderAccess'
 import { clearCustomerOrderAttempt, getOrCreateCustomerOrderAttempt, readCustomerOrderAttempt } from '@/utils/customerOrderAttempt'
-import { buildCustomerOrderPayload, customerResponseList, fetchCustomerCouponsForPhone, isDevMockPaymentFlagEnabled, isValidCustomerPhone } from '@/utils/mobileCustomerOrder'
+import { buildCustomerOrderPayload, customerResponseList, isDevMockPaymentFlagEnabled, isValidCustomerPhone } from '@/utils/mobileCustomerOrder'
 import { describeProductPricing, getMinimumOrderQuantity, getProductUnitPrice } from '@/utils/productPricing'
 import { loadCustomerCart } from '@/utils/customerCart'
+import { readSavedCustomerPhone } from '@/utils/customerCoupons'
 import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
 import { maintenanceBlockText } from '@/utils/maintenance'
 import { rememberTableAccess, tableSessionCustomerState } from '@/utils/tableCustomer'
@@ -152,11 +127,8 @@ const storeInfo = ref({})
 const products = ref([])
 const cart = ref({})
 const remark = ref('')
-const customerPhone = ref('')
-const coupons = ref([])
+const customerPhone = ref(readSavedCustomerPhone(window.sessionStorage, storeId))
 const selectedCoupon = ref(null)
-const chosenCouponIndex = ref(-1)
-const showCouponPicker = ref(false)
 const isDevMockPaymentEnabled = isDevMockPaymentFlagEnabled(import.meta.env)
 const isSyntheticPreview = import.meta.env.DEV && route.query.synthetic === '1'
 
@@ -201,19 +173,6 @@ const finalPrice = computed(() => {
   return Math.max(0, originalPrice.value - discountAmount.value)
 })
 
-const availableCoupons = computed(() => {
-  return coupons.value
-    .filter(c => c.status === 'unused' && Number(c.threshold || 0) <= originalPrice.value)
-    .map(c => ({
-      ...c,
-      value: Number(c.amount || 0),
-      name: c.title || `满${formatPrice(c.threshold)}减${formatPrice(c.amount)}`,
-      startAt: c.valid_from ? new Date(c.valid_from).getTime() / 1000 : undefined,
-      endAt: c.valid_to ? new Date(c.valid_to).getTime() / 1000 : undefined,
-      originCondition: Number(c.threshold || 0),
-      reason: Number(c.threshold || 0) > originalPrice.value ? `满${formatPrice(c.threshold)}可用` : ''
-    }))
-})
 
 // 方法
 function formatPrice(price) {
@@ -233,31 +192,6 @@ function loadCart() {
   cart.value = loadCustomerCart(storeId)
 }
 
-function onCouponChange(index) {
-  chosenCouponIndex.value = index
-  if (index >= 0) {
-    selectedCoupon.value = availableCoupons.value[index]
-  } else {
-    selectedCoupon.value = null
-  }
-  showCouponPicker.value = false
-}
-
-async function loadCoupons() {
-  if (!isValidCustomerPhone(customerPhone.value)) {
-    showToast('请输入 11 位手机号后查询')
-    return
-  }
-  try {
-    coupons.value = await fetchCustomerCouponsForPhone(fetchCustomerStoreCoupons, storeId, customerPhone.value)
-    showToast(coupons.value.length ? `已找到 ${coupons.value.length} 张可用券` : '当前手机号暂无可用奖励券')
-  } catch (e) {
-    coupons.value = []
-    selectedCoupon.value = null
-    chosenCouponIndex.value = -1
-    showFailToast(e.response?.data?.message || '查询优惠券失败')
-  }
-}
 
 async function recoverPendingOrder(strict = false) {
   const attempt = readCustomerOrderAttempt(storeId)
@@ -329,7 +263,7 @@ async function submitOrder() {
     if (!isTableMode) localStorage.setItem(`cart_${storeId}`, JSON.stringify({}))
 
     if (res.data.payment_error) {
-      showFailToast('订单已创建，但支付宝付款入口暂不可用；订单仍未确认收款')
+      showFailToast('订单已创建，但付款入口暂不可用；订单仍未确认收款')
       router.replace({
         path: `/m/order/${encodeURIComponent(orderNo)}`,
         query: {
@@ -386,7 +320,6 @@ async function loadData() {
 
     storeInfo.value = storeRes.data?.store || storeRes.data || {}
     products.value = customerResponseList(productsRes)
-    coupons.value = []
     if (isTableMode) {
       const snapshot = sessionRes?.data?.session
       const tableState = tableSessionCustomerState(snapshot)
@@ -404,11 +337,6 @@ async function loadData() {
   }
 }
 
-watch(customerPhone, () => {
-  coupons.value = []
-  selectedCoupon.value = null
-  chosenCouponIndex.value = -1
-})
 
 onMounted(async () => {
   if (!storeId || (route.query.table_code && !isTableMode)) {

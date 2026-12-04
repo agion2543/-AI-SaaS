@@ -4,7 +4,7 @@ export function isMerchantQrPayableOrder(order, merchantQrCount = 0) {
   const amount = Number(order?.total_amount ?? order?.amount ?? 0)
   if (amount <= 0 || order?.paid_at || order?.expired_unpaid || Number(merchantQrCount) <= 0) return false
   if (order?.status === 'pending') {
-    return Number(order?.table_no || 0) > 0 && order?.payment_channel === 'merchant_qr'
+    return order?.payment_channel === 'merchant_qr'
   }
   return merchantQrPayableStatuses.has(order?.status)
 }
