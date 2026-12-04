@@ -74,12 +74,13 @@
       </van-cell-group>
     </div>
 
-    <!-- 通知设置 -->
     <div class="section">
-      <van-cell-group inset title="通知设置（暂未接入）">
-        <van-cell title="订单提醒" value="暂未接入" />
-        <van-cell title="退款提醒" value="暂未接入" />
-        <van-cell title="系统通知" value="暂未接入" />
+      <van-cell-group inset title="通知设置">
+        <van-cell title="订单提示音" label="页面打开时，新待处理订单播放提示音">
+          <template #value>
+            <van-switch v-model="orderAlertSoundEnabled" size="20" aria-label="订单提示音开关" @change="setOrderAlertSoundEnabled" />
+          </template>
+        </van-cell>
       </van-cell-group>
     </div>
 
@@ -213,12 +214,15 @@ import { useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast, showDialog } from 'vant'
 import { fetchMerchantInfo, updateMerchantInfo, changeMerchantPassword } from '@/api/modules'
 import { merchantAvatarDataUri } from '@/utils/merchantIdentity'
+import { readMerchantOrderAlertSoundPreference, writeMerchantOrderAlertSoundPreference } from '@/utils/merchantOrderAlerts'
 
 const router = useRouter()
 
 const merchantInfo = ref({})
 const defaultAvatar = computed(() => merchantAvatarDataUri(merchantInfo.value.name))
 const cacheSize = '未统计'
+const orderAlertSoundEnabled = ref(readMerchantOrderAlertSoundPreference(window.localStorage))
+const setOrderAlertSoundEnabled = (enabled) => writeMerchantOrderAlertSoundPreference(window.localStorage, enabled)
 
 // 修改名称
 const showEditName = ref(false)
@@ -328,7 +332,7 @@ onMounted(() => {
 .merchant-settings {
   min-height: 100vh;
   background: #f7f8fa;
-  padding-bottom: 40px;
+  padding-bottom: 76px;
 }
 
 .user-section {

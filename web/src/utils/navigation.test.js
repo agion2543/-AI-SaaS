@@ -15,25 +15,23 @@ const merchantAI = await readFile(new URL('../mobile/merchant/MerchantAI.vue', i
 const merchantSettings = await readFile(new URL('../mobile/merchant/MerchantSettings.vue', import.meta.url), 'utf8')
 const merchantProducts = await readFile(new URL('../mobile/merchant/MerchantProducts.vue', import.meta.url), 'utf8')
 
-test('H5 uses the branded AI assistant name consistently and keeps the home entry prominent', () => {
+test('H5 AI assistant is the third home section and only growth can see it', () => {
   assert.match(mobileLayout, /<van-tabbar-item to="\/m\/merchant\/products" icon="shop-o">\s*商品\s*<\/van-tabbar-item>/)
   assert.doesNotMatch(mobileLayout, /to="\/m\/merchant\/ai"/)
-  assert.ok(merchantHome.indexOf('class="ai-entry"') < merchantHome.indexOf('class="stats-section"'))
-  assert.ok(merchantHome.includes('商擎 AI 运营助手'))
-  assert.ok(merchantHome.includes('AI 服务尚未接入'))
+  assert.ok(merchantHome.indexOf('data-home-section="orders"') < merchantHome.indexOf('data-home-section="tables"'))
+  assert.ok(merchantHome.indexOf('data-home-section="tables"') < merchantHome.indexOf('data-home-section="ai"'))
+  assert.match(merchantHome, /v-if="canUseGrowth" class="home-card" data-home-section="ai"/)
+  assert.ok(merchantHome.includes('AI运营助手'))
   assert.ok(merchantHome.includes("router.push('/m/merchant/ai')"))
-  assert.ok(merchantHome.includes(`<van-grid-item icon="shop-o" text="商品" @click="$router.push('/m/merchant/products')" />`))
-  assert.ok(merchantHome.includes(`<van-grid-item icon="wap-home-o" text="门店管理" @click="$router.push('/m/merchant/stores')" />`))
-  assert.doesNotMatch(merchantHome, /activity-intro|promotion-secondary/)
+  assert.doesNotMatch(merchantHome, /日常管理|activity-intro|promotion-secondary/)
   assert.ok(merchantAI.includes('title="商擎 AI 运营助手（未接入）"'))
   assert.ok(merchantAI.includes('AI 服务尚未接入'))
   assert.ok(merchantSettings.includes('<li>商擎 AI 运营助手</li>'))
 })
 
 test('H5 home order summary and to-dos use the merchant-wide order scope', () => {
-  assert.ok(merchantHome.includes('按商家全部门店当前读取的最多 20 笔订单记录汇总'))
   assert.match(merchantHome, /fetchMerchantOrders\(\{\s*status: '',\s*page: 1,\s*page_size: 20\s*\}\)/)
-  assert.ok(merchantHome.includes("if (['pending', 'failed', 'payment_confirming', 'submitted', 'received'].includes(order.status))"))
+  assert.ok(merchantHome.includes("['pending', 'failed', 'payment_confirming', 'submitted', 'received', 'accepted', 'preparing'].includes(o.status)"))
 })
 
 test('H5 product swipe actions are discoverable only when business writes are available', () => {

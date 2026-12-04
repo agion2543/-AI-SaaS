@@ -1,107 +1,50 @@
 <template>
   <div class="merchant-finance">
-    <!-- 顶部导航 -->
-    <van-nav-bar
-      title="订单汇总"
-      left-arrow
-      fixed
-      placeholder
-      @click-left="router.back()"
-    >
-      <template #right>
-        <van-button size="small" @click="showDatePicker = true">
-          {{ currentMonth }}
-        </van-button>
-      </template>
+    <van-nav-bar title="订单汇总" left-arrow fixed placeholder @click-left="router.back()">
+      <template #right><van-button size="small" plain @click="showDatePicker = true">{{ currentMonth }}</van-button></template>
     </van-nav-bar>
 
-    <!-- 加载状态 -->
-    <div v-if="loading" class="loading-container">
-      <van-loading type="spinner" size="40px">加载中...</van-loading>
-    </div>
+    <div v-if="loading" class="loading-container"><van-loading type="spinner" size="36px">加载中...</van-loading></div>
 
-    <template v-else>
-      <!-- 概览卡片 -->
-      <div class="overview-card">
-        <div class="overview-header">
-          <span class="overview-title">所选月份订单汇总</span>
+    <main v-else class="finance-content">
+      <section class="summary-card" aria-label="所选月份订单汇总">
+        <div class="summary-head"><h1>所选月份订单汇总</h1><span>{{ currentMonth }}</span></div>
+        <div class="summary-grid">
+          <div><strong>¥{{ formatPrice(stats.paidAmount) }}</strong><span>系统记录付款</span></div>
+          <div><strong>{{ stats.monthOrders }}</strong><span>订单数</span></div>
+          <div><strong>¥{{ formatPrice(stats.avgPaidOrderAmount) }}</strong><span>付款订单均额</span></div>
         </div>
-        <div class="overview-content">
-          <div class="overview-item">
-            <div class="item-value text-primary">¥{{ formatPrice(stats.paidAmount) }}</div>
-            <div class="item-label">系统记录付款金额</div>
-          </div>
-          <div class="overview-item">
-            <div class="item-value">{{ stats.monthOrders }}</div>
-            <div class="item-label">按下单时间统计的订单数</div>
-          </div>
-          <div class="overview-item">
-            <div class="item-value">¥{{ formatPrice(stats.avgPaidOrderAmount) }}</div>
-            <div class="item-label">付款订单均额</div>
-          </div>
-        </div>
-      </div>
+        <button type="button" class="scope-toggle" :aria-expanded="scopeExpanded" @click="scopeExpanded = !scopeExpanded">
+          <span>统计口径</span><van-icon :name="scopeExpanded ? 'arrow-up' : 'arrow-down'" />
+        </button>
+        <p v-if="scopeExpanded" class="scope-note">订单数、已完成订单数、有退款记录订单数和退款金额按订单创建时间归月；付款金额、付款订单均额及趋势按付款时间归月。金额来自系统订单/退款记录，不代表支付渠道对账或净利润；付款与退款可能归入不同月份，不应直接相减。</p>
+      </section>
 
-      <p class="scope-note">
-        口径说明：订单数、已完成订单数、有退款记录订单数和退款金额按订单创建时间归入所选月份；付款金额、付款订单均额及趋势按付款时间（paid_at）归月。退款订单占比按订单笔数计算，不是退款金额比例。金额字段以分记录，本页换算为元显示；金额来自系统订单/退款记录，不代表支付渠道对账或净利润。付款与退款可能归入不同月份，不应直接相减。本页数字由后端按所选月份聚合，不再在手机端拉取全部订单计算。
-      </p>
+      <section class="finance-card">
+        <h2>退款记录</h2>
+        <div class="detail-row"><span>已记录退款金额</span><strong class="expense">-¥{{ formatPrice(stats.refundAmount) }}</strong></div>
+      </section>
 
-      <!-- 退款金额只展示订单中已有的记录，不代表渠道到账核验 -->
-      <van-cell-group inset title="退款记录汇总">
-        <van-cell title="订单中已记录的退款金额">
-          <template #value>
-            <span class="expense">-¥{{ formatPrice(stats.refundAmount) }}</span>
-          </template>
-        </van-cell>
-      </van-cell-group>
-
-      <!-- 每日趋势 -->
-      <div class="trend-section">
-        <div class="section-title">所选月付款订单趋势（仅显示月末 14 天）</div>
+      <section class="finance-card">
+        <div class="card-head"><h2>付款订单趋势</h2><span>月末14天</span></div>
         <div class="trend-chart">
-          <div
-            v-for="(day, index) in dailyStats"
-            :key="index"
-            class="trend-bar"
-          >
-            <div class="bar-fill" :style="{ height: `${getBarHeight(day.orders)}%` }">
-              <span class="bar-value">{{ day.orders }}</span>
-            </div>
-            <span class="bar-label">{{ day.day }}</span>
+          <div v-for="(day, index) in dailyStats" :key="index" class="trend-bar">
+            <div class="bar-fill" :style="{ height: `${getBarHeight(day.orders)}%` }"><span>{{ day.orders }}</span></div>
+            <small>{{ day.day }}</small>
           </div>
         </div>
-      </div>
+      </section>
 
-      <!-- 订单数量指标按下单时间归月 -->
-      <van-cell-group inset title="订单统计">
-        <van-cell title="已完成订单">
-          <template #value>
-            <span class="text-success">{{ orderStats.completed }}</span>
-          </template>
-        </van-cell>
-        <van-cell title="有退款记录订单">
-          <template #value>
-            <span class="text-danger">{{ orderStats.refunded }}</span>
-          </template>
-        </van-cell>
-        <van-cell title="有退款记录订单占比">
-          <template #value>
-            <span>{{ orderStats.refundRate }}%</span>
-          </template>
-        </van-cell>
-      </van-cell-group>
+      <section class="finance-card">
+        <h2>订单统计</h2>
+        <div class="detail-row"><span>已完成订单</span><strong>{{ orderStats.completed }}</strong></div>
+        <div class="detail-row"><span>有退款记录订单</span><strong>{{ orderStats.refunded }}</strong></div>
+        <div class="detail-row"><span>有退款记录订单占比</span><strong>{{ orderStats.refundRate }}%</strong></div>
+      </section>
+    </main>
 
-    </template>
-
-    <!-- 日期选择 -->
     <van-popup v-model:show="showDatePicker" position="bottom" style="height: 50%;">
-      <van-date-picker
-        v-model="currentDate"
-        type="year-month"
-        title="选择月份"
-        @confirm="onDateConfirm"
-        @cancel="showDatePicker = false"
-      />
+      <van-date-picker v-model="currentDate" type="year-month" title="选择月份" @confirm="onDateConfirm" @cancel="showDatePicker = false" />
     </van-popup>
   </div>
 </template>
@@ -117,6 +60,7 @@ const router = useRouter()
 const loading = ref(true)
 const monthly = ref({ daily: [] })
 const showDatePicker = ref(false)
+const scopeExpanded = ref(false)
 const currentDate = ref(['2024', '01'])
 
 const currentMonth = computed(() => {
@@ -183,146 +127,29 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.merchant-finance {
-  min-height: 100vh;
-  background: #f7f8fa;
-  padding-bottom: 20px;
-}
-
-.loading-container {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 50vh;
-}
-
-.overview-card {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  padding: 20px 16px;
-  margin: 12px;
-  border-radius: 12px;
-}
-
-.overview-header {
-  margin-bottom: 16px;
-}
-
-.scope-note {
-  margin: 12px;
-  padding: 12px;
-  border: 1px solid #dbeafe;
-  border-radius: 10px;
-  background: #eff6ff;
-  color: #475569;
-  font-size: 12px;
-  line-height: 1.7;
-}
-
-.overview-title {
-  font-size: 16px;
-  font-weight: bold;
-}
-
-.overview-content {
-  display: flex;
-  justify-content: space-around;
-}
-
-.overview-item {
-  text-align: center;
-}
-
-.item-value {
-  font-size: 22px;
-  font-weight: bold;
-  margin-bottom: 4px;
-}
-
-.item-label {
-  font-size: 12px;
-  opacity: 0.9;
-}
-
-.text-primary {
-  color: #fff;
-}
-
-.income {
-  color: #07c160;
-}
-
-.expense {
-  color: #ee0a24;
-}
-
-.income-bold {
-  color: #07c160;
-  font-weight: bold;
-  font-size: 16px;
-}
-
-.text-success {
-  color: #07c160;
-  font-weight: bold;
-}
-
-.text-danger {
-  color: #ee0a24;
-  font-weight: bold;
-}
-
-.trend-section {
-  background: white;
-  margin: 12px;
-  padding: 16px;
-  border-radius: 12px;
-}
-
-.section-title {
-  font-size: 16px;
-  font-weight: bold;
-  margin-bottom: 16px;
-}
-
-.trend-chart {
-  display: flex;
-  justify-content: space-around;
-  align-items: flex-end;
-  height: 120px;
-  padding-top: 20px;
-}
-
-.trend-bar {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  flex: 1;
-}
-
-.bar-fill {
-  width: 20px;
-  background: linear-gradient(180deg, #667eea 0%, #764ba2 100%);
-  border-radius: 4px 4px 0 0;
-  min-height: 4px;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  margin-bottom: 4px;
-}
-
-.bar-value {
-  font-size: 10px;
-  color: white;
-  padding: 2px;
-}
-
-.bar-label {
-  font-size: 10px;
-  color: #999;
-}
-
-.settlement-section {
-  margin-top: 12px;
-}
+.merchant-finance { min-height: calc(100vh - 50px); padding-bottom: 72px; background: #f5f7fa; color: #172033; box-sizing: border-box; }
+.loading-container { display: flex; align-items: center; justify-content: center; min-height: 45vh; }
+.finance-content { display: grid; gap: 12px; padding: 12px; }
+.summary-card, .finance-card { padding: 14px; border: 1px solid #e5eaf2; border-radius: 16px; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .04); }
+.summary-head, .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.summary-head h1, .finance-card h2 { margin: 0; font-size: 16px; }
+.summary-head span, .card-head span { color: #64748b; font-size: 12px; }
+.summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.summary-grid div { min-width: 0; padding: 12px 4px; border-radius: 12px; background: #f8fafc; text-align: center; }
+.summary-grid strong, .summary-grid span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.summary-grid strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.summary-grid span { margin-top: 5px; color: #64748b; font-size: 11px; }
+.scope-toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-top: 12px; padding: 10px 0 0; border: 0; border-top: 1px solid #eef2f7; background: none; color: #475569; font-size: 13px; }
+.scope-note { margin: 10px 0 0; color: #64748b; font-size: 12px; line-height: 1.65; }
+.finance-card h2 { margin-bottom: 8px; }
+.detail-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid #eef2f7; font-size: 14px; }
+.detail-row:last-child { border-bottom: 0; padding-bottom: 2px; }
+.detail-row span { color: #475569; }
+.detail-row strong { font-variant-numeric: tabular-nums; }
+.expense { color: #dc2626; }
+.trend-chart { display: flex; align-items: flex-end; gap: 4px; height: 112px; padding-top: 14px; }
+.trend-bar { display: flex; flex: 1; min-width: 0; height: 100%; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; }
+.bar-fill { display: flex; width: min(20px, 100%); min-height: 5px; align-items: flex-start; justify-content: center; border-radius: 5px 5px 2px 2px; background: #2563eb; }
+.bar-fill span { padding-top: 2px; color: #fff; font-size: 9px; }
+.trend-bar small { color: #94a3b8; font-size: 10px; }
 </style>

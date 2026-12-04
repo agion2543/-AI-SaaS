@@ -266,30 +266,18 @@
                 <span>{{ yuan(item.price) }}</span>
               </div>
               <div class="cart-actions">
-                <el-input-number
-                  :model-value="item.quantity"
-                  :min="1"
-                  :step="1"
-                  size="small"
-                  :disabled="tableSessionLocked || cartBusy"
-                  @change="(value) => setCartQuantity(item.product_id, value)"
-                />
-                <el-button text type="danger" :disabled="tableSessionLocked || cartBusy" @click="removeFromCart(item.product_id)">删除</el-button>
+                <div class="compact-stepper" :aria-label="`${item.name}数量`">
+                  <button type="button" :disabled="tableSessionLocked || cartBusy || item.quantity <= 1" aria-label="减少数量" @click="setCartQuantity(item.product_id, item.quantity - 1)">−</button>
+                  <span>{{ item.quantity }}</span>
+                  <button type="button" :disabled="tableSessionLocked || cartBusy" aria-label="增加数量" @click="setCartQuantity(item.product_id, item.quantity + 1)">+</button>
+                </div>
+                <button type="button" class="remove-item" :disabled="tableSessionLocked || cartBusy" aria-label="删除商品" title="删除" @click="removeFromCart(item.product_id)">×</button>
               </div>
             </article>
           </div>
 
           <div class="checkout-panel">
-            <div class="checkout-trust">
-              <div>
-                <span>{{ checkoutTrustCards[0].label }}</span>
-                <strong>{{ checkoutTrustCards[0].title }}</strong>
-              </div>
-              <div>
-                <span>{{ checkoutTrustCards[1].label }}</span>
-                <strong>{{ checkoutTrustCards[1].title }}</strong>
-              </div>
-            </div>
+            <p class="checkout-trust-line">{{ checkoutTrustCards[0].label }} · {{ checkoutTrustCards[1].title }}</p>
             <el-input v-model="customerPhone" maxlength="11" placeholder="手机号选填，便于商家联系和查询奖励券" />
             <p v-if="phoneTip" :class="['field-tip', { danger: phoneInvalid }]">{{ phoneTip }}</p>
             <div v-if="!appendableActiveOrder" class="coupon-panel">
@@ -331,14 +319,6 @@
             </el-radio-group>
             <p class="field-tip">{{ checkoutModeTip }}</p>
 
-            <div class="checkout-status-card" :class="{ good: totalCount > 0 }">
-              <div>
-                <span>{{ checkoutStatusLabel }}</span>
-                <strong>{{ checkoutStatusTitle }}</strong>
-              </div>
-              <p>{{ checkoutStatusText }}</p>
-            </div>
-
             <div class="price-box">
               <div>
                 <span>商品小计</span>
@@ -359,7 +339,7 @@
               <p class="pay-confirm">{{ checkoutConfirmText }}</p>
             </div>
 
-            <div v-if="dealHint" class="deal-hint" :class="{ good: discountTotal > 0 }">
+            <div v-if="dealHint && discountTotal > 0" class="deal-hint" :class="{ good: discountTotal > 0 }">
               <strong>{{ dealHint.title }}</strong>
               <p>{{ dealHint.text }}</p>
             </div>
@@ -2257,7 +2237,7 @@ onBeforeUnmount(() => { stopPolling(); stopTablePolling() })
 }
 
 .drawer-body {
-  padding-bottom: 18px;
+  padding-bottom: 88px;
 }
 
 .empty-cart {
@@ -2329,36 +2309,13 @@ onBeforeUnmount(() => { stopPolling(); stopTablePolling() })
   gap: 12px;
 }
 
-.checkout-trust {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.checkout-trust div {
-  padding: 11px;
-  border: 1px solid #bbf7d0;
-  border-radius: 16px;
-  background: #ecfdf5;
-}
-
-.checkout-trust span,
-.checkout-trust strong {
-  display: block;
-}
-
-.checkout-trust span {
-  color: #047857;
-  font-size: 12px;
-  font-weight: 900;
-}
-
-.checkout-trust strong {
-  margin-top: 4px;
-  color: #065f46;
-  font-size: 13px;
-  line-height: 1.35;
-}
+.checkout-trust-line { margin: 0; padding: 9px 11px; border: 1px solid #bbf7d0; border-radius: 12px; background: #f0fdf4; color: #166534; font-size: 12px; line-height: 1.5; }
+.compact-stepper { display: inline-flex; align-items: center; overflow: hidden; border: 1px solid #dbe3ee; border-radius: 999px; background: #fff; }
+.compact-stepper button { width: 28px; height: 28px; padding: 0; border: 0; background: #f8fafc; color: #2563eb; font-size: 17px; line-height: 1; }
+.compact-stepper button:disabled { color: #cbd5e1; }
+.compact-stepper span { min-width: 28px; margin: 0; color: #172033; font-size: 13px; font-weight: 700; text-align: center; }
+.remove-item { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #94a3b8; font-size: 18px; line-height: 1; }
+.remove-item:active { background: #fef2f2; color: #dc2626; }
 
 .coupon-panel {
   display: grid;
@@ -2523,14 +2480,14 @@ onBeforeUnmount(() => { stopPolling(); stopTablePolling() })
 
 .drawer-submit-bar {
   position: sticky;
-  bottom: 0;
+  bottom: calc(8px + env(safe-area-inset-bottom));
   z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin: 4px -2px 0;
-  padding: 12px;
+  padding: 11px 12px;
   border-radius: 20px;
   background: rgba(15, 23, 42, 0.96);
   box-shadow: 0 -14px 34px rgba(15, 23, 42, 0.2);
@@ -2583,9 +2540,6 @@ onBeforeUnmount(() => { stopPolling(); stopTablePolling() })
 }
 
 @media (max-width: 380px) {
-  .checkout-trust {
-    grid-template-columns: 1fr;
-  }
 
   .active-order-strip {
     align-items: flex-start;

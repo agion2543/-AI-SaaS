@@ -85,6 +85,9 @@ export const readMerchantOrderAlertSoundPreference = (storage) => {
 export const writeMerchantOrderAlertSoundPreference = (storage, enabled) => {
   try {
     storage?.setItem(MERCHANT_ORDER_ALERT_SOUND_STORAGE_KEY, enabled ? '1' : '0')
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(MERCHANT_ORDER_ALERT_SOUND_EVENT, { detail: { enabled: Boolean(enabled) } }))
+    }
     return true
   } catch {
     return false

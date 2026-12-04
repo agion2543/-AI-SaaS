@@ -10,13 +10,13 @@ test('H5 home formats API cent amounts as yuan for revenue and order cards', () 
   // Count Up keeps raw cents in stats and formats at render time, so the
   // yuan formatting lives in the template bindings, not the assignment.
   assert.ok(merchantHome.includes('{{ formatCents(stats.todayRevenue) }}'))
-  assert.ok(merchantHome.includes('{{ formatCents(stats.monthRevenue) }}'))
   assert.ok(merchantHome.includes('formatCents(order.total_amount ?? order.amount ?? 0)'))
-  assert.ok(merchantHome.includes('收款按付款确认时间统计且未扣退款'))
+  assert.ok(merchantHome.includes('今日确认收款'))
 })
 
-test('H5 monthly order summary does not show zero values while loading or after failure', () => {
-  assert.match(merchantHome, /本月订单与收款[\s\S]*?<div v-if="orderSummaryStatus === 'loading'"[\s\S]*?<div v-else-if="orderSummaryStatus === 'error'"[\s\S]*?<van-grid v-else :column="2" :gutter="10">/)
+test('H5 home no longer duplicates monthly summary outside the three sections', () => {
+  assert.doesNotMatch(merchantHome, /本月订单与收款|overview-section/)
+  assert.equal((merchantHome.match(/data-home-section=/g) || []).length, 3)
 })
 
 test('H5 group-buy metrics disclose the 100-store coverage limit on the group-buy page', () => {

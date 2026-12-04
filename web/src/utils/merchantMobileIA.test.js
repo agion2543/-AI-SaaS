@@ -1,0 +1,68 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { merchantMobileHomeSections, merchantMobileMineGroups, shouldShowMerchantOrderAlertPanel } from './merchantMobileIA.js'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const read = (path) => readFileSync(resolve(here, path), 'utf8')
+
+test('merchant mobile home has orders and tables, AI only for growth', () => {
+  assert.deepEqual(merchantMobileHomeSections('free'), ['orders', 'tables'])
+  assert.deepEqual(merchantMobileHomeSections('active'), ['orders', 'tables', 'ai'])
+  assert.deepEqual(merchantMobileHomeSections('expired'), ['orders', 'tables'])
+  const home = read('../mobile/merchant/MerchantHome.vue')
+  assert.equal((home.match(/data-home-section=/g) || []).length, 3)
+  assert.match(home, /v-if="canUseGrowth" class="home-card" data-home-section="ai"/)
+  assert.doesNotMatch(home, /日常管理|团购运营|优惠券·增长版|顾客·增长版/)
+  assert.ok(home.indexOf('merchant-header') < home.indexOf('data-home-section="orders"'))
+})
+
+test('mine is a function center and free hides growth entries', () => {
+  const free = merchantMobileMineGroups('free')
+  assert.deepEqual(free.map((group) => group.key), ['daily', 'settings'])
+  assert.deepEqual(free[0].items.map((item) => item.key), ['products', 'stores', 'quick-onboarding', 'settings'])
+  const freeKeys = free.flatMap((group) => group.items.map((item) => item.key))
+  for (const key of ['coupons', 'customers', 'group-buy', 'finance', 'ai']) assert.equal(freeKeys.includes(key), false, key)
+
+  const growth = merchantMobileMineGroups('active')
+  assert.deepEqual(growth.map((group) => group.key), ['daily', 'growth', 'settings'])
+  assert.deepEqual(growth[1].items.map((item) => item.key), ['coupons', 'customers', 'group-buy', 'finance', 'ai'])
+  assert.deepEqual(growth[2].items.map((item) => item.key), ['account', 'tickets', 'account-settings', 'subscription'])
+})
+
+test('global order alert panel and sound switch are not rendered by layout', () => {
+  assert.equal(shouldShowMerchantOrderAlertPanel('/m/merchant/home'), true)
+  assert.equal(shouldShowMerchantOrderAlertPanel('/m/merchant/finance'), false)
+  assert.equal(shouldShowMerchantOrderAlertPanel('/m/merchant/mine'), false)
+  const layout = read('../mobile/merchant/MerchantLayout.vue')
+  assert.doesNotMatch(layout, /class="order-alert-banner"|class="order-alert-sound"|订单提示音/)
+  assert.match(layout, /useMerchantOrderAlerts/)
+  assert.match(layout, /:badge="orderAlertBadgeText/)
+  const settings = read('../mobile/merchant/MerchantSettings.vue')
+  assert.match(settings, /title="订单提示音"/)
+  assert.match(settings, /writeMerchantOrderAlertSoundPreference/)
+})
+
+test('order summary is compact with folded scope and no purple gradient', () => {
+  const finance = read('../mobile/merchant/MerchantFinance.vue')
+  assert.doesNotMatch(finance, /linear-gradient|#667eea|#764ba2/)
+  assert.match(finance, /统计口径/)
+  assert.match(finance, /v-if="scopeExpanded" class="scope-note"/)
+  assert.match(finance, /summary-grid/)
+})
+
+test('customer confirm drawer uses compact stepper and safe bottom spacing', () => {
+  const store = read('../views/customer/CustomerStoreView.vue')
+  assert.match(store, /class="compact-stepper"/)
+  assert.match(store, /class="remove-item"[^>]*aria-label="删除商品"/)
+  assert.doesNotMatch(store, /<el-input-number/)
+  assert.match(store, /checkout-trust-line/)
+  assert.doesNotMatch(store, /checkout-trust">/)
+  assert.match(store, /\.drawer-body \{\s*padding-bottom: 88px;/)
+  const cart = read('../mobile/customer/CustomerCart.vue')
+  assert.match(cart, /button-size="26px"/)
+  assert.match(cart, /input-width="30px"/)
+  assert.match(cart, /padding-bottom: calc\(76px \+ env\(safe-area-inset-bottom\)\)/)
+})

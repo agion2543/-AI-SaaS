@@ -40,12 +40,15 @@
         <template #num>
           <van-stepper
             v-model="item.count"
+            class="compact-stepper"
             :min="getMinimumOrderQuantity(item)"
+            button-size="26px"
+            input-width="30px"
             @change="(val) => updateCount(item, val)"
           />
         </template>
         <template #footer>
-          <van-button size="mini" type="danger" plain @click="removeItem(item)">删除</van-button>
+          <button type="button" class="remove-item" aria-label="删除商品" title="删除" @click="removeItem(item)">×</button>
         </template>
       </van-card>
 
@@ -433,7 +436,7 @@ onMounted(async () => {
 .customer-cart {
   min-height: 100vh;
   background: #f7f8fa;
-  padding-bottom: 60px;
+  padding-bottom: calc(76px + env(safe-area-inset-bottom));
 }
 
 .loading-container {
@@ -482,6 +485,7 @@ onMounted(async () => {
   background: rgba(0, 0, 0, 0.5);
 }
 
+.remove-item { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #94a3b8; font-size: 18px; }
 .coupon-picker {
   padding: 16px;
 }
