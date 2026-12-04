@@ -43,6 +43,8 @@ test('clean mobile entry is wired through router, Vite and Nginx templates', () 
     const nginx = read(file)
     assert.match(nginx, /location = \/m \{\s*return 302 \/m\/merchant\/login;/s)
     assert.match(nginx, /location \^~ \/m\/ \{\s*try_files \$uri \/mobile\.html;/s)
+    assert.match(nginx, /location = \/health \{\s*proxy_pass http:\/\/backend:8080\/health;/s)
+    assert.match(nginx, /location = \/ready \{\s*proxy_pass http:\/\/backend:8080\/ready;/s)
   }
 })
 
