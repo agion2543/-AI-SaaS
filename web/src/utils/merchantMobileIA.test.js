@@ -66,3 +66,19 @@ test('customer confirm drawer uses compact stepper and safe bottom spacing', () 
   assert.match(cart, /input-width="30px"/)
   assert.match(cart, /padding-bottom: calc\(76px \+ env\(safe-area-inset-bottom\)\)/)
 })
+
+test('PC admin and merchant shells use drawer navigation on narrow screens', () => {
+  const adminLayout = read('../layout/AdminLayout.vue')
+  const merchantLayout = read('../layout/MerchantLayout.vue')
+  const mainCss = read('../styles/main.css')
+  for (const layout of [adminLayout, merchantLayout]) {
+    assert.match(layout, /mobileMenuOpen/)
+    assert.match(layout, /mobile-menu-backdrop/)
+    assert.match(layout, /position:\s*fixed/)
+    assert.match(layout, /transform:\s*translateX\(-105%\)/)
+    assert.match(layout, /width:\s*256px/)
+  }
+  assert.doesNotMatch(merchantLayout, /compactNavigation|horizontal/)
+  assert.match(mainCss, /@media \(max-width: 960px\)[\s\S]*\.el-table__inner-wrapper/)
+  assert.match(mainCss, /@media \(max-width: 720px\)[\s\S]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/)
+})

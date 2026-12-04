@@ -1,5 +1,6 @@
 <template>
-  <div class="merchant-layout" :class="{ 'merchant-layout--collapsed': collapsed }">
+  <div class="merchant-layout" :class="{ 'merchant-layout--collapsed': collapsed, 'merchant-layout--mobile-menu-open': mobileMenuOpen }">
+    <button v-if="mobileMenuOpen" type="button" class="mobile-menu-backdrop" aria-label="关闭菜单" @click="mobileMenuOpen = false"></button>
     <aside class="merchant-sidebar">
       <div class="merchant-brand">
         <div class="merchant-brand-title">Merchant</div>
@@ -9,10 +10,11 @@
 
       <el-menu
         router
-        :mode="compactNavigation ? 'horizontal' : 'vertical'"
+        mode="vertical"
         :collapse="collapsed && !isNarrow"
         :default-active="activeMenuPath"
         class="merchant-menu"
+        @select="mobileMenuOpen = false"
         popper-class="layout-menu-popper"
         background-color="transparent"
         text-color="#cfe4ef"
@@ -59,11 +61,11 @@
         <button
           type="button"
           class="shell-collapse-btn"
-          :aria-label="collapsed ? '展开侧边栏' : '收起侧边栏'"
-          :title="collapsed ? '展开侧边栏' : '收起侧边栏'"
+          :aria-label="isNarrow ? (mobileMenuOpen ? '关闭菜单' : '打开菜单') : (collapsed ? '展开侧边栏' : '收起侧边栏')"
+          :title="isNarrow ? '菜单' : (collapsed ? '展开侧边栏' : '收起侧边栏')"
           @click="toggleSidebar"
         >
-          <el-icon><component :is="collapsed ? Expand : Fold" /></el-icon>
+          <el-icon><component :is="isNarrow ? Menu : (collapsed ? Expand : Fold)" /></el-icon>
         </button>
         <div class="header-text">
           <div class="merchant-title">{{ text.title }}</div>
@@ -146,6 +148,7 @@ import {
   Fold,
   Grid,
   List,
+  Menu,
   Odometer,
   Promotion,
   Service,
@@ -239,19 +242,20 @@ const maintenanceNoticeDescription = computed(() => {
   if (!notice) return ''
   return `维护窗口（北京时间）：${notice.window_start.replace('T', ' ')} 至 ${notice.window_end.replace('T', ' ')}。可能影响：${notice.expected_impact} 商家准备事项：${notice.preparation}`
 })
-const compactNavigation = ref(false)
+const mobileMenuOpen = ref(false)
 /* 外壳收起：组件内状态，不持久化；窄屏（≤960px）下侧栏变顶栏，收起不生效。
    图标只放顶级菜单项与二级菜单标题：收起态子项进弹出层显示全文，展开态
    沿用原缩进排版；announcements/tickets 两项保持原样（测试钉住其写法）。 */
 const collapsed = ref(false)
 const isNarrow = ref(false)
 const updateNavigationMode = () => {
-  compactNavigation.value = window.matchMedia('(max-width: 768px)').matches
   isNarrow.value = window.matchMedia('(max-width: 960px)').matches
   if (isNarrow.value) collapsed.value = false
+  else mobileMenuOpen.value = false
 }
 const toggleSidebar = () => {
-  collapsed.value = !collapsed.value
+  if (isNarrow.value) mobileMenuOpen.value = !mobileMenuOpen.value
+  else collapsed.value = !collapsed.value
 }
 
 const refreshSubscriptionState = async () => {
@@ -558,6 +562,7 @@ onBeforeUnmount(() => {
   min-height: 0;
   overflow-y: auto;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 20px;
   width: 100%;
@@ -567,134 +572,16 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 960px) {
-  .merchant-layout {
-    display: block;
-    height: auto;
-    overflow: visible;
-  }
-
-  .merchant-sidebar {
-    width: auto;
-    height: auto;
-    max-height: none;
-    padding: 16px 12px;
-  }
-
-  .merchant-main {
-    display: block;
-    height: auto;
-  }
-
-  .merchant-header {
-    height: auto;
-    min-height: 48px;
-    flex-wrap: wrap;
-    padding: 8px 12px;
-  }
-
-  .shell-collapse-btn {
-    display: none;
-  }
-
-  .merchant-content {
-    overflow: visible;
-    padding: 16px 12px 24px;
-  }
-}
-
-@media (max-width: 768px) {
-  .merchant-layout {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .merchant-sidebar {
-    position: sticky;
-    top: 0;
-    z-index: 20;
-    padding: 8px 12px 6px;
-  }
-
-  .merchant-brand {
-    padding: 0 6px 4px;
-  }
-
-  .merchant-brand-title {
-    font-size: 16px;
-    line-height: 1.3;
-  }
-
-  .merchant-brand-subtitle {
-    display: none;
-  }
-
-  .merchant-menu {
-    width: 100%;
-    min-width: 0;
-    overflow-x: auto;
-    overflow-y: hidden;
-    white-space: nowrap;
-    scrollbar-width: none;
-  }
-
-  .merchant-menu::-webkit-scrollbar {
-    display: none;
-  }
-
-  .merchant-menu.el-menu--horizontal {
-    border-bottom: 0;
-  }
-
-  .merchant-menu :deep(.el-menu-item),
-  .merchant-menu :deep(.el-sub-menu__title) {
-    flex: 0 0 auto;
-    height: 40px;
-    margin: 0 4px 0 0;
-    padding: 0 12px;
-    border-radius: 12px;
-    font-size: 13px;
-    border-bottom: 0;
-  }
-
-  .merchant-menu :deep(.el-sub-menu) {
-    flex: 0 0 auto;
-  }
-
-  .menu-section {
-    display: none;
-  }
-
-  .subscription-lock {
-    margin: 4px 4px 0;
-    padding: 8px;
-    font-size: 12px;
-    line-height: 1.35;
-  }
-
-  .merchant-main {
-    min-width: 0;
-  }
-
-  .merchant-content {
-    padding: 12px 12px 24px;
-    gap: 12px;
-  }
-
-  .merchant-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 12px;
-  }
-
-  .merchant-title {
-    font-size: 20px;
-  }
-
-  .merchant-subtitle {
-    font-size: 12px;
-    line-height: 1.4;
-  }
+  .merchant-layout { display: block; height: auto; min-height: 100dvh; overflow-x: hidden; }
+  .mobile-menu-backdrop { position: fixed; inset: 0; z-index: 1000; border: 0; background: rgba(15,23,42,.45); }
+  .merchant-sidebar { position: fixed; inset: 0 auto 0 0; z-index: 1001; width: min(84vw,320px); height: 100dvh; padding: 20px 12px 16px; visibility: hidden; transform: translateX(-105%); transition: transform 180ms var(--motion-ease), visibility 180ms; box-shadow: 16px 0 40px rgba(15,23,42,.24); }
+  .merchant-layout--mobile-menu-open .merchant-sidebar { visibility: visible; transform: translateX(0); }
+  .merchant-main { display: block; height: auto; min-width: 0; }
+  .merchant-header { position: sticky; top: 0; z-index: 100; height: auto; min-height: 52px; flex-wrap: wrap; padding: 8px 12px; }
+  .merchant-title { font-size: 15px; }
+  .order-alert-sound { margin-left: auto; }
+  .merchant-content { overflow: visible; width: 100%; padding: 14px 12px 24px; gap: 14px; }
+  .order-alert-banner { align-items: flex-start; flex-wrap: wrap; }
 }
 .growth-badge{margin-left:auto;padding:1px 6px;border:1px solid rgba(147,197,253,.65);border-radius:999px;color:#bfdbfe;font-size:11px;line-height:18px;white-space:nowrap}
 </style>

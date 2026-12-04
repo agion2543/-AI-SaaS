@@ -534,7 +534,9 @@ onMounted(load)
 <style scoped>
 .dashboard-page {
   display: grid;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
 }
 
 .more-metrics {

@@ -1,5 +1,6 @@
 <template>
-  <div class="layout-shell" :class="{ 'layout-shell--collapsed': collapsed }">
+  <div class="layout-shell" :class="{ 'layout-shell--collapsed': collapsed, 'layout-shell--mobile-menu-open': mobileMenuOpen }">
+    <button v-if="mobileMenuOpen" type="button" class="mobile-menu-backdrop" aria-label="关闭菜单" @click="mobileMenuOpen = false"></button>
     <aside class="layout-sidebar">
       <div class="brand-block">
         <div class="brand">SaaS Admin</div>
@@ -12,6 +13,7 @@
         :collapse="collapsed && !isNarrow"
         :default-active="$route.path"
         class="menu"
+        @select="mobileMenuOpen = false"
         popper-class="layout-menu-popper"
         background-color="transparent"
         text-color="#c7d2e5"
@@ -74,11 +76,11 @@
         <button
           type="button"
           class="shell-collapse-btn"
-          :aria-label="collapsed ? '展开侧边栏' : '收起侧边栏'"
-          :title="collapsed ? '展开侧边栏' : '收起侧边栏'"
+           :aria-label="isNarrow ? (mobileMenuOpen ? '关闭菜单' : '打开菜单') : (collapsed ? '展开侧边栏' : '收起侧边栏')"
+          :title="isNarrow ? '菜单' : (collapsed ? '展开侧边栏' : '收起侧边栏')"
           @click="toggleSidebar"
         >
-          <el-icon><component :is="collapsed ? Expand : Fold" /></el-icon>
+          <el-icon><component :is="isNarrow ? Menu : (collapsed ? Expand : Fold)" /></el-icon>
         </button>
         <div class="header-text">
           <div class="header-title">本地生活商家 AI 运营 SaaS</div>
@@ -114,6 +116,7 @@ import {
   List,
   Lock,
   Memo,
+  Menu,
   Notebook,
   Notification,
   Odometer,
@@ -130,13 +133,16 @@ const roleName = computed(() => authStore.admin?.role?.name || '未分配角色'
 
 /* 外壳收起：组件内状态，不持久化；窄屏（≤960px）下侧栏变顶栏，收起不生效。 */
 const collapsed = ref(false)
+const mobileMenuOpen = ref(false)
 const isNarrow = ref(false)
 const updateLayoutMode = () => {
   isNarrow.value = window.matchMedia('(max-width: 960px)').matches
   if (isNarrow.value) collapsed.value = false
+  else mobileMenuOpen.value = false
 }
 const toggleSidebar = () => {
-  collapsed.value = !collapsed.value
+  if (isNarrow.value) mobileMenuOpen.value = !mobileMenuOpen.value
+  else collapsed.value = !collapsed.value
 }
 onMounted(() => {
   updateLayoutMode()
@@ -162,6 +168,7 @@ const icons = {
   List,
   Lock,
   Memo,
+  Menu,
   Notebook,
   Notification,
   Odometer,
@@ -327,13 +334,15 @@ const logout = () => {
 .header-text{flex:1;min-width:0}
 .header-title{font-size:16px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .header-subtitle{margin-top:4px;color:#64748b;font-size:12px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.layout-content{flex:1;min-height:0;overflow-y:auto;display:grid;align-content:start;gap:20px;width:100%;max-width:1440px;margin:0 auto;padding:20px 24px 32px}
+.layout-content{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:20px;width:100%;max-width:1440px;margin:0 auto;padding:20px 24px 32px}
 @media(max-width:960px){
-  .layout-shell{display:block;height:auto;overflow:visible}
-  .layout-sidebar{width:auto;height:auto;max-height:none;padding:16px 12px}
-  .layout-main{display:block;height:auto}
-  .layout-header{height:auto;min-height:48px;flex-wrap:wrap;padding:8px 12px}
-  .shell-collapse-btn{display:none}
-  .layout-content{overflow:visible;padding:16px 12px 24px}
+  .layout-shell{display:block;height:auto;min-height:100dvh;overflow-x:hidden}
+  .mobile-menu-backdrop{position:fixed;inset:0;z-index:1000;border:0;background:rgba(15,23,42,.45)}
+  .layout-sidebar{position:fixed;inset:0 auto 0 0;z-index:1001;width:min(84vw,320px);height:100dvh;padding:20px 12px 16px;visibility:hidden;transform:translateX(-105%);transition:transform 180ms var(--motion-ease),visibility 180ms;box-shadow:16px 0 40px rgba(15,23,42,.24)}
+  .layout-shell--mobile-menu-open .layout-sidebar{visibility:visible;transform:translateX(0)}
+  .layout-main{display:block;height:auto;min-width:0}
+  .layout-header{position:sticky;top:0;z-index:100;height:auto;min-height:52px;flex-wrap:nowrap;padding:8px 12px}
+  .header-title{font-size:15px}
+  .layout-content{overflow:visible;width:100%;padding:14px 12px 24px;gap:14px}
 }
 </style>

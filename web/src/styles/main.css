@@ -324,11 +324,23 @@ h3 {
 
 @media (max-width: 720px) {
   .kpi-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .kpi-card {
+    min-height: 96px;
+    padding: 12px;
   }
 
   .kpi-card--hero {
-    grid-column: auto;
+    grid-column: span 2;
+  }
+
+  .kpi-card__value,
+  .kpi-card--hero .kpi-card__value {
+    font-size: 22px;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -566,4 +578,97 @@ h3 {
 .layout-menu-popper .el-menu--popup .el-menu-item.is-active {
   color: #fff;
   background: var(--brand);
+}
+
+
+/* 窄屏 PC 外壳内容防溢出：筛选换行、表格在自身容器内横向滚动。 */
+@media (max-width: 960px) {
+  .layout-content,
+  .merchant-content,
+  .layout-content > *,
+  .merchant-content > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .layout-content .el-form--inline,
+  .merchant-content .el-form--inline,
+  .layout-content .filter-bar,
+  .merchant-content .filter-bar,
+  .layout-content .toolbar,
+  .merchant-content .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .layout-content .el-date-editor,
+  .merchant-content .el-date-editor,
+  .layout-content .el-input,
+  .merchant-content .el-input,
+  .layout-content .el-select,
+  .merchant-content .el-select {
+    max-width: 100%;
+  }
+
+  .layout-content .el-table,
+  .merchant-content .el-table {
+    max-width: 100%;
+  }
+
+  .layout-content .el-table__inner-wrapper,
+  .merchant-content .el-table__inner-wrapper {
+    overflow-x: auto;
+  }
+
+  .layout-content img,
+  .merchant-content img {
+    max-width: 100%;
+  }
+}
+
+
+@media (max-width: 960px) {
+  .shell-collapse-btn {
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--border);
+    background: #fff;
+    color: #0f172a;
+  }
+
+  .shell-collapse-btn .el-icon {
+    width: 22px;
+    height: 22px;
+    color: #0f172a;
+  }
+
+  .shell-collapse-btn svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .page-header,
+  .page-header__row,
+  .page-header__text,
+  .page-header__actions {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .page-header__row {
+    flex-wrap: wrap;
+  }
+
+  .page-header__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .page-header__actions .el-date-editor {
+    flex: 1 1 260px;
+    width: auto;
+    min-width: 0;
+  }
 }
