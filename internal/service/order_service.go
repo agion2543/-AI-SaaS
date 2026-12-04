@@ -1372,6 +1372,10 @@ func (s *OrderService) refundOrder(order *model.Order, req dto.RefundOrderReques
 }
 
 func (s *OrderService) bestPromotionForStore(merchantID, storeID uint, amount int64) (*model.Promotion, int64) {
+	var merchant model.Merchant
+	if err := s.db.First(&merchant, merchantID).Error; err == nil && merchant.IsBasicFree() {
+		return nil, 0
+	}
 	promotions, err := s.promotions.ListActiveForStore(merchantID, storeID)
 	if err != nil {
 		return nil, 0

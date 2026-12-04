@@ -3,8 +3,8 @@
     <header class="page-heading">
       <div>
         <p class="eyebrow">PLATFORM · MERCHANT REVIEW</p>
-        <h1>商家入驻审核</h1>
-        <p class="intro">新注册商家处于待审核状态，需超管通过后才能开通订阅并营业；拒绝后商家保持待审核，可修改资料后重新提交。</p>
+        <h1>历史待处理 / 风险处置</h1>
+        <p class="intro">新注册商家默认直接开通基础免费版，不进入逐个审核队列；这里仅处理历史 pending、已拒绝或风险账号。放行后进入基础免费版，拒绝须留原因。</p>
       </div>
       <div class="heading-actions">
         <el-tag effect="light" type="warning">仅超管可见</el-tag>
@@ -19,19 +19,19 @@
       :closable="false"
       show-icon
       title="仅超管可见"
-      description="当前账号不是超管，无权查看或处理商家入驻审核。"
+      description="当前账号不是超管，无权查看或处理历史待处理 / 风险处置。"
     />
     <template v-else>
       <section class="summary-grid">
-        <article class="summary-card warning"><span>待审核商家</span><strong>{{ total }} 个</strong></article>
+        <article class="summary-card warning"><span>历史待处理商家</span><strong>{{ total }} 个</strong></article>
         <article class="summary-card"><span>商家总数</span><strong>{{ merchantStats.total }} 个</strong></article>
-        <article class="summary-card"><span>处理原则</span><strong class="principle">通过即营业 · 拒绝须留原因</strong></article>
+        <article class="summary-card"><span>处理原则</span><strong class="principle">放行进基础免费 · 拒绝须留原因</strong></article>
       </section>
 
       <section class="panel table-panel">
         <div class="table-heading">
-          <div><strong>待审核队列</strong><span>按注册时间从早到晚排列；通过后商家状态变为正常，可开通订阅并营业。</span></div>
-          <el-tag type="warning" effect="light">{{ total }} 个待审核</el-tag>
+          <div><strong>历史待处理队列</strong><span>按注册时间从早到晚排列；放行后商家进入基础免费版，收款码、团购链接等高风险配置仍单独审核。</span></div>
+          <el-tag type="warning" effect="light">{{ total }} 个待处理</el-tag>
         </div>
         <el-table v-loading="loading" :data="rows" row-key="id" @row-click="openDetail">
           <el-table-column label="商家名称" min-width="180">
@@ -41,7 +41,7 @@
           <el-table-column label="注册时间" min-width="165"><template #default="{ row }">{{ formatTime(row.created_at) }}</template></el-table-column>
           <el-table-column label="状态" width="120">
             <template #default="{ row }">
-              <el-tag type="warning" size="small">待审核</el-tag>
+              <el-tag type="warning" size="small">待处理</el-tag>
               <el-tag v-if="String(row.review_reason || '').trim() !== ''" type="danger" size="small">已拒绝</el-tag>
             </template>
           </el-table-column>
@@ -52,7 +52,7 @@
               <el-button link type="primary" @click.stop="openDetail(row)">详情</el-button>
             </template>
           </el-table-column>
-          <template #empty><el-empty description="当前没有待审核的商家" /></template>
+          <template #empty><el-empty description="当前没有历史待处理商家" /></template>
         </el-table>
         <el-pagination
           v-if="total > pageSize"
@@ -65,13 +65,13 @@
         />
       </section>
 
-      <el-dialog v-model="rejectDialog" title="拒绝入驻审核" width="min(520px, 92vw)" destroy-on-close>
+      <el-dialog v-model="rejectDialog" title="拒绝放行" width="min(520px, 92vw)" destroy-on-close>
         <el-form ref="rejectFormRef" :model="rejectForm" :rules="rejectRules" label-position="top" @submit.prevent>
           <el-form-item label="拒绝原因（必填，255 字以内）" prop="reason">
             <el-input v-model="rejectForm.reason" type="textarea" :rows="4" maxlength="255" show-word-limit placeholder="例如：营业执照信息不完整，请补齐后重新提交" />
           </el-form-item>
         </el-form>
-        <p class="dialog-hint">拒绝后商家保持待审核状态，商家可在资料页看到拒绝原因并重新提交审核。</p>
+        <p class="dialog-hint">拒绝后商家保持历史待处理状态，商家可在资料页看到拒绝原因并重新提交。</p>
         <template #footer>
           <el-button :disabled="acting" @click="rejectDialog = false">取消</el-button>
           <el-button type="danger" :loading="acting" :disabled="!isRejectReasonValid(rejectForm.reason)" @click="submitReject">确认拒绝</el-button>
@@ -117,7 +117,7 @@ const loadList = async () => {
     rows.value = Array.isArray(data?.list) ? data.list : []
     total.value = Number(data?.total || 0)
   } catch (error) {
-    ElMessage.error(error?.response?.data?.message || '加载待审核商家失败')
+    ElMessage.error(error?.response?.data?.message || '加载历史待处理商家失败')
   } finally {
     loading.value = false
   }
@@ -148,19 +148,19 @@ const approve = async (row) => {
   if (!row?.id || acting.value) return
   try {
     await ElMessageBox.confirm(
-      `通过后商家「${row.name}」状态变为正常，可开通订阅并营业。`,
-      '通过入驻审核？',
+      `通过后商家「${row.name}」进入基础免费版并可营业。`,
+      '放行到基础免费版？',
       { type: 'warning', confirmButtonText: '确认通过', cancelButtonText: '返回检查' }
     )
   } catch { return }
   acting.value = true
   try {
     await reviewMerchantOnboarding(row.id, { approve: true })
-    ElMessage.success('已通过该商家入驻审核')
+    ElMessage.success('已通过该历史待处理 / 风险处置')
     await loadAll()
   } catch (error) {
     await loadList()
-    ElMessage.error(error?.response?.data?.message || '审核操作失败；请以待审核列表为准，不要直接重试')
+    ElMessage.error(error?.response?.data?.message || '审核操作失败；请以历史待处理列表为准，不要直接重试')
   } finally {
     acting.value = false
   }
@@ -180,20 +180,20 @@ const submitReject = async () => {
   const reason = rejectForm.reason.trim()
   try {
     await ElMessageBox.confirm(
-      `拒绝后商家「${rejectRow.value.name}」保持待审核状态，可修改资料后重新提交。`,
-      '拒绝入驻审核？',
+      `拒绝后商家「${rejectRow.value.name}」保持历史待处理状态，可修改资料后重新提交。`,
+      '拒绝放行？',
       { type: 'warning', confirmButtonText: '确认拒绝', cancelButtonText: '返回检查' }
     )
   } catch { return }
   acting.value = true
   try {
     await reviewMerchantOnboarding(rejectRow.value.id, { approve: false, reason })
-    ElMessage.success('已拒绝该商家入驻审核')
+    ElMessage.success('已拒绝该历史待处理 / 风险处置')
     rejectDialog.value = false
     await loadAll()
   } catch (error) {
     await loadList()
-    ElMessage.error(error?.response?.data?.message || '拒绝审核失败；请以待审核列表为准')
+    ElMessage.error(error?.response?.data?.message || '拒绝审核失败；请以历史待处理列表为准')
   } finally {
     acting.value = false
   }

@@ -1,6 +1,6 @@
 <template>
   <div class="merchant-page">
-    <PageHeader description="管理商家入驻、订阅状态、冻结状态与后台开通权限。这里是平台方日常运营商家的主工作台。">
+    <PageHeader description="管理商家版本、订阅状态、冻结状态与后台开通权限；新注册默认基础免费版。这里是平台方日常运营商家的主工作台。">
       <template #actions>
         <el-button type="primary" :loading="loading" @click="load">刷新同步</el-button>
       </template>

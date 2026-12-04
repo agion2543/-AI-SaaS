@@ -5,7 +5,7 @@
     <section class="mine-section" aria-label="账户与服务">
       <van-cell-group inset>
         <van-cell
-          title="入驻审核"
+          title="账号与版本"
           :value="onboardingValue"
           :label="onboardingLabel"
           is-link
@@ -32,13 +32,13 @@
         />
         <van-cell
           title="订阅与业务状态"
-          label="查看服务状态、续费与访问限制"
+          label="基础免费版可直接使用，增长功能可升级"
           is-link
           to="/m/merchant/subscription"
         />
         <van-cell
           title="顾客列表"
-          label="查看顾客、复购与沉睡分层"
+          :label="isBasicFree ? '增长版：顾客名单、复购与沉睡分层' : '查看顾客、复购与沉睡分层'"
           is-link
           to="/m/merchant/customers"
         />
@@ -54,18 +54,22 @@ import { isMerchantOnboardingRejected, isMerchantPending } from '@/utils/merchan
 import { cachedMobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
 
 const merchant = ref({})
-const canWrite = mobileSubscriptionActions(cachedMobileMerchantSubscriptionState()).canWriteBusiness
+const cachedState = cachedMobileMerchantSubscriptionState()
+const canWrite = mobileSubscriptionActions(cachedState).canWriteBusiness
+const isBasicFree = computed(() => merchant.value.subscription_status === 'free' || cachedState === 'free')
 
 const onboardingValue = computed(() => {
-  if (isMerchantOnboardingRejected(merchant.value)) return '审核未通过'
-  if (isMerchantPending(merchant.value)) return '待审核'
-  return '已通过'
+  if (isMerchantOnboardingRejected(merchant.value)) return '历史待处理'
+  if (isMerchantPending(merchant.value)) return '待平台处置'
+  if (isBasicFree.value) return '基础免费版'
+  return '正常'
 })
 
 const onboardingLabel = computed(() => {
   if (isMerchantOnboardingRejected(merchant.value)) return `拒绝原因：${merchant.value.review_reason}`
-  if (isMerchantPending(merchant.value)) return '通过后可开通订阅并营业'
-  return '入驻审核已通过'
+  if (isMerchantPending(merchant.value)) return '历史账号需平台处置；新注册默认基础免费'
+  if (isBasicFree.value) return '基础功能已开通，无需等待审核'
+  return '账号状态正常'
 })
 
 onMounted(async () => {

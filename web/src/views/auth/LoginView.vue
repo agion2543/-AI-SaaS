@@ -6,10 +6,10 @@
       <p>{{ text.description }}</p>
       <el-form :model="form" @submit.prevent="submit">
         <el-form-item>
-          <el-input v-model="form.username" :placeholder="text.username" />
+          <el-input v-model="form.username" name="admin_username" autocomplete="username" :placeholder="text.username" />
         </el-form-item>
         <el-form-item>
-          <el-input v-model="form.password" type="password" :placeholder="text.password" show-password />
+          <el-input v-model="form.password" name="admin_password" autocomplete="current-password" type="password" :placeholder="text.password" show-password />
         </el-form-item>
         <el-button type="primary" size="large" style="width: 100%" :loading="submitting" @click="submit">{{ text.login }}</el-button>
       </el-form>
@@ -27,7 +27,7 @@ import { useAuthStore } from '../../stores/auth'
 const text = {
   title: '\u5546\u4e1a\u5316 SaaS \u7ba1\u7406\u540e\u53f0',
   description: '\u7edf\u4e00\u7ba1\u7406\u7528\u6237\u3001\u5546\u5bb6\u3001\u5957\u9910\u3001\u8ba2\u5355\u3001\u652f\u4ed8\u8bb0\u5f55\u3001\u5361\u5bc6\u4e0e\u7cfb\u7edf\u914d\u7f6e\u3002',
-  username: '\u7ba1\u7406\u5458\u8d26\u53f7',
+  username: '管理员账号（不是手机号）',
   password: '\u767b\u5f55\u5bc6\u7801',
   login: '\u767b\u5f55\u540e\u53f0',
   success: '\u767b\u5f55\u6210\u529f',
@@ -38,7 +38,7 @@ const router = useRouter()
 const store = useAuthStore()
 const submitting = ref(false)
 const form = reactive({
-  username: 'admin',
+  username: '',
   password: ''
 })
 

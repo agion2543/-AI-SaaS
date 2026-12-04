@@ -3,7 +3,7 @@
     <div class="stores-toolbar">
       <div>
         <h2 class="page-title">门店管理</h2>
-        <p class="stores-subtitle">{{ canWrite ? '维护门店信息、营业状态、营业时间和扫码点单入口。' : '订阅到期后仅可查看门店信息和已有商品，门店与桌位设置需续费后恢复。' }}</p>
+        <p class="stores-subtitle">{{ isBasicFree ? '基础免费版支持 1 家启用门店；多门店属于增长版。' : canWrite ? '维护门店信息、营业状态、营业时间和扫码点单入口。' : '订阅到期后仅可查看门店信息和已有商品，门店与桌位设置需续费后恢复。' }}</p>
       </div>
       <el-button v-if="canWrite" type="primary" @click="openCreate">新增门店</el-button>
     </div>
@@ -124,7 +124,7 @@
           <el-input v-model="form.address" placeholder="请输入门店地址" />
         </el-form-item>
         <el-form-item label="联系电话">
-          <el-input v-model="form.contact_phone" maxlength="11" placeholder="请输入 11 位联系电话" />
+          <el-input v-model="form.contact_phone" autocomplete="tel" inputmode="numeric" maxlength="11" placeholder="请输入 11 位联系电话" @input="form.contact_phone = sanitizeMerchantPhone(form.contact_phone)" />
         </el-form-item>
         <el-row :gutter="14">
           <el-col :span="12">
@@ -177,7 +177,8 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
-import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
+import { merchantCanWriteBusiness, merchantSubscriptionAccessState } from '../../utils/merchantSubscriptionState'
+import { sanitizeMerchantPhone } from '../../utils/phone'
 import QRCode from 'qrcode'
 import { ElMessage } from 'element-plus'
 import { configureMerchantStoreTables, createMerchantStore, deleteMerchantStore, fetchMerchantStoreTables, fetchMerchantStores, updateMerchantStore } from '../../api/modules'
@@ -185,6 +186,7 @@ import { configureMerchantStoreTables, createMerchantStore, deleteMerchantStore,
 const router = useRouter()
 const authStore = useMerchantAuthStore()
 const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
+const isBasicFree = computed(() => merchantSubscriptionAccessState(authStore.merchant || {}) === 'free')
 const stores = ref([])
 const total = ref(0)
 const page = ref(1)

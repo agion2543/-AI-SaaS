@@ -328,7 +328,7 @@ function copyOrderNo() {
     return
   }
   const path = mobileCustomerOrderAccessPath(order.value.order_no, accessToken)
-  const secureLink = `${window.location.origin}${window.location.pathname}#${path}`
+  const secureLink = `${window.location.origin}${path}`
   navigator.clipboard.writeText(secureLink).then(() => {
     showToast('安全订单链接已复制，请勿公开分享')
   }).catch(() => {

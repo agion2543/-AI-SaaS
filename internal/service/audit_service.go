@@ -198,6 +198,10 @@ func auditPurposeForAction(action string) string {
 		return "标记商家结算已付款"
 	case "merchant_status_update":
 		return "调整商家状态"
+	case "merchant_self_service_free_activated":
+		return "商家自助注册开通基础免费版"
+	case "merchant_historical_pending_free_activated":
+		return "历史干净待审核商家转基础免费版"
 	case "merchant_onboarding_submitted":
 		return "提交商家入驻审核"
 	case "merchant_onboarding_approved":

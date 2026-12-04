@@ -142,21 +142,33 @@
       <div style="padding: 16px;">
         <van-field
           v-model="passwordForm.oldPassword"
-          type="password"
+          :type="showOldPassword ? 'text' : 'password'"
+          autocomplete="current-password"
+          class="password-field"
+          :right-icon="showOldPassword ? 'eye-o' : 'closed-eye'"
+          @click-right-icon="showOldPassword = !showOldPassword"
           label="原密码"
           placeholder="请输入原密码"
           style="margin-bottom: 12px;"
         />
         <van-field
           v-model="passwordForm.newPassword"
-          type="password"
+          :type="showNewPassword ? 'text' : 'password'"
+          autocomplete="new-password"
+          class="password-field"
+          :right-icon="showNewPassword ? 'eye-o' : 'closed-eye'"
+          @click-right-icon="showNewPassword = !showNewPassword"
           label="新密码"
           placeholder="请输入新密码"
           style="margin-bottom: 12px;"
         />
         <van-field
           v-model="passwordForm.confirmPassword"
-          type="password"
+          :type="showConfirmPassword ? 'text' : 'password'"
+          autocomplete="new-password"
+          class="password-field"
+          :right-icon="showConfirmPassword ? 'eye-o' : 'closed-eye'"
+          @click-right-icon="showConfirmPassword = !showConfirmPassword"
           label="确认密码"
           placeholder="请再次输入新密码"
         />
@@ -214,6 +226,9 @@ const editName = ref('')
 
 // 修改密码
 const showChangePassword = ref(false)
+const showOldPassword = ref(false)
+const showNewPassword = ref(false)
+const showConfirmPassword = ref(false)
 const passwordForm = ref({
   oldPassword: '',
   newPassword: '',

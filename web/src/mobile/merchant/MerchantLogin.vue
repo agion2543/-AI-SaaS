@@ -45,6 +45,9 @@
             placeholder="请输入11位手机号"
             maxlength="11"
             type="tel"
+            autocomplete="tel"
+            inputmode="numeric"
+            @update:model-value="form.phone = sanitizeMerchantPhone($event)"
             :rules="[
               { required: true, message: '请输入手机号' },
               { pattern: /^1[3-9]\d{9}$/, message: '手机号必须为11位数字' }
@@ -53,8 +56,12 @@
           <van-field
             v-if="loginMode === 'password'"
             v-model="form.password"
-            type="password"
+            :type="showLoginPassword ? 'text' : 'password'"
             name="password"
+            autocomplete="current-password"
+            class="password-field"
+            :right-icon="showLoginPassword ? 'eye-o' : 'closed-eye'"
+            @click-right-icon="showLoginPassword = !showLoginPassword"
             label="密码"
             placeholder="请输入密码（至少6位）"
             :rules="[
@@ -114,7 +121,7 @@
 
       <div class="form-links">
         <router-link to="/m/merchant/register" class="link-btn">
-          还没有账号？<b>立即注册</b>
+          还没有账号？<b>免费开通</b>
         </router-link>
         <a class="link-btn" @click.prevent="openForgotPopup">忘记密码</a>
       </div>
@@ -133,6 +140,9 @@
               placeholder="请输入注册手机号"
               maxlength="11"
               type="tel"
+              autocomplete="tel"
+              inputmode="numeric"
+              @update:model-value="resetForm.phone = sanitizeMerchantPhone($event)"
               :rules="[
                 { required: true, message: '请输入手机号' },
                 { pattern: /^1[3-9]\d{9}$/, message: '手机号必须为11位数字' }
@@ -158,8 +168,12 @@
             </van-field>
             <van-field
               v-model="resetForm.new_password"
-              type="password"
+              :type="showResetNewPassword ? 'text' : 'password'"
               name="new_password"
+              autocomplete="new-password"
+              class="password-field"
+              :right-icon="showResetNewPassword ? 'eye-o' : 'closed-eye'"
+              @click-right-icon="showResetNewPassword = !showResetNewPassword"
               label="新密码"
               placeholder="至少 6 位"
               :rules="[
@@ -169,8 +183,12 @@
             />
             <van-field
               v-model="resetForm.confirm_password"
-              type="password"
+              :type="showResetConfirmPassword ? 'text' : 'password'"
               name="confirm_password"
+              autocomplete="new-password"
+              class="password-field"
+              :right-icon="showResetConfirmPassword ? 'eye-o' : 'closed-eye'"
+              @click-right-icon="showResetConfirmPassword = !showResetConfirmPassword"
               label="确认密码"
               placeholder="再次输入新密码"
               :rules="[
@@ -202,6 +220,7 @@ import {
   sendMerchantPasswordResetCode
 } from '@/api/modules'
 import { DEFAULT_MERCHANT_LOGO } from '@/utils/merchantIdentity'
+import { isValidMerchantPhone, sanitizeMerchantPhone } from '@/utils/phone'
 
 const route = useRoute()
 const router = useRouter()
@@ -210,6 +229,9 @@ const logoUrl = DEFAULT_MERCHANT_LOGO
 const isDev = import.meta.env.DEV ?? true
 const loginLoading = ref(false)
 const loginMode = ref('password')
+const showLoginPassword = ref(false)
+const showResetNewPassword = ref(false)
+const showResetConfirmPassword = ref(false)
 
 // 与后端 merchant 登录“手机号未注册”文案保持一致，用于引导去注册。
 const UNREGISTERED_MESSAGE = '该手机号未注册，请先注册'
@@ -264,7 +286,7 @@ async function guideToRegister() {
   try {
     await showConfirmDialog({
       title: '手机号未注册',
-      message: '该手机号尚未注册商家账号，是否前往申请入驻？',
+      message: '该手机号尚未注册商家账号，是否前往免费开通？',
       confirmButtonText: '去注册',
       cancelButtonText: '取消'
     })
@@ -276,8 +298,9 @@ async function guideToRegister() {
 
 async function sendLoginCode() {
   if (sendingLoginCode.value || loginCountdown.value > 0) return
+  form.value.phone = sanitizeMerchantPhone(form.value.phone)
   const phone = form.value.phone
-  if (!phone || !/^1[3-9]\d{9}$/.test(phone)) {
+  if (!isValidMerchantPhone(phone)) {
     showToast('请先输入正确的11位手机号')
     return
   }
@@ -300,6 +323,11 @@ async function sendLoginCode() {
 
 async function onLogin() {
   if (loginLoading.value) return
+  form.value.phone = sanitizeMerchantPhone(form.value.phone)
+  if (!isValidMerchantPhone(form.value.phone)) {
+    showToast('请先输入正确的11位手机号')
+    return
+  }
   loginLoading.value = true
   try {
     const payload = loginMode.value === 'code'
@@ -340,8 +368,9 @@ function openForgotPopup() {
 
 async function sendResetCode() {
   if (sendingResetCode.value || resetCountdown.value > 0) return
+  resetForm.value.phone = sanitizeMerchantPhone(resetForm.value.phone)
   const phone = resetForm.value.phone
-  if (!phone || !/^1[3-9]\d{9}$/.test(phone)) {
+  if (!isValidMerchantPhone(phone)) {
     showToast('请先输入正确的11位手机号')
     return
   }
@@ -359,6 +388,11 @@ async function sendResetCode() {
 
 async function onResetPassword() {
   if (resetLoading.value) return
+  resetForm.value.phone = sanitizeMerchantPhone(resetForm.value.phone)
+  if (!isValidMerchantPhone(resetForm.value.phone)) {
+    showToast('请先输入正确的11位手机号')
+    return
+  }
   resetLoading.value = true
   try {
     await resetMerchantPassword(resetForm.value)

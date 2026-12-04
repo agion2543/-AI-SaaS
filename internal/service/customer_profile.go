@@ -35,7 +35,7 @@ import (
 // its (merchant_id, customer_phone) profile row. Non store orders, empty
 // phones, unpaid orders and non-positive amounts are not profile events and
 // are silently ignored, matching the old GROUP BY filter
-// (order_type='store_order' AND customer_phone<>'' AND paid_at IS NOT NULL
+// (order_type='store_order' AND customer_phone<>” AND paid_at IS NOT NULL
 // AND total_amount > 0). Amounts are integer fen; refunds never touch the
 // totals, exactly as the old gross-amount profiles did.
 func upsertCustomerProfileForPaidOrderTx(tx *gorm.DB, order model.Order) error {
@@ -333,6 +333,9 @@ func (s *MerchantService) ListMerchantCustomers(merchantID uint, page, pageSize 
 	}
 	if merchantID == 0 {
 		return nil, 0, errors.New("merchant id is required")
+	}
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return nil, 0, err
 	}
 	if page <= 0 {
 		page = 1

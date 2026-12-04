@@ -76,6 +76,9 @@ type OpsDailySummary struct {
 // trade fell on that date. Douyin redemptions are merchant-entered manual
 // numbers, reported separately and never merged into platform trade amount.
 func (s *MerchantService) OpsDailySummary(merchantID uint, dateValue string) (*OpsDailySummary, error) {
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return nil, err
+	}
 	if s == nil || s.db == nil {
 		return nil, errors.New("经营数据暂不可用")
 	}
@@ -267,6 +270,9 @@ func (s *MerchantService) opsPeriodTotals(merchantID uint, start, end time.Time)
 // the selected Beijing date, each against the immediately preceding
 // equal-length period.
 func (s *MerchantService) OpsPeriodComparisons(merchantID uint, dateValue string) (*OpsPeriodComparisons, error) {
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return nil, err
+	}
 	if s == nil || s.db == nil {
 		return nil, errors.New("经营数据暂不可用")
 	}
@@ -372,6 +378,9 @@ type OpsProductHealth struct {
 // - 正常：其余有销量的商品；
 // - 未动销：在售商品，窗口内 0 销量。
 func (s *MerchantService) OpsProductHealth(merchantID uint, days int) (*OpsProductHealth, error) {
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return nil, err
+	}
 	if s == nil || s.db == nil {
 		return nil, errors.New("经营数据暂不可用")
 	}
@@ -530,6 +539,9 @@ type OpsDormantCustomers struct {
 // 轻度 31–60 天，中度 61–90 天，深度 91 天以上。30 天内消费过的不算沉睡。
 // 手机号只展示打码抽样（前 3 后 4），不返回完整号码。
 func (s *MerchantService) OpsDormantCustomers(merchantID uint) (*OpsDormantCustomers, error) {
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return nil, err
+	}
 	if s == nil || s.db == nil {
 		return nil, errors.New("经营数据暂不可用")
 	}
@@ -690,6 +702,9 @@ var opsContentScriptTemplates = map[string]OpsContentScript{
 // NewAIService installs the disabled provider) it returns the template and
 // marks fallback=true, exactly like MerchantAIView's “模板兜底” label.
 func (s *MerchantService) OpsContentScripts(ctx context.Context, merchantID uint, scenario string) (*OpsContentScript, error) {
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return nil, err
+	}
 	if s == nil || s.db == nil {
 		return nil, errors.New("经营数据暂不可用")
 	}
@@ -745,6 +760,9 @@ type GenerateOpsSuggestionsResult struct {
 // identical pending one already exists, so repeated clicks never duplicate
 // the todo list.
 func (s *MerchantService) GenerateOpsSuggestions(merchantID uint) (*GenerateOpsSuggestionsResult, error) {
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return nil, err
+	}
 	if s == nil || s.db == nil {
 		return nil, errors.New("经营数据暂不可用")
 	}

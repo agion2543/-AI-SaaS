@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -240,5 +241,84 @@ func TestExpiredMerchantReadOnlyRoutesAndPausedFullLock(t *testing.T) {
 	}
 	if got := request(http.MethodPost, "/api/v1/merchant/orders/42", expired.ID).Code; got != http.StatusForbidden {
 		t.Errorf("subscription lookup failure write status=%d, want %d", got, http.StatusForbidden)
+	}
+}
+
+func TestBasicFreeMerchantRoutesAllowBasicWritesAndBlockGrowth(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db, err := gorm.Open(sqlite.Open(fmt.Sprintf("file:%s?mode=memory&cache=shared", uuid.NewString())), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open SQLite test database: %v", err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("get SQL test database: %v", err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if err := db.AutoMigrate(&model.Merchant{}); err != nil {
+		t.Fatalf("migrate merchant test schema: %v", err)
+	}
+	free := model.Merchant{Name: "basic-free", Status: "active", SubscriptionStatus: model.MerchantSubscriptionStatusFree, SubscriptionPlan: model.MerchantBasicFreePlanName}
+	if err := db.Create(&free).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	engine := gin.New()
+	engine.Use(func(c *gin.Context) {
+		id, parseErr := strconv.ParseUint(c.GetHeader("X-Test-Merchant-ID"), 10, 64)
+		if parseErr != nil {
+			c.AbortWithStatus(http.StatusBadRequest)
+			return
+		}
+		merchantID := uint(id)
+		c.Set("role", "merchant_admin")
+		c.Set("merchant_id", &merchantID)
+		c.Next()
+	})
+	guard := MerchantSubscriptionMiddleware(db)
+	read := func(c *gin.Context) { c.Status(http.StatusNoContent) }
+	allowed := []struct{ method, path string }{
+		{http.MethodPut, "/api/v1/merchant/info"},
+		{http.MethodPost, "/api/v1/merchant/stores"},
+		{http.MethodPost, "/api/merchant/products"},
+		{http.MethodPut, "/api/v1/merchant/store-tables/:storeId"},
+		{http.MethodPost, "/api/v1/merchant/store-tables/:storeId/:tableNo/actions"},
+		{http.MethodPut, "/api/v1/merchant/orders/:id/confirm-payment"},
+		{http.MethodPost, "/api/v1/merchant/orders/:id/refund/manual-record"},
+		{http.MethodGet, "/api/v1/merchant/basic-diagnostics"},
+		{http.MethodGet, "/api/merchant/turnover"},
+		{http.MethodPut, "/api/v1/merchant/payment-config"},
+	}
+	blocked := []struct{ method, path string }{
+		{http.MethodGet, "/api/v1/merchant/customers"},
+		{http.MethodPost, "/api/v1/merchant/promotions"},
+		{http.MethodGet, "/api/v1/merchant/ops-dashboard/daily"},
+		{http.MethodPost, "/api/v1/merchant/ai/marketing-copy"},
+		{http.MethodGet, "/api/v1/merchant/share/config"},
+		{http.MethodPut, "/api/v1/merchant/group-buy-links"},
+		{http.MethodGet, "/api/v1/merchant/finance/summary"},
+		{http.MethodGet, "/api/v1/merchant/settlements"},
+		{http.MethodGet, "/api/merchant/coupons"},
+	}
+	for _, route := range append(append([]struct{ method, path string }{}, allowed...), blocked...) {
+		engine.Handle(route.method, route.path, guard, read)
+	}
+	request := func(method, path string) int {
+		requestPath := strings.NewReplacer(":storeId", "1", ":tableNo", "1", ":id", "1").Replace(path)
+		req := httptest.NewRequest(method, requestPath, nil)
+		req.Header.Set("X-Test-Merchant-ID", strconv.FormatUint(uint64(free.ID), 10))
+		response := httptest.NewRecorder()
+		engine.ServeHTTP(response, req)
+		return response.Code
+	}
+	for _, route := range allowed {
+		if got := request(route.method, route.path); got != http.StatusNoContent {
+			t.Errorf("basic-free %s %s status=%d, want %d", route.method, route.path, got, http.StatusNoContent)
+		}
+	}
+	for _, route := range blocked {
+		if got := request(route.method, route.path); got != http.StatusForbidden {
+			t.Errorf("basic-free growth %s %s status=%d, want %d", route.method, route.path, got, http.StatusForbidden)
+		}
 	}
 }

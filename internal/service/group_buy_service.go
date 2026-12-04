@@ -31,6 +31,9 @@ func NewMerchantGroupBuyService(db *gorm.DB) *MerchantGroupBuyService {
 }
 
 func (s *MerchantGroupBuyService) List(merchantID, storeID uint) ([]model.MerchantGroupBuyLink, error) {
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return nil, err
+	}
 	if _, err := s.ownedStore(merchantID, storeID); err != nil {
 		return nil, err
 	}
@@ -41,6 +44,9 @@ func (s *MerchantGroupBuyService) List(merchantID, storeID uint) ([]model.Mercha
 }
 
 func (s *MerchantGroupBuyService) Save(merchantID, storeID uint, channel, destination string, enabled bool) (*model.MerchantGroupBuyLink, error) {
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return nil, err
+	}
 	if _, err := s.ownedStore(merchantID, storeID); err != nil {
 		return nil, err
 	}
@@ -169,7 +175,7 @@ func (s *MerchantGroupBuyService) ResolveAndTrack(code string) (string, error) {
 	var activeStoreCount int64
 	if err := s.db.Table("stores").
 		Joins("JOIN merchants ON merchants.id = stores.merchant_id").
-		Where("stores.id = ? AND stores.merchant_id = ? AND stores.status = ? AND merchants.status = ? AND COALESCE(merchants.subscription_status, '') <> ?", link.StoreID, link.MerchantID, "active", "active", "paused").
+		Where("stores.id = ? AND stores.merchant_id = ? AND stores.status = ? AND merchants.status = ? AND COALESCE(merchants.subscription_status, '') NOT IN ?", link.StoreID, link.MerchantID, "active", "active", []string{"paused", model.MerchantSubscriptionStatusFree}).
 		Count(&activeStoreCount).Error; err != nil {
 		return "", err
 	}
@@ -184,8 +190,8 @@ func (s *MerchantGroupBuyService) ResolveAndTrack(code string) (string, error) {
 		Where(`id = ? AND enabled = ? AND review_status = ? AND admin_suspended = ?
 			AND EXISTS (SELECT 1 FROM stores JOIN merchants ON merchants.id = stores.merchant_id
 				WHERE stores.id = ? AND stores.merchant_id = ? AND stores.status = ? AND merchants.status = ?
-				AND COALESCE(merchants.subscription_status, '') <> ?)`,
-			link.ID, true, "approved", false, link.StoreID, link.MerchantID, "active", "active", "paused").
+				AND COALESCE(merchants.subscription_status, '') NOT IN ?)`,
+			link.ID, true, "approved", false, link.StoreID, link.MerchantID, "active", "active", []string{"paused", model.MerchantSubscriptionStatusFree}).
 		Updates(map[string]interface{}{
 			"click_count":     gorm.Expr("click_count + ?", 1),
 			"last_clicked_at": time.Now(),

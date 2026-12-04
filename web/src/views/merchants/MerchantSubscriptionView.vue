@@ -3,14 +3,14 @@
       <section class="subscription-hero">
         <div>
           <div class="eyebrow">SAAS SUBSCRIPTION</div>
-          <h1>{{ isActive ? '订阅续费与升级' : '开通商家工作台' }}</h1>
-          <p>用一套轻量工具跑通扫码点单、订单处理、财务对账和优惠活动，先把日常经营闭环搭起来。AI 经营模块尚未接入，当前不可用。</p>
+          <h1>{{ isActive ? '订阅续费与升级' : isBasicFree ? '基础免费版已开通，可升级增长版' : '开通商家工作台' }}</h1>
+          <p>基础免费版可直接使用 1 家门店、商品、桌台、扫码订单和近30天基础数据；顾客名单、优惠活动、AI/经营看板、裂变、团购与深度财务属于增长版。价格仍待真实商家验证。</p>
         </div>
         <div class="hero-actions">
-          <el-tag size="large" :type="isActive ? 'success' : isPaused ? 'warning' : 'danger'">
-            {{ isActive ? '订阅有效' : isPaused ? '订阅已暂停' : '订阅未开通或已过期' }}
+          <el-tag size="large" :type="isActive || isBasicFree ? 'success' : isPaused ? 'warning' : 'danger'">
+            {{ isActive ? '增长版有效' : isBasicFree ? '基础免费版' : isPaused ? '订阅已暂停' : '订阅未开通或已过期' }}
         </el-tag>
-        <el-button v-if="isActive" type="success" @click="enterWorkspace">进入工作台</el-button>
+        <el-button v-if="isActive || isBasicFree" type="success" @click="enterWorkspace">进入工作台</el-button>
       </div>
     </section>
 
@@ -28,8 +28,8 @@
       type="warning"
       show-icon
       :closable="false"
-      title="入驻审核中"
-      description="账号正在审核中，通过后可开通订阅并营业；审核通过前无法生成订阅付款单或兑换卡密。"
+      title="历史待处理账号"
+      description="该历史账号有待平台处置的记录；处置完成前无法生成订阅付款单或兑换卡密。新注册商家默认直接开通基础免费版。"
     />
 
     <el-alert v-if="notice" :title="notice" type="warning" show-icon :closable="false" />
@@ -90,7 +90,7 @@
         </div>
         <div class="price">¥{{ formatMoney(plan.price_cents) }}</div>
         <p class="plan-desc">{{ planPitch(plan) }}</p>
-        <p class="plan-scope">当前付费版本均可使用已上线的商家工作台功能；套餐展示按价格和服务周期区分。AI 经营模块尚未接入，当前不可用。</p>
+        <p class="plan-scope">增长版开放顾客名单/沉睡唤醒、优惠活动、AI/经营看板、裂变、团购、深度财务与多门店；真实短信、真实支付接口与微信手机号授权尚未接入。</p>
         <ul class="feature-list">
           <li v-for="feature in planFeatures(plan)" :key="feature">{{ feature }}</li>
         </ul>
@@ -152,6 +152,7 @@ import {
   redeemMerchantSubscriptionCard
 } from '../../api/modules'
 import {
+  isMerchantBasicFree,
   isMerchantSubscriptionActive,
   merchantSubscriptionDisplayState,
   merchantSubscriptionExpiry
@@ -180,6 +181,7 @@ sessionStorage.removeItem('merchant_subscription_message')
 
 const merchantExpiry = computed(() => merchantSubscriptionExpiry(merchant.value))
 const isActive = computed(() => isMerchantSubscriptionActive(merchant.value))
+const isBasicFree = computed(() => isMerchantBasicFree(merchant.value))
 const isPaused = computed(() => merchant.value.subscription_status === 'paused')
 const isPendingOnboarding = computed(() => merchant.value.status === 'pending')
 const pauseNotice = computed(() => merchant.value.subscription_pause_reason
@@ -188,6 +190,7 @@ const pauseNotice = computed(() => merchant.value.subscription_pause_reason
 const currentPlanName = computed(() => {
   const found = plans.value.find((item) => item.id === merchant.value.subscription_plan_id)
   if (found) return displayPlanName(found)
+  if (isBasicFree.value) return '基础免费版'
   return merchant.value.subscription_plan ? displayPlanName({ name: merchant.value.subscription_plan }) : '未开通'
 })
 const remainingDays = computed(() => {
@@ -196,6 +199,7 @@ const remainingDays = computed(() => {
     return Math.ceil(diff / 86400000)
   })
 const remainingDaysText = computed(() => {
+  if (isBasicFree.value) return '无到期日'
   if (remainingDays.value === null) return '未开通'
   if (merchantExpiry.value && new Date(merchantExpiry.value).getTime() <= Date.now()) return '已过期'
   if (remainingDays.value === 0) return '今天到期'
@@ -204,7 +208,7 @@ const remainingDaysText = computed(() => {
 const subscriptionState = computed(() => merchantSubscriptionDisplayState(merchant.value))
 const paymentStatusText = computed(() => currentOrderNo.value ? '待平台确认到账' : '等待生成付款单')
 const payFlowSteps = [
-  { label: '01', title: '选择服务版本', text: '当前付费版本均可使用已上线的商家工作台功能。' },
+  { label: '01', title: '选择增长版', text: '基础免费版已可营业；升级后开放顾客、活动、经营分析等增长功能。' },
   { label: '02', title: '扫码付款', text: '使用平台支付宝或微信收款码付款，系统保留订阅付款单。' },
   { label: '03', title: '平台确认', text: '平台确认到账后，订阅订单自动变为已支付并开通或续期。' },
   { label: '04', title: '进入工作台', text: '商家可继续使用扫码下单、订单管理、财务对账和经营工具。' }
@@ -332,14 +336,14 @@ const markManualPaid = async () => {
 }
 
 const formatMoney = (value) => (Number(value || 0) / 100).toFixed(2)
-const formatDateTime = (value) => value ? String(value).replace('T', ' ').slice(0, 19) : '未开通'
-const statusLabel = (status) => ({ active: '正常', pending: '待审核', suspended: '已禁用' }[status] || status || '-')
+const formatDateTime = (value) => value ? String(value).replace('T', ' ').slice(0, 19) : (isBasicFree.value ? '无到期日' : '未开通')
+const statusLabel = (status) => ({ active: '正常', pending: '历史待处理', suspended: '已禁用' }[status] || status || '-')
 const planBadge = (plan) => Number(plan.duration_days || 0) > 0 ? `${plan.duration_days} 天` : '人工服务'
 const planPitch = (plan) => Number(plan.duration_days || 0) >= 365
   ? '适合稳定经营门店，按年开通当前已上线的商家工作台服务，减少续费打扰。'
   : '适合先按月试用当前已上线的扫码点单、订单管理和经营对账功能。'
 const planFeatures = (plan) => {
-  const base = ['扫码点单', '订单管理', '财务对账', '商品管理', '优惠活动']
+  const base = ['顾客名单与沉睡唤醒', '优惠活动与效果', '经营看板与深度财务', '裂变/团购运营', '多门店']
   if (Number(plan.duration_days || 0) >= 365) return [...base, '年度续费更省心']
   return [...base, '按月灵活续费']
 }

@@ -3,15 +3,15 @@
     <div class="page-card auth-panel">
       <div class="eyebrow">商家登录</div>
       <h1>进入商家工作台</h1>
-      <p>商家账号可在这里登录、订阅付费、管理门店商品、订单和 AI 经营分析。</p>
+      <p>注册后基础免费版可立即使用；登录后可管理门店、商品、订单，增长功能可按需升级。</p>
 
       <el-form :model="loginForm">
         <el-segmented v-model="loginMode" :options="loginModeOptions" class="mode-switch" />
         <el-form-item>
-          <el-input v-model="loginForm.phone" maxlength="11" placeholder="联系人手机号" />
+          <el-input v-model="loginForm.phone" name="merchant_phone" autocomplete="tel" inputmode="numeric" maxlength="11" placeholder="联系人手机号" @input="loginForm.phone = sanitizeMerchantPhone(loginForm.phone)" />
         </el-form-item>
         <el-form-item v-if="loginMode === 'password'">
-          <el-input v-model="loginForm.password" type="password" show-password placeholder="登录密码" />
+          <el-input v-model="loginForm.password" name="merchant_password" autocomplete="current-password" type="password" show-password placeholder="登录密码" />
         </el-form-item>
         <template v-else>
           <el-form-item>
@@ -26,7 +26,7 @@
         </template>
         <el-button type="primary" class="full-button" :loading="loginSubmitting" @click="submitLogin">登录商家后台</el-button>
         <div class="auth-links">
-          <el-button text @click="router.push('/merchant/register')">还没有账号？申请入驻</el-button>
+          <el-button text @click="router.push('/merchant/register')">还没有账号？免费开通</el-button>
           <el-button text @click="forgotVisible = true">忘记密码</el-button>
         </div>
       </el-form>
@@ -35,7 +35,7 @@
     <el-dialog v-model="forgotVisible" title="找回商家密码" width="460px">
       <el-form :model="resetForm" label-position="top">
         <el-form-item label="联系人手机号">
-          <el-input v-model="resetForm.phone" maxlength="11" placeholder="请输入注册手机号" />
+          <el-input v-model="resetForm.phone" name="merchant_reset_phone" autocomplete="tel" inputmode="numeric" maxlength="11" placeholder="请输入注册手机号" @input="resetForm.phone = sanitizeMerchantPhone(resetForm.phone)" />
         </el-form-item>
         <el-form-item label="短信验证码">
           <div class="code-row">
@@ -46,10 +46,10 @@
           </div>
         </el-form-item>
         <el-form-item label="新密码">
-          <el-input v-model="resetForm.new_password" type="password" show-password placeholder="至少 6 位" />
+          <el-input v-model="resetForm.new_password" autocomplete="new-password" type="password" show-password placeholder="至少 6 位" />
         </el-form-item>
         <el-form-item label="确认新密码">
-          <el-input v-model="resetForm.confirm_password" type="password" show-password placeholder="再次输入新密码" />
+          <el-input v-model="resetForm.confirm_password" autocomplete="new-password" type="password" show-password placeholder="再次输入新密码" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -71,6 +71,7 @@ import {
   sendMerchantPasswordResetCode
 } from '../../api/modules'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
+import { isValidMerchantPhone, sanitizeMerchantPhone } from '../../utils/phone'
 
 // 与后端 merchant 登录“手机号未注册”文案保持一致，用于引导去注册。
 const UNREGISTERED_MESSAGE = '该手机号未注册，请先注册'
@@ -109,7 +110,7 @@ const resetForm = reactive({
 
 const guideToRegister = async () => {
   try {
-    await ElMessageBox.confirm('该手机号尚未注册商家账号，是否前往申请入驻？', '手机号未注册', {
+    await ElMessageBox.confirm('该手机号尚未注册商家账号，是否前往免费开通？', '手机号未注册', {
       confirmButtonText: '去注册',
       cancelButtonText: '取消'
     })
@@ -121,6 +122,11 @@ const guideToRegister = async () => {
 
 const submitLogin = async () => {
   if (loginSubmitting.value) return
+  loginForm.phone = sanitizeMerchantPhone(loginForm.phone)
+  if (!isValidMerchantPhone(loginForm.phone)) {
+    ElMessage.warning('请输入 11 位有效手机号')
+    return
+  }
   loginSubmitting.value = true
   try {
     const payload =
@@ -157,6 +163,11 @@ const startCountdown = (key, target) => {
 
 const sendLoginCode = async () => {
   if (sendingLoginCode.value || loginCountdown.value > 0) return
+  loginForm.phone = sanitizeMerchantPhone(loginForm.phone)
+  if (!isValidMerchantPhone(loginForm.phone)) {
+    ElMessage.warning('请输入 11 位有效手机号')
+    return
+  }
   sendingLoginCode.value = true
   try {
     await sendMerchantLoginCode({ phone: loginForm.phone })
@@ -176,6 +187,11 @@ const sendLoginCode = async () => {
 
 const sendResetCode = async () => {
   if (sendingResetCode.value || countdown.value > 0) return
+  resetForm.phone = sanitizeMerchantPhone(resetForm.phone)
+  if (!isValidMerchantPhone(resetForm.phone)) {
+    ElMessage.warning('请输入 11 位有效手机号')
+    return
+  }
   sendingResetCode.value = true
   try {
     await sendMerchantPasswordResetCode({ phone: resetForm.phone })
@@ -190,6 +206,11 @@ const sendResetCode = async () => {
 
 const submitResetPassword = async () => {
   if (resetSubmitting.value) return
+  resetForm.phone = sanitizeMerchantPhone(resetForm.phone)
+  if (!isValidMerchantPhone(resetForm.phone)) {
+    ElMessage.warning('请输入 11 位有效手机号')
+    return
+  }
   resetSubmitting.value = true
   try {
     await resetMerchantPassword(resetForm)

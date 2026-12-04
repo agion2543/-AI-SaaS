@@ -87,6 +87,7 @@ test('polling is restrained and only active or expired merchants poll', () => {
   assert.equal(merchantOrderAlertPollDelay(true), MERCHANT_ORDER_ALERT_HIDDEN_POLL_MS)
   assert.equal(shouldPollMerchantOrderAlerts({ hasToken: true, accessState: 'active' }), true)
   assert.equal(shouldPollMerchantOrderAlerts({ hasToken: true, accessState: 'expired' }), true)
+  assert.equal(shouldPollMerchantOrderAlerts({ hasToken: true, accessState: 'free' }), true)
   assert.equal(shouldPollMerchantOrderAlerts({ hasToken: true, accessState: 'paused' }), false)
   assert.equal(shouldPollMerchantOrderAlerts({ hasToken: true, accessState: 'active', pendingOnboarding: true }), false)
   assert.equal(shouldPollMerchantOrderAlerts({ hasToken: false, accessState: 'active' }), false)

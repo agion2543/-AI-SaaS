@@ -51,6 +51,7 @@ func TestSubscriptionGateBlocksNewCustomerOrders(t *testing.T) {
 		allowed            bool
 	}{
 		{name: "trial-like active subscription with future expiry", merchantStatus: "active", subscriptionStatus: "active", expireAt: &future, allowed: true},
+		{name: "basic free merchant", merchantStatus: "active", subscriptionStatus: model.MerchantSubscriptionStatusFree, allowed: true},
 		{name: "expired subscription", merchantStatus: "active", subscriptionStatus: "active", expireAt: &past},
 		{name: "paused subscription with future expiry", merchantStatus: "active", subscriptionStatus: "paused", expireAt: &future},
 		{name: "inactive subscription with future expiry", merchantStatus: "active", subscriptionStatus: "inactive", expireAt: &future},
@@ -88,7 +89,7 @@ func TestSubscriptionGateBlocksTableCheckoutForExpiredMerchant(t *testing.T) {
 	// active and open, so only the subscription gate can refuse checkout.
 	past := time.Now().Add(-time.Hour)
 	if err := fixture.db.Model(&model.Merchant{}).Where("id = ?", fixture.merchant.ID).Updates(map[string]interface{}{
-		"subscription_status":  "active",
+		"subscription_status":    "active",
 		"subscription_expire_at": past,
 	}).Error; err != nil {
 		t.Fatalf("expire synthetic fixture subscription: %v", err)
@@ -121,6 +122,13 @@ func TestSubscriptionGateBlocksNewLeadsForExpiredMerchant(t *testing.T) {
 		CustomerName: "合成顾客", CustomerPhone: "13800138000", Message: "想了解",
 	}); err != nil {
 		t.Fatalf("subscribed merchant should accept leads: %v", err)
+	}
+
+	freeStore, _ := createGateTestStore(t, db, "active", model.MerchantSubscriptionStatusFree, nil)
+	if _, err := merchantService.CreateCustomerLead(freeStore.ID, dto.CreateCustomerLeadRequest{
+		CustomerName: "合成顾客", CustomerPhone: "13800138002", Message: "想了解",
+	}); err == nil {
+		t.Fatal("basic-free merchant must not accept growth-plan leads")
 	}
 
 	expiredStore, _ := createGateTestStore(t, db, "active", "active", &past)

@@ -25,6 +25,18 @@ type Merchant struct {
 	ReviewedAt   *time.Time `json:"reviewed_at"`
 }
 
+const (
+	MerchantSubscriptionStatusFree = "free"
+	MerchantBasicFreePlanName      = "基础免费版"
+)
+
+// IsBasicFree reports the self-service basic entitlement. It is deliberately
+// separate from a paid subscription: there is no expiry and it never unlocks
+// growth features by itself.
+func (m Merchant) IsBasicFree() bool {
+	return m.Status == "active" && m.SubscriptionStatus == MerchantSubscriptionStatusFree
+}
+
 func (m Merchant) HasActiveSubscriptionAt(now time.Time) bool {
 	if m.SubscriptionStatus != "active" {
 		return false

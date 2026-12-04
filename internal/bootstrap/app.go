@@ -44,6 +44,9 @@ func NewApplication() (*Application, error) {
 			return nil, err
 		}
 	}
+	if err := activateHistoricalCleanPendingMerchants(db); err != nil {
+		return nil, err
+	}
 	if err := seedConfiguredInitialData(db, cfg); err != nil {
 		return nil, err
 	}
@@ -185,9 +188,9 @@ func seedInitialData(db *gorm.DB, cfg *config.Config) error {
 	// Explicit-development only (H2): a deployment that forgets
 	// APP_ENV=production must not seed demo data. DevPasswordResetEnabled
 	// is true only when APP_ENV was explicitly set to development.
-	// Pending merchants are NOT auto-activated here (P3-1): onboarding
-	// review is the only path from pending to active, so a development
-	// seed must create its demo merchants explicitly active instead.
+	// Historical clean pending merchants are activated as basic-free by
+	// activateHistoricalCleanPendingMerchants before seeding. Rejected
+	// pending records remain pending for risk handling.
 	if cfg.DevPasswordResetEnabled {
 		if err := seedDemoGroupBuyLinks(db); err != nil {
 			return err
@@ -241,4 +244,56 @@ func seedAdminUser(db *gorm.DB, cfg *config.Config, roleID uint) error {
 		RoleID:       roleID,
 	}
 	return db.Create(&admin).Error
+}
+
+// activateHistoricalCleanPendingMerchants is the compatibility path for
+// merchants registered before self-service basic-free activation existed.
+// Only a clean pending record (never reviewed and no rejection reason) is
+// converted. Rejected pending, suspended and paused merchants are untouched.
+// A merchant that somehow already has an unexpired paid subscription keeps
+// that paid state; everyone else becomes basic-free with no expiry.
+func activateHistoricalCleanPendingMerchants(db *gorm.DB) error {
+	if db == nil || !db.Migrator().HasTable(&model.Merchant{}) || !db.Migrator().HasTable(&model.AuditLog{}) {
+		return nil
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		var merchants []model.Merchant
+		if err := tx.Where("status = ? AND reviewed_at IS NULL AND COALESCE(review_reason, '') = ''", "pending").
+			Order("id ASC").Find(&merchants).Error; err != nil {
+			return err
+		}
+		now := time.Now()
+		for _, merchant := range merchants {
+			updates := map[string]interface{}{"status": "active"}
+			if !merchant.HasActiveSubscriptionAt(now) {
+				updates["subscription_status"] = model.MerchantSubscriptionStatusFree
+				updates["subscription_plan"] = model.MerchantBasicFreePlanName
+				updates["subscription_plan_id"] = nil
+				updates["subscription_expire_at"] = nil
+				updates["subscription_expired_at"] = nil
+			}
+			result := tx.Model(&model.Merchant{}).
+				Where("id = ? AND status = ? AND reviewed_at IS NULL AND COALESCE(review_reason, '') = ''", merchant.ID, "pending").
+				Updates(updates)
+			if result.Error != nil {
+				return result.Error
+			}
+			if result.RowsAffected == 0 {
+				continue
+			}
+			merchantID := merchant.ID
+			if err := service.AppendAuditTx(tx, service.AuditEvent{
+				Actor: service.AuditActor{Type: "system"},
+				Input: service.AuditRecordInput{
+					Action:     "merchant_historical_pending_free_activated",
+					TargetType: "merchant",
+					TargetID:   merchant.ID,
+					MerchantID: &merchantID,
+				},
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

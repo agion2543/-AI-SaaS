@@ -4,6 +4,7 @@ import { useUserAuthStore } from '../stores/userAuth'
 import { useMerchantAuthStore } from '../stores/merchantAuth'
 import { fetchMerchantInfo, fetchAdminSession } from '../api/modules'
 import { merchantSubscriptionAccessState, isMerchantRouteAllowedBySubscription } from '../utils/merchantSubscriptionState'
+import { pcMobileFallbackUrl } from '../utils/mobileEntry'
 const AdminLayout = () => import('../layout/AdminLayout.vue')
 const MerchantLayout = () => import('../layout/MerchantLayout.vue')
 const UserLayout = () => import('../layout/UserLayout.vue')
@@ -133,7 +134,7 @@ const routes = [
         path: '',
         component: MerchantLayout,
         children: [
-          { path: 'dashboard', component: MerchantDashboardView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
+          { path: 'dashboard', component: MerchantDashboardView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true } },
           { path: 'promotions', component: MerchantPromotionsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
           { path: 'promotion-calculator', component: MerchantPromotionCalculatorView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
           { path: 'group-buy', component: MerchantGroupBuyView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
@@ -147,20 +148,21 @@ const routes = [
           { path: 'share/settings', component: ShareSettingsView, meta: { requiresMerchantAuth: true, title: '裂变效果 · 设置' } },
           { path: 'share/review', component: ShareReviewView, meta: { requiresMerchantAuth: true, title: '裂变效果 · 复盘' } },
           { path: 'subscription', component: MerchantSubscriptionView, meta: { requiresMerchantAuth: true, allowExpiredSubscription: true } },
-          { path: 'profile', component: MerchantProfileView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
-          { path: 'stores', component: MerchantStoresView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
-          { path: 'quick-onboarding', component: MerchantQuickOnboardingView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, title: '快速开通' } },
-          { path: 'table-board', component: MerchantTableBoardView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, title: '桌台看板' } },
-          { path: 'orders', component: MerchantOrdersView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
-          { path: 'orders/:id', component: MerchantOrderDetailView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, title: '订单详情 / 订单小票' } },
+          { path: 'profile', component: MerchantProfileView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true } },
+          { path: 'stores', component: MerchantStoresView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true } },
+          { path: 'quick-onboarding', component: MerchantQuickOnboardingView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true, title: '快速开通' } },
+          { path: 'table-board', component: MerchantTableBoardView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true, title: '桌台看板' } },
+          { path: 'orders', component: MerchantOrdersView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true } },
+          { path: 'orders/:id', component: MerchantOrderDetailView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true, title: '订单详情 / 订单小票' } },
           { path: 'finance', component: MerchantFinanceView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
           { path: 'coupons', component: MerchantCouponsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
-          { path: 'payment-settings', component: MerchantPaymentSettingsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
-          { path: 'stores/:storeId/products', component: MerchantStoreProductsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } }
+          { path: 'payment-settings', component: MerchantPaymentSettingsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true } },
+          { path: 'stores/:storeId/products', component: MerchantStoreProductsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true } }
         ]
       }
     ]
   },
+  { path: '/m/:pathMatch(.*)*', component: LoginView },
   { path: '/customer/store/:storeId', component: CustomerStoreView },
   { path: '/customer/order-success', component: CustomerOrderSuccessView },
   { path: '/customer/orders/:orderNo', component: CustomerOrderSuccessView },
@@ -186,6 +188,11 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
+  const mobileFallback = pcMobileFallbackUrl(to.fullPath)
+  if (mobileFallback) {
+    window.location.replace(mobileFallback)
+    return false
+  }
   const adminStore = useAuthStore()
   const userStore = useUserAuthStore()
   const merchantStore = useMerchantAuthStore()
@@ -205,9 +212,9 @@ router.beforeEach(async (to) => {
       const res = await fetchMerchantInfo()
       const merchant = res.data?.merchant || res.data || {}
       merchantStore.setMerchant(merchant)
-      // Pending onboarding: only profile, subscription and announcements
-      // are reachable; everything else goes to the profile page, where the
-      // review status and the rejection reason are shown.
+      // Historical rejected/pending accounts: only profile, subscription,
+      // announcements and tickets are reachable. New registrations are
+      // basic-free and do not enter this state.
       if (merchant.status === 'pending') {
         const pendingAllowed = ['/merchant/profile', '/merchant/subscription', '/merchant/announcements', '/merchant/tickets']
         if (pendingAllowed.includes(to.path)) return

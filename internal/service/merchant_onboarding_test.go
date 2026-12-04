@@ -51,14 +51,14 @@ func newMerchantOnboardingTestConfig() *config.Config {
 	}
 }
 
-func TestRegisterCreatesPendingMerchantWithSubmittedAudit(t *testing.T) {
+func TestRegisterCreatesBasicFreeMerchantWithSelfServiceAudit(t *testing.T) {
 	db := newMerchantOnboardingTestDB(t)
 	service := NewMerchantService(newMerchantOnboardingTestConfig(), db)
 	if err := service.SendRegisterCode(dto.SendSMSCodeRequest{Phone: "13800000001"}); err != nil {
 		t.Fatalf("send register code: %v", err)
 	}
 	merchant, user, token, err := service.Register(dto.MerchantRegisterRequest{
-		Name: "入驻审核测试商家", ContactPhone: "13800000001", SMSCode: "123456",
+		Name: "基础免费注册测试商家", ContactPhone: "13800000001", SMSCode: "123456",
 		Password: "test123456", ConfirmPassword: "test123456",
 	})
 	if err != nil {
@@ -67,18 +67,18 @@ func TestRegisterCreatesPendingMerchantWithSubmittedAudit(t *testing.T) {
 	if token == "" {
 		t.Fatal("register returned an empty token")
 	}
-	if merchant.Status != "pending" {
-		t.Fatalf("registered merchant status=%q, want pending", merchant.Status)
+	if merchant.Status != "active" || merchant.SubscriptionStatus != model.MerchantSubscriptionStatusFree || merchant.SubscriptionPlan != model.MerchantBasicFreePlanName || merchant.SubscriptionExpireAt != nil || merchant.SubscriptionExpiredAt != nil {
+		t.Fatalf("registered merchant=%+v, want active basic-free with no expiry", merchant)
 	}
 	if user.MerchantID == nil || *user.MerchantID != merchant.ID {
 		t.Fatalf("registered user merchant_id=%v, want %d", user.MerchantID, merchant.ID)
 	}
 	var audit model.AuditLog
-	if err := db.Where("action = ? AND merchant_id = ?", "merchant_onboarding_submitted", merchant.ID).First(&audit).Error; err != nil {
-		t.Fatalf("onboarding submitted audit row missing: %v", err)
+	if err := db.Where("action = ? AND merchant_id = ?", "merchant_self_service_free_activated", merchant.ID).First(&audit).Error; err != nil {
+		t.Fatalf("self-service free activation audit row missing: %v", err)
 	}
 	if audit.TargetType != "merchant" || audit.TargetID != merchant.ID {
-		t.Fatalf("submitted audit target=%s/%d, want merchant/%d", audit.TargetType, audit.TargetID, merchant.ID)
+		t.Fatalf("self-service audit target=%s/%d, want merchant/%d", audit.TargetType, audit.TargetID, merchant.ID)
 	}
 }
 
@@ -145,8 +145,8 @@ func TestReviewMerchantOnboardingApproveRejectResubmit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("approve: %v", err)
 	}
-	if approved.Status != "active" || approved.ReviewReason != "" || approved.ReviewedBy != 7 || approved.ReviewedAt == nil {
-		t.Fatalf("approved merchant=%+v, want active with reviewer 7 and review time set", approved)
+	if approved.Status != "active" || approved.SubscriptionStatus != model.MerchantSubscriptionStatusFree || approved.SubscriptionPlan != model.MerchantBasicFreePlanName || approved.ReviewReason != "" || approved.ReviewedBy != 7 || approved.ReviewedAt == nil {
+		t.Fatalf("approved merchant=%+v, want active basic-free with reviewer 7 and review time set", approved)
 	}
 	// An active merchant is no longer reviewable or resubmittable.
 	if _, err := review(true, "", "merchant_onboarding_approved"); err == nil {

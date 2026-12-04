@@ -3,8 +3,8 @@
     <!-- 背景装饰 -->
     <div class="register-bg">
       <div class="logo-area">
-        <h1 class="app-name">商家入驻</h1>
-        <p class="app-desc">开启您的数字化经营之旅</p>
+        <h1 class="app-name">免费开通商家版</h1>
+        <p class="app-desc">注册后基础功能立即使用，无需等待审核</p>
       </div>
     </div>
 
@@ -19,6 +19,9 @@
             placeholder="请输入11位手机号"
             maxlength="11"
             type="tel"
+            autocomplete="tel"
+            inputmode="numeric"
+            @update:model-value="form.phone = sanitizeMerchantPhone($event)"
             :rules="[
               { required: true, message: '请输入手机号' },
               { pattern: /^1[3-9]\d{9}$/, message: '手机号必须为11位数字' }
@@ -57,8 +60,12 @@
           />
           <van-field
             v-model="form.password"
-            type="password"
+            :type="showPassword ? 'text' : 'password'"
             name="password"
+            autocomplete="new-password"
+            class="password-field"
+            :right-icon="showPassword ? 'eye-o' : 'closed-eye'"
+            @click-right-icon="showPassword = !showPassword"
             label="密码"
             placeholder="请输入密码（至少6位）"
             :rules="[
@@ -68,8 +75,12 @@
           />
           <van-field
             v-model="form.confirmPassword"
-            type="password"
+            :type="showConfirmPassword ? 'text' : 'password'"
             name="confirmPassword"
+            autocomplete="new-password"
+            class="password-field"
+            :right-icon="showConfirmPassword ? 'eye-o' : 'closed-eye'"
+            @click-right-icon="showConfirmPassword = !showConfirmPassword"
             label="确认密码"
             placeholder="请再次输入密码"
             :rules="[
@@ -100,7 +111,7 @@
             native-type="submit"
             :loading="registerLoading"
           >
-            注册
+            免费开通，立即使用
           </van-button>
         </div>
 
@@ -140,6 +151,7 @@ import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast } from 'vant'
 import { merchantRegister, sendMerchantRegisterSMSCode } from '@/api/modules'
+import { isValidMerchantPhone, sanitizeMerchantPhone } from '@/utils/phone'
 
 const router = useRouter()
 
@@ -158,6 +170,8 @@ const sendingCode = ref(false)
 const codeCountdown = ref(0)
 const showAgreementPopup = ref(false)
 const showPrivacyPopup = ref(false)
+const showPassword = ref(false)
+const showConfirmPassword = ref(false)
 
 const codeText = computed(() => {
   if (codeCountdown.value > 0) {
@@ -167,8 +181,9 @@ const codeText = computed(() => {
 })
 
 async function sendCode() {
+  form.value.phone = sanitizeMerchantPhone(form.value.phone)
   const phone = form.value.phone
-  if (!phone || !/^1[3-9]\d{9}$/.test(phone)) {
+  if (!isValidMerchantPhone(phone)) {
     showToast('请先输入正确的11位手机号')
     return
   }
@@ -194,7 +209,8 @@ async function sendCode() {
 
 async function onSubmit() {
   // 前端二次校验
-  if (!/^1[3-9]\d{9}$/.test(form.value.phone)) {
+  form.value.phone = sanitizeMerchantPhone(form.value.phone)
+  if (!isValidMerchantPhone(form.value.phone)) {
     showToast('手机号必须为11位数字')
     return
   }
@@ -221,11 +237,12 @@ async function onSubmit() {
       confirm_password: form.value.confirmPassword
     })
 
-    showSuccessToast('注册成功！正在跳转...')
+    showSuccessToast('基础免费版已开通，正在进入工作台')
 
     // 注册成功后自动保存 token 并跳转
     localStorage.setItem('merchant_token', res.data.token)
     localStorage.setItem('merchant_profile', JSON.stringify(res.data.merchant))
+    localStorage.setItem('merchant_current', JSON.stringify(res.data.merchant))
 
     router.replace('/m/merchant/home')
   } catch (e) {

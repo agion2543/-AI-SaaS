@@ -21,6 +21,7 @@
 
 ## 产品与技术方向
 
+- [商家自助注册基础免费版（2026-12-04）](direction/free-basic-plan-2026-12-04.md)
 - [超管手机登录 + 按人设权限 + 真短信 方案](direction/admin-login-permissions-proposal-2026-12-02.md)
 - [抖音收银系统帖子评论分析：对商擎定位与可行性的启示](direction/douyin-cashier-comments-analysis-2026-12-03.md)
 - [AI-SaaS 优化方向 v2026-12-01](direction/optimization-direction-2026-12-01.md)

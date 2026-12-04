@@ -152,15 +152,15 @@ type AIUsageOverview struct {
 // last_follow_up_at）没有任何前端调用点读取；详情页走 GetMerchant
 // 返回裸 *model.Merchant，与本结构无关。
 type MerchantListRow struct {
-	ID                     uint       `json:"id"`
-	CreatedAt              time.Time  `json:"created_at"`
-	Name                   string     `json:"name"`
-	ContactPhone           string     `json:"contact_phone"`
-	Status                 string     `json:"status"`
-	SubscriptionPlan       string     `json:"subscription_plan"`
-	SubscriptionStatus     string     `json:"subscription_status"`
-	SubscriptionExpiredAt  *time.Time `json:"subscription_expired_at"`
-	SubscriptionExpireAt   *time.Time `json:"subscription_expire_at"`
+	ID                    uint       `json:"id"`
+	CreatedAt             time.Time  `json:"created_at"`
+	Name                  string     `json:"name"`
+	ContactPhone          string     `json:"contact_phone"`
+	Status                string     `json:"status"`
+	SubscriptionPlan      string     `json:"subscription_plan"`
+	SubscriptionStatus    string     `json:"subscription_status"`
+	SubscriptionExpiredAt *time.Time `json:"subscription_expired_at"`
+	SubscriptionExpireAt  *time.Time `json:"subscription_expire_at"`
 	// Onboarding review (v17): a rejected merchant stays status=pending
 	// with a non-empty ReviewReason and a non-NULL ReviewedAt; the review
 	// page marks such rows "已拒绝" (P3-2 fix B).
@@ -726,13 +726,13 @@ func (s *AdminService) ListMerchants(page, pageSize int, filter repository.Merch
 // MerchantStats 是商家列表页指标卡与风险快捷条的服务端统计：
 // 全部按全量商家算，不再由前端拿当前页拼凑。
 type MerchantStats struct {
-	Total                        int64 `json:"total"`
-	SubscribedCount              int64 `json:"subscribed_count"`
-	HighRiskCount                int64 `json:"high_risk_count"`
-	WatchCount                   int64 `json:"watch_count"`
-	OpenFollowUpCount            int64 `json:"open_follow_up_count"`
-	PaymentPendingCount          int64 `json:"payment_pending_count"`
-	PaymentMissingQRCount        int64 `json:"payment_missing_qr_count"`
+	Total                          int64 `json:"total"`
+	SubscribedCount                int64 `json:"subscribed_count"`
+	HighRiskCount                  int64 `json:"high_risk_count"`
+	WatchCount                     int64 `json:"watch_count"`
+	OpenFollowUpCount              int64 `json:"open_follow_up_count"`
+	PaymentPendingCount            int64 `json:"payment_pending_count"`
+	PaymentMissingQRCount          int64 `json:"payment_missing_qr_count"`
 	PendingSettlementMerchantCount int64 `json:"pending_settlement_merchant_count"`
 }
 
@@ -864,8 +864,8 @@ func (s *AdminService) UpdateMerchantStatus(id uint, status string, audit ...Aud
 	})
 }
 
-// ReviewMerchantOnboarding decides a pending merchant's onboarding (P3-1).
-// Approving activates the merchant and clears any earlier rejection;
+// ReviewMerchantOnboarding handles historical/risk pending merchants.
+// Approving activates basic-free access (unless already paid) and clears any earlier rejection;
 // rejecting keeps status=pending and records the reason, reviewer and time.
 // Only a pending merchant can be reviewed: the generic
 // UpdateMerchantStatus path is deliberately not reused here, so the audit
@@ -894,6 +894,13 @@ func (s *AdminService) ReviewMerchantOnboarding(id uint, approve bool, reason st
 		if approve {
 			merchant.Status = "active"
 			merchant.ReviewReason = ""
+			if !merchant.HasActiveSubscriptionAt(now) {
+				merchant.SubscriptionStatus = model.MerchantSubscriptionStatusFree
+				merchant.SubscriptionPlan = model.MerchantBasicFreePlanName
+				merchant.SubscriptionPlanID = nil
+				merchant.SubscriptionExpireAt = nil
+				merchant.SubscriptionExpiredAt = nil
+			}
 		} else {
 			merchant.ReviewReason = reason
 		}
@@ -1618,7 +1625,7 @@ func (s *AdminService) GenerateMerchantInsights(merchantID uint) (map[string]int
 			insights = append(insights, map[string]string{
 				"type":    "warning",
 				"title":   "订单取消率偏高",
-			"content": "近期取消订单占比较高，建议检查商品上下架状态、营业时间和接单响应速度，必要时先暂停接单避免继续损失体验。",
+				"content": "近期取消订单占比较高，建议检查商品上下架状态、营业时间和接单响应速度，必要时先暂停接单避免继续损失体验。",
 			})
 		}
 		if len(hotProducts) > 0 {

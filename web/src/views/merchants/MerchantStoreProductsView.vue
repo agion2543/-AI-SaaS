@@ -9,7 +9,7 @@
       <template #actions>
         <el-button plain @click="router.push('/merchant/stores')">返回门店管理</el-button>
         <el-button plain @click="openCustomerPreview">预览顾客端</el-button>
-        <el-button v-if="canWrite" plain @click="openProductAI">商品体检</el-button>
+        <el-button v-if="canWrite" plain @click="openProductAI">{{ isBasicFree ? '商品体检 · 增长版' : '商品体检' }}</el-button>
         <el-button v-if="canWrite" type="primary" @click="openCreate">新增商品</el-button>
       </template>
     </PageHero>
@@ -401,7 +401,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
-import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
+import { merchantCanWriteBusiness, merchantSubscriptionAccessState } from '../../utils/merchantSubscriptionState'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -419,6 +419,7 @@ const route = useRoute()
 const router = useRouter()
 const authStore = useMerchantAuthStore()
 const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
+const isBasicFree = computed(() => merchantSubscriptionAccessState(authStore.merchant || {}) === 'free')
 const storeId = Number(route.params.storeId)
 const defaultCategory = '默认分类'
 const products = ref([])
@@ -645,7 +646,7 @@ const resetQualityFilter = () => {
   filters.sort = 'sort_asc'
 }
 const openProductAI = () => {
-  router.push('/merchant/ops-dashboard?tab=product')
+  router.push(isBasicFree.value ? '/merchant/subscription' : '/merchant/ops-dashboard?tab=product')
 }
 const centsToYuan = (value) => (Number(value || 0) / 100).toFixed(2)
 const yuanToCents = (value) => Math.round(Number(value || 0) * 100)

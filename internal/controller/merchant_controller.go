@@ -170,6 +170,20 @@ func (ctl *MerchantController) QuickOnboarding(c *gin.Context) {
 	utils.Success(c, gin.H{"summary": summary})
 }
 
+func (ctl *MerchantController) BasicDiagnostics(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	data, err := ctl.merchant.MerchantBasicDiagnostics(merchantID)
+	if err != nil {
+		utils.Error(c, http.StatusInternalServerError, "基础诊断暂时无法读取")
+		return
+	}
+	utils.Success(c, data)
+}
+
 func (ctl *MerchantController) MaintenanceNotice(c *gin.Context) {
 	notice, err := ctl.admin.ActiveMaintenanceNotice()
 	if err != nil {

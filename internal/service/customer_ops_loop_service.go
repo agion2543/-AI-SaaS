@@ -115,6 +115,9 @@ func isWakeRecord(row model.AISuggestionExecution) bool {
 }
 
 func (s *MerchantService) CustomerOpsLoop(merchantID uint) (*CustomerOpsLoop, error) {
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return nil, err
+	}
 	if s == nil || s.db == nil {
 		return nil, errors.New("经营数据暂不可用")
 	}
@@ -247,6 +250,9 @@ func (s *MerchantService) CustomerOpsLoop(merchantID uint) (*CustomerOpsLoop, er
 // template wake-up draft. It never sends a message and never stores a
 // customer phone number; the existing suggestion-execution table is reused.
 func (s *MerchantService) RecordCustomerWakeConfirmation(merchantID uint, req dto.RecordCustomerWakeConfirmationRequest, actor AuditActor) (*model.AISuggestionExecution, error) {
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return nil, err
+	}
 	if s == nil || s.db == nil {
 		return nil, errors.New("经营数据暂不可用")
 	}

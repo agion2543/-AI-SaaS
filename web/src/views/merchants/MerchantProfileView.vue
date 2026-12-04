@@ -19,7 +19,7 @@
       />
       <div v-if="isRejected" class="resubmit-row">
         <el-button type="primary" :loading="resubmitting" @click="resubmit">重新提交审核</el-button>
-        <span class="muted">修改上方资料后，点重新提交可再次进入审核队列。</span>
+        <span class="muted">修改上方资料后，点重新提交可再次进入历史待处理队列。</span>
       </div>
 
       <div class="detail-row"><span>{{ text.name }}</span><strong>{{ merchant.name || '-' }}</strong></div>
@@ -36,7 +36,7 @@
           <el-input v-model="form.name" :placeholder="text.namePlaceholder" />
         </el-form-item>
         <el-form-item :label="text.phone">
-          <el-input v-model="form.contact_phone" maxlength="11" :placeholder="text.phonePlaceholder" />
+          <el-input v-model="form.contact_phone" autocomplete="tel" inputmode="numeric" maxlength="11" :placeholder="text.phonePlaceholder" @input="form.contact_phone = sanitizeMerchantPhone(form.contact_phone)" />
         </el-form-item>
         <el-form-item :label="text.email">
           <el-input v-model="form.contact_email" :placeholder="text.emailPlaceholder" />
@@ -71,10 +71,11 @@ import { changeMerchantPassword, fetchMerchantInfo, resubmitMerchantOnboarding, 
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
 import { isMerchantOnboardingRejected } from '../../utils/merchantOnboarding'
+import { isValidMerchantPhone, sanitizeMerchantPhone } from '../../utils/phone'
 
 const text = {
   title: '\u6211\u7684\u5546\u5bb6',
-  pendingNotice: '\u60a8\u7684\u8d26\u53f7\u6b63\u5728\u5ba1\u6838\u4e2d\uff0c\u8bf7\u8010\u5fc3\u7b49\u5f85',
+  pendingNotice: '历史待处理账号需平台处置；新注册商家默认直接开通基础免费版',
   name: '\u5546\u5bb6\u540d\u79f0',
   phone: '\u8054\u7cfb\u7535\u8bdd',
   email: '\u8054\u7cfb\u90ae\u7bb1',
@@ -87,7 +88,7 @@ const text = {
   save: '\u4fdd\u5b58\u4fee\u6539',
   saved: '\u5546\u5bb6\u4fe1\u606f\u5df2\u66f4\u65b0',
   failed: '\u4fdd\u5b58\u5931\u8d25',
-  pending: '\u5f85\u5ba1\u6838',
+  pending: '历史待处理',
   active: '\u5df2\u542f\u7528',
   suspended: '\u5df2\u7981\u7528'
 }
@@ -131,6 +132,11 @@ const load = async () => {
 }
 
 const submit = async () => {
+  form.contact_phone = sanitizeMerchantPhone(form.contact_phone)
+  if (!isValidMerchantPhone(form.contact_phone)) {
+    ElMessage.warning('请输入 11 位有效手机号')
+    return
+  }
   try {
     const res = await updateMerchantInfo(form)
     syncForm(res.data.merchant)
@@ -158,7 +164,7 @@ const resubmit = async () => {
   if (resubmitting.value) return
   try {
     await ElMessageBox.confirm(
-      '重新提交后本次拒绝原因将被清空，商家重新进入审核队列。',
+      '重新提交后本次拒绝原因将被清空，商家重新进入历史待处理队列。',
       '重新提交审核？',
       { type: 'warning', confirmButtonText: '确认重新提交', cancelButtonText: '取消' }
     )

@@ -3,12 +3,12 @@
     <PageHero
       eyebrow="MERCHANT COCKPIT"
       :title="`欢迎，${merchantName}`"
-      :description="canWrite ? '一屏看清今日订单、实收、待办、热销商品和经营数据。目标不是堆报表，而是让商家马上知道今天先做什么。' : '订阅到期后仅可查看已开放的历史订单、顾客、优惠券和营业额等数据；经营处理和未开放功能需续费后恢复。'"
+      :description="isBasicFree ? '基础免费版已开通：先处理订单、维护 1 家门店与商品，近30天基础数据会持续积累；增长功能可按需升级。' : canWrite ? '一屏看清今日订单、实收、待办、热销商品和经营数据。目标不是堆报表，而是让商家马上知道今天先做什么。' : '订阅到期后仅可查看已开放的历史订单、顾客、优惠券和营业额等数据；经营处理和未开放功能需续费后恢复。'"
       compact
     >
       <template #actions>
         <el-button plain @click="router.push('/merchant/orders')">{{ canWrite ? '处理订单' : '查看订单' }}</el-button>
-        <el-button plain @click="router.push('/merchant/finance')">财务对账</el-button>
+        <el-button plain @click="router.push(isBasicFree ? '/merchant/subscription' : '/merchant/finance')">{{ isBasicFree ? '财务对账 · 增长版' : '财务对账' }}</el-button>
         <el-button type="primary" :loading="loading" @click="load">刷新看板</el-button>
       </template>
     </PageHero>
@@ -22,6 +22,24 @@
       </section>
     </el-skeleton>
 
+    <section v-if="isBasicFree" class="basic-diagnostic" aria-label="基础免费版经营诊断">
+      <div class="basic-diagnostic-head">
+        <div>
+          <span>BASIC FREE DIAGNOSTIC</span>
+          <strong>基础经营诊断</strong>
+          <p v-if="basicDiagnostics">以下均为系统记录的真实聚合数据；顾客仅显示累计人数，不展示名单。升级增长版后可查看顾客名单、沉睡分层与经营分析。</p>
+          <p v-else>诊断数据暂时无法读取，未用估算数字代替；基础订单处理不受影响。</p>
+        </div>
+        <el-button type="primary" @click="router.push('/merchant/subscription')">升级增长版</el-button>
+      </div>
+      <div v-if="basicDiagnostics" class="basic-diagnostic-grid">
+        <div><span>待核对收款</span><strong>{{ basicDiagnostics.pending_payment_confirmation_count }} 单</strong><small>顾客已标记付款，需核对到账</small></div>
+        <div><span>近30天有效订单</span><strong>{{ basicDiagnostics.recent_30d_order_count }} 单</strong><small>{{ basicDiagnostics.range?.start }} 至 {{ basicDiagnostics.range?.end }}</small></div>
+        <div><span>近30天销售额</span><strong>{{ formatMoney(basicDiagnostics.recent_30d_sales_amount) }}</strong><small>已确认收款且金额大于 0，未扣退款</small></div>
+        <div><span>已积累顾客</span><strong>{{ basicDiagnostics.accumulated_customer_count }} 人</strong><small>按本店订单手机号去重，不展示名单</small></div>
+      </div>
+    </section>
+
     <section class="dashboard-cashier">
       <div class="dashboard-cashier-head">
         <div>
@@ -29,7 +47,7 @@
           <strong>今日收银口径</strong>
           <p>订单数和金额仅基于接口返回的最新 100 笔扫码订单；超过 100 笔时可能漏计，不代表全量日合计。未付款不进收入，已标记付款先核对，确认收款后才算实收。</p>
         </div>
-        <el-button plain type="primary" @click="router.push('/merchant/finance')">看财务对账</el-button>
+        <el-button plain type="primary" @click="router.push(isBasicFree ? '/merchant/subscription' : '/merchant/finance')">{{ isBasicFree ? '深度财务 · 增长版' : '看财务对账' }}</el-button>
       </div>
       <div class="cashier-flow">
         <div v-for="item in cashierFlow" :key="item.key" :class="['cashier-step', item.tone]" @click="item.go">
@@ -105,9 +123,9 @@
       description="把今日订单、实收、退款、客单价和下一步动作汇总成商家每天能直接看的简报。"
     >
       <template #actions>
-        <el-button v-if="canWrite" text type="primary" @click="openDailyAI">去经营看板看每日总结</el-button>
+        <el-button v-if="canUseGrowth" text type="primary" @click="openDailyAI">去经营看板看每日总结</el-button>
         <el-button text type="primary" @click="copyDailyReport">复制日报</el-button>
-        <el-button v-if="canWrite" text type="primary" @click="exportDailyReport">导出 XLSX</el-button>
+        <el-button v-if="canUseGrowth" text type="primary" @click="exportDailyReport">导出 XLSX</el-button>
       </template>
       <div class="daily-report primary-report">
         <div v-for="item in primaryDailyItems" :key="item.label" class="daily-item">
@@ -141,15 +159,15 @@
         <strong>{{ paymentIssueCount }}</strong>
         <small>待支付/失败订单不计入实收</small>
       </button>
-      <button class="shortcut-card" type="button" @click="router.push('/merchant/promotions')">
-        <span>营销活动</span>
-        <strong>{{ recallCustomerCount }}</strong>
-        <small>{{ canWrite ? '适合生成召回券/复购券' : '查看已有优惠活动' }}</small>
+      <button class="shortcut-card" type="button" @click="router.push(isBasicFree ? '/merchant/subscription' : '/merchant/promotions')">
+        <span>营销活动<span v-if="isBasicFree"> · 增长版</span></span>
+        <strong>{{ isBasicFree ? '升级' : recallCustomerCount }}</strong>
+        <small>{{ isBasicFree ? '优惠活动与效果分析升级后开放' : canWrite ? '适合生成召回券/复购券' : '查看已有优惠活动' }}</small>
       </button>
-      <button class="shortcut-card" type="button" @click="router.push('/merchant/coupons')">
-        <span>{{ canWrite ? '券包核销' : '优惠券' }}</span>
-        <strong>{{ couponHint }}</strong>
-        <small>{{ canWrite ? '按手机号查券、核销、作废' : '按手机号查询已有优惠券' }}</small>
+      <button class="shortcut-card" type="button" @click="router.push(isBasicFree ? '/merchant/subscription' : '/merchant/coupons')">
+        <span>{{ canWrite ? '券包核销' : '优惠券' }}<span v-if="isBasicFree"> · 增长版</span></span>
+        <strong>{{ isBasicFree ? '升级' : couponHint }}</strong>
+        <small>{{ isBasicFree ? '裂变券与核销升级后开放' : canWrite ? '按手机号查券、核销、作废' : '按手机号查询已有优惠券' }}</small>
       </button>
       <button class="shortcut-card" type="button" @click="router.push('/merchant/payment-settings')">
         <span>{{ canWrite ? '收款配置' : '收款信息' }}</span>
@@ -183,7 +201,7 @@
 
     <el-collapse class="dashboard-more">
       <el-collapse-item title="更多经营详情：顾客资产、商品与最近订单 / 线索" name="more">
-        <section class="main-grid single">
+        <section v-if="!isBasicFree" class="main-grid single">
           <DataPanel
             eyebrow="CUSTOMER ASSET"
             title="顾客经营资产"
@@ -254,9 +272,9 @@
         </el-table>
       </DataPanel>
 
-      <DataPanel eyebrow="LEADS" title="最近线索" description="来自扫码、裂变海报和营销活动的潜在顾客。">
+      <DataPanel v-if="!isBasicFree" eyebrow="LEADS" title="最近线索" description="来自扫码、裂变海报和营销活动的潜在顾客。">
         <template #actions>
-          <el-button v-if="canWrite" text type="primary" @click="router.push('/merchant/ops-dashboard?tab=dormant')">去经营看板看沉睡顾客</el-button>
+          <el-button v-if="canUseGrowth" text type="primary" @click="router.push('/merchant/ops-dashboard?tab=dormant')">去经营看板看沉睡顾客</el-button>
         </template>
         <el-table :data="recentLeads" empty-text="暂无线索，顾客扫码或参与裂变后出现在这里">
           <el-table-column label="称呼" min-width="100">
@@ -282,6 +300,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
   fetchMerchantAIInsights,
+  fetchMerchantBasicDiagnostics,
   fetchMerchantInfo,
   fetchMerchantLeads,
   fetchMerchantOrders,
@@ -293,14 +312,17 @@ import DataPanel from '../../components/design/DataPanel.vue'
 import MetricCard from '../../components/design/MetricCard.vue'
 import PageHero from '../../components/design/PageHero.vue'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
-import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
+import { merchantCanWriteBusiness, merchantSubscriptionAccessState, merchantSubscriptionActions } from '../../utils/merchantSubscriptionState'
 import { successfulRefundsOnDate } from '../../utils/merchantDashboardMoney'
 import { exportRowsToXlsx } from '../../utils/xlsx'
 import { buildMerchantDailyExportRows } from '../../utils/merchantExportRows'
 
 const router = useRouter()
 const authStore = useMerchantAuthStore()
+const accessState = computed(() => merchantSubscriptionAccessState(authStore.merchant || {}))
 const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
+const isBasicFree = computed(() => merchantSubscriptionActions(accessState.value).isBasicFree)
+const canUseGrowth = computed(() => merchantSubscriptionActions(accessState.value).canUseGrowth)
 
 const loading = ref(false)
 const firstLoading = ref(true)
@@ -309,6 +331,7 @@ const recentLeads = ref([])
 const orders = ref([])
 const refunds = ref([])
 const paymentConfig = ref({})
+const basicDiagnostics = ref(null)
 const merchantInfo = ref({})
 const autoRefreshEnabled = ref(true)
 const lastRefreshAt = ref('')
@@ -375,7 +398,7 @@ const cashierFlow = computed(() => [
     value: formatMoney(todayReceivableAmount.value),
     hint: `${todayOrders.value.length} 笔今日订单账面金额`,
     tone: 'primary',
-    go: () => router.push('/merchant/finance')
+    go: () => router.push(isBasicFree.value ? '/merchant/subscription' : '/merchant/finance')
   },
   {
     key: 'pending',
@@ -399,7 +422,7 @@ const cashierFlow = computed(() => [
     value: formatMoney(todayPaidAmount.value),
     hint: `${paidTodayOrders.value.length} 笔今日确认到账`,
     tone: 'success',
-    go: () => router.push('/merchant/finance')
+    go: () => router.push(isBasicFree.value ? '/merchant/subscription' : '/merchant/finance')
   },
   {
     key: 'refund',
@@ -407,7 +430,7 @@ const cashierFlow = computed(() => [
     value: formatMoney(todayRefundAmount.value),
     hint: `${todayRefunds.value.length} 条退款记录`,
     tone: todayRefundAmount.value ? 'danger' : 'muted',
-    go: () => router.push('/merchant/finance')
+    go: () => router.push(isBasicFree.value ? '/merchant/subscription' : '/merchant/finance')
   },
   {
     key: 'net',
@@ -415,7 +438,7 @@ const cashierFlow = computed(() => [
     value: formatMoney(todayNetIncome.value),
     hint: '已确认实收 - 今日退款',
     tone: 'success',
-    go: () => router.push('/merchant/finance')
+    go: () => router.push(isBasicFree.value ? '/merchant/subscription' : '/merchant/finance')
   }
 ])
 const priorityNotice = computed(() => {
@@ -570,7 +593,7 @@ const todayBrief = computed(() => {
       title: `今日退款 ${formatMoney(todayRefundAmount.value)}，建议复盘原因`,
       content: `今日净实收 ${formatMoney(todayNetIncome.value)}，客单价 ${formatMoney(todayAvgOrderAmount.value)}。优先查看退款订单，找出商品描述、等待时间或沟通问题。`,
       button: '看财务',
-      go: () => router.push('/merchant/finance')
+      go: () => router.push(isBasicFree.value ? '/merchant/subscription' : '/merchant/finance')
     }
   }
   if (fulfillmentCount.value > 0) {
@@ -586,14 +609,14 @@ const todayBrief = computed(() => {
       title: `今日经营正常，净实收 ${formatMoney(todayNetIncome.value)}`,
       content: `今日 ${todayOrders.value.length} 笔订单，客单价 ${formatMoney(todayAvgOrderAmount.value)}。可以继续优化热销商品和裂变海报，提高复购。`,
       button: '看商品',
-      go: () => router.push('/merchant/products')
+      go: () => router.push('/merchant/stores')
     }
   }
   return {
-    title: '今天还没有扫码点单，先做曝光和活动',
-    content: '建议检查门店二维码、商品图片和优惠活动；AI 文案与短视频脚本生成暂未开放。',
-    button: '做营销',
-    go: () => router.push('/merchant/promotions')
+    title: '今天还没有扫码点单，先检查基础配置',
+    content: isBasicFree.value ? '先确认门店、商品、桌码和收款配置；优惠活动属于增长版。' : '建议检查门店二维码、商品图片和优惠活动；AI 文案与短视频脚本生成暂未开放。',
+    button: isBasicFree.value ? '快速开通' : '做营销',
+    go: () => router.push(isBasicFree.value ? '/merchant/quick-onboarding' : '/merchant/promotions')
   }
 })
 
@@ -661,7 +684,7 @@ const actionItems = computed(() => {
       title: `今日退款 ${formatMoney(todayRefundAmount.value)}`,
       content: '建议复盘退款原因，检查商品描述、履约速度或顾客沟通是否存在问题。',
       button: '看财务',
-      go: () => router.push('/merchant/finance')
+      go: () => router.push(isBasicFree.value ? '/merchant/subscription' : '/merchant/finance')
     })
   }
   if (recallCustomerCount.value > 0) {
@@ -690,8 +713,8 @@ const actionItems = computed(() => {
       tone: 'green',
       title: '当前经营状态平稳',
       content: '可以继续优化热销商品图片、上新套餐，并在活动管理中配置下一轮营销活动。',
-      button: '配置活动',
-      go: () => router.push('/merchant/promotions')
+      button: isBasicFree.value ? '快速开通' : '配置活动',
+      go: () => router.push(isBasicFree.value ? '/merchant/quick-onboarding' : '/merchant/promotions')
     }
   ]
 })
@@ -743,13 +766,14 @@ const updateRefreshSnapshot = (nextOrders, notify) => {
 const load = async ({ silent = false, notify = false } = {}) => {
   if (!silent) loading.value = true
   try {
-    const [infoRes, aiRes, leadsRes, ordersRes, refundsRes, paymentRes] = await Promise.all([
+    const [infoRes, aiRes, leadsRes, ordersRes, refundsRes, paymentRes, diagnosticsRes] = await Promise.all([
       fetchMerchantInfo(),
-      canWrite.value ? fetchMerchantAIInsights().catch(() => ({ data: {} })) : Promise.resolve({ data: {} }),
-      fetchMerchantLeads({ page: 1, page_size: 5 }),
+      canUseGrowth.value ? fetchMerchantAIInsights().catch(() => ({ data: {} })) : Promise.resolve({ data: {} }),
+      isBasicFree.value ? Promise.resolve({ data: { list: [] } }) : fetchMerchantLeads({ page: 1, page_size: 5 }),
       fetchMerchantOrders({ page: 1, page_size: 100 }),
       fetchMerchantRefunds(),
-      fetchMerchantPaymentConfig()
+      fetchMerchantPaymentConfig(),
+      isBasicFree.value ? fetchMerchantBasicDiagnostics().catch(() => null) : Promise.resolve(null)
     ])
 
     const merchant = infoRes.data?.merchant || infoRes.data || {}
@@ -765,6 +789,7 @@ const load = async ({ silent = false, notify = false } = {}) => {
     orders.value = nextOrders
     refunds.value = normalizeList(refundsRes.data)
     paymentConfig.value = paymentRes.data?.config || paymentRes.data || {}
+    basicDiagnostics.value = diagnosticsRes?.data || null
     updateRefreshSnapshot(nextOrders, notify)
   } finally {
     firstLoading.value = false
@@ -1445,4 +1470,5 @@ onUnmounted(() => {
     grid-template-columns: 1fr;
   }
 }
+.basic-diagnostic{margin:18px 0;padding:18px;border:1px solid #bfdbfe;border-radius:16px;background:#eff6ff}.basic-diagnostic-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.basic-diagnostic-head span{color:#2563eb;font-size:11px;font-weight:800;letter-spacing:.12em}.basic-diagnostic-head strong{display:block;margin:4px 0;font-size:20px}.basic-diagnostic-head p{margin:0;color:#475569;line-height:1.6}.basic-diagnostic-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}.basic-diagnostic-grid div{padding:14px;border-radius:12px;background:#fff}.basic-diagnostic-grid span{color:#64748b;font-size:12px}.basic-diagnostic-grid strong{display:block;margin:6px 0;font-size:22px}.basic-diagnostic-grid small{color:#64748b;line-height:1.5}@media(max-width:900px){.basic-diagnostic-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.basic-diagnostic-head{display:grid}}
 </style>

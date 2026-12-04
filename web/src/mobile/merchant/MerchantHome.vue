@@ -20,7 +20,7 @@
           </div>
         </div>
         <div class="header-actions">
-          <van-button size="small" plain type="primary" @click="router.push('/m/merchant/subscription')">订阅状态 / 续费</van-button>
+          <van-button size="small" plain type="primary" @click="router.push('/m/merchant/subscription')">{{ isBasicFree ? '升级增长版' : '订阅状态 / 续费' }}</van-button>
             <van-icon v-if="canWrite" name="setting-o" size="24" @click="$router.push('/m/merchant/settings')" />
         </div>
       </div>
@@ -36,13 +36,31 @@
       <van-cell-group v-if="canWrite" class="ai-entry">
         <van-cell
           title="商擎 AI 运营助手"
-          label="经营洞察、营销文案与活动策划 · AI 服务尚未接入"
+          label="经营洞察、营销文案与活动策划 · 增长版 · AI 服务尚未接入"
           icon="chat-o"
           is-link
-          value="了解"
+          value="增长版"
           @click="router.push('/m/merchant/ai')"
         />
       </van-cell-group>
+
+      <section v-if="isBasicFree" class="basic-diagnostic" aria-label="基础免费版经营诊断">
+        <div class="basic-diagnostic-head">
+          <div>
+            <strong>基础经营诊断</strong>
+            <p v-if="basicDiagnostics">系统记录的真实聚合数据；顾客仅显示累计人数，不展示名单。</p>
+            <p v-else>诊断数据暂时无法读取，未用估算数字代替。</p>
+          </div>
+          <van-button size="small" type="primary" @click="router.push('/m/merchant/subscription')">升级增长版</van-button>
+        </div>
+        <div v-if="basicDiagnostics" class="basic-diagnostic-grid">
+          <div><span>待核对收款</span><strong>{{ basicDiagnostics.pending_payment_confirmation_count }} 单</strong></div>
+          <div><span>近30天有效订单</span><strong>{{ basicDiagnostics.recent_30d_order_count }} 单</strong></div>
+          <div><span>近30天销售额</span><strong>{{ formatCents(basicDiagnostics.recent_30d_sales_amount) }}</strong></div>
+          <div><span>已积累顾客</span><strong>{{ basicDiagnostics.accumulated_customer_count }} 人</strong></div>
+        </div>
+        <p v-if="basicDiagnostics" class="basic-diagnostic-note">{{ basicDiagnostics.range?.start }} 至 {{ basicDiagnostics.range?.end }}；销售额为已确认收款且金额大于 0，未扣退款。顾客名单、沉睡唤醒和经营分析属于增长版。</p>
+      </section>
 
       <!-- 订单统计卡片 -->
       <section class="stats-section" aria-labelledby="order-stats-title">
@@ -88,12 +106,12 @@
           </van-grid-item>
         </van-grid>
         <button type="button" class="group-buy-link" @click="router.push('/m/merchant/group-buy')">
-          <span>团购链接与点击 · 仅统计外部跳转，不代表订单或收入</span>
+          <span>{{ isBasicFree ? '团购运营 · 增长版' : '团购链接与点击 · 仅统计外部跳转，不代表订单或收入' }}</span>
           <van-icon name="arrow" />
         </button>
       </section>
 
-      <section v-if="canWrite" class="period-section" aria-labelledby="mobile-period-title">
+      <section v-if="canUseGrowth" class="period-section" aria-labelledby="mobile-period-title">
         <div class="period-heading">
           <div>
             <div id="mobile-period-title" class="section-title">经营同环比</div>
@@ -124,8 +142,8 @@
           <van-grid-item icon="apps-o" text="桌台看板" @click="$router.push('/m/merchant/table-board')" />
           <van-grid-item icon="orders-o" text="订单" @click="$router.push('/m/merchant/orders')" />
           <van-grid-item icon="shop-o" text="商品" @click="$router.push('/m/merchant/products')" />
-          <van-grid-item icon="coupon-o" text="优惠券" @click="$router.push('/m/merchant/coupons')" />
-          <van-grid-item icon="friends-o" text="顾客" @click="$router.push('/m/merchant/customers')" />
+          <van-grid-item icon="coupon-o" :text="isBasicFree ? '优惠券·增长版' : '优惠券'" @click="$router.push('/m/merchant/coupons')" />
+          <van-grid-item icon="friends-o" :text="isBasicFree ? '顾客·增长版' : '顾客'" @click="$router.push('/m/merchant/customers')" />
           <van-grid-item icon="wap-home-o" text="门店管理" @click="$router.push('/m/merchant/stores')" />
           <van-grid-item icon="passed" text="快速开通" @click="$router.push('/m/merchant/quick-onboarding')" />
           <van-grid-item v-if="canWrite" icon="setting-o" text="商家设置" @click="$router.push('/m/merchant/settings')" />
@@ -260,6 +278,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast } from 'vant'
 import {
+  fetchMerchantBasicDiagnostics,
   fetchMerchantInfo,
   fetchMerchantSubscription,
   fetchMerchantOrders,
@@ -284,6 +303,7 @@ const orderSummaryStatus = ref('loading')
 const periodComparisons = ref(null)
 const periodLoading = ref(false)
 const periodError = ref('')
+const basicDiagnostics = ref(null)
 const confirmingPaymentIds = ref(new Set())
 const stats = ref({
   todayOrders: 0,
@@ -302,13 +322,16 @@ const defaultAvatar = computed(() => merchantAvatarDataUri(merchantInfo.value.na
 
 const subscriptionStatus = computed(() => {
   const state = mobileMerchantSubscriptionState(subscription.value)
-  if (state === 'active') return { type: 'success', text: '服务中' }
+  if (state === 'active') return { type: 'success', text: '增长版服务中' }
+  if (state === 'free') return { type: 'primary', text: '基础免费版' }
   if (state === 'expired') return { type: 'warning', text: '已过期 · 只读' }
   if (state === 'paused') return { type: 'danger', text: '业务已暂停' }
   return { type: 'default', text: '状态待确认' }
 })
 const subscriptionState = computed(() => mobileMerchantSubscriptionState(subscription.value))
 const canWrite = computed(() => mobileSubscriptionActions(subscriptionState.value).canWriteBusiness)
+const isBasicFree = computed(() => mobileSubscriptionActions(subscriptionState.value).isBasicFree)
+const canUseGrowth = computed(() => mobileSubscriptionActions(subscriptionState.value).canUseGrowth)
 
 const pendingOrders = computed(() => {
   return orders.value.filter(o => ['pending', 'failed', 'payment_confirming', 'submitted', 'received'].includes(o.status)).slice(0, 5)
@@ -393,7 +416,7 @@ async function confirmPayment(order) {
 }
 
 async function loadPeriodComparisons() {
-  if (!canWrite.value || periodLoading.value) return
+  if (!canUseGrowth.value || periodLoading.value) return
   periodLoading.value = true
   try {
     const res = await fetchOpsPeriodComparisons()
@@ -502,10 +525,20 @@ async function loadOrders() {
   }
 }
 
+async function loadBasicDiagnostics() {
+  if (!isBasicFree.value) return
+  try {
+    const res = await fetchMerchantBasicDiagnostics()
+    basicDiagnostics.value = res?.data || null
+  } catch {
+    basicDiagnostics.value = null
+  }
+}
+
 onMounted(async () => {
   loading.value = true
   const canLoadBusinessData = await loadMerchantInfo()
-  if (canLoadBusinessData) await Promise.all([loadOrders(), loadPeriodComparisons()])
+  if (canLoadBusinessData) await Promise.all([loadOrders(), loadPeriodComparisons(), loadBasicDiagnostics()])
   loading.value = false
 })
 </script>
@@ -690,4 +723,5 @@ onMounted(async () => {
   font-size: 12px;
   color: #969799;
 }
+.basic-diagnostic{margin:12px;padding:14px;border:1px solid #bfdbfe;border-radius:14px;background:#eff6ff}.basic-diagnostic-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.basic-diagnostic-head strong{font-size:16px}.basic-diagnostic-head p,.basic-diagnostic-note{margin:5px 0 0;color:#64748b;font-size:12px;line-height:1.55}.basic-diagnostic-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}.basic-diagnostic-grid div{padding:12px;border-radius:10px;background:#fff}.basic-diagnostic-grid span{display:block;color:#64748b;font-size:12px}.basic-diagnostic-grid strong{display:block;margin-top:5px;font-size:18px}
 </style>

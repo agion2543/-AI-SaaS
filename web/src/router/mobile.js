@@ -1,8 +1,9 @@
 // Mobile Router - 移动端路由配置
-import { createRouter, createWebHashHistory } from 'vue-router'
+import { createRouter, createWebHistory } from 'vue-router'
 import { fetchMerchantSubscription } from '../api/modules'
 import { mobileMerchantSubscriptionState } from '../utils/mobileMerchantSubscription'
 import { isMerchantRouteAllowedBySubscription } from '../utils/merchantSubscriptionState'
+import { normalizeLegacyMobileHashUrl } from '../utils/mobileEntry'
 
 // 商家端页面（需要认证）
 const MerchantLayout = () => import('../mobile/merchant/MerchantLayout.vue')
@@ -44,21 +45,21 @@ const routes = [
     meta: { requiresAuth: true },
     children: [
       { path: '', redirect: '/m/merchant/home' },
-      { path: 'home', component: MerchantHome, name: 'MerchantHome', meta: { allowExpiredReadOnly: true } },
-      { path: 'mine', component: MerchantMine, name: 'MerchantMine', meta: { allowExpiredReadOnly: true } },
-      { path: 'table-board', component: MerchantTableBoard, name: 'MerchantTableBoard', meta: { allowExpiredReadOnly: true } },
-      { path: 'orders', component: MerchantOrders, name: 'MerchantOrders', meta: { allowExpiredReadOnly: true } },
-      { path: 'orders/:id', component: MerchantOrderDetail, name: 'MerchantOrderDetail', meta: { allowExpiredReadOnly: true } },
-      { path: 'products', component: MerchantProducts, name: 'MerchantProducts', meta: { allowExpiredReadOnly: true } },
-      { path: 'stores', component: MerchantStores, name: 'MerchantStores', meta: { allowExpiredReadOnly: true } },
-      { path: 'quick-onboarding', component: MerchantQuickOnboarding, name: 'MerchantQuickOnboarding', meta: { allowExpiredReadOnly: true } },
+      { path: 'home', component: MerchantHome, name: 'MerchantHome', meta: { allowBasicFree: true, allowExpiredReadOnly: true } },
+      { path: 'mine', component: MerchantMine, name: 'MerchantMine', meta: { allowBasicFree: true, allowExpiredReadOnly: true } },
+      { path: 'table-board', component: MerchantTableBoard, name: 'MerchantTableBoard', meta: { allowBasicFree: true, allowExpiredReadOnly: true } },
+      { path: 'orders', component: MerchantOrders, name: 'MerchantOrders', meta: { allowBasicFree: true, allowExpiredReadOnly: true } },
+      { path: 'orders/:id', component: MerchantOrderDetail, name: 'MerchantOrderDetail', meta: { allowBasicFree: true, allowExpiredReadOnly: true } },
+      { path: 'products', component: MerchantProducts, name: 'MerchantProducts', meta: { allowBasicFree: true, allowExpiredReadOnly: true } },
+      { path: 'stores', component: MerchantStores, name: 'MerchantStores', meta: { allowBasicFree: true, allowExpiredReadOnly: true } },
+      { path: 'quick-onboarding', component: MerchantQuickOnboarding, name: 'MerchantQuickOnboarding', meta: { allowBasicFree: true, allowExpiredReadOnly: true } },
       { path: 'finance', component: MerchantFinance, name: 'MerchantFinance', meta: { allowExpiredReadOnly: true } },
       { path: 'group-buy', component: MerchantGroupBuy, name: 'MerchantGroupBuy', meta: { allowExpiredReadOnly: true } },
       { path: 'coupons', component: MerchantCoupons, name: 'MerchantCoupons', meta: { allowExpiredReadOnly: true } },
       { path: 'customers', component: MerchantCustomers, name: 'MerchantCustomers', meta: { allowExpiredReadOnly: true } },
       { path: 'ai', component: MerchantAI, name: 'MerchantAI' },
-      { path: 'settings', component: MerchantSettings, name: 'MerchantSettings' },
-      { path: 'tickets', component: MerchantTickets, name: 'MerchantTickets', meta: { allowExpiredReadOnly: true, allowNoSubscription: true } },
+      { path: 'settings', component: MerchantSettings, name: 'MerchantSettings', meta: { allowBasicFree: true } },
+      { path: 'tickets', component: MerchantTickets, name: 'MerchantTickets', meta: { allowBasicFree: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
       { path: 'subscription', component: MerchantSubscription, name: 'MerchantSubscription', meta: { allowSubscriptionLanding: true } },
     ]
   },
@@ -72,8 +73,10 @@ const routes = [
   { path: '/m/order/:orderNo', component: CustomerOrderStatus, name: 'CustomerOrderStatus' },
 ]
 
+normalizeLegacyMobileHashUrl()
+
 const router = createRouter({
-  history: createWebHashHistory(),
+  history: createWebHistory(),
   routes
 })
 
@@ -97,8 +100,8 @@ router.beforeEach(async (to) => {
       } else {
         localStorage.removeItem('merchant_current')
       }
-      // Pending onboarding: only home, mine and subscription are reachable;
-      // everything else goes to Mine, where the review status is shown.
+      // Historical rejected/pending accounts: only home, mine, subscription
+      // and tickets are reachable. New registrations are basic-free.
       if (merchant?.status === 'pending') {
         const pendingAllowed = ['/m/merchant/home', '/m/merchant/mine', '/m/merchant/subscription', '/m/merchant/tickets']
         if (pendingAllowed.includes(to.path)) return true

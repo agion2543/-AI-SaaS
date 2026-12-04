@@ -260,9 +260,9 @@ const visibleSections = computed(() => {
       title: '审核与服务',
       submenu: true,
       icon: 'ChatDotRound',
-      description: '入驻审核与商家服务工单',
+      description: '历史待处理、风险处置与商家服务工单',
       items: [
-        item('/admin/merchant-reviews', '商家入驻审核', '待审核商家通过 / 拒绝'),
+        item('/admin/merchant-reviews', '历史待处理商家', '历史 pending / 风险处置'),
         item('/admin/support-tickets', '服务工单', '商家服务请求处理与回复')
       ]
     })

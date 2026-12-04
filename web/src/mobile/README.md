@@ -55,7 +55,7 @@ npm run dev
 ```bash
 cd web
 npm run dev:mobile
-# 或直接访问 http://localhost:5173/mobile.html
+# 或直接访问 http://localhost:5173/m/merchant/login
 ```
 
 ### 生产构建
@@ -82,7 +82,7 @@ npm run build
 | 路由 | 页面 | 说明 |
 |------|------|------|
 | `/m/merchant/login` | 登录 | 手机号/密码登录 |
-| `/m/merchant/register` | 注册 | 商家入驻 |
+| `/m/merchant/register` | 注册 | 免费开通基础版，立即使用 |
 | `/m/merchant/home` | 工作台 | 经营概览 |
 | `/m/merchant/orders` | 订单管理 | 订单列表/处理 |
 | `/m/merchant/orders/:id` | 订单详情 | 订单详情 |
@@ -175,3 +175,5 @@ window.location.href = res.data.h5_url
 - [ ] 小程序版本开发
 - [ ] PWA 支持
 - [ ] 消息推送集成
+
+移动端正式地址为 `/m/merchant/login`、`/m/merchant/register`、`/m/store/:id` 等 `/m/*` 干净地址；旧 `/mobile.html#/m/...` 链接自动规范为干净地址。商家密码框默认隐藏并提供眼睛切换。

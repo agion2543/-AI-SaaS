@@ -45,6 +45,8 @@ export const changeMerchantPassword = (payload) => http.put('/merchant/password'
 export const resubmitMerchantOnboarding = () => http.put('/merchant/onboarding/resubmit')
 export const fetchMerchantInfo = () => http.get('/merchant/info')
 export const fetchMerchantQuickOnboarding = () => http.get('/merchant/quick-onboarding')
+export const fetchMerchantBasicDiagnostics = () => http.get('/merchant/basic-diagnostics')
+export const fetchMerchantTurnover = (params) => http.get('/merchant/turnover', { params })
 export const fetchMerchantMaintenanceNotice = () => http.get('/merchant/maintenance-notice')
 export const checkMerchantSubscription = () => http.get('/merchant/check-subscription')
 export const fetchMerchantSubscription = () => http.get('/merchant/subscription')

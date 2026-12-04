@@ -3,7 +3,14 @@ import { getCustomerOrderAccessToken } from '../utils/customerOrderAccess'
 
 // 根据当前页面判断是否为移动端
 const isMobile = window.location.pathname.includes('mobile.html') ||
+  window.location.pathname === '/m' ||
   window.location.pathname.startsWith('/m/')
+
+const currentRoutePath = () => (
+  window.location.hash.startsWith('#/m/')
+    ? window.location.hash.slice(1).split('?')[0]
+    : window.location.pathname
+)
 
 // 移动端使用相对路径（走 Vite 代理，避免 CORS）
 // 桌面端使用绝对路径
@@ -16,20 +23,14 @@ const http = axios.create({
 
 http.interceptors.request.use((config) => {
   const path = window.location.pathname
+  const routePath = currentRoutePath()
   let token = localStorage.getItem('admin_token')
+  const isMobilePage = path.includes('mobile.html') || path === '/m' || routePath.startsWith('/m/')
 
-  // 桌面端：根据路径前缀判断
-  // 移动端：根据 hash 或 pathname 判断
-  const isMobilePage = path.includes('mobile.html') ||
-    path.startsWith('/m/') ||
-    (window.location.hash && window.location.hash.includes('/m/'))
-
-  if ((path.startsWith('/portal') || path.startsWith('/payment')) ||
-      (isMobilePage && window.location.hash.includes('/customer'))) {
+  if (path.startsWith('/portal') || path.startsWith('/payment') || routePath.startsWith('/m/store') || routePath.startsWith('/m/cart') || routePath.startsWith('/m/order')) {
     token = localStorage.getItem('user_token')
   }
-  if (path.startsWith('/merchant') ||
-      (isMobilePage && (window.location.hash.includes('/merchant') || !window.location.hash || window.location.hash === '#/'))) {
+  if (path.startsWith('/merchant') || routePath.startsWith('/m/merchant') || (isMobilePage && routePath === '/')) {
     token = localStorage.getItem('merchant_token')
   }
   if (token) {
@@ -47,23 +48,20 @@ http.interceptors.request.use((config) => {
 http.interceptors.response.use((response) => response.data, (error) => {
   const message = error.response?.data?.message || ''
   const path = window.location.pathname
-  const isMobilePage = path.includes('mobile.html') ||
-    path.startsWith('/m/') ||
-    (window.location.hash && window.location.hash.includes('/m/'))
+  const routePath = currentRoutePath()
+  const isMobilePage = path.includes('mobile.html') || path === '/m' || routePath.startsWith('/m/')
 
   if (error.response?.status === 401 || message === 'invalid token' || message === 'missing token') {
-    if (path.startsWith('/merchant') ||
-        (isMobilePage && window.location.hash.includes('/merchant'))) {
+    if (path.startsWith('/merchant') || routePath.startsWith('/m/merchant')) {
       localStorage.removeItem('merchant_token')
       localStorage.removeItem('merchant_profile')
       localStorage.removeItem('merchant_current')
       if (!isMobilePage && path !== '/merchant/login') {
         window.location.href = `/merchant/login?redirect=${encodeURIComponent(path)}`
-      } else if (isMobilePage) {
-        window.location.hash = '#/m/merchant/login'
+      } else if (isMobilePage && routePath !== '/m/merchant/login') {
+        window.location.href = '/m/merchant/login'
       }
-    } else if (path.startsWith('/portal') ||
-             (isMobilePage && window.location.hash.includes('/customer'))) {
+    } else if (path.startsWith('/portal') || routePath.startsWith('/m/store') || routePath.startsWith('/m/cart') || routePath.startsWith('/m/order')) {
       localStorage.removeItem('user_token')
       localStorage.removeItem('user_profile')
       if (!isMobilePage && path !== '/portal/login') {
@@ -78,11 +76,11 @@ http.interceptors.response.use((response) => response.data, (error) => {
     }
   }
 
-  if (error.response?.status === 403 && message.includes('订阅已过期')) {
+  if (error.response?.status === 403 && (message.includes('订阅已过期') || message.includes('增长版'))) {
     sessionStorage.setItem('merchant_subscription_message', message)
-    if (isMobilePage) {
-      window.location.hash = '#/m/merchant/subscription'
-    } else if (path !== '/merchant/subscription') {
+    if (isMobilePage && routePath !== '/m/merchant/subscription') {
+      window.location.href = '/m/merchant/subscription'
+    } else if (!isMobilePage && path !== '/merchant/subscription') {
       window.location.href = '/merchant/subscription'
     }
   }

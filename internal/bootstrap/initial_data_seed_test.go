@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/driver/sqlite"
@@ -199,49 +200,72 @@ func TestSeedInitialDataPreservesEditsCreatesMissingPackagesAndDoesNotRecreateMe
 	}
 }
 
-func TestSeedNeverAutoActivatesPendingMerchants(t *testing.T) {
+func TestHistoricalCleanPendingMerchantsBecomeBasicFreeButRejectedAndPausedDoNot(t *testing.T) {
 	db := openInitialDataSeedTestDB(t)
-	if err := db.AutoMigrate(&model.Merchant{}, &model.Store{}, &model.MerchantGroupBuyLink{}, &model.MerchantGroupBuyLinkAudit{}); err != nil {
-		t.Fatalf("migrate synthetic seed merchant tables: %v", err)
+	if err := db.AutoMigrate(&model.Merchant{}, &model.AuditLog{}); err != nil {
+		t.Fatalf("migrate synthetic merchant tables: %v", err)
 	}
-	pending := model.Merchant{Name: "合成待审核商家", Status: "pending"}
-	if err := db.Create(&pending).Error; err != nil {
-		t.Fatalf("create synthetic pending merchant: %v", err)
-	}
-	base := &config.Config{
-		AppEnv:                 "development",
-		InitialAdminUser:       "synthetic-admin",
-		InitialAdminPass:       "synthetic-initial-seed-password",
-		InitialDataSeedEnabled: true,
-	}
-
-	// H2: AppEnv reads as development only because it is the default when
-	// APP_ENV is omitted. Pending merchants must stay pending.
-	implicit := *base
-	if err := seedInitialData(db, &implicit); err != nil {
-		t.Fatalf("seed with implicit development default: %v", err)
-	}
-	var kept model.Merchant
-	if err := db.First(&kept, pending.ID).Error; err != nil {
-		t.Fatal(err)
-	}
-	if kept.Status != "pending" {
-		t.Fatalf("implicit development default auto-activated merchant: status=%q", kept.Status)
+	reviewedAt := time.Now().Add(-time.Hour)
+	future := time.Now().Add(24 * time.Hour)
+	clean := model.Merchant{Name: "合成历史干净待处理商家", Status: "pending"}
+	rejected := model.Merchant{Name: "合成历史拒绝商家", Status: "pending", ReviewReason: "资料不完整", ReviewedAt: &reviewedAt, ReviewedBy: 7}
+	suspended := model.Merchant{Name: "合成冻结商家", Status: "suspended", SubscriptionStatus: "active", SubscriptionExpireAt: &future}
+	paused := model.Merchant{Name: "合成暂停商家", Status: "active", SubscriptionStatus: "paused", SubscriptionExpireAt: &future}
+	paidPending := model.Merchant{Name: "合成历史已付费待处理商家", Status: "pending", SubscriptionStatus: "active", SubscriptionPlan: "month", SubscriptionExpireAt: &future}
+	for _, merchant := range []*model.Merchant{&clean, &rejected, &suspended, &paused, &paidPending} {
+		if err := db.Create(merchant).Error; err != nil {
+			t.Fatalf("create synthetic merchant: %v", err)
+		}
 	}
 
-	// P3-1: seeding never auto-activates pending merchants, not even with
-	// explicit APP_ENV=development. Onboarding review is the only path
-	// from pending to active; demo merchants must be created active.
-	explicit := *base
-	explicit.DevPasswordResetEnabled = true
-	if err := seedInitialData(db, &explicit); err != nil {
-		t.Fatalf("seed with explicit development: %v", err)
+	if err := activateHistoricalCleanPendingMerchants(db); err != nil {
+		t.Fatalf("activate historical clean pending merchants: %v", err)
 	}
-	var keptExplicit model.Merchant
-	if err := db.First(&keptExplicit, pending.ID).Error; err != nil {
+	// Idempotent: a second startup pass must not duplicate the audit row.
+	if err := activateHistoricalCleanPendingMerchants(db); err != nil {
+		t.Fatalf("second activation pass: %v", err)
+	}
+
+	var savedClean model.Merchant
+	if err := db.First(&savedClean, clean.ID).Error; err != nil {
 		t.Fatal(err)
 	}
-	if keptExplicit.Status != "pending" {
-		t.Fatalf("explicit development auto-activated merchant: status=%q", keptExplicit.Status)
+	if savedClean.Status != "active" || savedClean.SubscriptionStatus != model.MerchantSubscriptionStatusFree || savedClean.SubscriptionPlan != model.MerchantBasicFreePlanName || savedClean.SubscriptionExpireAt != nil {
+		t.Fatalf("clean pending merchant=%+v, want active basic-free", savedClean)
+	}
+	var savedRejected model.Merchant
+	if err := db.First(&savedRejected, rejected.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if savedRejected.Status != "pending" || savedRejected.ReviewReason == "" {
+		t.Fatalf("rejected merchant=%+v, want still pending with reason", savedRejected)
+	}
+	var savedSuspended model.Merchant
+	if err := db.First(&savedSuspended, suspended.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if savedSuspended.Status != "suspended" || savedSuspended.SubscriptionStatus != "active" {
+		t.Fatalf("suspended merchant changed: %+v", savedSuspended)
+	}
+	var savedPaused model.Merchant
+	if err := db.First(&savedPaused, paused.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if savedPaused.Status != "active" || savedPaused.SubscriptionStatus != "paused" {
+		t.Fatalf("paused merchant changed: %+v", savedPaused)
+	}
+	var savedPaid model.Merchant
+	if err := db.First(&savedPaid, paidPending.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if savedPaid.Status != "active" || savedPaid.SubscriptionStatus != "active" || savedPaid.SubscriptionExpireAt == nil {
+		t.Fatalf("paid pending merchant=%+v, want active paid state preserved", savedPaid)
+	}
+	var auditCount int64
+	if err := db.Model(&model.AuditLog{}).Where("action = ? AND merchant_id = ?", "merchant_historical_pending_free_activated", clean.ID).Count(&auditCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if auditCount != 1 {
+		t.Fatalf("historical activation audit count=%d, want 1", auditCount)
 	}
 }

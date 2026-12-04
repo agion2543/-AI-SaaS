@@ -14,6 +14,43 @@ import (
 	"go-web-gin-health/internal/utils"
 )
 
+// Basic-free merchants may operate one store. Anything not listed here is a
+// growth feature (customers, promotions/coupons, AI/ops, share, group-buy,
+// deep finance/settlements and campaign tooling) and is denied by default.
+var basicFreeMerchantRoutes = map[string]struct{}{
+	"GET /store-tables/:storeId":                   {},
+	"PUT /store-tables/:storeId":                   {},
+	"GET /store-tables/:storeId/board":             {},
+	"POST /store-tables/:storeId/:tableNo/actions": {},
+	"PUT /info":                             {},
+	"GET /payment-config":                   {},
+	"PUT /payment-config":                   {},
+	"POST /payment-qrcode/upload":           {},
+	"GET /stores":                           {},
+	"POST /stores":                          {},
+	"PUT /stores/:id":                       {},
+	"DELETE /stores/:id":                    {},
+	"GET /stores/:storeId/products":         {},
+	"POST /products/upload-image":           {},
+	"POST /products":                        {},
+	"PUT /products/:id":                     {},
+	"DELETE /products/:id":                  {},
+	"GET /orders":                           {},
+	"GET /order-alerts/summary":             {},
+	"GET /quick-onboarding":                 {},
+	"GET /basic-diagnostics":                {},
+	"GET /turnover":                         {},
+	"GET /refunds":                          {},
+	"GET /orders/:id":                       {},
+	"PUT /orders/:id/accept":                {},
+	"PUT /orders/:id/confirm-payment":       {},
+	"PUT /orders/:id/complete":              {},
+	"PUT /orders/:id/close":                 {},
+	"PUT /orders/:id/note":                  {},
+	"POST /orders/:id/refund":               {},
+	"POST /orders/:id/refund/manual-record": {},
+}
+
 var expiredMerchantReadOnlyRoutes = map[string]struct{}{
 	"/leads":                       {},
 	"/leads/stats":                 {},
@@ -24,6 +61,7 @@ var expiredMerchantReadOnlyRoutes = map[string]struct{}{
 	"/orders":                      {},
 	"/order-alerts/summary":        {},
 	"/quick-onboarding":            {},
+	"/basic-diagnostics":           {},
 	"/orders/:id":                  {},
 	"/customers":                   {},
 	"/coupons":                     {},
@@ -183,7 +221,7 @@ func merchantSubscriptionMiddlewareAt(db *gorm.DB, now func() time.Time) gin.Han
 			return
 		}
 		if merchant.Status != "active" {
-			utils.Error(c, http.StatusForbidden, "商家尚未通过平台审核")
+			utils.Error(c, http.StatusForbidden, "商家账号当前不可用")
 			c.Abort()
 			return
 		}
@@ -195,6 +233,16 @@ func merchantSubscriptionMiddlewareAt(db *gorm.DB, now func() time.Time) gin.Han
 		currentTime := now()
 		if merchant.HasActiveSubscriptionAt(currentTime) {
 			c.Next()
+			return
+		}
+		if merchant.IsBasicFree() {
+			if isBasicFreeMerchantRoute(c) {
+				c.Set("merchant_basic_free", true)
+				c.Next()
+				return
+			}
+			utils.Error(c, http.StatusForbidden, "该功能属于增长版，请升级后使用")
+			c.Abort()
 			return
 		}
 		if !isExpiredMerchantSubscription(merchant, currentTime) || !isExpiredMerchantReadOnlyRoute(c) {
@@ -219,17 +267,25 @@ func isExpiredMerchantSubscription(merchant model.Merchant, currentTime time.Tim
 	return expiresAt != nil && !expiresAt.After(currentTime)
 }
 
+func merchantRoutePath(c *gin.Context) string {
+	route := c.FullPath()
+	for _, prefix := range []string{"/api/v1/merchant", "/api/merchant"} {
+		if strings.HasPrefix(route, prefix+"/") {
+			return strings.TrimPrefix(route, prefix)
+		}
+	}
+	return route
+}
+
+func isBasicFreeMerchantRoute(c *gin.Context) bool {
+	_, allowed := basicFreeMerchantRoutes[c.Request.Method+" "+merchantRoutePath(c)]
+	return allowed
+}
+
 func isExpiredMerchantReadOnlyRoute(c *gin.Context) bool {
 	if c.Request.Method != http.MethodGet {
 		return false
 	}
-	route := c.FullPath()
-	for _, prefix := range []string{"/api/v1/merchant", "/api/merchant"} {
-		if strings.HasPrefix(route, prefix+"/") {
-			route = strings.TrimPrefix(route, prefix)
-			break
-		}
-	}
-	_, allowed := expiredMerchantReadOnlyRoutes[route]
+	_, allowed := expiredMerchantReadOnlyRoutes[merchantRoutePath(c)]
 	return allowed
 }

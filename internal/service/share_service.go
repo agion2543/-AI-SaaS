@@ -83,6 +83,9 @@ func NewShareService(db *gorm.DB) *ShareService {
 }
 
 func (s *ShareService) GetActivityConfig(merchantID uint) (*model.ShareActivityConfig, error) {
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return nil, err
+	}
 	var config model.ShareActivityConfig
 	if err := s.db.Where("merchant_id = ?", merchantID).First(&config).Error; err == nil {
 		return &config, nil
@@ -127,6 +130,9 @@ func (s *ShareService) createActivityConfig(config *model.ShareActivityConfig) e
 }
 
 func (s *ShareService) UpdateActivityConfig(merchantID uint, req ShareActivityConfigRequest) (*model.ShareActivityConfig, error) {
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return nil, err
+	}
 	config, err := s.GetActivityConfig(merchantID)
 	if err != nil {
 		return nil, err
@@ -155,6 +161,9 @@ func (s *ShareService) UpdateActivityConfig(merchantID uint, req ShareActivityCo
 }
 
 func (s *ShareService) AmplifyActivityOffer(merchantID uint) (*model.ShareActivityConfig, error) {
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return nil, err
+	}
 	config, err := s.GetActivityConfig(merchantID)
 	if err != nil {
 		return nil, err
@@ -181,6 +190,9 @@ func (s *ShareService) AmplifyActivityOffer(merchantID uint) (*model.ShareActivi
 }
 
 func (s *ShareService) OptimizeActivityPoster(merchantID uint) (*model.ShareActivityConfig, error) {
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return nil, err
+	}
 	config, err := s.GetActivityConfig(merchantID)
 	if err != nil {
 		return nil, err
@@ -208,6 +220,9 @@ func (s *ShareService) OptimizeActivityPoster(merchantID uint) (*model.ShareActi
 }
 
 func (s *ShareService) DisableLowPerformanceCampaign(merchantID uint) (*model.ShareCampaign, error) {
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return nil, err
+	}
 	var campaign model.ShareCampaign
 	err := s.db.Where("merchant_id = ? AND status = ? AND scan_count > 0 AND conversion_count = 0", merchantID, "active").
 		Order("scan_count DESC, id DESC").
@@ -235,6 +250,9 @@ func (s *ShareService) EnsureCampaignForOrder(orderNo, accessToken string) (*mod
 	}
 	if order.MerchantID == nil || order.StoreID == nil {
 		return nil, errors.New("订单缺少商家或门店信息")
+	}
+	if err := requireNotBasicFreeMerchant(s.db, *order.MerchantID); err != nil {
+		return nil, err
 	}
 
 	config, err := s.GetActivityConfig(*order.MerchantID)
@@ -283,6 +301,9 @@ func (s *ShareService) TrackScan(code string) (*model.ShareCampaign, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := requireNotBasicFreeMerchant(s.db, campaign.MerchantID); err != nil {
+		return nil, err
+	}
 	now := time.Now()
 	if err := s.db.Model(campaign).Updates(map[string]interface{}{
 		"scan_count":      gorm.Expr("scan_count + ?", 1),
@@ -305,6 +326,9 @@ func (s *ShareService) RecordConversion(code string, order *model.Order) {
 		return
 	}
 	if order.MerchantID == nil || order.StoreID == nil || campaign.MerchantID != *order.MerchantID {
+		return
+	}
+	if err := requireNotBasicFreeMerchant(s.db, campaign.MerchantID); err != nil {
 		return
 	}
 	amount := order.TotalAmount
@@ -335,6 +359,9 @@ func (s *ShareService) FindByCode(code string) (*model.ShareCampaign, error) {
 }
 
 func (s *ShareService) StatsByMerchant(merchantID uint, params ShareStatsParams) (*ShareStats, []model.ShareCampaign, []model.ReferralCoupon, error) {
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return nil, nil, nil, err
+	}
 	var stats ShareStats
 	var campaigns []model.ShareCampaign
 	var coupons []model.ReferralCoupon
@@ -398,6 +425,9 @@ func (s *ShareService) StatsByMerchant(merchantID uint, params ShareStatsParams)
 }
 
 func (s *ShareService) ListMerchantCoupons(merchantID uint, params CouponListParams) (*CouponManageStats, []CouponListItem, int64, error) {
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return nil, nil, 0, err
+	}
 	if err := s.expireCoupons(time.Now()); err != nil {
 		return nil, nil, 0, err
 	}
@@ -492,6 +522,10 @@ func (s *ShareService) VoidMerchantCoupon(merchantID, couponID uint, remark stri
 }
 
 func (s *ShareService) ListUsableCoupons(storeID uint, phone string) ([]model.ReferralCoupon, error) {
+	var store model.Store
+	if err := s.db.Preload("Merchant").First(&store, storeID).Error; err == nil && store.Merchant.IsBasicFree() {
+		return []model.ReferralCoupon{}, nil
+	}
 	phone = normalizePhone(phone)
 	if phone == "" {
 		return []model.ReferralCoupon{}, nil
@@ -516,6 +550,10 @@ func (s *ShareService) ValidateCouponForOrder(storeID uint, phone, couponNo stri
 	}
 	if phone == "" {
 		return nil, 0, errors.New("使用奖励券需要填写手机号")
+	}
+	var store model.Store
+	if err := s.db.Preload("Merchant").First(&store, storeID).Error; err == nil && store.Merchant.IsBasicFree() {
+		return nil, 0, errors.New("该门店当前不支持奖励券")
 	}
 	now := time.Now()
 	if err := s.expireCoupons(now); err != nil {
@@ -560,6 +598,9 @@ func (s *ShareService) ConsumeCouponForOrder(order *model.Order) error {
 }
 
 func (s *ShareService) updateCouponStatus(merchantID, couponID uint, targetStatus, remark string) (*model.ReferralCoupon, error) {
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return nil, err
+	}
 	if err := s.expireCoupons(time.Now()); err != nil {
 		return nil, err
 	}

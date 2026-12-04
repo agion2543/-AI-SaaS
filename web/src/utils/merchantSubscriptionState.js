@@ -9,8 +9,12 @@ export const isMerchantSubscriptionActive = (merchant = {}, now = Date.now()) =>
   return Number.isFinite(expiresAt) && expiresAt > now
 }
 
+export const isMerchantBasicFree = (merchant = {}) =>
+  merchant.subscription_status === 'free' && !['pending', 'suspended', 'inactive'].includes(merchant.status)
+
 export const merchantSubscriptionAccessState = (merchant = {}, now = Date.now()) => {
   if (merchant.subscription_status === 'paused') return 'paused'
+  if (isMerchantBasicFree(merchant)) return 'free'
   if (isMerchantSubscriptionActive(merchant, now)) return 'active'
   if (merchant.subscription_status === 'active') {
     const expiry = merchantSubscriptionExpiry(merchant)
@@ -28,6 +32,7 @@ export const merchantSubscriptionAccessState = (merchant = {}, now = Date.now())
 // merchantSubscriptionAccessState returns.
 export const isMerchantRouteAllowedBySubscription = (accessState, meta = {}) => {
   if (accessState === 'active') return true
+  if (accessState === 'free' && meta.allowBasicFree) return true
   if (accessState === 'expired' && meta.allowExpiredReadOnly) return true
   if (meta.allowNoSubscription) return true
   return false
@@ -37,8 +42,10 @@ export const expiredMerchantReadOnlyNotice =
   '订阅已到期：历史订单、顾客名单、优惠券、营业额及已开放的门店、商品、促销、团购等数据可只读查看；经营处理和未开放功能需续费后恢复。'
 
 export const merchantSubscriptionActions = (accessState) => ({
-  canReadBusiness: accessState === 'active' || accessState === 'expired',
-  canWriteBusiness: accessState === 'active',
+  canReadBusiness: ['active', 'free', 'expired'].includes(accessState),
+  canWriteBusiness: accessState === 'active' || accessState === 'free',
+  canUseGrowth: accessState === 'active',
+  isBasicFree: accessState === 'free',
   isExpiredReadOnly: accessState === 'expired'
 })
 
@@ -50,6 +57,9 @@ export const merchantSubscriptionDisplayState = (merchant = {}, now = Date.now()
   const expiry = merchantSubscriptionExpiry(merchant)
   const expiresAt = expiry ? new Date(expiry).getTime() : 0
 
+  if (status === 'free' && !['pending', 'suspended', 'inactive'].includes(merchant.status)) {
+    return { title: '基础免费版', hint: '基础经营功能可直接使用，增长功能升级后开放' }
+  }
   if (status === 'paused') {
     if (Number.isFinite(expiresAt) && expiresAt > now) {
       return {
@@ -69,5 +79,5 @@ export const merchantSubscriptionDisplayState = (merchant = {}, now = Date.now()
     return { title: '服务中', hint: '当前订阅可正常使用' }
   }
   if (status === 'pending') return { title: '待确认', hint: '付款确认后才会开通商家工作台' }
-  return { title: '未开通', hint: '选择服务版本并完成付款后开通' }
+  return { title: '未开通', hint: '基础免费版可直接使用，增长功能需升级后开放' }
 }

@@ -114,12 +114,12 @@ test('affected PC and H5 routes remain declared', () => {
     assert.ok(mobileRoutes.includes(route), `Missing H5 route declaration: ${route}`)
   }
 
-  assert.ok(mobileRoutes.includes("path: 'mine', component: MerchantMine, name: 'MerchantMine', meta: { allowExpiredReadOnly: true }"))
+  assert.ok(mobileRoutes.includes("path: 'mine', component: MerchantMine, name: 'MerchantMine', meta: { allowBasicFree: true, allowExpiredReadOnly: true }"))
   assert.ok(mobileRoutes.includes("path: 'subscription', component: MerchantSubscription, name: 'MerchantSubscription', meta: { allowSubscriptionLanding: true }"))
   // P3 fix: tickets (and PC announcements) stay reachable without a
   // subscription, so merchants who never subscribed or are paused can
   // still reach support and read announcements.
-  assert.ok(mobileRoutes.includes("path: 'tickets', component: MerchantTickets, name: 'MerchantTickets', meta: { allowExpiredReadOnly: true, allowNoSubscription: true }"))
+  assert.ok(mobileRoutes.includes("path: 'tickets', component: MerchantTickets, name: 'MerchantTickets', meta: { allowBasicFree: true, allowExpiredReadOnly: true, allowNoSubscription: true }"))
   assert.ok(pcRoutes.includes("path: 'announcements', component: MerchantAnnouncementsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowNoSubscription: true }"))
   assert.ok(pcRoutes.includes("path: 'tickets', component: MerchantTicketsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowNoSubscription: true }"))
   assert.ok(pcRoutes.includes('isMerchantRouteAllowedBySubscription(accessState, to.meta)'))

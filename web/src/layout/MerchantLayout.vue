@@ -21,22 +21,22 @@
         <div class="menu-section">{{ text.sectionOrders }}</div>
         <el-menu-item index="/merchant/table-board" :disabled="navigationLocked"><el-icon class="menu-icon"><Grid /></el-icon><span>{{ text.tableBoard }}</span></el-menu-item>
         <el-menu-item index="/merchant/orders" :disabled="navigationLocked"><el-icon class="menu-icon"><List /></el-icon><span>{{ text.orders }}</span><span v-if="orderAlertBadgeText" class="order-alert-badge" data-testid="merchant-order-alert-badge">{{ orderAlertBadgeText }}</span></el-menu-item>
-        <el-menu-item index="/merchant/finance" :disabled="navigationLocked"><el-icon class="menu-icon"><Wallet /></el-icon><span>{{ text.finance }}</span></el-menu-item>
+        <el-menu-item index="/merchant/finance" :disabled="navigationLocked"><el-icon class="menu-icon"><Wallet /></el-icon><span>{{ text.finance }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
         <div class="menu-section">{{ text.sectionStores }}</div>
         <el-menu-item index="/merchant/stores" :disabled="navigationLocked"><el-icon class="menu-icon"><Shop /></el-icon><span>{{ text.stores }}</span></el-menu-item>
         <el-menu-item index="/merchant/quick-onboarding" :disabled="navigationLocked"><el-icon class="menu-icon"><Tools /></el-icon><span>{{ text.quickOnboarding }}</span></el-menu-item>
         <div class="menu-section">{{ text.sectionActivity }}</div>
         <el-menu-item index="/merchant/dashboard" :disabled="navigationLocked"><el-icon class="menu-icon"><Odometer /></el-icon><span>{{ text.dashboard }}</span></el-menu-item>
-        <el-menu-item index="/merchant/ops-dashboard" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><DataBoard /></el-icon><span>{{ text.opsDashboard }}</span></el-menu-item>
-        <el-menu-item index="/merchant/customers" :disabled="navigationLocked"><el-icon class="menu-icon"><User /></el-icon><span>{{ text.customers }}</span></el-menu-item>
-        <el-menu-item index="/merchant/ai" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><DataAnalysis /></el-icon><span>{{ text.ai }}</span></el-menu-item>
-        <el-menu-item index="/merchant/promotions" :disabled="navigationLocked"><el-icon class="menu-icon"><Promotion /></el-icon><span>{{ text.promotions }}</span></el-menu-item>
-        <el-menu-item index="/merchant/share" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><Share /></el-icon><span>{{ text.share }}</span></el-menu-item>
-        <el-menu-item index="/merchant/coupons" :disabled="navigationLocked"><el-icon class="menu-icon"><Discount /></el-icon><span>{{ text.coupons }}</span></el-menu-item>
+        <el-menu-item index="/merchant/ops-dashboard" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><DataBoard /></el-icon><span>{{ text.opsDashboard }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
+        <el-menu-item index="/merchant/customers" :disabled="navigationLocked"><el-icon class="menu-icon"><User /></el-icon><span>{{ text.customers }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
+        <el-menu-item index="/merchant/ai" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><DataAnalysis /></el-icon><span>{{ text.ai }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
+        <el-menu-item index="/merchant/promotions" :disabled="navigationLocked"><el-icon class="menu-icon"><Promotion /></el-icon><span>{{ text.promotions }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
+        <el-menu-item index="/merchant/share" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><Share /></el-icon><span>{{ text.share }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
+        <el-menu-item index="/merchant/coupons" :disabled="navigationLocked"><el-icon class="menu-icon"><Discount /></el-icon><span>{{ text.coupons }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
         <el-sub-menu index="merchant-tools">
           <template #title><el-icon class="menu-icon"><Tools /></el-icon><span>{{ text.tools }}</span></template>
-          <el-menu-item index="/merchant/promotion-calculator" :disabled="navigationLocked">{{ text.promotionCalculator }}</el-menu-item>
-          <el-menu-item index="/merchant/group-buy" :disabled="navigationLocked">{{ text.groupBuy }}</el-menu-item>
+          <el-menu-item index="/merchant/promotion-calculator" :disabled="navigationLocked">{{ text.promotionCalculator }}<span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
+          <el-menu-item index="/merchant/group-buy" :disabled="navigationLocked">{{ text.groupBuy }}<span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
         </el-sub-menu>
         <el-sub-menu index="merchant-service">
           <template #title><el-icon class="menu-icon"><Service /></el-icon><span>{{ text.service }}</span></template>
@@ -110,6 +110,13 @@
           <span>{{ orderAlertText }}</span>
         </button>
         <el-alert
+          v-if="basicFree && route.path !== '/merchant/subscription'"
+          type="success"
+          show-icon
+          :closable="false"
+          title="基础免费版已开通：门店、商品、桌台、订单和近30天基础数据可直接使用；顾客、活动、AI/经营看板、裂变、团购和深度财务属于增长版。"
+        />
+        <el-alert
           v-if="subscriptionExpired && route.path !== '/merchant/subscription'"
           type="warning"
           show-icon
@@ -179,11 +186,11 @@ const text = {
   announcements: '平台公告',
   tickets: '我的工单',
   share: '裂变效果报告',
-  subscription: '订阅状态 / 续费',
+  subscription: '订阅状态 / 升级',
   paymentSettings: '收款设置',
   profile: '商家信息',
   lockTip: '平台已暂停商家业务权限，请查看订阅状态和恢复方式',
-  pendingLockTip: '账号正在审核中，通过后可开通订阅并营业',
+  pendingLockTip: '历史待处理账号需平台处置后才能营业',
   title: '商家工作台',
   description: '查看商家信息与后续经营能力的统一入口',
   logout: '退出登录'
@@ -197,6 +204,7 @@ const maintenanceNotice = ref(null)
 let maintenanceNoticeTimer
 const subscriptionState = computed(() => merchantSubscriptionAccessState(merchant.value))
 const subscriptionExpired = computed(() => subscriptionState.value === 'expired')
+const basicFree = computed(() => subscriptionState.value === 'free')
 const subscriptionPaused = computed(() => subscriptionState.value === 'paused')
 const isPendingOnboarding = computed(() => merchant.value?.status === 'pending')
 const navigationLocked = computed(() => subscriptionPaused.value || isPendingOnboarding.value)
@@ -688,4 +696,5 @@ onBeforeUnmount(() => {
     line-height: 1.4;
   }
 }
+.growth-badge{margin-left:auto;padding:1px 6px;border:1px solid rgba(147,197,253,.65);border-radius:999px;color:#bfdbfe;font-size:11px;line-height:18px;white-space:nowrap}
 </style>

@@ -46,6 +46,8 @@ test('safety pause takes precedence over a future expiry and exposes only recove
   assert.deepEqual(mobileSubscriptionActions('paused'), {
     canReadBusiness: false,
     canWriteBusiness: false,
+    canUseGrowth: false,
+    isBasicFree: false,
     canRenew: false,
     canRecheck: true,
     showSupportPath: true
@@ -62,6 +64,8 @@ test('unknown or malformed responses fail closed and offer a recheck, not busine
   assert.deepEqual(mobileSubscriptionActions('unknown'), {
     canReadBusiness: false,
     canWriteBusiness: false,
+    canUseGrowth: false,
+    isBasicFree: false,
     canRenew: false,
     canRecheck: true,
     showSupportPath: false
@@ -72,6 +76,8 @@ test('active and expired states keep read access but only active state exposes b
   assert.deepEqual(mobileSubscriptionActions('active'), {
     canReadBusiness: true,
     canWriteBusiness: true,
+    canUseGrowth: true,
+    isBasicFree: false,
     canRenew: true,
     canRecheck: false,
     showSupportPath: false
@@ -79,6 +85,22 @@ test('active and expired states keep read access but only active state exposes b
   assert.deepEqual(mobileSubscriptionActions('expired'), {
     canReadBusiness: true,
     canWriteBusiness: false,
+    canUseGrowth: false,
+    isBasicFree: false,
+    canRenew: true,
+    canRecheck: false,
+    showSupportPath: false
+  })
+})
+
+
+test('basic free mobile merchant can operate basic business and upgrade', () => {
+  assert.equal(mobileMerchantSubscriptionState({ merchant: { status: 'active', subscription_status: 'free', subscription_plan: '基础免费版' } }, now), 'free')
+  assert.deepEqual(mobileSubscriptionActions('free'), {
+    canReadBusiness: true,
+    canWriteBusiness: true,
+    canUseGrowth: false,
+    isBasicFree: true,
     canRenew: true,
     canRecheck: false,
     showSupportPath: false

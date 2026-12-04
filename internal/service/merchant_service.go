@@ -117,9 +117,11 @@ func (s *MerchantService) Register(req dto.MerchantRegisterRequest) (*model.Merc
 		userRepo := repository.NewUserRepository(tx)
 
 		merchant = &model.Merchant{
-			Name:         req.Name,
-			ContactPhone: req.ContactPhone,
-			Status:       "pending",
+			Name:               req.Name,
+			ContactPhone:       req.ContactPhone,
+			Status:             "active",
+			SubscriptionPlan:   model.MerchantBasicFreePlanName,
+			SubscriptionStatus: model.MerchantSubscriptionStatusFree,
 		}
 		if err := merchantRepo.Create(merchant); err != nil {
 			return err
@@ -140,18 +142,18 @@ func (s *MerchantService) Register(req dto.MerchantRegisterRequest) (*model.Merc
 			return err
 		}
 
-		// The registration itself is the onboarding submission: it is
-		// recorded in the same transaction as the merchant/user rows.
+		// Registration self-activates the basic-free entitlement in the same
+		// transaction as the merchant/user rows; no per-merchant review queue.
 		merchantID := merchant.ID
 		if err := AppendAuditTx(tx, AuditEvent{
 			Actor: AuditActor{ID: user.ID, Type: "merchant_admin"},
 			Input: AuditRecordInput{
-				Action:     "merchant_onboarding_submitted",
+				Action:     "merchant_self_service_free_activated",
 				TargetType: "merchant",
 				TargetID:   merchant.ID,
 				TargetName: merchant.Name,
 				MerchantID: &merchantID,
-				Detail:     map[string]interface{}{"status": "pending"},
+				Detail:     map[string]interface{}{"status": "active", "subscription_status": model.MerchantSubscriptionStatusFree, "subscription_plan": model.MerchantBasicFreePlanName},
 			},
 		}); err != nil {
 			return err
@@ -379,7 +381,7 @@ func (s *MerchantService) RedeemSubscriptionCard(userID, merchantID uint, req dt
 		return nil, nil, errors.New("商家已被禁用")
 	}
 	if merchant.Status == "pending" {
-		return nil, nil, errors.New("商家正在审核中，审核通过后才能兑换卡密开通订阅")
+		return nil, nil, errors.New("历史待处理账号需平台处置后才能兑换卡密开通订阅")
 	}
 	durationDays := card.Package.DurationDays
 	if durationDays <= 0 && card.Package.IsLifetime {
@@ -455,6 +457,8 @@ func (s *MerchantService) SubscriptionInfo(merchantID uint) (map[string]interfac
 		"merchant":         merchant,
 		"plans":            plans,
 		"active":           active,
+		"basic_free":       merchant.IsBasicFree(),
+		"growth_active":    active,
 		"platform_payment": s.platformSubscriptionPaymentConfig(),
 	}, nil
 }
@@ -479,7 +483,7 @@ func (s *MerchantService) CheckSubscription(merchantID uint) (bool, error) {
 	if err != nil {
 		return false, errors.New("\u5546\u5bb6\u4fe1\u606f\u4e0d\u5b58\u5728")
 	}
-	return merchant.HasActiveSubscriptionAt(time.Now()), nil
+	return merchant.IsBasicFree() || merchant.HasActiveSubscriptionAt(time.Now()), nil
 }
 
 func (s *MerchantService) SubscriptionOrderStatus(merchantID uint, orderNo string) (map[string]interface{}, error) {
@@ -578,7 +582,7 @@ func (s *MerchantService) CreateSubscriptionOrder(userID, merchantID uint, req d
 		return nil, errors.New("\u5546\u5bb6\u5df2\u88ab\u7981\u7528")
 	}
 	if merchant.Status == "pending" {
-		return nil, errors.New("商家正在审核中，审核通过后才能开通订阅")
+		return nil, errors.New("历史待处理账号需平台处置后才能开通订阅")
 	}
 	plan, err := s.plans.FindByID(req.PlanID)
 	if err != nil {
@@ -612,9 +616,9 @@ func (s *MerchantService) CreateSubscriptionOrder(userID, merchantID uint, req d
 		// otherwise write for the zero value (Error 3140). Store the empty
 		// JSON array, the same value ConfirmMerchantSubscriptionPayment
 		// already normalizes to before saving.
-		Items:                    "[]",
-		Status:                   "pending",
-		PaymentChannel:           channel,
+		Items:          "[]",
+		Status:         "pending",
+		PaymentChannel: channel,
 	}
 	if err := s.orders.Create(order); err != nil {
 		return nil, err
@@ -835,19 +839,6 @@ func (s *MerchantService) CreateStore(merchantID uint, req dto.CreateStoreReques
 		return nil, errors.New("\u8054\u7cfb\u7535\u8bdd\u5fc5\u987b\u4e3a 11 \u4f4d\u6570\u5b57")
 	}
 
-	merchant, err := s.merchants.FindByID(merchantID)
-	if err != nil {
-		return nil, errors.New("商家信息不存在")
-	}
-	if merchant.Status != "active" {
-		return nil, errors.New("商家正在审核中，审核通过后才能创建门店")
-	}
-	if _, err := s.stores.FindByMerchantAndName(merchantID, name); err == nil {
-		return nil, errors.New("\u540c\u4e00\u5546\u5bb6\u4e0b\u95e8\u5e97\u540d\u79f0\u4e0d\u80fd\u91cd\u590d")
-	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, err
-	}
-
 	store := &model.Store{
 		MerchantID:    merchantID,
 		Name:          name,
@@ -860,7 +851,32 @@ func (s *MerchantService) CreateStore(merchantID uint, req dto.CreateStoreReques
 		OrderMode:     orderMode,
 		AutoAccept:    autoAccept,
 	}
-	if err := s.stores.Create(store); err != nil {
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		var merchant model.Merchant
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&merchant, merchantID).Error; err != nil {
+			return errors.New("商家信息不存在")
+		}
+		if merchant.Status != "active" {
+			return errors.New("商家账号当前不可用，无法创建门店")
+		}
+		if merchant.IsBasicFree() {
+			var activeStores int64
+			if err := tx.Model(&model.Store{}).Where("merchant_id = ? AND status = ?", merchantID, "active").Count(&activeStores).Error; err != nil {
+				return err
+			}
+			if activeStores >= 1 {
+				return errors.New("基础免费版仅支持 1 家门店，多门店属于增长版")
+			}
+		}
+		var duplicate model.Store
+		if err := tx.Where("merchant_id = ? AND name = ?", merchantID, name).First(&duplicate).Error; err == nil {
+			return errors.New("同一商家下门店名称不能重复")
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		return tx.Create(store).Error
+	})
+	if err != nil {
 		return nil, err
 	}
 	return store, nil
@@ -895,6 +911,19 @@ func (s *MerchantService) UpdateStore(merchantID, storeID uint, req dto.UpdateSt
 			return nil, errors.New("\u540c\u4e00\u5546\u5bb6\u4e0b\u95e8\u5e97\u540d\u79f0\u4e0d\u80fd\u91cd\u590d")
 		} else if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, err
+		}
+	}
+
+	if status == "active" && store.Status != "active" {
+		var merchant model.Merchant
+		if err := s.db.First(&merchant, merchantID).Error; err == nil && merchant.IsBasicFree() {
+			var activeStores int64
+			if err := s.db.Model(&model.Store{}).Where("merchant_id = ? AND status = ? AND id <> ?", merchantID, "active", storeID).Count(&activeStores).Error; err != nil {
+				return nil, err
+			}
+			if activeStores >= 1 {
+				return nil, errors.New("基础免费版仅支持 1 家门店，多门店属于增长版")
+			}
 		}
 	}
 
@@ -987,7 +1016,7 @@ func (s *MerchantService) SaveStoreProduct(merchantID, productID uint, req dto.S
 		return nil, errors.New("商家信息不存在")
 	}
 	if merchant.Status != "active" {
-		return nil, errors.New("商家正在审核中，审核通过后才能新建或修改商品")
+		return nil, errors.New("商家账号当前不可用，无法新建或修改商品")
 	}
 	if _, err := s.stores.FindByMerchantAndID(merchantID, req.StoreID); err != nil {
 		return nil, errors.New("\u95e8\u5e97\u4e0d\u5b58\u5728")
@@ -1113,7 +1142,10 @@ func (s *MerchantService) SavePromotion(merchantID, promotionID uint, req dto.Sa
 		return nil, errors.New("商家信息不存在")
 	}
 	if merchant.Status != "active" {
-		return nil, errors.New("商家正在审核中，审核通过后才能新建或修改活动")
+		return nil, errors.New("商家账号当前不可用，无法新建或修改活动")
+	}
+	if merchant.IsBasicFree() {
+		return nil, errMerchantGrowthPlanRequired
 	}
 	if req.StoreID != nil {
 		if _, err := s.stores.FindByMerchantAndID(merchantID, *req.StoreID); err != nil {
@@ -1300,7 +1332,10 @@ func (s *MerchantService) GetPublicStore(storeID uint) (*model.Store, error) {
 func (s *MerchantService) ListPublicPromotions(storeID uint) ([]model.Promotion, error) {
 	store, err := s.stores.FindByIDWithMerchant(storeID)
 	if err != nil {
-		return nil, errors.New("\u95e8\u5e97\u4e0d\u5b58\u5728")
+		return nil, errors.New("门店不存在")
+	}
+	if store.Merchant.IsBasicFree() {
+		return []model.Promotion{}, nil
 	}
 	return s.promotions.ListActiveForStore(store.MerchantID, store.ID)
 }
@@ -1312,7 +1347,7 @@ func (s *MerchantService) ListPublicGroupBuyLinks(storeID uint) ([]dto.PublicGro
 		Joins("JOIN stores ON stores.id = merchant_group_buy_links.store_id AND stores.merchant_id = merchant_group_buy_links.merchant_id").
 		Joins("JOIN merchants ON merchants.id = stores.merchant_id").
 		Where("merchant_group_buy_links.store_id = ? AND merchant_group_buy_links.enabled = ? AND merchant_group_buy_links.review_status = ? AND merchant_group_buy_links.admin_suspended = ?", storeID, true, "approved", false).
-		Where("stores.status = ? AND merchants.status = ? AND COALESCE(merchants.subscription_status, '') <> ?", "active", "active", "paused").
+		Where("stores.status = ? AND merchants.status = ? AND COALESCE(merchants.subscription_status, '') NOT IN ?", "active", "active", []string{"paused", model.MerchantSubscriptionStatusFree}).
 		Order("merchant_group_buy_links.channel ASC").
 		Find(&links).Error
 	return links, err
@@ -1337,9 +1372,8 @@ func (s *MerchantService) CreateCustomerLead(storeID uint, req dto.CreateCustome
 	if store.Status != "active" || store.Merchant.Status != "active" {
 		return nil, errors.New("\u5f53\u524d\u95e8\u5e97\u6682\u4e0d\u53ef\u63d0\u4ea4\u7ebf\u7d22")
 	}
-	// 订阅门控（H1）：线索是付费 CRM 价值，过期/暂停/未开通订阅的商家不
-	// 得再收新线索。
-	if err := requireMerchantAcceptsNewStoreOrders(store.Merchant, time.Now()); err != nil {
+	// 线索属于增长版顾客经营；基础免费、过期、暂停商家均不再收新线索。
+	if err := requireMerchantGrowthPlan(store.Merchant, time.Now()); err != nil {
 		return nil, errors.New("\u5f53\u524d\u95e8\u5e97\u6682\u4e0d\u53ef\u63d0\u4ea4\u7ebf\u7d22")
 	}
 
@@ -1601,6 +1635,9 @@ func (s *MerchantService) GenerateAIShareReview(merchantID uint, req dto.Generat
 }
 
 func (s *MerchantService) AIQuota(merchantID uint) (map[string]interface{}, error) {
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return nil, err
+	}
 	var merchant model.Merchant
 	if err := s.db.Preload("MerchantPlan").First(&merchant, merchantID).Error; err != nil {
 		return nil, errors.New("商家不存在")
@@ -1647,6 +1684,9 @@ func (s *MerchantService) AIQuota(merchantID uint) (map[string]interface{}, erro
 // 三个 GenerateAI* 入口都在次数配额之前先调它；门禁拒绝时不产生用量记录，
 // 不消耗当日次数配额。
 func (s *MerchantService) checkAIAccess(merchantID uint, scenario string) (AIAccessDecision, error) {
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return AIAccessDecision{}, err
+	}
 	return NewAICostGuard(s.db).CheckMerchantAIAccess(merchantID, scenario)
 }
 
@@ -2453,6 +2493,22 @@ type merchantTurnoverChannelRow struct {
 // (store_qr / table / share).
 func (s *MerchantService) MerchantTurnover(merchantID uint, startValue, endValue string, storeID uint) (map[string]interface{}, error) {
 	start, end := dashboardRange(startValue, endValue)
+	var merchant model.Merchant
+	if err := s.db.First(&merchant, merchantID).Error; err == nil && merchant.IsBasicFree() {
+		now := time.Now().In(beijingTimeZone)
+		todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, beijingTimeZone)
+		earliest := todayStart.AddDate(0, 0, -29)
+		latest := todayStart.Add(24*time.Hour - time.Second)
+		if end.Before(earliest) || start.After(latest) {
+			return nil, errors.New("基础免费版仅可查询近 30 天营业额，更长历史属于增长版")
+		}
+		if start.Before(earliest) {
+			start = earliest
+		}
+		if end.After(latest) {
+			end = latest
+		}
+	}
 	tradeQuery := func() *gorm.DB {
 		query := s.db.Table("orders").
 			Where("orders.merchant_id = ? AND orders.order_type = ?", merchantID, "store_order").
@@ -2504,6 +2560,63 @@ func (s *MerchantService) MerchantTurnover(merchantID uint, startValue, endValue
 		"refund_amount": refundAmount,
 		"net_amount":    tradeAmount - refundAmount,
 		"by_channel":    byChannel,
+	}, nil
+}
+
+// MerchantBasicDiagnostics returns only aggregate, system-recorded facts for
+// the basic-free diagnostic hook. It deliberately does not return customer
+// identities or a customer list. Recent sales use the same valid-trade
+// definition and created_at window as MerchantTurnover; accumulated customers
+// are distinct non-empty phone values already present on this merchant's own
+// store orders.
+func (s *MerchantService) MerchantBasicDiagnostics(merchantID uint) (map[string]interface{}, error) {
+	if merchantID == 0 {
+		return nil, errors.New("merchant id is required")
+	}
+	now := time.Now().In(beijingTimeZone)
+	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, beijingTimeZone)
+	start := todayStart.AddDate(0, 0, -29)
+	end := todayStart.Add(24*time.Hour - time.Second)
+
+	var pendingPaymentConfirmation int64
+	if err := s.db.Model(&model.Order{}).
+		Where("merchant_id = ? AND order_type = ? AND status = ?", merchantID, "store_order", "payment_confirming").
+		Count(&pendingPaymentConfirmation).Error; err != nil {
+		return nil, err
+	}
+
+	tradeQuery := func() *gorm.DB {
+		return s.db.Table("orders").
+			Where("orders.merchant_id = ? AND orders.order_type = ?", merchantID, "store_order").
+			Where(ValidTradeAmountConditionFor("orders")).
+			Where("orders.created_at BETWEEN ? AND ?", start, end)
+	}
+	var recentOrderCount int64
+	if err := tradeQuery().Count(&recentOrderCount).Error; err != nil {
+		return nil, err
+	}
+	var recentSalesAmount int64
+	if err := tradeQuery().Select("COALESCE(SUM(orders.total_amount),0)").Scan(&recentSalesAmount).Error; err != nil {
+		return nil, err
+	}
+
+	var accumulatedCustomerCount int64
+	if err := s.db.Table("(SELECT DISTINCT TRIM(customer_phone) AS phone FROM orders WHERE merchant_id = ? AND order_type = ? AND TRIM(customer_phone) <> '') AS accumulated_customers", merchantID, "store_order").
+		Count(&accumulatedCustomerCount).Error; err != nil {
+		return nil, err
+	}
+
+	return map[string]interface{}{
+		"pending_payment_confirmation_count": pendingPaymentConfirmation,
+		"recent_30d_order_count":             recentOrderCount,
+		"recent_30d_sales_amount":            recentSalesAmount,
+		"accumulated_customer_count":         accumulatedCustomerCount,
+		"range": map[string]interface{}{
+			"start": start.Format("2006-01-02"),
+			"end":   todayStart.Format("2006-01-02"),
+		},
+		"source":       "system_recorded",
+		"generated_at": now,
 	}, nil
 }
 

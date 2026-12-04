@@ -92,4 +92,4 @@ export const writeMerchantOrderAlertSoundPreference = (storage, enabled) => {
 }
 
 export const shouldPollMerchantOrderAlerts = ({ hasToken = false, accessState = '', pendingOnboarding = false } = {}) =>
-  Boolean(hasToken && !pendingOnboarding && (accessState === 'active' || accessState === 'expired'))
+  Boolean(hasToken && !pendingOnboarding && (['active', 'free', 'expired'].includes(accessState)))

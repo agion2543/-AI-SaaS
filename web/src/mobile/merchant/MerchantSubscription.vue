@@ -7,7 +7,8 @@
         <span class="eyebrow">商家服务状态</span>
         <h1>{{ stateTitle }}</h1>
         <p>{{ stateDescription }}</p>
-        <div v-if="merchant.subscription_expire_at || merchant.subscription_expired_at" class="expiry-line">
+        <div v-if="state === 'free'" class="expiry-line">基础免费版无到期日；增长功能升级后开放。</div>
+        <div v-else-if="merchant.subscription_expire_at || merchant.subscription_expired_at" class="expiry-line">
           当前到期时间：{{ formatDate(merchant.subscription_expire_at || merchant.subscription_expired_at) }}
         </div>
       </section>
@@ -35,9 +36,9 @@
           <div class="pending-head">
             <van-icon name="info-o" />
             <div>
-              <strong>{{ isRejected ? '审核未通过' : '入驻审核中' }}</strong>
+              <strong>{{ isRejected ? '历史待处理：审核未通过' : '历史待处理账号' }}</strong>
               <p v-if="isRejected">拒绝原因：{{ merchant.review_reason }}。修改商家资料后可重新提交审核。</p>
-              <p v-else>账号正在审核中，通过后可开通订阅并营业；审核通过前无法生成订阅付款单或兑换卡密。</p>
+              <p v-else>该历史账号需平台处置；处置前无法生成订阅付款单或兑换卡密。新注册商家默认直接开通基础免费版。</p>
             </div>
           </div>
           <van-button v-if="isRejected" type="primary" round block :loading="resubmitting" @click="resubmitOnboarding">重新提交审核</van-button>
@@ -60,6 +61,14 @@
           </div>
         </section>
 
+        <section v-if="state === 'free'" class="state-card active-note" role="status">
+          <van-icon name="checked" />
+          <div>
+            <strong>基础免费版已开通</strong>
+            <p>1 家门店、商品、桌台、扫码订单、订单处理和近30天基础数据可直接使用；顾客、活动、AI/经营看板、裂变、团购、深度财务与多门店属于增长版。价格仍待真实商家验证。</p>
+          </div>
+        </section>
+
         <section v-if="state === 'active'" class="state-card active-note" role="status">
           <van-icon name="checked" />
           <div>
@@ -77,8 +86,8 @@
         <section v-if="actions.canRenew" class="plan-section" id="renewal-plans">
           <header class="section-heading">
             <div>
-              <span class="eyebrow dark">续费与付款</span>
-              <h2>选择服务版本</h2>
+              <span class="eyebrow dark">{{ state === 'free' ? '升级增长版' : '续费与付款' }}</span>
+              <h2>{{ state === 'free' ? '选择增长版' : '选择服务版本' }}</h2>
             </div>
             <van-button size="small" plain round :loading="loading" @click="loadStatus">刷新状态</van-button>
           </header>
@@ -133,7 +142,7 @@
         <van-button type="primary" plain round block :disabled="!cardCode.trim()" :loading="redeeming" @click="redeemCard">兑换并重新核对状态</van-button>
       </section>
 
-      <van-button v-if="state === 'active'" class="workspace-button" type="success" round block @click="enterWorkspace">进入移动工作台</van-button>
+      <van-button v-if="state === 'active' || state === 'free'" class="workspace-button" type="success" round block @click="enterWorkspace">进入移动工作台</van-button>
     </main>
   </div>
 </template>
@@ -173,15 +182,16 @@ let pollTimer = null
 const actions = computed(() => mobileSubscriptionActions(state.value))
 const isRejected = computed(() => isMerchantOnboardingRejected(merchant.value))
 const stateTitle = computed(() => ({
-  loading: '正在核对状态', active: '服务正常', expired: '订阅已到期', paused: '业务访问已锁定', pending: '入驻审核中', unknown: '订阅状态待确认', error: '暂时无法确认状态'
+  loading: '正在核对状态', active: '增长版服务正常', free: '基础免费版已开通', expired: '订阅已到期', paused: '业务访问已锁定', pending: '历史待处理账号', unknown: '订阅状态待确认', error: '暂时无法确认状态'
 }[state.value] || '订阅状态待确认'))
 const stateDescription = computed(() => ({
   loading: '正在向服务端读取最新订阅记录。',
   active: '服务端订阅记录显示当前有效。',
+  free: '基础经营功能可直接使用，无需等待审核；增长功能升级后开放。',
   expired: '订阅已到期；工作台只允许读取系统明确开放的旧数据。',
   paused: '平台暂停期间，经营数据读取和业务操作均被锁定。',
   unknown: '无法从服务端确认订阅状态，经营功能将保持关闭。',
-  pending: '账号正在审核中，通过后可开通订阅并营业。',
+  pending: '历史账号需平台处置；新注册商家默认直接开通基础免费版。',
   error: '订阅服务暂时不可用，经营功能将保持关闭。'
 }[state.value] || '经营功能将保持关闭。'))
 const qrItems = computed(() => [
@@ -252,8 +262,8 @@ const resubmitOnboarding = async () => {
 const displayPlanName = (plan = {}) => {
   const name = String(plan.name || '')
   const days = Number(plan.duration_days || 0)
-  if (days >= 365 || name.includes('年')) return '年付服务版'
-  if (days >= 30 || name.includes('月')) return '月付服务版'
+  if (days >= 365 || name.includes('年')) return '年付增长版'
+  if (days >= 30 || name.includes('月')) return '月付增长版'
   return name || '商家服务版'
 }
 const formatMoney = (cents) => (Number(cents || 0) / 100).toFixed(2)

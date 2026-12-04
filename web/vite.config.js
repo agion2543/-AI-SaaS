@@ -11,6 +11,7 @@ export default defineConfig({
     port: 5173,
     historyApiFallback: {
       rewrites: [
+        { from: /^\/m(?:\/.*)?$/, to: '/mobile.html' },
         { from: /^\/merchant\/.*$/, to: '/index.html' },
         { from: /^\/admin\/.*$/, to: '/index.html' },
         { from: /^\/portal\/.*$/, to: '/index.html' },

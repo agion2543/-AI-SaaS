@@ -49,6 +49,8 @@ test('subscription access distinguishes ordinary expiry from explicit pause and 
   assert.equal(merchantSubscriptionAccessState({ subscription_status: 'paused', subscription_expire_at: future }, now), 'paused')
   assert.equal(merchantSubscriptionAccessState({ subscription_status: 'inactive', subscription_expire_at: '2029-12-31T23:59:59.000Z' }, now), 'unavailable')
   assert.equal(merchantSubscriptionAccessState({ subscription_status: 'active' }, now), 'unavailable')
+  assert.equal(merchantSubscriptionAccessState({ status: 'active', subscription_status: 'free', subscription_plan: '基础免费版' }, now), 'free')
+  assert.equal(merchantSubscriptionAccessState({ status: 'pending', subscription_status: 'free' }, now), 'unavailable')
 })
 
 test('platform subscription view uses snapshot name, duration and price, never mutable relation fallback', () => {
@@ -130,6 +132,9 @@ test('tickets and announcements stay reachable without a subscription (P3 fix)',
   assert.equal(isMerchantRouteAllowedBySubscription('active', plain), true)
   assert.equal(isMerchantRouteAllowedBySubscription('expired', readOnly), true)
   assert.equal(isMerchantRouteAllowedBySubscription('expired', plain), false)
+  assert.equal(isMerchantRouteAllowedBySubscription('free', { allowBasicFree: true }), true)
+  assert.equal(isMerchantRouteAllowedBySubscription('free', plain), false)
+  assert.equal(isMerchantRouteAllowedBySubscription('free', noSubscription), true)
 })
 
 
@@ -137,21 +142,29 @@ test('expired merchants can read opened business data but cannot write', () => {
   assert.deepEqual(merchantSubscriptionActions('active'), {
     canReadBusiness: true,
     canWriteBusiness: true,
+    canUseGrowth: true,
+    isBasicFree: false,
     isExpiredReadOnly: false
   })
   assert.deepEqual(merchantSubscriptionActions('expired'), {
     canReadBusiness: true,
     canWriteBusiness: false,
+    canUseGrowth: false,
+    isBasicFree: false,
     isExpiredReadOnly: true
   })
   assert.deepEqual(merchantSubscriptionActions('paused'), {
     canReadBusiness: false,
     canWriteBusiness: false,
+    canUseGrowth: false,
+    isBasicFree: false,
     isExpiredReadOnly: false
   })
   assert.deepEqual(merchantSubscriptionActions('unavailable'), {
     canReadBusiness: false,
     canWriteBusiness: false,
+    canUseGrowth: false,
+    isBasicFree: false,
     isExpiredReadOnly: false
   })
 
@@ -166,4 +179,20 @@ test('expired read-only notice names opened data without promising every busines
     assert.match(expiredMerchantReadOnlyNotice, new RegExp(label))
   }
   assert.doesNotMatch(expiredMerchantReadOnlyNotice, /全部经营数据|每日总结|沉睡顾客/)
+})
+
+
+test('basic free can write basic business but cannot use growth features', () => {
+  assert.deepEqual(merchantSubscriptionActions('free'), {
+    canReadBusiness: true,
+    canWriteBusiness: true,
+    canUseGrowth: false,
+    isBasicFree: true,
+    isExpiredReadOnly: false
+  })
+  assert.equal(merchantCanWriteBusiness({ status: 'active', subscription_status: 'free' }, now), true)
+  assert.deepEqual(merchantSubscriptionDisplayState({ status: 'active', subscription_status: 'free' }, now), {
+    title: '基础免费版',
+    hint: '基础经营功能可直接使用，增长功能升级后开放'
+  })
 })

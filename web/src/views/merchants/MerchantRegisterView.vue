@@ -1,16 +1,16 @@
 <template>
   <div class="register-shell">
     <section class="page-card register-card">
-      <div class="eyebrow">MERCHANT APPLY</div>
+      <div class="eyebrow">MERCHANT FREE</div>
       <h1>注册商家账号</h1>
-      <p>注册后即可登录并进入订阅付费流程，完成订阅后解锁商家工作台。</p>
+      <p>注册成功即免费开通基础版，可立即配置门店、商品、桌台并处理扫码订单；增长功能按需升级。</p>
 
       <el-form label-position="top">
         <el-form-item label="商家名称">
           <el-input v-model="form.name" placeholder="请输入店铺或企业名称" maxlength="80" />
         </el-form-item>
         <el-form-item label="联系人手机号">
-          <el-input v-model="form.contact_phone" placeholder="请输入 11 位手机号" maxlength="11" />
+          <el-input v-model="form.contact_phone" name="merchant_phone" autocomplete="tel" inputmode="numeric" placeholder="请输入 11 位手机号" maxlength="11" @input="form.contact_phone = sanitizeMerchantPhone(form.contact_phone)" />
         </el-form-item>
         <el-form-item label="短信验证码">
           <div class="code-row">
@@ -21,13 +21,13 @@
           </div>
         </el-form-item>
         <el-form-item label="密码">
-          <el-input v-model="form.password" type="password" show-password placeholder="至少 6 位" />
+          <el-input v-model="form.password" autocomplete="new-password" type="password" show-password placeholder="至少 6 位" />
         </el-form-item>
         <el-form-item label="确认密码">
-          <el-input v-model="form.confirm_password" type="password" show-password placeholder="再次输入密码" />
+          <el-input v-model="form.confirm_password" autocomplete="new-password" type="password" show-password placeholder="再次输入密码" />
         </el-form-item>
         <el-button type="primary" size="large" :loading="submitting" class="full-button" @click="submit">
-          注册账号
+          免费开通，立即使用
         </el-button>
         <el-button text class="full-button login-link" @click="router.push('/merchant/login')">
           已有账号，返回登录
@@ -42,6 +42,7 @@ import { onBeforeUnmount, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { merchantRegister, sendMerchantRegisterSMSCode } from '../../api/modules'
+import { isValidMerchantPhone, sanitizeMerchantPhone } from '../../utils/phone'
 
 const router = useRouter()
 const submitting = ref(false)
@@ -57,7 +58,7 @@ const form = reactive({
   confirm_password: ''
 })
 
-const validPhone = () => /^1\d{10}$/.test(form.contact_phone.trim())
+const validPhone = () => isValidMerchantPhone(form.contact_phone)
 
 const startCountdown = () => {
   codeCountdown.value = 60
@@ -118,7 +119,7 @@ const submit = async () => {
       password: form.password,
       confirm_password: form.confirm_password
     })
-    await ElMessageBox.alert('注册成功，已提交审核，通过后可开通订阅并营业', '注册成功', {
+    await ElMessageBox.alert('注册成功，基础免费版已开通，可立即登录使用', '注册成功', {
       confirmButtonText: '去登录',
       type: 'success'
     })

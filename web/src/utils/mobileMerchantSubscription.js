@@ -7,6 +7,7 @@ export const mobileMerchantSubscriptionState = (payload, now = Date.now()) => {
   const merchant = merchantFromSubscriptionPayload(payload)
   if (!merchant) return 'unknown'
   if (merchant.status === 'suspended' || merchant.subscription_status === 'paused') return 'paused'
+  if (merchant.subscription_status === 'free' && merchant.status === 'active') return 'free'
   if (merchant.subscription_status !== 'active') return 'unknown'
 
   const expiry = merchant.subscription_expire_at || merchant.subscription_expired_at
@@ -17,9 +18,11 @@ export const mobileMerchantSubscriptionState = (payload, now = Date.now()) => {
 }
 
 export const mobileSubscriptionActions = (state) => ({
-  canReadBusiness: state === 'active' || state === 'expired',
-  canWriteBusiness: state === 'active',
-  canRenew: state === 'active' || state === 'expired',
+  canReadBusiness: ['active', 'free', 'expired'].includes(state),
+  canWriteBusiness: state === 'active' || state === 'free',
+  canUseGrowth: state === 'active',
+  isBasicFree: state === 'free',
+  canRenew: ['active', 'free', 'expired'].includes(state),
   canRecheck: state === 'paused' || state === 'unknown' || state === 'error',
   showSupportPath: state === 'paused'
 })
