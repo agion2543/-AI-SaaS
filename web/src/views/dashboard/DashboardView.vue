@@ -36,6 +36,13 @@
       </article>
     </section>
 
+    <DataPanel title="商家转化漏斗" description="系统记录的商家数与上一阶段转化率；无数据时显示 0，不估算。">
+      <div v-if="funnelStages.length" class="funnel-grid">
+        <article v-for="stage in funnelStages" :key="stage.key"><span>{{ stage.label }}</span><strong>{{ stage.merchants }}</strong><small>转化率 {{ Number(stage.conversion_rate || 0).toFixed(1) }}%</small></article>
+      </div>
+      <el-empty v-else description="暂无转化漏斗数据" />
+    </DataPanel>
+
     <section class="action-strip">
       <ActionCard
         v-for="item in actionCards"
@@ -277,7 +284,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { fetchDashboard } from '../../api/modules'
+import { fetchAdminConversionFunnel, fetchDashboard } from '../../api/modules'
 import ActionCard from '../../components/design/ActionCard.vue'
 import DataPanel from '../../components/design/DataPanel.vue'
 import PageHeader from '../../components/design/PageHeader.vue'
@@ -290,6 +297,7 @@ const loading = ref(false)
 const moreMetricsOpen = ref([])
 const dateRange = ref([today, today])
 const dashboard = ref({})
+const funnelStages = ref([])
 const colors = ['#2563eb', '#16a34a', '#f97316', '#9333ea']
 // 主卡数字 Count Up 入场（300ms，复用 utils/countUp.js）。
 const heroNetDisplay = ref(0)
@@ -309,6 +317,7 @@ const load = async () => {
     const [start, end] = dateRange.value?.length === 2 ? dateRange.value : [today, today]
     const res = await fetchDashboard({ start_date: start, end_date: end })
     dashboard.value = res.data || {}
+    try { funnelStages.value = (await fetchAdminConversionFunnel()).data?.stages || [] } catch { funnelStages.value = [] }
     animateHeroNet()
   } finally {
     loading.value = false
@@ -774,4 +783,5 @@ onMounted(load)
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+.funnel-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}.funnel-grid article{padding:14px;border:1px solid #e5e7eb;border-radius:12px;display:grid;gap:4px}.funnel-grid strong{font-size:24px}.funnel-grid span,.funnel-grid small{color:#64748b}
 </style>

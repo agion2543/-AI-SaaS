@@ -62,6 +62,7 @@
     <section id="payment" class="config-card">
       <h2>商家收款码</h2>
       <p>顾客扫商家自己的收款码，平台不代收。提交后需平台审核启用；顾客标记付款后，商家仍须核对实际到账。</p>
+      <div class="payment-state" data-testid="payment-config-state"><strong>{{ paymentState.label }}</strong><span>{{ paymentState.next }}</span></div>
       <van-field label="收款渠道">
         <template #input>
           <van-radio-group v-model="paymentForm.channel" direction="horizontal" :disabled="!canWrite">
@@ -113,6 +114,7 @@ import {
   readMerchantOrderAlertSoundPreference,
   writeMerchantOrderAlertSoundPreference
 } from '@/utils/merchantOrderAlerts'
+import { paymentConfigStatus } from '@/utils/growthHook'
 import {
   buildMerchantQuickOnboardingView,
   merchantQuickOnboardingActionLabel,
@@ -137,6 +139,8 @@ const paymentForm = reactive({
   channel: 'alipay', mode: 'direct', account_name: '', account_no: '',
   alipay_qr_code: '', wechat_qr_code: '', app_id: '', contact_phone: '', remark: ''
 })
+const paymentConfig = ref({})
+const paymentState = computed(() => paymentConfigStatus(paymentConfig.value))
 const pendingQr = reactive({ alipay: null, wechat: null })
 const uploadingKey = ref('')
 const savingPayment = ref(false)
@@ -182,6 +186,7 @@ const load = async () => {
       selectedStoreId.value = stores.value[0]?.id || null
     }
     const config = paymentResponse.data?.config || {}
+    paymentConfig.value = config
     Object.assign(paymentForm, {
       channel: config.channel || 'alipay', mode: 'direct',
       account_name: config.account_name || '', account_no: config.account_no || '',
@@ -295,4 +300,5 @@ onMounted(async () => {
 .store-select { width: 100%; border: 0; background: transparent; font: inherit; }
 .upload-row { display: flex; align-items: center; gap: 10px; padding: 0 16px; color: #646566; font-size: 12px; }
 .readonly-note { color: #8a5b13 !important; }
+.payment-state{display:flex;gap:8px;align-items:flex-start;margin:10px 0;padding:10px 12px;border-radius:10px;background:#f1f5f9;color:#334155}.payment-state strong{white-space:nowrap}
 </style>

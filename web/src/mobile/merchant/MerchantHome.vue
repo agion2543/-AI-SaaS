@@ -56,6 +56,13 @@
         <div v-if="isBasicFree && basicDiagnostics" class="basic-line">
           <span>近30天 {{ basicDiagnostics.recent_30d_order_count }} 单 · {{ formatCents(basicDiagnostics.recent_30d_sales_amount) }}</span>
           <span>已积累顾客 {{ basicDiagnostics.accumulated_customer_count }} 人</span>
+          <span v-if="basicDiagnostics.dormant_customer_count">沉睡 {{ basicDiagnostics.dormant_customer_count }} 人</span>
+        </div>
+        <div v-if="growthHook" class="growth-hook" data-testid="growth-hook">
+          <button type="button" class="growth-hook-main" @click="openGrowthHook">
+            <strong>{{ growthHook.title }}</strong><span>{{ growthHook.text }}</span>
+          </button>
+          <button type="button" aria-label="关闭升级提示" @click="closeGrowthHook">×</button>
         </div>
 
         <div v-if="pendingOrders.length" class="pending-list">
@@ -121,6 +128,7 @@ import { useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast } from 'vant'
 import {
   fetchMerchantBasicDiagnostics,
+  recordMerchantAnalyticsEvent,
   fetchMerchantInfo,
   fetchMerchantSubscription,
   fetchMerchantOrders,
@@ -137,6 +145,7 @@ import { animateCountUp } from '@/utils/countUp'
 import { opsPeriodComparisonText, opsPeriodComparisonTone } from '@/utils/opsDashboard'
 import { merchantAvatarDataUri } from '@/utils/merchantIdentity'
 import { tableBoardCounts } from '@/utils/tableBoard'
+import { growthHookFromDiagnostics, hookDismissedRecently, dismissGrowthHook } from '@/utils/growthHook'
 
 const router = useRouter()
 
@@ -149,6 +158,13 @@ const periodComparisons = ref(null)
 const periodLoading = ref(false)
 const periodError = ref('')
 const basicDiagnostics = ref(null)
+const hookDismissed = ref(false)
+const growthHook = computed(() => {
+  const hook = isBasicFree.value ? growthHookFromDiagnostics(basicDiagnostics.value) : null
+  return hook && !hookDismissed.value && !hookDismissedRecently(window.localStorage, hook.source) ? hook : null
+})
+const openGrowthHook = () => { recordMerchantAnalyticsEvent('hook_click', growthHook.value.source); router.push({ path: '/m/merchant/subscription', query: { source: growthHook.value.source } }) }
+const closeGrowthHook = () => { dismissGrowthHook(window.localStorage, growthHook.value.source); recordMerchantAnalyticsEvent('hook_dismiss', growthHook.value.source); hookDismissed.value = true }
 const tableCounts = ref({ all: 0, available: 0, attention: 0 })
 const tableOverviewStatus = ref('loading')
 const orderAlerts = inject('merchantOrderAlerts', null)
@@ -410,6 +426,8 @@ async function loadBasicDiagnostics() {
   try {
     const res = await fetchMerchantBasicDiagnostics()
     basicDiagnostics.value = res?.data || null
+    const hook = growthHookFromDiagnostics(basicDiagnostics.value)
+    if (hook && !hookDismissedRecently(window.localStorage, hook.source)) recordMerchantAnalyticsEvent('hook_impression', hook.source)
   } catch {
     basicDiagnostics.value = null
   }
@@ -474,4 +492,5 @@ onMounted(async () => {
 .ai-copy strong { font-size: 14px; }
 .ai-copy small { margin-top: 4px; color: #64748b; font-size: 12px; }
 @media (max-width: 360px) { .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .merchant-header .van-button { padding-inline: 8px; } }
+.growth-hook{display:flex;gap:8px;margin-top:10px;padding:12px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff}.growth-hook-main{flex:1;text-align:left;border:0;background:transparent;display:grid;gap:4px;color:#1e3a8a}.growth-hook>button:last-child{border:0;background:transparent;font-size:18px;color:#64748b}
 </style>

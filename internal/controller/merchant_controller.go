@@ -184,6 +184,36 @@ func (ctl *MerchantController) BasicDiagnostics(c *gin.Context) {
 	utils.Success(c, data)
 }
 
+func (ctl *MerchantController) RecordAnalyticsEvent(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	var req struct {
+		Event  string `json:"event"`
+		Source string `json:"source"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, http.StatusBadRequest, "事件参数无效")
+		return
+	}
+	if err := ctl.merchant.RecordMerchantAnalyticsEvent(merchantID, req.Event, req.Source); err != nil {
+		utils.Error(c, http.StatusBadRequest, "事件参数无效")
+		return
+	}
+	utils.Success(c, gin.H{"recorded": true})
+}
+
+func (ctl *MerchantController) AdminConversionFunnel(c *gin.Context) {
+	data, err := ctl.merchant.AdminConversionFunnel()
+	if err != nil {
+		utils.Error(c, http.StatusInternalServerError, "转化漏斗暂时无法读取")
+		return
+	}
+	utils.Success(c, data)
+}
+
 func (ctl *MerchantController) MaintenanceNotice(c *gin.Context) {
 	notice, err := ctl.admin.ActiveMaintenanceNotice()
 	if err != nil {

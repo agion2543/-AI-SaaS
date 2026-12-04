@@ -65,7 +65,7 @@
           <van-icon name="checked" />
           <div>
             <strong>基础免费版已开通</strong>
-            <p>1 家门店、商品、桌台、扫码订单、订单处理和近30天基础数据可直接使用；顾客、活动、AI/经营看板、裂变、团购、深度财务与多门店属于增长版。价格仍待真实商家验证。</p>
+            <p>{{ sourceCopy }}</p><p>基础版无到期日；增长版到期后按只读规则保留已开放数据，不自动删除。价格仍待真实商家验证，不是市场定价结论。</p>
           </div>
         </section>
 
@@ -158,10 +158,12 @@ import {
   fetchMerchantSubscriptionOrder,
   markMerchantSubscriptionOrderPaid,
   redeemMerchantSubscriptionCard,
+  recordMerchantAnalyticsEvent,
   resubmitMerchantOnboarding
 } from '@/api/modules'
 import { merchantFromSubscriptionPayload, mobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
 import { isMerchantOnboardingRejected } from '@/utils/merchantOnboarding'
+import { subscriptionSourceCopy } from '@/utils/growthHook'
 
 const router = useRouter()
 const route = useRoute()
@@ -194,6 +196,7 @@ const stateDescription = computed(() => ({
   pending: '历史账号需平台处置；新注册商家默认直接开通基础免费版。',
   error: '订阅服务暂时不可用，经营功能将保持关闭。'
 }[state.value] || '经营功能将保持关闭。'))
+const sourceCopy = computed(() => subscriptionSourceCopy(route.query.source))
 const qrItems = computed(() => [
   { key: 'alipay', label: '支付宝收款码', value: platformPayment.value.platform_alipay_qr_code || '' },
   { key: 'wechat', label: '微信收款码', value: platformPayment.value.platform_wechat_qr_code || '' }
@@ -281,7 +284,8 @@ const createOrder = async (plan) => {
   if (!actions.value.canRenew) return
   payingPlanId.value = plan.id
   try {
-    const response = await createMerchantSubscriptionOrder({ plan_id: plan.id, payment_channel: 'platform_qr', pay_mode: 'qr' })
+    const response = recordMerchantAnalyticsEvent('subscription_order_created', String(route.query.source || 'direct'))
+    await createMerchantSubscriptionOrder({ plan_id: plan.id, payment_channel: 'platform_qr', pay_mode: 'qr' })
     const orderNo = response?.data?.order?.order_no
     if (!orderNo) throw new Error('订阅接口未返回付款单号')
     const qrPayloads = [platformPayment.value.platform_alipay_qr_code, platformPayment.value.platform_wechat_qr_code].filter(Boolean)

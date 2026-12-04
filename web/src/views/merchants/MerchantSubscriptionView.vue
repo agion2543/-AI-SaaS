@@ -4,7 +4,7 @@
         <div>
           <div class="eyebrow">SAAS SUBSCRIPTION</div>
           <h1>{{ isActive ? '订阅续费与升级' : isBasicFree ? '基础免费版已开通，可升级增长版' : '开通商家工作台' }}</h1>
-          <p>基础免费版可直接使用 1 家门店、商品、桌台、扫码订单和近30天基础数据；顾客名单、优惠活动、AI/经营看板、裂变、团购与深度财务属于增长版。价格仍待真实商家验证。</p>
+          <p>{{ sourceCopy }}</p><p>基础版无到期日；增长版到期后按只读规则保留已开放数据。价格仍待真实商家验证，不是市场定价结论。</p>
         </div>
         <div class="hero-actions">
           <el-tag size="large" :type="isActive || isBasicFree ? 'success' : isPaused ? 'warning' : 'danger'">
@@ -146,6 +146,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
   createMerchantSubscriptionOrder,
+  recordMerchantAnalyticsEvent,
   fetchMerchantSubscription,
   fetchMerchantSubscriptionOrder,
   markMerchantSubscriptionOrderPaid,
@@ -157,9 +158,11 @@ import {
   merchantSubscriptionDisplayState,
   merchantSubscriptionExpiry
 } from '../../utils/merchantSubscriptionState'
+import { subscriptionSourceCopy } from '../../utils/growthHook'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 
 const route = useRoute()
+const sourceCopy = computed(() => subscriptionSourceCopy(route.query.source))
 const router = useRouter()
 const authStore = useMerchantAuthStore()
 const merchant = ref({})
@@ -268,6 +271,7 @@ const subscribe = async (plan) => {
   payingPlanId.value = plan.id
   try {
     selectedPlan.value = plan
+    recordMerchantAnalyticsEvent('subscription_order_created', String(route.query.source || 'direct'))
     const res = await createMerchantSubscriptionOrder({
       plan_id: plan.id,
       payment_channel: 'platform_qr',
@@ -356,7 +360,7 @@ const qrDisplayUrl = (value) => {
   return buildQrImage(text)
 }
 
-onMounted(load)
+onMounted(() => { recordMerchantAnalyticsEvent('subscription_page_view', String(route.query.source || 'direct')); load() })
 onUnmounted(stopPolling)
 </script>
 

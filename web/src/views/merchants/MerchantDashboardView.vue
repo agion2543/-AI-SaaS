@@ -30,12 +30,13 @@
           <p v-if="basicDiagnostics">以下均为系统记录的真实聚合数据；顾客仅显示累计人数，不展示名单。升级增长版后可查看顾客名单、沉睡分层与经营分析。</p>
           <p v-else>诊断数据暂时无法读取，未用估算数字代替；基础订单处理不受影响。</p>
         </div>
-        <el-button type="primary" @click="router.push('/merchant/subscription')">升级增长版</el-button>
+        <el-button type="primary" @click="openGrowthHook">升级增长版</el-button>
       </div>
       <div v-if="basicDiagnostics" class="basic-diagnostic-grid">
         <div><span>待核对收款</span><strong>{{ basicDiagnostics.pending_payment_confirmation_count }} 单</strong><small>顾客已标记付款，需核对到账</small></div>
         <div><span>近30天有效订单</span><strong>{{ basicDiagnostics.recent_30d_order_count }} 单</strong><small>{{ basicDiagnostics.range?.start }} 至 {{ basicDiagnostics.range?.end }}</small></div>
         <div><span>近30天销售额</span><strong>{{ formatMoney(basicDiagnostics.recent_30d_sales_amount) }}</strong><small>已确认收款且金额大于 0，未扣退款</small></div>
+        <div><span>沉睡顾客</span><strong>{{ basicDiagnostics.dormant_customer_count || 0 }} 人</strong><small>31天未复购，仅显示人数</small></div>
         <div><span>已积累顾客</span><strong>{{ basicDiagnostics.accumulated_customer_count }} 人</strong><small>按本店订单手机号去重，不展示名单</small></div>
       </div>
     </section>
@@ -301,6 +302,7 @@ import { ElMessage } from 'element-plus'
 import {
   fetchMerchantAIInsights,
   fetchMerchantBasicDiagnostics,
+  recordMerchantAnalyticsEvent,
   fetchMerchantInfo,
   fetchMerchantLeads,
   fetchMerchantOrders,
@@ -313,6 +315,7 @@ import MetricCard from '../../components/design/MetricCard.vue'
 import PageHero from '../../components/design/PageHero.vue'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { merchantCanWriteBusiness, merchantSubscriptionAccessState, merchantSubscriptionActions } from '../../utils/merchantSubscriptionState'
+import { growthHookFromDiagnostics } from '../../utils/growthHook'
 import { successfulRefundsOnDate } from '../../utils/merchantDashboardMoney'
 import { exportRowsToXlsx } from '../../utils/xlsx'
 import { buildMerchantDailyExportRows } from '../../utils/merchantExportRows'
@@ -332,6 +335,7 @@ const orders = ref([])
 const refunds = ref([])
 const paymentConfig = ref({})
 const basicDiagnostics = ref(null)
+const openGrowthHook = () => { const hook = growthHookFromDiagnostics(basicDiagnostics.value); if (hook) recordMerchantAnalyticsEvent('hook_click', hook.source); router.push({ path: '/merchant/subscription', query: { source: hook?.source || 'dashboard' } }) }
 const merchantInfo = ref({})
 const autoRefreshEnabled = ref(true)
 const lastRefreshAt = ref('')

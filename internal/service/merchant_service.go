@@ -2606,8 +2606,15 @@ func (s *MerchantService) MerchantBasicDiagnostics(merchantID uint) (map[string]
 		return nil, err
 	}
 
+	var dormantCustomerCount int64
+	if err := s.db.Table("(SELECT TRIM(customer_phone) AS phone, MAX(paid_at) AS last_paid_at FROM orders WHERE merchant_id = ? AND order_type = ? AND TRIM(customer_phone) <> '' AND paid_at IS NOT NULL GROUP BY TRIM(customer_phone)) AS dormant_customers", merchantID, "store_order").
+		Where("last_paid_at < ?", now.AddDate(0, 0, -31)).Count(&dormantCustomerCount).Error; err != nil {
+		return nil, err
+	}
+
 	return map[string]interface{}{
 		"pending_payment_confirmation_count": pendingPaymentConfirmation,
+		"dormant_customer_count":             dormantCustomerCount,
 		"recent_30d_order_count":             recentOrderCount,
 		"recent_30d_sales_amount":            recentSalesAmount,
 		"accumulated_customer_count":         accumulatedCustomerCount,

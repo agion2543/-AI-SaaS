@@ -46,6 +46,7 @@ export const resubmitMerchantOnboarding = () => http.put('/merchant/onboarding/r
 export const fetchMerchantInfo = () => http.get('/merchant/info')
 export const fetchMerchantQuickOnboarding = () => http.get('/merchant/quick-onboarding')
 export const fetchMerchantBasicDiagnostics = () => http.get('/merchant/basic-diagnostics')
+export const recordMerchantAnalyticsEvent = (event, source = '') => http.post('/merchant/analytics/events', { event, source }).catch(() => null)
 export const fetchMerchantTurnover = (params) => http.get('/merchant/turnover', { params })
 export const fetchMerchantMaintenanceNotice = () => http.get('/merchant/maintenance-notice')
 export const checkMerchantSubscription = () => http.get('/merchant/check-subscription')
@@ -117,6 +118,7 @@ export const deleteMerchantPromotion = (id) => http.delete(`/merchant/promotions
 
 export const adminLogin = (payload) => http.post('/admin/auth/login', payload)
 export const fetchAdminSession = () => http.get('/admin/auth/me')
+export const fetchAdminConversionFunnel = () => http.get('/admin/conversion-funnel')
 export const fetchAdminPermissionCatalog = () => http.get('/admin/access/permissions')
 export const fetchAdminRoles = () => http.get('/admin/access/roles')
 export const createAdminRole = (payload) => http.post('/admin/access/roles', payload)

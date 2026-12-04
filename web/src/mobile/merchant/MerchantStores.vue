@@ -134,7 +134,7 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast } from 'vant'
-import { fetchMerchantStores, createMerchantStore, updateMerchantStore } from '@/api/modules'
+import { fetchMerchantStores, createMerchantStore, recordMerchantAnalyticsEvent, updateMerchantStore } from '@/api/modules'
 import { buildMerchantStorePayload, isValidMerchantStorePhone } from '@/utils/merchantStoreContract'
 import { cachedMobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
 
@@ -171,6 +171,7 @@ async function loadStores() {
 }
 
 function showAddStore() {
+  if (cachedMobileMerchantSubscriptionState() === 'free' && stores.value.length >= 1) { recordMerchantAnalyticsEvent('hook_click', 'second_store'); router.push({ path: '/m/merchant/subscription', query: { source: 'second_store' } }); return }
   isEditing.value = false
   currentStoreId.value = null
   storeForm.value = {

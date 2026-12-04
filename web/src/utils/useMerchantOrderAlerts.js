@@ -115,6 +115,9 @@ export const useMerchantOrderAlerts = ({ enabled, expired, suppressSound } = {})
         lastSuccessAt.value = new Date().toISOString()
         if (newSoundAlerts.length && !shouldSuppressSound()) {
           await playSound()
+          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            try { new Notification('商擎新待处理订单', { body: `有 ${newSoundAlerts.length} 单需要处理`, tag: 'shangqing-order-alert' }) } catch {}
+          }
         }
       } catch {
         // Keep the last known reminder and tell the merchant it may be stale.

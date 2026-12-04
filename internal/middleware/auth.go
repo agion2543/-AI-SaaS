@@ -39,6 +39,7 @@ var basicFreeMerchantRoutes = map[string]struct{}{
 	"GET /order-alerts/summary":             {},
 	"GET /quick-onboarding":                 {},
 	"GET /basic-diagnostics":                {},
+	"POST /analytics/events":                {},
 	"GET /turnover":                         {},
 	"GET /refunds":                          {},
 	"GET /orders/:id":                       {},

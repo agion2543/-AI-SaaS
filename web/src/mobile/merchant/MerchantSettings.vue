@@ -61,22 +61,14 @@
     <!-- 支付设置 -->
     <div class="section">
       <van-cell-group inset title="支付设置">
-        <van-cell
-          title="微信支付配置"
-          is-link
-          @click="showNotImplemented('微信支付配置')"
-        />
-        <van-cell
-          title="支付二维码"
-          is-link
-          @click="showNotImplemented('支付二维码管理')"
-        />
+        <van-cell title="商家收款码" label="查看未配置、待审核、已启用或被拒绝状态" is-link @click="router.push('/m/merchant/quick-onboarding#payment')" />
       </van-cell-group>
     </div>
 
     <div class="section">
       <van-cell-group inset title="通知设置">
-        <van-cell title="订单提示音" label="页面打开时，新待处理订单播放提示音">
+        <van-cell title="浏览器通知" :label="notificationLabel" is-link @click="enableBrowserNotification" />
+        <van-cell title="订单提示音" label="页面打开时，新待处理订单播放提示音；非系统推送">
           <template #value>
             <van-switch v-model="orderAlertSoundEnabled" size="20" aria-label="订单提示音开关" @change="setOrderAlertSoundEnabled" />
           </template>
@@ -217,6 +209,9 @@ import { merchantAvatarDataUri } from '@/utils/merchantIdentity'
 import { readMerchantOrderAlertSoundPreference, writeMerchantOrderAlertSoundPreference } from '@/utils/merchantOrderAlerts'
 
 const router = useRouter()
+const notificationPermission = ref(typeof Notification === 'undefined' ? 'unsupported' : Notification.permission)
+const notificationLabel = computed(() => ({ granted: '已开启（页面打开时提醒，非系统推送）', denied: '已被浏览器拒绝，请在浏览器设置中开启', default: '点击主动开启（页面打开时提醒，非系统推送）', unsupported: '当前浏览器不支持' }[notificationPermission.value]))
+const enableBrowserNotification = async () => { if (typeof Notification === 'undefined') return showToast('当前浏览器不支持通知'); notificationPermission.value = await Notification.requestPermission(); showToast(notificationPermission.value === 'granted' ? '浏览器通知已开启' : '未开启浏览器通知') }
 
 const merchantInfo = ref({})
 const defaultAvatar = computed(() => merchantAvatarDataUri(merchantInfo.value.name))

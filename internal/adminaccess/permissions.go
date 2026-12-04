@@ -147,6 +147,7 @@ func buildAdminRouteAccess() map[string]RouteAccess {
 
 	set(PermissionReadOnly,
 		"GET /admin/dashboard",
+		"GET /admin/conversion-funnel",
 	)
 	setAny([]string{PermissionReadOnly, PermissionOperations},
 		"GET /admin/merchants",
