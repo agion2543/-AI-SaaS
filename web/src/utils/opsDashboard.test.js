@@ -22,6 +22,7 @@ import {
   opsWakeStatusLabel,
   opsAnomalySeverityType,
   opsExplanationLabel,
+  opsHealthTop3,
 } from './opsDashboard.js'
 
 test('deviation percent: null without a target, rounded otherwise', () => {
@@ -136,4 +137,114 @@ test('anomaly severity and explanation labels keep rule/template/model distinct'
   assert.equal(opsExplanationLabel({ generated_by: 'ai', fallback: true }), '模板兜底')
   assert.equal(opsExplanationLabel({ generated_by: 'ai', fallback: false }), '模型解释')
   assert.equal(opsExplanationLabel(null), '模板兜底')
+})
+
+const healthAnomaly = (key, severity) => ({
+  key,
+  title: `问题-${key}`,
+  severity,
+  severity_name: severity === 'high' ? '需尽快处理' : severity === 'medium' ? '建议关注' : '轻微',
+  evidence: `证据-${key}`,
+  next_action: `动作-${key}`,
+  source: '系统记录',
+  analysis_source: '规则统计',
+})
+const healthPeriod = (overrides = {}) => ({
+  source: '系统记录',
+  periods: [{
+    key: 'last_30_days', label: '近30日', days: 30,
+    current_start_date: '2026-11-06', current_end_date: '2026-12-05',
+    previous_start_date: '2026-10-07', previous_end_date: '2026-11-05',
+    net_amount_cents: { current: 80000, previous: 100000, delta: -20000, change_percent: -20, comparison_state: 'comparable' },
+    order_count: { current: 80, previous: 100, delta: -20, change_percent: -20, comparison_state: 'comparable' },
+    new_customers: { current: 9, previous: 10, delta: -1, change_percent: -10, comparison_state: 'comparable' },
+    ...overrides,
+  }],
+})
+
+test('health top3: severity first, capped at three, none excluded, total kept', () => {
+  const result = opsHealthTop3({
+    anomalyReview: {
+      as_of_date: '2026-12-05', window_days: 30,
+      anomalies: [
+        healthAnomaly('slow', 'low'),
+        healthAnomaly('backlog', 'high'),
+        healthAnomaly('refund', 'medium'),
+        healthAnomaly('dormant', 'none'),
+      ],
+    },
+    periodComparisons: healthPeriod(),
+  })
+  assert.equal(result.state, 'problems')
+  assert.equal(result.items.length, 3)
+  // high anomaly, then medium anomaly, then the -20% net decline.
+  assert.deepEqual(result.items.map((item) => item.key), [
+    'anomaly-backlog', 'anomaly-refund', 'period-net-amount-down',
+  ])
+  assert.ok(result.total > 3)
+  assert.match(result.conclusion, /先处理前 3 项/)
+  for (const item of result.items) {
+    assert.ok(item.evidence && item.action && item.scope)
+  }
+  assert.match(result.items[0].scope, /本店近30天，截至 2026-12-05 · 系统记录 · 规则统计/)
+  assert.match(result.items[2].scope, /本店历史对比 · 2026-11-06 至 2026-12-05 对比 2026-10-07 至 2026-11-05/)
+  assert.match(result.items[2].evidence, /近30日净额 .*前30日 .*下降 20\.0%/)
+})
+
+test('health top3: own history only, scope note states the口径', () => {
+  const result = opsHealthTop3({ anomalyReview: { anomalies: [] }, periodComparisons: healthPeriod() })
+  assert.match(result.scopeNote, /只和本店历史对比/)
+  assert.match(result.scopeNote, /净额=交易额-退款/)
+  assert.match(result.scopeNote, /未接入或未登记的数据不在内/)
+  assert.ok(!JSON.stringify(result).includes('商圈'))
+  assert.ok(!JSON.stringify(result).includes('均值'))
+})
+
+test('health top3: small declines and zero-base periods are not problems', () => {
+  const result = opsHealthTop3({
+    anomalyReview: { as_of_date: '2026-12-05', window_days: 30, anomalies: [healthAnomaly('x', 'none')] },
+    periodComparisons: healthPeriod({
+      net_amount_cents: { current: 95000, previous: 100000, delta: -5000, change_percent: -5, comparison_state: 'comparable' },
+      order_count: { current: 10, previous: 0, delta: 10, change_percent: null, comparison_state: 'new' },
+      new_customers: { current: 0, previous: 0, delta: 0, change_percent: null, comparison_state: 'no_data' },
+    }),
+  })
+  assert.equal(result.items.length, 0)
+  assert.equal(result.state, 'clear')
+})
+
+test('health top3: empty store is insufficient data, never healthy', () => {
+  const zero = { current: 0, previous: 0, delta: 0, change_percent: null, comparison_state: 'no_data' }
+  const result = opsHealthTop3({
+    anomalyReview: { as_of_date: '2026-12-05', window_days: 30, anomalies: [healthAnomaly('x', 'none')] },
+    periodComparisons: healthPeriod({ net_amount_cents: zero, order_count: zero, new_customers: zero }),
+  })
+  assert.equal(result.state, 'insufficient')
+  assert.match(result.conclusion, /数据还不够，暂不能下结论/)
+})
+
+test('health top3: partial and unavailable payloads stay honest', () => {
+  assert.equal(opsHealthTop3({}).state, 'unavailable')
+  assert.equal(opsHealthTop3().state, 'unavailable')
+  const partial = opsHealthTop3({ anomalyReview: { anomalies: [healthAnomaly('x', 'none')] } })
+  assert.equal(partial.state, 'partial')
+  assert.match(partial.conclusion, /另一部分数据未加载/)
+  // A real problem from the loaded half still shows under partial data.
+  const partialProblem = opsHealthTop3({ periodComparisons: healthPeriod() })
+  assert.equal(partialProblem.state, 'problems')
+  assert.ok(partialProblem.items.length >= 1)
+})
+
+test('health top3: fewer than three real problems are not padded', () => {
+  const result = opsHealthTop3({
+    anomalyReview: { anomalies: [healthAnomaly('only', 'low')] },
+    periodComparisons: healthPeriod({
+      net_amount_cents: { current: 100000, previous: 100000, delta: 0, change_percent: 0, comparison_state: 'comparable' },
+      order_count: { current: 100, previous: 100, delta: 0, change_percent: 0, comparison_state: 'comparable' },
+      new_customers: { current: 10, previous: 10, delta: 0, change_percent: 0, comparison_state: 'comparable' },
+    }),
+  })
+  assert.equal(result.items.length, 1)
+  assert.equal(result.total, 1)
+  assert.equal(result.conclusion, '发现 1 项需关注。')
 })

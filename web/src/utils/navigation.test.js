@@ -17,7 +17,8 @@ const merchantProducts = await readFile(new URL('../mobile/merchant/MerchantProd
 const pcOpsDashboard = await readFile(new URL('../views/merchants/MerchantOpsDashboardView.vue', import.meta.url), 'utf8')
 
 test('H5 AI assistant is the third home section and only growth can see it', () => {
-  assert.match(mobileLayout, /<van-tabbar-item to="\/m\/merchant\/products" icon="shop-o">\s*商品\s*<\/van-tabbar-item>/)
+  assert.match(mobileLayout, /<van-tabbar-item v-if="!isStaff" to="\/m\/merchant\/products" icon="shop-o">\s*商品\s*<\/van-tabbar-item>/)
+  assert.match(mobileLayout, /<van-tabbar-item v-else to="\/m\/merchant\/table-board"/)
   assert.doesNotMatch(mobileLayout, /to="\/m\/merchant\/ai"/)
   assert.ok(merchantHome.indexOf('data-home-section="orders"') < merchantHome.indexOf('data-home-section="tables"'))
   assert.ok(merchantHome.indexOf('data-home-section="tables"') < merchantHome.indexOf('data-home-section="ai"'))
@@ -62,8 +63,8 @@ test('PC order and store-product details activate their parent menu', () => {
 
 test('PC merchant nav regroups ops dashboard and AI under activity, splits more into two sub-menus', () => {
   assert.doesNotMatch(pcMerchantLayout, /merchant-more/)
-  assert.ok(pcMerchantLayout.includes('<el-sub-menu index="merchant-tools">'))
-  assert.ok(pcMerchantLayout.includes('<el-sub-menu index="merchant-service">'))
+  assert.ok(pcMerchantLayout.includes('<el-sub-menu v-if="!isStaff" index="merchant-tools">'))
+  assert.ok(pcMerchantLayout.includes('<el-sub-menu v-if="!isStaff" index="merchant-service">'))
   const activity = pcMerchantLayout.indexOf('text.sectionActivity')
   const subscription = pcMerchantLayout.indexOf('text.sectionSubscription')
   const ops = pcMerchantLayout.indexOf('index="/merchant/ops-dashboard"')

@@ -248,11 +248,14 @@ func (s *MerchantService) Login(req dto.MerchantLoginRequest) (*model.Merchant, 
 		// ("商家账号不存在"), so this adds no new enumeration surface.
 		return nil, nil, "", errors.New("该手机号未注册，请先注册")
 	}
-	if user.Role != "merchant_admin" {
-		return nil, nil, "", errors.New("\u8be5\u8d26\u53f7\u4e0d\u662f\u5546\u5bb6\u7ba1\u7406\u5458\u8d26\u53f7")
+	if user.Role != "merchant_admin" && user.Role != "merchant_staff" {
+		return nil, nil, "", errors.New("该账号不是商家账号")
 	}
 	if user.Status != "active" {
-		return nil, nil, "", errors.New("\u8d26\u53f7\u5df2\u88ab\u7981\u7528")
+		return nil, nil, "", errors.New("账号已被禁用")
+	}
+	if user.Role == "merchant_staff" && loginType == "code" {
+		return nil, nil, "", errors.New("店员账号请使用手机号和密码登录")
 	}
 	if loginType == "code" {
 		if err := s.consumeMerchantVerificationCode(phone, "merchant_login", strings.TrimSpace(req.SMSCode), &user.ID); err != nil {
@@ -269,8 +272,8 @@ func (s *MerchantService) Login(req dto.MerchantLoginRequest) (*model.Merchant, 
 		}
 		user = authenticated
 	}
-	if user.Role != "merchant_admin" {
-		return nil, nil, "", errors.New("\u8be5\u8d26\u53f7\u4e0d\u662f\u5546\u5bb6\u7ba1\u7406\u5458\u8d26\u53f7")
+	if user.Role != "merchant_admin" && user.Role != "merchant_staff" {
+		return nil, nil, "", errors.New("该账号不是商家账号")
 	}
 	if user.MerchantID == nil {
 		return nil, nil, "", errors.New("\u5546\u5bb6\u4fe1\u606f\u4e0d\u5b58\u5728")
@@ -351,7 +354,7 @@ func (s *MerchantService) ChangePassword(userID uint, req dto.MerchantChangePass
 		return errors.New("两次输入的新密码不一致")
 	}
 	user, err := s.users.FindByID(userID)
-	if err != nil || user.Role != "merchant_admin" {
+	if err != nil || (user.Role != "merchant_admin" && user.Role != "merchant_staff") {
 		return errors.New("商家账号不存在")
 	}
 	if !utils.CheckPassword(user.PasswordHash, req.OldPassword) {

@@ -109,7 +109,7 @@ func Register(engine *gin.Engine, db *gorm.DB, cfg *config.Config) {
 		apiLegacy.POST("/share/:code/scan", shareCtl.TrackShareScan)
 
 		merchantLegacy := apiLegacy.Group("/merchant")
-		merchantLegacy.Use(middleware.Auth(cfg, "merchant", db))
+		merchantLegacy.Use(middleware.Auth(cfg, "merchant", db), middleware.MerchantStaffMiddleware())
 		{
 			merchantLegacy.GET("/info", merchantCtl.Info)
 			merchantLegacy.GET("/maintenance-notice", merchantCtl.MaintenanceNotice)
@@ -166,6 +166,10 @@ func Register(engine *gin.Engine, db *gorm.DB, cfg *config.Config) {
 				merchantProtected.GET("/order-alerts/summary", orderCtl.MerchantOrderAlertSummary)
 				merchantProtected.GET("/quick-onboarding", merchantCtl.QuickOnboarding)
 				merchantProtected.GET("/basic-diagnostics", merchantCtl.BasicDiagnostics)
+				merchantProtected.GET("/staff", merchantCtl.ListMerchantStaff)
+				merchantProtected.POST("/staff", merchantCtl.CreateMerchantStaff)
+				merchantProtected.PUT("/staff/:id/status", merchantCtl.UpdateMerchantStaffStatus)
+				merchantProtected.PUT("/staff/:id/password", merchantCtl.ResetMerchantStaffPassword)
 				merchantProtected.POST("/analytics/events", merchantCtl.RecordAnalyticsEvent)
 				merchantProtected.GET("/turnover", merchantCtl.Turnover)
 				merchantProtected.GET("/finance/summary", orderCtl.MerchantFinanceSummary)
@@ -345,7 +349,7 @@ func Register(engine *gin.Engine, db *gorm.DB, cfg *config.Config) {
 		}
 
 		merchantGroup := v1.Group("/merchant")
-		merchantGroup.Use(middleware.Auth(cfg, "merchant", db))
+		merchantGroup.Use(middleware.Auth(cfg, "merchant", db), middleware.MerchantStaffMiddleware())
 		{
 			merchantGroup.GET("/info", merchantCtl.Info)
 			merchantGroup.GET("/maintenance-notice", merchantCtl.MaintenanceNotice)
@@ -402,6 +406,10 @@ func Register(engine *gin.Engine, db *gorm.DB, cfg *config.Config) {
 				merchantProtected.GET("/order-alerts/summary", orderCtl.MerchantOrderAlertSummary)
 				merchantProtected.GET("/quick-onboarding", merchantCtl.QuickOnboarding)
 				merchantProtected.GET("/basic-diagnostics", merchantCtl.BasicDiagnostics)
+				merchantProtected.GET("/staff", merchantCtl.ListMerchantStaff)
+				merchantProtected.POST("/staff", merchantCtl.CreateMerchantStaff)
+				merchantProtected.PUT("/staff/:id/status", merchantCtl.UpdateMerchantStaffStatus)
+				merchantProtected.PUT("/staff/:id/password", merchantCtl.ResetMerchantStaffPassword)
 				merchantProtected.POST("/analytics/events", merchantCtl.RecordAnalyticsEvent)
 				merchantProtected.GET("/turnover", merchantCtl.Turnover)
 				merchantProtected.GET("/finance/summary", orderCtl.MerchantFinanceSummary)

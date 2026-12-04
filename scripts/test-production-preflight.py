@@ -53,11 +53,14 @@ class ProductionPreflightTests(unittest.TestCase):
                 f"AES_SECRET={'a' * 32}",
                 "INITIAL_ADMIN_USERNAME=synthetic-admin",
                 f"INITIAL_ADMIN_PASSWORD={'p' * 20}",
+                "DB_AUTO_MIGRATE=false",
+                "INITIAL_DATA_SEED_ENABLED=false",
+                "ALIPAY_SANDBOX=false",
                 "MYSQL_DSN="
                 + (
                     dsn
                     if dsn is not None
-                    else f"saas_user:{SYNTHETIC_APP_PASSWORD}@tcp(mysql:3306)/saas_billing?charset=utf8mb4&parseTime=True&loc=Local"
+                    else f"saas_user:{SYNTHETIC_APP_PASSWORD}@tcp(mysql:3306)/saas_billing?charset=utf8mb4&parseTime=True&loc=Asia%2FShanghai"
                 ),
                 "",
             )
@@ -123,6 +126,64 @@ class ProductionPreflightTests(unittest.TestCase):
         result = self.run_preflight(text)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("AES_SECRET", result.stderr)
+        self.assert_no_synthetic_passwords_printed(result)
+
+    def test_development_app_env_fails(self) -> None:
+        text = self.valid_env().replace("APP_ENV=production", "APP_ENV=development")
+        result = self.run_preflight(text)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("APP_ENV must be production", result.stderr)
+
+    def test_known_default_aes_secret_fails(self) -> None:
+        # The development AES default has no placeholder marker and is
+        # exactly 32 bytes; only the known-default check catches it.
+        text = self.valid_env().replace(
+            f"AES_SECRET={'a' * 32}", "AES_SECRET=0123456789abcdef0123456789abcdef"
+        )
+        result = self.run_preflight(text)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("AES_SECRET", result.stderr)
+        self.assert_no_synthetic_passwords_printed(result)
+
+    def test_development_switches_enabled_in_production_file_fail(self) -> None:
+        for name in ("DB_AUTO_MIGRATE", "INITIAL_DATA_SEED_ENABLED"):
+            with self.subTest(name=name):
+                text = self.valid_env().replace(f"{name}=false", f"{name}=true")
+                result = self.run_preflight(text)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(name, result.stderr)
+
+    def test_localhost_url_fails(self) -> None:
+        text = self.valid_env().replace(
+            "FRONTEND_URL=https://app.synthetic.invalid", "FRONTEND_URL=http://localhost:5173"
+        )
+        result = self.run_preflight(text)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("FRONTEND_URL", result.stderr)
+
+    def test_weak_or_shared_compose_passwords_fail(self) -> None:
+        weak = dict(self.environment)
+        weak["MYSQL_ROOT_PASSWORD"] = "short"
+        result = self.run_preflight(self.valid_env(), weak)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("MYSQL_ROOT_PASSWORD", result.stderr)
+
+        shared = dict(self.environment)
+        shared["MYSQL_ROOT_PASSWORD"] = SYNTHETIC_APP_PASSWORD
+        result = self.run_preflight(self.valid_env(), shared)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must be different", result.stderr)
+        self.assert_no_synthetic_passwords_printed(result)
+
+    def test_sandbox_and_http_warn_without_failing(self) -> None:
+        text = self.valid_env().replace("ALIPAY_SANDBOX=false", "ALIPAY_SANDBOX=true")
+        text = text.replace(
+            "APP_URL=https://api.synthetic.invalid", "APP_URL=http://api.synthetic.invalid"
+        )
+        result = self.run_preflight(text)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("WARNING: APP_URL uses plain HTTP", result.stdout)
+        self.assertIn("WARNING: ALIPAY_SANDBOX is not false", result.stdout)
         self.assert_no_synthetic_passwords_printed(result)
 
     def test_example_domain_url_fails(self) -> None:

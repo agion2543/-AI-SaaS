@@ -27,12 +27,14 @@
           </template>
         </van-cell>
         <van-cell
+          v-if="!isStaff"
           title="商家名称"
           :value="merchantInfo.name || '未设置'"
           is-link
           @click="showEditName = true"
         />
         <van-cell
+          v-if="!isStaff"
           title="手机号"
           :value="merchantInfo.phone || '未绑定'"
           is-link
@@ -50,6 +52,7 @@
           @click="showChangePassword = true"
         />
         <van-cell
+          v-if="!isStaff"
           title="绑定邮箱"
           is-link
           :value="merchantInfo.email || '未绑定'"
@@ -59,9 +62,22 @@
     </div>
 
     <!-- 支付设置 -->
-    <div class="section">
+    <div v-if="!isStaff" class="section">
       <van-cell-group inset title="支付设置">
         <van-cell title="商家收款码" label="查看未配置、待审核、已启用或被拒绝状态" is-link @click="router.push('/m/merchant/quick-onboarding#payment')" />
+      </van-cell-group>
+    </div>
+
+    <div v-if="!isStaff" class="section">
+      <van-cell-group inset title="店员账号">
+        <van-cell title="新建店员" label="店员只能处理订单、桌台与核销" is-link @click="showCreateStaff = true" />
+        <van-cell v-for="staff in staffList" :key="staff.id" :title="staff.display_name" :label="`${staff.phone_masked} · ${staff.status === 'active' ? '启用中' : '已停用'}`">
+          <template #value>
+            <van-button size="mini" plain type="primary" @click="resetStaff(staff)">重置密码</van-button>
+            <van-button size="mini" plain :type="staff.status === 'active' ? 'danger' : 'success'" @click="toggleStaff(staff)">{{ staff.status === 'active' ? '停用' : '启用' }}</van-button>
+          </template>
+        </van-cell>
+        <van-cell v-if="staffLoaded && !staffList.length" title="暂无店员" label="新建后店员用手机号和密码登录" />
       </van-cell-group>
     </div>
 
@@ -168,6 +184,17 @@
       </div>
     </van-dialog>
 
+    <van-dialog v-model:show="showCreateStaff" title="新建店员" show-cancel-button @confirm="createStaff">
+      <div style="padding: 16px;">
+        <van-field v-model="staffForm.display_name" label="姓名" placeholder="店员姓名" />
+        <van-field v-model="staffForm.phone" label="手机号" type="tel" maxlength="11" placeholder="11位手机号" />
+        <van-field v-model="staffForm.password" label="初始密码" :type="showStaffPassword ? 'text' : 'password'" autocomplete="new-password" placeholder="至少6位" :right-icon="showStaffPassword ? 'eye-o' : 'closed-eye'" @click-right-icon="showStaffPassword = !showStaffPassword" />
+      </div>
+    </van-dialog>
+    <van-dialog v-model:show="showResetStaff" title="重置店员密码" show-cancel-button @confirm="confirmResetStaff">
+      <div style="padding: 16px;"><van-field v-model="resetPassword" label="新密码" :type="showResetPassword ? 'text' : 'password'" autocomplete="new-password" placeholder="至少6位" :right-icon="showResetPassword ? 'eye-o' : 'closed-eye'" @click-right-icon="showResetPassword = !showResetPassword" /></div>
+    </van-dialog>
+
     <!-- 关于我们 -->
     <van-popup v-model:show="showAbout" position="bottom" style="height: 60%;">
       <div class="about-content">
@@ -204,16 +231,27 @@
 import { computed, ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast, showDialog } from 'vant'
-import { fetchMerchantInfo, updateMerchantInfo, changeMerchantPassword } from '@/api/modules'
+import { fetchMerchantInfo, updateMerchantInfo, changeMerchantPassword, fetchMerchantStaff, createMerchantStaff, updateMerchantStaffStatus, resetMerchantStaffPassword } from '@/api/modules'
+import { isMerchantStaff } from '@/utils/merchantStaff'
 import { merchantAvatarDataUri } from '@/utils/merchantIdentity'
 import { readMerchantOrderAlertSoundPreference, writeMerchantOrderAlertSoundPreference } from '@/utils/merchantOrderAlerts'
 
 const router = useRouter()
+const isStaff = isMerchantStaff(window.localStorage)
 const notificationPermission = ref(typeof Notification === 'undefined' ? 'unsupported' : Notification.permission)
 const notificationLabel = computed(() => ({ granted: '已开启（页面打开时提醒，非系统推送）', denied: '已被浏览器拒绝，请在浏览器设置中开启', default: '点击主动开启（页面打开时提醒，非系统推送）', unsupported: '当前浏览器不支持' }[notificationPermission.value]))
 const enableBrowserNotification = async () => { if (typeof Notification === 'undefined') return showToast('当前浏览器不支持通知'); notificationPermission.value = await Notification.requestPermission(); showToast(notificationPermission.value === 'granted' ? '浏览器通知已开启' : '未开启浏览器通知') }
 
 const merchantInfo = ref({})
+const staffList = ref([])
+const staffLoaded = ref(false)
+const showCreateStaff = ref(false)
+const showResetStaff = ref(false)
+const staffForm = ref({ display_name: '', phone: '', password: '' })
+const resetTarget = ref(null)
+const resetPassword = ref('')
+const showStaffPassword = ref(false)
+const showResetPassword = ref(false)
 const defaultAvatar = computed(() => merchantAvatarDataUri(merchantInfo.value.name))
 const cacheSize = '未统计'
 const orderAlertSoundEnabled = ref(readMerchantOrderAlertSoundPreference(window.localStorage))
@@ -240,9 +278,52 @@ const showAbout = ref(false)
 async function loadMerchantInfo() {
   try {
     const res = await fetchMerchantInfo()
-    merchantInfo.value = res.data || {}
+    merchantInfo.value = res.data?.merchant || res.data || {}
   } catch (e) {
     console.error('加载商家信息失败:', e)
+  }
+}
+async function loadStaff() {
+  if (isStaff) return
+  try {
+    const res = await fetchMerchantStaff()
+    staffList.value = res.data?.staff || []
+  } catch {
+    staffList.value = []
+  } finally {
+    staffLoaded.value = true
+  }
+}
+async function createStaff() {
+  try {
+    await createMerchantStaff(staffForm.value)
+    showSuccessToast('店员已创建')
+    staffForm.value = { display_name: '', phone: '', password: '' }
+    await loadStaff()
+  } catch (e) {
+    showFailToast(e.response?.data?.message || '创建失败')
+  }
+}
+async function toggleStaff(staff) {
+  try {
+    await updateMerchantStaffStatus(staff.id, staff.status === 'active' ? 'disabled' : 'active')
+    showSuccessToast(staff.status === 'active' ? '店员已停用' : '店员已启用')
+    await loadStaff()
+  } catch (e) {
+    showFailToast(e.response?.data?.message || '操作失败')
+  }
+}
+function resetStaff(staff) {
+  resetTarget.value = staff
+  resetPassword.value = ''
+  showResetStaff.value = true
+}
+async function confirmResetStaff() {
+  try {
+    await resetMerchantStaffPassword(resetTarget.value.id, resetPassword.value)
+    showSuccessToast('密码已重置')
+  } catch (e) {
+    showFailToast(e.response?.data?.message || '重置失败')
   }
 }
 
@@ -320,6 +401,7 @@ function logout() {
 
 onMounted(() => {
   loadMerchantInfo()
+  loadStaff()
 })
 </script>
 

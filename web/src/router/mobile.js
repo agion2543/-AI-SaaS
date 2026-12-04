@@ -4,6 +4,7 @@ import { fetchMerchantSubscription } from '../api/modules'
 import { mobileMerchantSubscriptionState } from '../utils/mobileMerchantSubscription'
 import { isMerchantRouteAllowedBySubscription } from '../utils/merchantSubscriptionState'
 import { normalizeLegacyMobileHashUrl } from '../utils/mobileEntry'
+import { isMerchantStaff, merchantStaffMobileAllowed } from '../utils/merchantStaff'
 
 // 商家端页面（需要认证）
 const MerchantLayout = () => import('../mobile/merchant/MerchantLayout.vue')
@@ -87,6 +88,9 @@ router.beforeEach(async (to) => {
     const token = localStorage.getItem('merchant_token')
     if (!token) {
       return { path: '/m/merchant/login', query: { redirect: to.fullPath } }
+    }
+    if (isMerchantStaff(localStorage)) {
+      return merchantStaffMobileAllowed(to.path) ? true : { path: '/m/merchant/home' }
     }
     if (to.meta.allowSubscriptionLanding) return true
 

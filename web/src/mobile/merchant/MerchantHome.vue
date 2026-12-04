@@ -8,7 +8,7 @@
           <van-tag :type="subscriptionStatus.type" plain>{{ subscriptionStatus.text }}</van-tag>
         </div>
       </div>
-      <van-button size="small" plain type="primary" @click="router.push('/m/merchant/subscription')">
+      <van-button v-if="!isStaff" size="small" plain type="primary" @click="router.push('/m/merchant/subscription')">
         {{ isBasicFree ? '升级增长版' : '订阅 / 续费' }}
       </van-button>
     </header>
@@ -48,7 +48,7 @@
         </div>
         <div v-else class="metric-grid" :aria-busy="orderSummaryStatus === 'loading'">
           <div><strong>{{ stats.todayOrders }}</strong><span>今日订单</span></div>
-          <div><strong>{{ formatCents(stats.todayRevenue) }}</strong><span>今日确认收款</span></div>
+          <div v-if="!isStaff"><strong>{{ formatCents(stats.todayRevenue) }}</strong><span>今日确认收款</span></div><div v-else><strong>{{ alertTotal }}</strong><span>待处理</span></div>
           <div><strong>{{ alertSummary.payment_confirmation || 0 }}</strong><span>待核对</span></div>
           <div><strong>{{ (alertSummary.acceptance || 0) + (alertSummary.fulfillment || 0) }}</strong><span>待接/制作</span></div>
         </div>
@@ -75,7 +75,7 @@
             <div class="pending-actions" @click.stop>
               <van-button v-if="canWrite && order.status === 'payment_confirming'" size="mini" type="warning" @click="confirmPayment(order)">确认收款</van-button>
               <template v-else-if="canWrite && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid(order) || Number(order.total_amount ?? order.amount ?? 0) === 0)">
-                <button type="button" class="reject-link" @click="rejectOrder(order.id)">拒单</button>
+                <button v-if="!isStaff" type="button" class="reject-link" @click="rejectOrder(order.id)">拒单</button>
                 <van-button size="mini" type="primary" @click="acceptOrder(order.id)">接单</van-button>
               </template>
               <van-icon v-else name="arrow" />
@@ -146,8 +146,10 @@ import { opsPeriodComparisonText, opsPeriodComparisonTone } from '@/utils/opsDas
 import { merchantAvatarDataUri } from '@/utils/merchantIdentity'
 import { tableBoardCounts } from '@/utils/tableBoard'
 import { growthHookFromDiagnostics, hookDismissedRecently, dismissGrowthHook } from '@/utils/growthHook'
+import { isMerchantStaff } from '@/utils/merchantStaff'
 
 const router = useRouter()
+const isStaff = isMerchantStaff(window.localStorage)
 
 const loading = ref(true)
 const merchantInfo = ref({})
@@ -203,6 +205,7 @@ const defaultAvatar = computed(() => merchantAvatarDataUri(merchantInfo.value.na
 
 const subscriptionStatus = computed(() => {
   const state = mobileMerchantSubscriptionState(subscription.value)
+  if (isStaff) return { type: 'primary', text: '店员账号' }
   if (state === 'active') return { type: 'success', text: '增长版服务中' }
   if (state === 'free') return { type: 'primary', text: '基础免费版' }
   if (state === 'expired') return { type: 'warning', text: '已过期 · 只读' }
@@ -210,9 +213,9 @@ const subscriptionStatus = computed(() => {
   return { type: 'default', text: '状态待确认' }
 })
 const subscriptionState = computed(() => mobileMerchantSubscriptionState(subscription.value))
-const canWrite = computed(() => mobileSubscriptionActions(subscriptionState.value).canWriteBusiness)
-const isBasicFree = computed(() => mobileSubscriptionActions(subscriptionState.value).isBasicFree)
-const canUseGrowth = computed(() => mobileSubscriptionActions(subscriptionState.value).canUseGrowth)
+const canWrite = computed(() => isStaff || mobileSubscriptionActions(subscriptionState.value).canWriteBusiness)
+const isBasicFree = computed(() => !isStaff && mobileSubscriptionActions(subscriptionState.value).isBasicFree)
+const canUseGrowth = computed(() => !isStaff && mobileSubscriptionActions(subscriptionState.value).canUseGrowth)
 
 const pendingOrders = computed(() => {
   return orders.value.filter(o => ['pending', 'failed', 'payment_confirming', 'submitted', 'received', 'accepted', 'preparing'].includes(o.status)).slice(0, 5)
@@ -333,6 +336,11 @@ async function confirmReject() {
 }
 
 async function loadMerchantInfo() {
+  if (isStaff) {
+    const infoRes = await fetchMerchantInfo().catch(() => ({ data: {} }))
+    merchantInfo.value = infoRes.data?.merchant || infoRes.data || {}
+    return true
+  }
   let subRes
   try {
     subRes = await fetchMerchantSubscription()

@@ -139,6 +139,13 @@ func (c *Config) Validate() error {
 		return nil
 	}
 
+	// Non-development (including an omitted APP_ENV, which defaults AppEnv
+	// to "development" without enabling development capabilities) fails
+	// closed: the versioned schema migrator is the only schema path, so
+	// app-side AutoMigrate is a throwaway-local-database option only.
+	if c.DBAutoMigrate {
+		return errors.New("unsafe production configuration: DB_AUTO_MIGRATE must be false outside explicit development; use the versioned schema migrator")
+	}
 	if len(c.JWTSecret) < 32 || isPlaceholderValue(c.JWTSecret) || c.JWTSecret == "replace-with-a-very-strong-secret" {
 		return errors.New("unsafe production configuration: JWT_SECRET must be a non-placeholder secret of at least 32 characters")
 	}

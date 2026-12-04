@@ -227,6 +227,7 @@ func TestValidateProductionRejectsUnsafeConfiguration(t *testing.T) {
 		{"deployment guide database password placeholder", func(c *Config) {
 			c.MySQLDSN = "saas_user:replace-with-a-strong-db-password@tcp(mysql:3306)/saas_billing?charset=utf8mb4&parseTime=true&loc=Local"
 		}},
+		{"app-side AutoMigrate outside development", func(c *Config) { c.DBAutoMigrate = true }},
 	}
 
 	for _, tc := range tests {
@@ -237,6 +238,19 @@ func TestValidateProductionRejectsUnsafeConfiguration(t *testing.T) {
 				t.Fatal("expected unsafe production configuration to be rejected")
 			}
 		})
+	}
+}
+
+func TestValidateRejectsAutoMigrateWhenAppEnvOnlyDefaultedToDevelopment(t *testing.T) {
+	cfg := validProductionConfig()
+	// Load defaults AppEnv to "development" when APP_ENV is omitted, but
+	// DevPasswordResetEnabled stays false; production guards must key off
+	// the explicit-development signal, not the defaulted string.
+	cfg.AppEnv = "development"
+	cfg.DevPasswordResetEnabled = false
+	cfg.DBAutoMigrate = true
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("DB_AUTO_MIGRATE must be rejected when APP_ENV was not explicitly development")
 	}
 }
 

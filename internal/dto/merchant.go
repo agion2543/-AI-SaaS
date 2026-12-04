@@ -163,3 +163,15 @@ type CreateSupportTicketRequest struct {
 	Content  string `json:"content" binding:"required,max=72"`
 	Category string `json:"category" binding:"required,max=72"`
 }
+
+type CreateMerchantStaffRequest struct {
+	DisplayName string `json:"display_name" binding:"required,max=72"`
+	Phone       string `json:"phone" binding:"required,len=11,numeric"`
+	Password    string `json:"password" binding:"required,min=6,max=72"`
+}
+type UpdateMerchantStaffStatusRequest struct {
+	Status string `json:"status" binding:"required,oneof=active disabled"`
+}
+type ResetMerchantStaffPasswordRequest struct {
+	Password string `json:"password" binding:"required,min=6,max=72"`
+}

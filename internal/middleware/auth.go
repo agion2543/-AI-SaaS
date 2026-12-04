@@ -50,6 +50,10 @@ var basicFreeMerchantRoutes = map[string]struct{}{
 	"PUT /orders/:id/note":                  {},
 	"POST /orders/:id/refund":               {},
 	"POST /orders/:id/refund/manual-record": {},
+	"GET /staff":                            {},
+	"POST /staff":                           {},
+	"PUT /staff/:id/status":                 {},
+	"PUT /staff/:id/password":               {},
 }
 
 var expiredMerchantReadOnlyRoutes = map[string]struct{}{
@@ -78,6 +82,31 @@ var expiredMerchantReadOnlyRoutes = map[string]struct{}{
 	"/group-buy-links":             {},
 }
 
+var merchantStaffRoutes = map[string]struct{}{
+	"GET /info": {}, "GET /maintenance-notice": {}, "GET /announcements": {}, "GET /maintenance-status": {},
+	"PUT /password": {}, "GET /stores": {}, "GET /store-tables/:storeId": {},
+	"GET /store-tables/:storeId/board": {}, "POST /store-tables/:storeId/:tableNo/actions": {},
+	"GET /orders": {}, "GET /order-alerts/summary": {}, "GET /orders/:id": {},
+	"PUT /orders/:id/accept": {}, "PUT /orders/:id/confirm-payment": {}, "PUT /orders/:id/complete": {},
+	"GET /coupons": {}, "PUT /coupons/:id/redeem": {},
+	"GET /group-buy-manual-redemptions": {}, "POST /group-buy-manual-redemptions": {},
+}
+
+func MerchantStaffMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.GetString("role") != "merchant_staff" {
+			c.Next()
+			return
+		}
+		if _, ok := merchantStaffRoutes[c.Request.Method+" "+merchantRoutePath(c)]; !ok {
+			utils.Error(c, http.StatusForbidden, "店员账号无权访问该功能")
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}
+
 func Auth(cfg *config.Config, requiredRole string, db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.GetHeader("Authorization")
@@ -101,7 +130,7 @@ func Auth(cfg *config.Config, requiredRole string, db *gorm.DB) gin.HandlerFunc 
 			c.Abort()
 			return
 		}
-		if requiredRole == "merchant" && claims.Role != "merchant_admin" {
+		if requiredRole == "merchant" && claims.Role != "merchant_admin" && claims.Role != "merchant_staff" {
 			utils.Error(c, http.StatusForbidden, "permission denied")
 			c.Abort()
 			return
@@ -191,7 +220,7 @@ func MerchantSubscriptionMiddleware(db *gorm.DB) gin.HandlerFunc {
 func merchantSubscriptionMiddlewareAt(db *gorm.DB, now func() time.Time) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		role, _ := c.Get("role")
-		if role != "merchant_admin" {
+		if role != "merchant_admin" && role != "merchant_staff" {
 			c.Next()
 			return
 		}

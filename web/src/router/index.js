@@ -5,6 +5,7 @@ import { useMerchantAuthStore } from '../stores/merchantAuth'
 import { fetchMerchantInfo, fetchAdminSession } from '../api/modules'
 import { merchantSubscriptionAccessState, isMerchantRouteAllowedBySubscription } from '../utils/merchantSubscriptionState'
 import { pcMobileFallbackUrl } from '../utils/mobileEntry'
+import { isMerchantStaff, merchantStaffPCAllowed } from '../utils/merchantStaff'
 const AdminLayout = () => import('../layout/AdminLayout.vue')
 const MerchantLayout = () => import('../layout/MerchantLayout.vue')
 const UserLayout = () => import('../layout/UserLayout.vue')
@@ -204,6 +205,9 @@ router.beforeEach(async (to) => {
   if (to.meta.requiresMerchantAuth && !merchantStore.token) {
     return { path: '/merchant/login', query: { redirect: to.fullPath } }
   }
+  if (to.meta.requiresMerchantAuth && isMerchantStaff(localStorage)) {
+    return merchantStaffPCAllowed(to.path) ? undefined : { path: '/merchant/orders' }
+  }
   if (
     to.meta.requiresMerchantAuth &&
     !to.meta.allowExpiredSubscription
@@ -237,7 +241,7 @@ router.beforeEach(async (to) => {
 
   if (to.path.startsWith('/merchant')) {
     if (to.path === '/merchant/login' && merchantStore.token) {
-      return '/merchant/dashboard'
+      return isMerchantStaff(localStorage) ? '/merchant/orders' : '/merchant/dashboard'
     }
     if (to.path === '/merchant/register' && merchantStore.token) {
       return '/merchant/dashboard'

@@ -6,7 +6,7 @@
         <h1>{{ merchant.name || '商家' }}</h1>
         <p>{{ accountSummary }}</p>
       </div>
-      <van-button size="small" plain type="primary" @click="router.push('/m/merchant/subscription')">
+      <van-button v-if="!isStaff" size="small" plain type="primary" @click="router.push('/m/merchant/subscription')">
         {{ isBasicFree ? '升级增长版' : '订阅 / 续费' }}
       </van-button>
     </header>
@@ -37,16 +37,26 @@ import { merchantAvatarDataUri } from '@/utils/merchantIdentity'
 import { isMerchantOnboardingRejected, isMerchantPending } from '@/utils/merchantOnboarding'
 import { merchantMobileMineGroups } from '@/utils/merchantMobileIA'
 import { cachedMobileMerchantSubscriptionState, mobileMerchantSubscriptionState } from '@/utils/mobileMerchantSubscription'
+import { isMerchantStaff } from '@/utils/merchantStaff'
 
 const router = useRouter()
+const isStaff = isMerchantStaff(window.localStorage)
 const merchant = ref({})
 const state = ref(cachedMobileMerchantSubscriptionState())
 const layoutNotices = inject('merchantLayoutNotices', {})
 const maintenanceNotice = computed(() => layoutNotices.maintenanceNotice?.value || null)
 const defaultAvatar = computed(() => merchantAvatarDataUri(merchant.value.name))
 const isBasicFree = computed(() => state.value === 'free' || merchant.value.subscription_status === 'free')
-const groups = computed(() => merchantMobileMineGroups(state.value))
+const groups = computed(() => isStaff ? [
+  { key: 'daily', title: '店员工作', items: [
+    { key: 'orders', title: '订单', icon: 'orders-o', to: '/m/merchant/orders' },
+    { key: 'tables', title: '桌台', icon: 'wap-home-o', to: '/m/merchant/table-board' },
+    { key: 'coupons', title: '优惠券核销', icon: 'coupon-o', to: '/m/merchant/coupons' }
+  ] },
+  { key: 'settings', title: '设置', items: [{ key: 'account-settings', title: '账户与设置', icon: 'setting-o', to: '/m/merchant/settings' }] }
+] : merchantMobileMineGroups(state.value))
 const accountSummary = computed(() => {
+  if (isStaff) return '店员账号 · 订单 / 桌台 / 核销'
   if (isBasicFree.value) return '基础免费版 · 基础功能已开通'
   if (state.value === 'active') return '增长版服务中'
   if (state.value === 'expired') return '订阅已到期 · 只读模式'
@@ -67,7 +77,7 @@ const onboardingLabel = computed(() => {
 const openItem = (item) => router.push(item.to)
 
 onMounted(async () => {
-  const [infoRes, subscriptionRes] = await Promise.allSettled([fetchMerchantInfo(), fetchMerchantSubscription()])
+  const [infoRes, subscriptionRes] = await Promise.allSettled([fetchMerchantInfo(), isStaff ? Promise.reject(new Error('staff')) : fetchMerchantSubscription()])
   if (infoRes.status === 'fulfilled') merchant.value = infoRes.value?.data?.merchant || infoRes.value?.data || {}
   if (subscriptionRes.status === 'fulfilled') {
     state.value = mobileMerchantSubscriptionState(subscriptionRes.value?.data)

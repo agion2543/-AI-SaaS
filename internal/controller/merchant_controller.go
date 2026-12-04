@@ -152,7 +152,10 @@ func (ctl *MerchantController) Info(c *gin.Context) {
 		utils.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
-
+	if c.GetString("role") == "merchant_staff" {
+		utils.Success(c, gin.H{"merchant": gin.H{"id": merchant.ID, "name": merchant.Name, "status": merchant.Status}})
+		return
+	}
 	utils.Success(c, gin.H{"merchant": merchant})
 }
 

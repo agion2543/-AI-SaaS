@@ -25,7 +25,7 @@ test('all mobile merchant password fields have default-hidden eye toggles', () =
     assert.equal((source.match(/type="password"/g) || []).length, 0, file)
     fields += dynamicTypes.length
   }
-  assert.equal(fields, 8)
+  assert.equal(fields, 10)
 })
 
 test('clean mobile entry is wired through router, Vite and Nginx templates', () => {

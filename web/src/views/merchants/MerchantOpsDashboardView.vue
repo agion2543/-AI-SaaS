@@ -2,11 +2,29 @@
 <div class="ops-dashboard">
 <PageHeader description="用真实订单、商品、顾客和活动数据出日报、做复盘、给建议。数字只按系统记录与商家自填分开标注，未接入的外部数据不写成 0。">
 <template #actions>
-<el-button type="primary" @click="loadActiveTab">刷新</el-button>
+<el-button type="primary" @click="refreshDashboard">刷新</el-button>
 </template>
 </PageHeader>
 
 <DiagnosisDisclaimer />
+
+<section class="health-check" aria-labelledby="health-check-title">
+<header>
+<div><h2 id="health-check-title">本店体检 · Top3</h2><p>{{ healthCheck.conclusion }}</p></div>
+<div class="health-tools"><el-tag type="info">只和本店历史对比</el-tag><el-button size="small" :loading="healthCheckLoading" @click="loadHealthCheck">刷新体检</el-button></div>
+</header>
+<el-alert v-if="healthPartialError" type="warning" show-icon :closable="false" title="部分体检数据未加载，结论只基于已加载部分，可点刷新体检重试。" />
+<div v-if="healthCheckLoading && !healthCheck.items.length && healthCheck.state === 'unavailable'" class="skeleton-stack"><div class="motion-skeleton" style="height: 96px"></div></div>
+<div v-else-if="healthCheck.items.length" class="health-grid">
+<article v-for="(item, index) in healthCheck.items" :key="item.key" class="health-card">
+<header><span class="health-rank">{{ index + 1 }}</span><strong>{{ item.title }}</strong><el-tag size="small" :type="opsAnomalySeverityType(item.severity)">{{ item.severityName }}</el-tag></header>
+<p>{{ item.evidence }}</p>
+<p class="health-action"><strong>动作：</strong>{{ item.action }}</p>
+<footer><small>{{ item.scope }}</small><el-button text size="small" @click="openHealthDetail(item.tab)">看详情</el-button></footer>
+</article>
+</div>
+<small class="health-scope">{{ healthCheck.scopeNote }}</small>
+</section>
 
 <el-tabs v-model="activeTab" class="page-card tabs" @tab-change="loadActiveTab">
 <el-tab-pane label="顾客经营闭环" name="customer-loop">
@@ -382,7 +400,7 @@ size="small"
 </template>
 
 <script setup>
-import { onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
@@ -424,6 +442,7 @@ opsCouponRedemptionText,
 opsWakeStatusLabel,
 opsAnomalySeverityType,
 opsExplanationLabel,
+opsHealthTop3,
 } from '../../utils/opsDashboard'
 
 const activeTab = ref('daily')
@@ -456,6 +475,12 @@ const effectNotes = reactive({})
 const anomalyReview = ref(null)
 const anomalyLoading = ref(false)
 const anomalyExplaining = ref(false)
+const anomalyError = ref('')
+// 首屏体检的同环比单独按今天取，不随“每日总结”的日期选择变化；
+// 异常复用 anomalyReview（本身即截至今天的近30天规则统计）。
+const healthPeriodComparisons = ref(null)
+const healthPeriodLoading = ref(false)
+const healthPeriodError = ref('')
 const campaignPlaybook = ref('')
 const campaignPlan = ref(null)
 const campaignLoading = ref(false)
@@ -466,6 +491,13 @@ const campaignPlaybookOptions = [
 { key: 'add_on_combo', title: '加菜组合' },
 ]
 const router = useRouter()
+
+const healthCheck = computed(() => opsHealthTop3({
+  anomalyReview: anomalyReview.value,
+  periodComparisons: healthPeriodComparisons.value,
+}))
+const healthCheckLoading = computed(() => healthPeriodLoading.value || anomalyLoading.value)
+const healthPartialError = computed(() => Boolean(healthPeriodError.value || anomalyError.value))
 
 // 看板大数字的 Count Up 入场值（分/个，模板里再用 formatCents 统一成 ¥ 格式）。
 const animated = reactive({ trade: 0, orders: 0, refund: 0, customers: 0 })
@@ -664,18 +696,45 @@ scriptLoading.value = false
 }
 }
 
-const loadAnomalyReview = async (explain) => {
+const loadAnomalyReview = async (explain, { silent = false } = {}) => {
 if (explain) anomalyExplaining.value = true
 else anomalyLoading.value = true
 try {
 const res = await fetchOpsAnomalyReview(explain ? { explain: 1 } : {})
 anomalyReview.value = res?.data || null
+anomalyError.value = ''
 } catch (err) {
-fail(err, '加载异常分析失败')
+anomalyError.value = '异常分析加载失败'
+if (!silent) fail(err, '加载异常分析失败')
 } finally {
 anomalyLoading.value = false
 anomalyExplaining.value = false
 }
+}
+
+const loadHealthPeriodComparisons = async () => {
+healthPeriodLoading.value = true
+try {
+const res = await fetchOpsPeriodComparisons({ date: opsTodayDate() })
+healthPeriodComparisons.value = res?.data || null
+healthPeriodError.value = ''
+} catch (err) {
+healthPeriodError.value = '同环比加载失败'
+} finally {
+healthPeriodLoading.value = false
+}
+}
+
+// 首屏体检只复用 anomaly-review / period-comparisons 两个既有接口，
+// 任一失败只在卡内提示部分未加载，不弹错打断看板其他页签。
+const loadHealthCheck = () => Promise.all([
+loadHealthPeriodComparisons(),
+loadAnomalyReview(false, { silent: true }),
+])
+
+const openHealthDetail = (tab) => {
+activeTab.value = tab
+loadActiveTab()
 }
 
 const generateCampaignPlan = async () => {
@@ -766,13 +825,25 @@ else if (activeTab.value === 'anomaly') loadAnomalyReview(false)
 else if (activeTab.value === 'suggestions') loadSuggestions()
 }
 
+// 顶部刷新同时刷首屏体检与当前页签；异常页签本身会刷 anomaly-review，
+// 只补同环比，避免同一接口重复请求。
+const refreshDashboard = () => {
+if (activeTab.value === 'anomaly') {
+loadAnomalyReview(false)
+loadHealthPeriodComparisons()
+} else {
+loadHealthCheck()
+loadActiveTab()
+}
+}
+
 const route = useRoute()
 const opsTabs = ['customer-loop', 'daily', 'postmortem', 'product', 'dormant', 'content', 'campaign', 'anomaly', 'suggestions']
 
 onMounted(() => {
   const tab = String(route.query.tab || '')
   if (opsTabs.includes(tab)) activeTab.value = tab
-  loadActiveTab()
+  refreshDashboard()
 })
 </script>
 
@@ -787,6 +858,21 @@ onMounted(() => {
 .ops-dashboard :deep(.el-table) { font-variant-numeric: tabular-nums; }
 .page-card { padding: 20px; border: 1px solid #dce8f5; border-radius: 16px; background: #fff; }
 .tabs { padding-top: 8px; }
+.health-check { display: grid; gap: 12px; padding: 20px; border: 1px solid #dce8f5; border-radius: 16px; background: #fff; box-sizing: border-box; max-width: 100%; }
+.health-check > header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.health-check h2 { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
+.health-check > header p { margin: 0; color: #334155; font-size: 13px; }
+.health-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.health-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.health-card { display: grid; gap: 8px; align-content: start; padding: 16px; border: 1px solid #e2e8f0; border-radius: 12px; background: #f8fafc; min-width: 0; }
+.health-card header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.health-card header strong { flex: 1; min-width: 0; font-weight: 600; }
+.health-rank { width: 22px; height: 22px; border-radius: 50%; background: #2563eb; color: #fff; display: grid; place-items: center; font-size: 12px; flex: 0 0 auto; }
+.health-card p { margin: 0; color: #334155; font-size: 13px; line-height: 1.6; overflow-wrap: break-word; }
+.health-action { color: #1e293b; }
+.health-card footer { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+.health-card footer small, .health-scope { color: #94a3b8; font-size: 12px; line-height: 1.6; overflow-wrap: break-word; }
+@media (max-width: 900px) { .health-grid { grid-template-columns: 1fr; } }
 .tab-tools { display: flex; gap: 12px; align-items: center; margin: 8px 0 16px; flex-wrap: wrap; }
 .hint { color: #94a3b8; font-size: 12px; }
 .empty-state { display: grid; gap: 8px; justify-items: center; padding: 32px 16px; text-align: center; }

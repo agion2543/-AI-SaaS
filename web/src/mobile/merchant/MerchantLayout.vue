@@ -28,8 +28,11 @@
       <van-tabbar-item to="/m/merchant/orders" icon="orders-o" :badge="orderAlertBadgeText || undefined">
         订单
       </van-tabbar-item>
-      <van-tabbar-item to="/m/merchant/products" icon="shop-o">
+      <van-tabbar-item v-if="!isStaff" to="/m/merchant/products" icon="shop-o">
         商品
+      </van-tabbar-item>
+      <van-tabbar-item v-else to="/m/merchant/table-board" icon="wap-home-o">
+        桌台
       </van-tabbar-item>
       <van-tabbar-item to="/m/merchant/mine" icon="manager-o">
         我的
@@ -47,8 +50,10 @@ import { expiredMerchantReadOnlyNotice } from '../../utils/merchantSubscriptionS
 import { cachedMobileMerchantSubscriptionState } from '../../utils/mobileMerchantSubscription'
 import { shouldPollMerchantOrderAlerts } from '../../utils/merchantOrderAlerts'
 import { useMerchantOrderAlerts } from '../../utils/useMerchantOrderAlerts'
+import { isMerchantStaff } from '../../utils/merchantStaff'
 
 const route = useRoute()
+const isStaff = isMerchantStaff(window.localStorage)
 const router = useRouter()
 const subscriptionExpired = computed(() => {
   void route.fullPath
@@ -66,7 +71,7 @@ const orderAlertsEnabled = computed(() => {
   }
   return shouldPollMerchantOrderAlerts({
     hasToken: Boolean(localStorage.getItem('merchant_token')),
-    accessState: cachedMobileMerchantSubscriptionState(),
+    accessState: isStaff ? 'free' : cachedMobileMerchantSubscriptionState(),
     pendingOnboarding
   })
 })

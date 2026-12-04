@@ -290,6 +290,12 @@ func auditPurposeForAction(action string) string {
 		return "创建普通管理员账号"
 	case "admin_account_update":
 		return "调整普通管理员账号状态或角色"
+	case "merchant_staff_created":
+		return "商家创建店员账号"
+	case "merchant_staff_status_updated":
+		return "商家启用或停用店员账号"
+	case "merchant_staff_password_reset":
+		return "商家重置店员密码"
 	case "merchant_order_refund":
 		return "商家退款处理"
 	case "merchant_order_payment_confirm":

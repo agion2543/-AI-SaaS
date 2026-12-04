@@ -59,7 +59,9 @@ JWT_SECRET=replace-with-a-long-random-jwt-secret
 AES_SECRET=replace-with-a-32-byte-random-key
 INITIAL_ADMIN_USERNAME=admin
 INITIAL_ADMIN_PASSWORD=replace-with-a-strong-initial-admin-password
-MYSQL_DSN=saas_user:replace-with-a-strong-db-password@tcp(mysql:3306)/saas_billing?charset=utf8mb4&parseTime=True&loc=Local
+DB_AUTO_MIGRATE=false
+INITIAL_DATA_SEED_ENABLED=false
+MYSQL_DSN=saas_user:replace-with-a-strong-db-password@tcp(mysql:3306)/saas_billing?charset=utf8mb4&parseTime=True&loc=Asia%2FShanghai
 ALIPAY_NOTIFY_URL=https://api.example.com/api/v1/payments/callback/alipay
 ALIPAY_RETURN_URL=https://example.com/payment/return
 ```
@@ -82,7 +84,13 @@ export MYSQL_APP_PASSWORD=replace-with-a-strong-mysql-app-password
 python3 scripts/preflight-production-deploy.py
 ```
 
-它会检查 `.env.production` 的必需配置和应用/前端/支付回调 URL 格式、当前 shell 中的 `MYSQL_ROOT_PASSWORD`/`MYSQL_APP_PASSWORD`，并确认 `MYSQL_DSN` 指向本项目的 `saas_user@mysql:3306/saas_billing` 且密码一致。检查不会输出密钥、访问支付服务、连接数据库或启动容器；未通过时先修正配置再继续。
+它会检查 `.env.production` 的必需配置和应用/前端/支付回调 URL 格式、当前 shell 中的 `MYSQL_ROOT_PASSWORD`/`MYSQL_APP_PASSWORD`，并确认 `MYSQL_DSN` 指向本项目的 `saas_user@mysql:3306/saas_billing` 且密码一致。以下情况直接失败：`APP_ENV` 不是 `production`；JWT/AES 是占位值或代码内的已知开发默认值（开发 AES 默认值恰好 32 字节且不含占位标记，靠已知默认值清单拦截）；URL 指向 `example.com`、`localhost` 或回环地址；生产文件里显式开启 `DB_AUTO_MIGRATE` 或 `INITIAL_DATA_SEED_ENABLED`；两个 Compose 数据库密码过短（少于 12 字节）或彼此相同。以下情况只打印 `WARNING` 不阻断，须由部署方确认是否可接受：URL 使用明文 HTTP（内网/验收期可能有意如此，公网暴露或启用真实支付回调前必须换 HTTPS）、`ALIPAY_SANDBOX` 不是 `false`（未设置时应用默认沙箱，无法真实收款）、`MYSQL_DSN` 未 pin 住 `loc=Asia%2FShanghai`。检查不会输出密钥、访问支付服务、连接数据库或启动容器；未通过时先修正配置再继续。
+
+### 开发/生产隔离确认（代码已强制，部署时复核）
+
+- 固定验证码、演示数据种子、开发重置密码与待审核商家自动激活只认**显式** `APP_ENV=development`（`config.DevPasswordResetEnabled`）；漏设 `APP_ENV` 时 `AppEnv` 虽默认显示 `development`，这些能力仍关闭，且默认 JWT/AES/数据库凭据会被启动校验拒绝。非 development（含漏设）开启 `DB_AUTO_MIGRATE=true` 同样被启动校验拒绝，schema 只走版本化迁移器。
+- 生产/托管 Compose 显式 `INITIAL_DATA_SEED_ENABLED=false`；全新安装 Compose 例外覆盖为 `true`，仅为创建初始管理员与默认套餐，演示商家数据仍被上面的显式 development 门控挡住。`cmd/seed-demo` 在非显式 development 时直接拒绝运行。
+- 开发与生产不得共用 `.env` 文件、JWT/AES 密钥、数据库、域名或备份目录；生产密钥只存在于服务器上的 `.env.production` 与受控环境变量中，不进 Git。上述行为已有回归测试覆盖（`internal/config` 生产校验、`internal/service` 固定验证码非 development 拒绝、`internal/bootstrap` 生产种子不产生演示数据、`scripts/test-production-preflight.py`），改动相关代码后应重跑。
 
 ## 4. 新数据库首次安装
 
@@ -185,6 +193,8 @@ docs/production-runbook.md
 
 生产环境若启用每日备份，部署方必须配置计划任务并接入日志/告警：收集脚本 stdout、stderr 与退出码，对非零退出、预期周期内缺少新 `.sql.age` 或清单、以及清单 `verify` 失败告警。脚本成功提示只表示 dump/加密命令成功结束并发布了非空密文，不证明该密文可解密或可恢复。
 
+**机外保管（部署方必须另行配置，仓库脚本不会自动上传）：**只存在同一台服务器（例如 `/var/backups/shangqing`）的备份不算机外备份，整机丢失、磁盘损坏或账号被攻破时会一起消失。每次备份成功后，应把 `.sql.age`（及上传文件密文，如有）连同对应的 SHA-256 清单复制到机外位置（另一台主机、对象存储或离线介质），传输后在机外侧重新核对校验和，确认副本完整再计入保留窗口；机外复制失败应与备份失败同等告警。age 私钥 identity 不得与机外备份放在同一位置/同一账号下，应单独离线保管并留恢复副本，否则拿到备份的人可直接解密。`.env.production`、JWT/AES 密钥与数据库密码不随备份一起存放，另行保存在密码管理器或离线介质中；注意 AES 密钥丢失或变更会使已有系统配置密文不可读，恢复时必须用与备份同一时期的密钥。恢复演练应定期从**机外副本**取回一份，在隔离环境解密导入验证，而不是只验证本机最新一份。
+
 手动创建并核对清单的示例（先确认 `BACKUP_DIR` 是本次要检查的备份目录）：
 
 ```bash
@@ -242,7 +252,10 @@ bash scripts/test-backup-restore-age.sh
 - `INITIAL_ADMIN_PASSWORD` 已替换为强密码，且登录后台后已再次修改管理员密码
 - MySQL `3306` 未暴露到公网
 - 支付宝回调地址为公网 HTTPS
-- 已开启数据库备份
+- `scripts/preflight-production-deploy.py` 已通过，且其 `WARNING`（明文 HTTP、支付宝沙箱、DSN 时区）逐项确认可接受或已消除
+- 生产文件未开启 `DB_AUTO_MIGRATE`/`INITIAL_DATA_SEED_ENABLED`，开发与生产密钥、数据库、域名未共用
+- 已开启数据库备份，且密文与清单已复制到机外并核对校验和，age 私钥与机外备份分开保管
+- 告警 webhook 已按 `docs/production-runbook.md` 配置在服务器 root-only 文件中并实测收到失败/恢复通知，或已明确记录暂无外部告警
 - 已确认平台端、商家端、顾客端核心流程
 - 已确认操作审计能记录退款、开通订阅、审核收款等动作
 - 已按 `docs/production-runbook.md` 做过一次发布前演练和回滚预案确认

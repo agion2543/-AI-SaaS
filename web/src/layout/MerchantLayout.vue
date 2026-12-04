@@ -23,32 +23,32 @@
         <div class="menu-section">{{ text.sectionOrders }}</div>
         <el-menu-item index="/merchant/table-board" :disabled="navigationLocked"><el-icon class="menu-icon"><Grid /></el-icon><span>{{ text.tableBoard }}</span></el-menu-item>
         <el-menu-item index="/merchant/orders" :disabled="navigationLocked"><el-icon class="menu-icon"><List /></el-icon><span>{{ text.orders }}</span><span v-if="orderAlertBadgeText" class="order-alert-badge" data-testid="merchant-order-alert-badge">{{ orderAlertBadgeText }}</span></el-menu-item>
-        <el-menu-item index="/merchant/finance" :disabled="navigationLocked"><el-icon class="menu-icon"><Wallet /></el-icon><span>{{ text.finance }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
-        <div class="menu-section">{{ text.sectionStores }}</div>
-        <el-menu-item index="/merchant/stores" :disabled="navigationLocked"><el-icon class="menu-icon"><Shop /></el-icon><span>{{ text.stores }}</span></el-menu-item>
-        <el-menu-item index="/merchant/quick-onboarding" :disabled="navigationLocked"><el-icon class="menu-icon"><Tools /></el-icon><span>{{ text.quickOnboarding }}</span></el-menu-item>
-        <div class="menu-section">{{ text.sectionActivity }}</div>
-        <el-menu-item index="/merchant/dashboard" :disabled="navigationLocked"><el-icon class="menu-icon"><Odometer /></el-icon><span>{{ text.dashboard }}</span></el-menu-item>
-        <el-menu-item index="/merchant/ops-dashboard" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><DataBoard /></el-icon><span>{{ text.opsDashboard }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
-        <el-menu-item index="/merchant/customers" :disabled="navigationLocked"><el-icon class="menu-icon"><User /></el-icon><span>{{ text.customers }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
-        <el-menu-item index="/merchant/ai" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><DataAnalysis /></el-icon><span>{{ text.ai }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
-        <el-menu-item index="/merchant/promotions" :disabled="navigationLocked"><el-icon class="menu-icon"><Promotion /></el-icon><span>{{ text.promotions }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
-        <el-menu-item index="/merchant/share" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><Share /></el-icon><span>{{ text.share }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
+        <el-menu-item v-if="!isStaff" index="/merchant/finance" :disabled="navigationLocked"><el-icon class="menu-icon"><Wallet /></el-icon><span>{{ text.finance }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
+        <div v-if="!isStaff" class="menu-section">{{ text.sectionStores }}</div>
+        <el-menu-item v-if="!isStaff" index="/merchant/stores" :disabled="navigationLocked"><el-icon class="menu-icon"><Shop /></el-icon><span>{{ text.stores }}</span></el-menu-item>
+        <el-menu-item v-if="!isStaff" index="/merchant/quick-onboarding" :disabled="navigationLocked"><el-icon class="menu-icon"><Tools /></el-icon><span>{{ text.quickOnboarding }}</span></el-menu-item>
+        <div v-if="!isStaff" class="menu-section">{{ text.sectionActivity }}</div>
+        <el-menu-item v-if="!isStaff" index="/merchant/dashboard" :disabled="navigationLocked"><el-icon class="menu-icon"><Odometer /></el-icon><span>{{ text.dashboard }}</span></el-menu-item>
+        <el-menu-item v-if="!isStaff" index="/merchant/ops-dashboard" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><DataBoard /></el-icon><span>{{ text.opsDashboard }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
+        <el-menu-item v-if="!isStaff" index="/merchant/customers" :disabled="navigationLocked"><el-icon class="menu-icon"><User /></el-icon><span>{{ text.customers }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
+        <el-menu-item v-if="!isStaff" index="/merchant/ai" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><DataAnalysis /></el-icon><span>{{ text.ai }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
+        <el-menu-item v-if="!isStaff" index="/merchant/promotions" :disabled="navigationLocked"><el-icon class="menu-icon"><Promotion /></el-icon><span>{{ text.promotions }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
+        <el-menu-item v-if="!isStaff" index="/merchant/share" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><Share /></el-icon><span>{{ text.share }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
         <el-menu-item index="/merchant/coupons" :disabled="navigationLocked"><el-icon class="menu-icon"><Discount /></el-icon><span>{{ text.coupons }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
-        <el-sub-menu index="merchant-tools">
+        <el-sub-menu v-if="!isStaff" index="merchant-tools">
           <template #title><el-icon class="menu-icon"><Tools /></el-icon><span>{{ text.tools }}</span></template>
           <el-menu-item index="/merchant/promotion-calculator" :disabled="navigationLocked">{{ text.promotionCalculator }}<span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
           <el-menu-item index="/merchant/group-buy" :disabled="navigationLocked">{{ text.groupBuy }}<span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
         </el-sub-menu>
-        <el-sub-menu index="merchant-service">
+        <el-sub-menu v-if="!isStaff" index="merchant-service">
           <template #title><el-icon class="menu-icon"><Service /></el-icon><span>{{ text.service }}</span></template>
           <el-menu-item index="/merchant/announcements">{{ text.announcements }}</el-menu-item>
           <el-menu-item index="/merchant/tickets">{{ text.tickets }}</el-menu-item>
           <el-menu-item index="/merchant/payment-settings" :disabled="navigationLocked">{{ text.paymentSettings }}</el-menu-item>
           <el-menu-item index="/merchant/profile" :disabled="subscriptionPaused">{{ text.profile }}</el-menu-item>
         </el-sub-menu>
-        <div class="menu-section">{{ text.sectionSubscription }}</div>
-        <el-menu-item index="/merchant/subscription"><el-icon class="menu-icon"><Coin /></el-icon><span>{{ text.subscription }}</span></el-menu-item>
+        <div v-if="!isStaff" class="menu-section">{{ text.sectionSubscription }}</div>
+        <el-menu-item v-if="!isStaff" index="/merchant/subscription"><el-icon class="menu-icon"><Coin /></el-icon><span>{{ text.subscription }}</span></el-menu-item>
       </el-menu>
 
       <div v-if="navigationLocked" class="subscription-lock">
@@ -164,6 +164,7 @@ import { expiredMerchantReadOnlyNotice, merchantSubscriptionAccessState } from '
 import { getMerchantPcActivePath } from '../utils/navigation'
 import { shouldPollMerchantOrderAlerts } from '../utils/merchantOrderAlerts'
 import { useMerchantOrderAlerts } from '../utils/useMerchantOrderAlerts'
+import { isMerchantStaff } from '../utils/merchantStaff'
 
 const text = {
   subtitle: '商家工作台',
@@ -202,6 +203,7 @@ const text = {
 const router = useRouter()
 const route = useRoute()
 const authStore = useMerchantAuthStore()
+const isStaff = isMerchantStaff(window.localStorage)
 const merchant = ref({})
 const maintenanceNotice = ref(null)
 let maintenanceNoticeTimer
@@ -213,7 +215,7 @@ const isPendingOnboarding = computed(() => merchant.value?.status === 'pending')
 const navigationLocked = computed(() => subscriptionPaused.value || isPendingOnboarding.value)
 const orderAlertsEnabled = computed(() => shouldPollMerchantOrderAlerts({
   hasToken: Boolean(authStore.token),
-  accessState: subscriptionState.value,
+  accessState: isStaff ? 'free' : subscriptionState.value,
   pendingOnboarding: isPendingOnboarding.value
 }))
 const {

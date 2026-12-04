@@ -1,5 +1,6 @@
 // P3 经营看板纯函数：偏差、标签、状态流转。金额格式化复用
 // aiCostControl.js 的 formatCents（分转元），本文件不另造口径。
+import { formatCents } from './aiCostControl.js'
 
 // opsDeviationPercent returns the completion rate of actual vs target as a
 // rounded integer percent, or null when no target was set. Over 100 is
@@ -258,4 +259,129 @@ export function opsAnomalySeverityType(severity) {
 export function opsExplanationLabel(explanation) {
   if (explanation?.generated_by === 'ai' && !explanation?.fallback) return '模型解释'
   return '模板兜底'
+}
+
+// opsHealthTop3 builds the first-screen 本店体检 conclusion from the two
+// existing own-store payloads only: anomaly-review (rule statistics over
+// the last 30 days) and period-comparisons (equal-length own-history
+// periods). It never compares against other merchants or any external
+// average, never pads the list to three when fewer real problems exist,
+// and never calls an empty store healthy: with no comparable trade data
+// the conclusion is 数据不足. Period declines below 10% are treated as
+// noise and left to the 同环比 detail below; a zero previous period
+// (新增/暂无可比数据) is never turned into a decline.
+const OPS_HEALTH_SEVERITY_BASE = { high: 300, medium: 200, low: 100 }
+
+export function opsHealthTop3({ anomalyReview, periodComparisons } = {}) {
+  const candidates = []
+
+  const anomalies = Array.isArray(anomalyReview?.anomalies) ? anomalyReview.anomalies : []
+  anomalies.forEach((item, index) => {
+    const base = OPS_HEALTH_SEVERITY_BASE[item?.severity]
+    if (!base || !item.title) return
+    const windowDays = Number(anomalyReview.window_days) || 30
+    const asOf = anomalyReview.as_of_date ? `，截至 ${anomalyReview.as_of_date}` : ''
+    candidates.push({
+      key: `anomaly-${item.key || index}`,
+      title: item.title,
+      severity: item.severity,
+      severityName: item.severity_name || '',
+      evidence: item.evidence || '',
+      action: item.next_action || '',
+      scope: `本店近${windowDays}天${asOf} · ${item.source || '系统记录'} · ${item.analysis_source || '规则统计'}`,
+      tab: 'anomaly',
+      score: base - index,
+    })
+  })
+
+  const periods = Array.isArray(periodComparisons?.periods) ? periodComparisons.periods : []
+  const period = periods.find((row) => row?.key === 'last_30_days')
+    || periods.find((row) => row?.key === 'last_7_days')
+    || periods[0]
+    || null
+  if (period) {
+    const days = Number(period.days) || 0
+    const currentLabel = period.label || (days > 1 ? `近${days}日` : '今日')
+    const previousLabel = days > 1 ? `前${days}日` : '昨日'
+    const scope = `本店历史对比 · ${period.current_start_date || ''} 至 ${period.current_end_date || ''} 对比 ${period.previous_start_date || ''} 至 ${period.previous_end_date || ''} · ${periodComparisons.source || '系统记录'}`
+    const metrics = [
+      {
+        key: 'net-amount-down', metric: period.net_amount_cents, weight: 3,
+        title: '净额下降',
+        evidence: (m, pct) => `${currentLabel}净额 ${formatCents(m.current)}，${previousLabel} ${formatCents(m.previous)}，下降 ${pct}%。`,
+        action: '逐日核对订单与退款记录，找出下降集中的日期，再决定是否调整活动。',
+      },
+      {
+        key: 'order-count-down', metric: period.order_count, weight: 2,
+        title: '订单量下降',
+        evidence: (m, pct) => `${currentLabel} ${Number(m.current) || 0} 单，${previousLabel} ${Number(m.previous) || 0} 单，下降 ${pct}%。`,
+        action: '核对扫码入口与营业状态，逐日看订单下降集中在哪些日期。',
+      },
+      {
+        key: 'new-customers-down', metric: period.new_customers, weight: 1,
+        title: '新顾客减少',
+        evidence: (m, pct) => `${currentLabel}新顾客 ${Number(m.current) || 0} 人，${previousLabel} ${Number(m.previous) || 0} 人，下降 ${pct}%。`,
+        action: '检查扫码牌与分享入口是否可用，并看老客复购是否同步下降。',
+      },
+    ]
+    for (const { key, metric, weight, title, evidence, action } of metrics) {
+      const percent = Number(metric?.change_percent)
+      if (metric?.comparison_state !== 'comparable' || !Number.isFinite(percent) || percent > -10) continue
+      const severity = percent <= -30 ? 'high' : 'medium'
+      candidates.push({
+        key: `period-${key}`,
+        title,
+        severity,
+        severityName: severity === 'high' ? '需尽快处理' : '建议关注',
+        evidence: evidence(metric, Math.abs(percent).toFixed(1)),
+        action,
+        scope,
+        tab: 'daily',
+        // Just below a same-severity anomaly: an operational backlog the
+        // merchant can clear today outranks a period decline.
+        score: OPS_HEALTH_SEVERITY_BASE[severity] - 10 + Math.min(Math.abs(percent), 40) / 10 + weight / 100,
+      })
+    }
+  }
+
+  candidates.sort((a, b) => b.score - a.score)
+  const items = candidates.slice(0, 3).map(({ score, ...item }) => item)
+  const total = candidates.length
+
+  const hasAnomaly = Boolean(anomalyReview)
+  const hasPeriod = Boolean(period)
+  const periodHasTrade = hasPeriod && (
+    Number(period.order_count?.current || 0) + Number(period.order_count?.previous || 0) > 0
+    || Number(period.net_amount_cents?.current || 0) !== 0
+    || Number(period.net_amount_cents?.previous || 0) !== 0
+  )
+
+  let state
+  let conclusion
+  if (total > 0) {
+    state = 'problems'
+    conclusion = total > items.length
+      ? `发现 ${total} 项需关注，先处理前 ${items.length} 项。`
+      : `发现 ${total} 项需关注。`
+  } else if (!hasAnomaly && !hasPeriod) {
+    state = 'unavailable'
+    conclusion = '体检数据暂未加载。'
+  } else if (hasAnomaly && hasPeriod && !periodHasTrade) {
+    state = 'insufficient'
+    conclusion = '本店数据还不够，暂不能下结论。先积累有效交易后再看。'
+  } else if (!hasAnomaly || !hasPeriod) {
+    state = 'partial'
+    conclusion = '已加载部分未发现需优先处理的问题，另一部分数据未加载。'
+  } else {
+    state = 'clear'
+    conclusion = '本店近30天未发现需优先处理的问题，继续日常核对即可。'
+  }
+
+  return {
+    items,
+    total,
+    state,
+    conclusion,
+    scopeNote: '口径：只和本店历史对比。异常为近30天系统记录的规则统计；同环比为本店等长周期对比，交易按确认收款时间、退款按成功退款记录时间，净额=交易额-退款。未接入或未登记的数据不在内。',
+  }
 }
