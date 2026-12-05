@@ -70,6 +70,7 @@ func Register(engine *gin.Engine, db *gorm.DB, cfg *config.Config) {
 	groupBuyCtl := controller.NewGroupBuyController(groupBuyService)
 	platformGroupBuyCtl := controller.NewPlatformGroupBuyController(platformGroupBuyService)
 	runtimeStatusCtl := controller.NewRuntimeStatusController(metricsCollector, db, cfg)
+	dataQualityCtl := controller.NewDataQualityController(db)
 
 	registerHealthRoutes(engine, db)
 	engine.Static("/uploads", "./uploads")
@@ -278,6 +279,7 @@ func Register(engine *gin.Engine, db *gorm.DB, cfg *config.Config) {
 			adminLegacy.POST("/audit-logs/:id/review", adminCtl.ReviewAuditLog)
 			adminLegacy.GET("/security-check", adminCtl.SecurityCheck)
 			adminLegacy.GET("/runtime-status", runtimeStatusCtl.RuntimeStatus)
+			adminLegacy.GET("/data-quality", dataQualityCtl.DataQuality)
 			adminLegacy.GET("/ai-config/status", adminCtl.AIConfigStatus)
 			adminLegacy.POST("/ai-config/policy", adminCtl.SaveAIConfigPolicy)
 			adminLegacy.GET("/ai-usage/overview", adminCtl.AIUsageOverview)
@@ -496,6 +498,7 @@ func Register(engine *gin.Engine, db *gorm.DB, cfg *config.Config) {
 			adminGroup.POST("/audit-logs/:id/review", adminCtl.ReviewAuditLog)
 			adminGroup.GET("/security-check", adminCtl.SecurityCheck)
 			adminGroup.GET("/runtime-status", runtimeStatusCtl.RuntimeStatus)
+			adminGroup.GET("/data-quality", dataQualityCtl.DataQuality)
 			adminGroup.GET("/ai-config/status", adminCtl.AIConfigStatus)
 			adminGroup.POST("/ai-config/policy", adminCtl.SaveAIConfigPolicy)
 			adminGroup.GET("/ai-usage/overview", adminCtl.AIUsageOverview)

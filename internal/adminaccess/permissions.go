@@ -256,6 +256,7 @@ func buildAdminRouteAccess() map[string]RouteAccess {
 		"POST /admin/audit-logs/:id/review",
 		"GET /admin/security-check",
 		"GET /admin/runtime-status",
+		"GET /admin/data-quality",
 		"GET /admin/ai-config/status",
 		"POST /admin/ai-config/policy",
 		"GET /admin/ai-usage/overview",

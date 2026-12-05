@@ -12,6 +12,7 @@
 - [API Overview](api-overview.md)
 - [指标字典（数据口径基准）](metrics-dictionary.md)
 - [可观测性（轻量运行状态）](observability.md)
+- [数据质量检查（只读）](data-quality.md)
 - [管理员权限与超管恢复](admin-access-control.md)
 - [AI 经营模块：当前状态与后续接入步骤](ai-provider-setup.md)
 - [团购入口自动审核规则与异常处理（v1）](group-buy-auto-review.md)
