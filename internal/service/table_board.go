@@ -1174,6 +1174,9 @@ func (s *TableOrderingService) TransitionMerchantTableBoardAction(merchantID, st
 				if result.RowsAffected != 1 {
 					return ErrTableBoardInvalidTransition
 				}
+				if err := NewShareService(tx).ReleaseCouponForOrder(order); err != nil {
+					return err
+				}
 			}
 			if err := tx.Where("session_id = ?", session.ID).Delete(&model.TableCartItem{}).Error; err != nil {
 				return err

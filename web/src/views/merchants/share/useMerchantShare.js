@@ -347,12 +347,12 @@ const ownerTypeLabel = (type) => {
 }
 
 const couponStatusLabel = (status) => {
-  const map = { unused: '未使用', used: '已核销', expired: '已过期', voided: '已作废' }
+  const map = { unused: '未使用', locked: '订单占用', used: '已核销', expired: '已过期', voided: '已作废' }
   return map[status] || status || '-'
 }
 
 const couponStatusType = (status) => {
-  const map = { unused: 'success', used: 'info', expired: 'warning', voided: 'danger' }
+  const map = { unused: 'success', locked: 'warning', used: 'info', expired: 'warning', voided: 'danger' }
   return map[status] || 'info'
 }
 

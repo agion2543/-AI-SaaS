@@ -343,6 +343,11 @@ func (s *OrderService) CreateCustomerStoreOrder(req dto.CreateCustomerOrderReque
 		if err := repository.NewOrderRepository(tx).Create(order); err != nil {
 			return err
 		}
+		if coupon != nil {
+			if err := NewShareService(tx).LockCouponForOrder(coupon.ID, order.ID); err != nil {
+				return err
+			}
+		}
 		return writeStoreOrderItems(tx, order.ID, snapshots)
 	}); err != nil {
 		if req.RequestKey != "" {
@@ -815,16 +820,18 @@ func (s *OrderService) CancelOrder(userID uint, orderNo string) error {
 	}
 
 	operationLogs := s.appendOrderLog(order.OperationLogs, "closed", "用户已取消订单")
-	result := s.db.Model(&model.Order{}).
-		Where("id = ? AND status = ?", order.ID, "pending").
-		Updates(map[string]interface{}{"status": "closed", "operation_logs": operationLogs})
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return errors.New("订单状态已变化，不能取消，请刷新后重试")
-	}
-	return nil
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		result := tx.Model(&model.Order{}).
+			Where("id = ? AND status = ?", order.ID, "pending").
+			Updates(map[string]interface{}{"status": "closed", "operation_logs": operationLogs})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return errors.New("订单状态已变化，不能取消，请刷新后重试")
+		}
+		return NewShareService(tx).ReleaseCouponForOrder(order)
+	})
 }
 
 type merchantSubscriptionOrderTerms struct {
@@ -885,6 +892,9 @@ func (s *OrderService) HandlePaymentCallback(req dto.PaymentCallbackRequest) (*m
 			order.Status = "closed"
 			order.OperationLogs = s.appendOrderLog(order.OperationLogs, "checkout_expired", "未付款订单超过10分钟有效期，系统已关闭")
 			if err := tx.Save(&order).Error; err != nil {
+				return err
+			}
+			if err := NewShareService(tx).ReleaseCouponForOrder(&order); err != nil {
 				return err
 			}
 		}
@@ -1379,6 +1389,14 @@ func (s *OrderService) CompleteMerchantOrder(merchantID, orderID uint) error {
 		if err := tx.Save(&order).Error; err != nil {
 			return err
 		}
+		// A zero-payable order has no payment-confirmation step, so completion
+		// is the redemption point for its locked coupon. Paid orders already
+		// consumed theirs at confirmation and must not consume twice.
+		if order.PaidAt == nil && order.TotalAmount <= 0 {
+			if err := NewShareService(tx).ConsumeCouponForOrder(&order); err != nil {
+				return err
+			}
+		}
 		if err := markTableSessionDiningForCompletedOrderTx(tx, order); err != nil {
 			return err
 		}
@@ -1430,6 +1448,9 @@ func (s *OrderService) CloseMerchantOrder(merchantID, orderID uint, audit ...Aud
 			if err := appendOptionalAuditTx(tx, []AuditEvent{event}); err != nil {
 				return err
 			}
+		}
+		if err := NewShareService(tx).ReleaseCouponForOrder(&order); err != nil {
+			return err
 		}
 		if err := normalizeTableSessionAfterOrderClosedTx(tx, order); err != nil {
 			return err

@@ -36,6 +36,8 @@ type CustomerSegmentCouponBatchReview struct {
 	Title             string    `json:"title"`
 	IssuedCount       int64     `json:"issued_count"`
 	UnusedCount       int64     `json:"unused_count"`
+	LockedCount       int64     `json:"locked_count"`
+	ChannelSource     string    `json:"channel_source"`
 	RedeemedCount     int64     `json:"redeemed_count"`
 	ExpiredCount      int64     `json:"expired_count"`
 	VoidedCount       int64     `json:"voided_count"`
@@ -313,7 +315,7 @@ func (s *MerchantService) ConfirmCustomerSegmentCoupon(merchantID uint, req Cust
 			coupons = append(coupons, model.ReferralCoupon{
 				MerchantID: merchantID, StoreID: storeID, CouponNo: newCouponNo("SC"),
 				OwnerPhone: phone, OwnerType: "segment_" + segment, Title: title,
-				Amount: req.DiscountCents, Threshold: req.ThresholdCents, Status: "unused",
+				Amount: req.DiscountCents, Threshold: req.ThresholdCents, Status: "unused", ChannelSource: CouponChannelTargeted,
 				ValidFrom: &now, ValidTo: &validTo, Remark: remark,
 			})
 		}
@@ -330,7 +332,7 @@ func (s *MerchantService) ConfirmCustomerSegmentCoupon(merchantID uint, req Cust
 				Action: "merchant_coupon_issue", TargetType: "referral_coupon", MerchantID: &merchantID,
 				Detail: map[string]interface{}{
 					"status_after": "unused", "amount_cents": req.DiscountCents,
-					"threshold_cents": req.ThresholdCents, "count": issued, "owner_type": "segment_" + segment,
+					"threshold_cents": req.ThresholdCents, "count": issued, "owner_type": "segment_" + segment, "channel": CouponChannelTargeted,
 				},
 			},
 		})
@@ -382,7 +384,7 @@ func (s *MerchantService) customerSegmentCouponBatches(merchantID uint, limit in
 			batch = &CustomerSegmentCouponBatchReview{
 				BatchKey: batchKey, Segment: segment, SegmentName: def.name, Title: coupon.Title,
 				ThresholdCents: coupon.Threshold, CouponAmountCents: coupon.Amount,
-				CreatedAt: coupon.CreatedAt, Source: EvidenceSystemRecorded,
+				CreatedAt: coupon.CreatedAt, Source: EvidenceSystemRecorded, ChannelSource: CouponChannelTargeted,
 			}
 			byBatch[batchKey] = batch
 			order = append(order, batchKey)
@@ -391,6 +393,8 @@ func (s *MerchantService) customerSegmentCouponBatches(merchantID uint, limit in
 		switch coupon.Status {
 		case "unused":
 			batch.UnusedCount++
+		case "locked":
+			batch.LockedCount++
 		case "used":
 			batch.RedeemedCount++
 		case "expired":

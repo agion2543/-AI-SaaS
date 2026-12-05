@@ -13,7 +13,7 @@ import (
 // LatestVersion is the newest managed schema version ApplyLatest can
 // install. Keep it in step with the last entry of the steps list in
 // ApplyLatest so operator output never prints a stale version.
-const LatestVersion = LoginLockV21Version
+const LatestVersion = CouponLockChannelV22Version
 
 // ApplyLatest installs v1 into a genuinely empty schema, then appends the
 // subscription manual-review v2, administrator auth-version v3, phone OTP
@@ -28,7 +28,8 @@ const LatestVersion = LoginLockV21Version
 // tickets v18 (lightweight merchant support-ticket table), table-board
 // service states v19 (dining/cleaning table-session statuses) and table
 // add-dishes v20 (occupancy-cycle columns for multi-round dining) and login
-// lock v21 (persistent account-level password failure state) migrations.
+// lock v21 (persistent account-level password failure state) and coupon
+// lock/channel v22 (unpaid-order coupon lock + channel attribution) migrations.
 // Existing schemas are accepted only when they are exact
 // managed versions; legacy and unknown databases stay fail-closed.
 func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
@@ -57,6 +58,7 @@ func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
 		{TableBoardStatesV19Version, ApplyTableBoardStatesV19},
 		{TableAddDishesV20Version, ApplyTableAddDishesV20},
 		{LoginLockV21Version, ApplyLoginLockV21},
+		{CouponLockChannelV22Version, ApplyCouponLockChannelV22},
 	}
 	continueFrom := func(version string, prior Result) (Result, error) {
 		current := -1
@@ -96,6 +98,7 @@ func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
 	// source schema before it can write, so failed probes leave the database
 	// untouched; a successful probe is then advanced through every later step.
 	probes := []migrationStep{
+		{CouponLockChannelV22Version, ApplyCouponLockChannelV22},
 		{LoginLockV21Version, ApplyLoginLockV21},
 		{TableAddDishesV20Version, ApplyTableAddDishesV20},
 		{TableBoardStatesV19Version, ApplyTableBoardStatesV19},

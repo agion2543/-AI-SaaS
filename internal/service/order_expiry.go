@@ -46,7 +46,13 @@ func (s *OrderService) expireCheckoutOrderIfDue(orderID uint, now time.Time) err
 			Where("id = ? AND total_amount > ? AND paid_at IS NULL AND status IN ? AND created_at <= ?",
 				order.ID, 0, []string{"pending", "failed"}, now.Add(-checkoutOrderExpiryDuration)).
 			Updates(map[string]interface{}{"status": order.Status, "operation_logs": order.OperationLogs})
-		return result.Error
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 1 {
+			return NewShareService(tx).ReleaseCouponForOrder(&order)
+		}
+		return nil
 	})
 }
 
@@ -74,6 +80,11 @@ func (s *OrderService) ExpireUnpaidCheckoutOrders(now time.Time) (int64, error) 
 				Updates(map[string]interface{}{"status": order.Status, "operation_logs": order.OperationLogs})
 			if result.Error != nil {
 				return result.Error
+			}
+			if result.RowsAffected == 1 {
+				if err := NewShareService(tx).ReleaseCouponForOrder(&order); err != nil {
+					return err
+				}
 			}
 			expired += result.RowsAffected
 		}

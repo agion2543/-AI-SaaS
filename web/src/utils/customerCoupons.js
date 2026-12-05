@@ -4,6 +4,7 @@ export function couponAvailability(coupon, orderAmount = 0, now = Date.now()) {
   if (coupon?.status === 'used') return { usable: false, reason: '已使用' }
   if (coupon?.status === 'expired') return { usable: false, reason: '已过期' }
   if (coupon?.status === 'voided') return { usable: false, reason: '已作废' }
+  if (coupon?.status === 'locked') return { usable: false, reason: '已被未付款订单占用' }
   if (coupon?.status && coupon.status !== 'unused') return { usable: false, reason: '当前不可用' }
   const validFrom = coupon?.valid_from ? Date.parse(coupon.valid_from) : NaN
   const validTo = coupon?.valid_to ? Date.parse(coupon.valid_to) : NaN

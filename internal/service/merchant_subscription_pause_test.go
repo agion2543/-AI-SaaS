@@ -12,8 +12,8 @@ import (
 )
 
 type subscriptionPauseAuditDetail struct {
+	Purpose   string                         `json:"purpose"`
 	Action    string                         `json:"action"`
-	Reason    string                         `json:"reason"`
 	Timestamp time.Time                      `json:"timestamp"`
 	Before    merchantSubscriptionAuditState `json:"before"`
 	After     merchantSubscriptionAuditState `json:"after"`
@@ -69,7 +69,7 @@ func TestPauseAndResumeMerchantSubscriptionPreserveExpiryAndAuditState(t *testin
 	}
 	expiry := time.Now().Add(72 * time.Hour).Truncate(time.Microsecond)
 	merchant := createPauseTestMerchant(t, db, "active", expiry, "")
-	actor := MerchantSubscriptionActor{ID: 17, Type: "admin", IP: "127.0.0.1", UserAgent: "subscription-test"}
+	actor := MerchantSubscriptionActor{ID: 17, Type: "admin", IP: "192.0.2.17", UserAgent: "subscription-test\r\nX-Injected: no"}
 	admin := NewAdminService(nil, db)
 
 	paused, err := admin.PauseMerchantSubscription(merchant.ID, "商家申请临时暂停", actor)
@@ -122,8 +122,14 @@ func TestPauseAndResumeMerchantSubscriptionPreserveExpiryAndAuditState(t *testin
 		if err := json.Unmarshal([]byte(log.Detail), &detail); err != nil {
 			t.Fatalf("decode audit detail: %v", err)
 		}
-		if detail.Action != wantAction || detail.Reason != "商家申请临时暂停" || detail.Timestamp.IsZero() {
-			t.Fatalf("audit detail %d missing action/reason/timestamp: %+v", i, detail)
+		if detail.Action != wantAction || detail.Purpose == "" || detail.Timestamp.IsZero() {
+			t.Fatalf("audit detail %d missing action/purpose/timestamp: %+v", i, detail)
+		}
+		if strings.Contains(log.Detail, "商家申请临时暂停") || strings.Contains(log.Detail, "reason") || strings.Contains(log.Detail, "pause_reason") {
+			t.Fatalf("audit detail %d must not store pause reason text: %s", i, log.Detail)
+		}
+		if log.ActorName != "" || log.TargetName != "" || log.IP != actor.IP || strings.ContainsAny(log.UserAgent, "\r\n") {
+			t.Fatalf("audit log %d attribution not sanitized: %+v", i, log)
 		}
 		if detail.Before.Status == detail.After.Status || detail.Before.ExpireAt == nil || detail.After.ExpireAt == nil || !detail.Before.ExpireAt.Equal(expiry) || !detail.After.ExpireAt.Equal(expiry) {
 			t.Fatalf("audit detail %d has invalid before/after states: %+v", i, detail)

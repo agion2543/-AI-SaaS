@@ -16,17 +16,84 @@ type ShareService struct {
 	db *gorm.DB
 }
 
+const (
+	CouponChannelTableCode = "table_code"
+	CouponChannelPoster    = "poster"
+	CouponChannelTargeted  = "targeted"
+	CouponChannelManual    = "manual"
+)
+
+func NormalizeCouponChannel(value string) (string, bool) {
+	switch strings.TrimSpace(value) {
+	case CouponChannelTableCode, CouponChannelPoster, CouponChannelTargeted, CouponChannelManual:
+		return strings.TrimSpace(value), true
+	case "":
+		return CouponChannelManual, true
+	default:
+		return "", false
+	}
+}
+
+func couponChannelLabel(channel string) string {
+	switch channel {
+	case CouponChannelTableCode:
+		return "桌码"
+	case CouponChannelPoster:
+		return "海报"
+	case CouponChannelTargeted:
+		return "定向"
+	default:
+		return "手工"
+	}
+}
+
+// EffectiveCouponChannel returns the stored channel, inferring legacy rows
+// from their issuing path so pre-v22 coupons still review correctly.
+func EffectiveCouponChannel(coupon model.ReferralCoupon) string {
+	// Issuing-path markers win over the legacy column default ('manual'):
+	// pre-v22 segment/poster rows were backfilled, but inference must also
+	// hold for rows created before the column existed in test/dev databases.
+	if strings.HasPrefix(coupon.OwnerType, "segment_") || strings.HasPrefix(coupon.Remark, segmentCouponRemarkPrefix) {
+		return CouponChannelTargeted
+	}
+	if coupon.ShareCampaignID != nil {
+		return CouponChannelPoster
+	}
+	if channel, ok := NormalizeCouponChannel(coupon.ChannelSource); ok && strings.TrimSpace(coupon.ChannelSource) != "" {
+		return channel
+	}
+	return CouponChannelManual
+}
+
+type CouponChannelStats struct {
+	Channel          string `json:"channel"`
+	Label            string `json:"label"`
+	IssuedCount      int64  `json:"issued_count"`
+	UnusedCount      int64  `json:"unused_count"`
+	LockedCount      int64  `json:"locked_count"`
+	RedeemedCount    int64  `json:"redeemed_count"`
+	ExpiredCount     int64  `json:"expired_count"`
+	VoidedCount      int64  `json:"voided_count"`
+	OrderCount       int64  `json:"order_count"`
+	OrderAmountCents int64  `json:"order_amount_cents"`
+	DiscountCents    int64  `json:"discount_cents"`
+	Source           string `json:"source"`
+}
+
 type ShareStats struct {
-	TotalCampaigns     int64 `json:"total_campaigns"`
-	ScanCount          int64 `json:"scan_count"`
-	LeadCount          int64 `json:"lead_count"`
-	ConversionCount    int64 `json:"conversion_count"`
-	ConversionAmount   int64 `json:"conversion_amount"`
-	RewardCouponCount  int64 `json:"reward_coupon_count"`
-	UnusedCouponCount  int64 `json:"unused_coupon_count"`
-	UsedCouponCount    int64 `json:"used_coupon_count"`
-	ExpiredCouponCount int64 `json:"expired_coupon_count"`
-	VoidedCouponCount  int64 `json:"voided_coupon_count"`
+	TotalCampaigns     int64                `json:"total_campaigns"`
+	ScanCount          int64                `json:"scan_count"`
+	LeadCount          int64                `json:"lead_count"`
+	ConversionCount    int64                `json:"conversion_count"`
+	ConversionAmount   int64                `json:"conversion_amount"`
+	RewardCouponCount  int64                `json:"reward_coupon_count"`
+	UnusedCouponCount  int64                `json:"unused_coupon_count"`
+	UsedCouponCount    int64                `json:"used_coupon_count"`
+	ExpiredCouponCount int64                `json:"expired_coupon_count"`
+	VoidedCouponCount  int64                `json:"voided_coupon_count"`
+	LockedCouponCount  int64                `json:"locked_coupon_count"`
+	Channels           []CouponChannelStats `json:"channels"`
+	ChannelSourceNote  string               `json:"channel_source_note"`
 }
 
 type ShareStatsParams struct {
@@ -60,11 +127,13 @@ type CouponListItem struct {
 }
 
 type CouponManageStats struct {
-	Total   int64 `json:"total"`
-	Unused  int64 `json:"unused"`
-	Used    int64 `json:"used"`
-	Expired int64 `json:"expired"`
-	Voided  int64 `json:"voided"`
+	Total    int64                `json:"total"`
+	Unused   int64                `json:"unused"`
+	Locked   int64                `json:"locked"`
+	Used     int64                `json:"used"`
+	Expired  int64                `json:"expired"`
+	Voided   int64                `json:"voided"`
+	Channels []CouponChannelStats `json:"channels"`
 }
 
 type ShareActivityConfigRequest struct {
@@ -400,6 +469,13 @@ func (s *ShareService) StatsByMerchant(merchantID uint, params ShareStatsParams)
 	couponStatusQuery("used").Count(&stats.UsedCouponCount)
 	couponStatusQuery("expired").Count(&stats.ExpiredCouponCount)
 	couponStatusQuery("voided").Count(&stats.VoidedCouponCount)
+	couponStatusQuery("locked").Count(&stats.LockedCouponCount)
+	channels, err := s.couponChannelStats(merchantID, params.StartAt, params.EndAt)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	stats.Channels = channels
+	stats.ChannelSourceNote = "渠道发券、核销与用券订单实收均为系统记录；实收为本平台已支付订单金额，不等于门店全部营收。"
 
 	campaignQuery := s.db.Preload("Store").Where("merchant_id = ?", merchantID)
 	if params.StartAt != nil {
@@ -440,6 +516,12 @@ func (s *ShareService) ListMerchantCoupons(merchantID uint, params CouponListPar
 	s.db.Model(&model.ReferralCoupon{}).Where("merchant_id = ? AND status = ?", merchantID, "used").Count(&stats.Used)
 	s.db.Model(&model.ReferralCoupon{}).Where("merchant_id = ? AND status = ?", merchantID, "expired").Count(&stats.Expired)
 	s.db.Model(&model.ReferralCoupon{}).Where("merchant_id = ? AND status = ?", merchantID, "voided").Count(&stats.Voided)
+	s.db.Model(&model.ReferralCoupon{}).Where("merchant_id = ? AND status = ?", merchantID, "locked").Count(&stats.Locked)
+	channels, err := s.couponChannelStats(merchantID, nil, nil)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	stats.Channels = channels
 
 	query := s.db.Preload("Store").Preload("ShareCampaign").
 		Where("merchant_id = ?", merchantID).
@@ -565,7 +647,18 @@ func (s *ShareService) ValidateCouponForOrder(storeID uint, phone, couponNo stri
 		return nil, 0, errors.New("奖励券不存在或不属于当前手机号")
 	}
 	if coupon.Status != "unused" {
-		return nil, 0, errors.New("奖励券已使用或已失效")
+		switch coupon.Status {
+		case "locked":
+			return nil, 0, errors.New("该奖励券已被一笔未付款订单占用，请先完成或取消原订单后再使用")
+		case "used":
+			return nil, 0, errors.New("该奖励券已被核销，不能重复使用")
+		case "voided":
+			return nil, 0, errors.New("该奖励券已被作废，不能使用")
+		case "expired":
+			return nil, 0, errors.New("该奖励券已过期，不能使用")
+		default:
+			return nil, 0, errors.New("奖励券已使用或已失效")
+		}
 	}
 	if coupon.ValidFrom != nil && coupon.ValidFrom.After(now) {
 		return nil, 0, errors.New("奖励券尚未生效")
@@ -586,24 +679,81 @@ func (s *ShareService) ValidateCouponForOrder(storeID uint, phone, couponNo stri
 	return &coupon, discount, nil
 }
 
-// ConsumeCouponForOrder atomically flips the order's coupon to used and
-// writes a merchant_coupon_consume audit row in the caller's transaction.
-// A coupon already used or voided (for example the same coupon carried by
-// two unpaid orders, or voided after ordering) is a hard error so the
-// payment confirmation rolls back instead of silently double-spending the
-// discount. A coupon that merely expired after the order locked it is
-// still consumed: it was valid when the order was placed.
+// LockCouponForOrder atomically reserves an unused coupon for one unpaid
+// order. It must run in the order-creation transaction: if another order
+// already holds the coupon, creation rolls back instead of double-spending.
+func (s *ShareService) LockCouponForOrder(couponID, orderID uint) error {
+	if couponID == 0 || orderID == 0 {
+		return errors.New("奖励券锁定信息不完整，请刷新后重试")
+	}
+	now := time.Now()
+	result := s.db.Model(&model.ReferralCoupon{}).
+		Where("id = ? AND status = ?", couponID, "unused").
+		Updates(map[string]interface{}{"status": "locked", "locked_order_id": orderID, "locked_at": &now})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 1 {
+		return nil
+	}
+	var coupon model.ReferralCoupon
+	if err := s.db.First(&coupon, couponID).Error; err != nil {
+		return errors.New("奖励券不存在或不属于当前手机号")
+	}
+	switch coupon.Status {
+	case "locked":
+		if coupon.LockedOrderID != nil && *coupon.LockedOrderID == orderID {
+			return nil
+		}
+		return errors.New("该奖励券已被一笔未付款订单占用，请先完成或取消原订单后再使用")
+	case "used":
+		return errors.New("该奖励券已被核销，不能重复使用")
+	case "voided":
+		return errors.New("该奖励券已被作废，不能使用")
+	case "expired":
+		return errors.New("该奖励券已过期，不能使用")
+	default:
+		return errors.New("奖励券当前不可用，请刷新后重试")
+	}
+}
+
+// ReleaseCouponForOrder frees a coupon locked by a cancelled/expired order.
+// A coupon whose validity ended while locked becomes expired, not reusable.
+func (s *ShareService) ReleaseCouponForOrder(order *model.Order) error {
+	if order == nil || order.CouponID == nil {
+		return nil
+	}
+	var coupon model.ReferralCoupon
+	if err := s.db.First(&coupon, *order.CouponID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		return err
+	}
+	if coupon.Status != "locked" || coupon.LockedOrderID == nil || *coupon.LockedOrderID != order.ID {
+		return nil
+	}
+	status := "unused"
+	if coupon.ValidTo != nil && coupon.ValidTo.Before(time.Now()) {
+		status = "expired"
+	}
+	return s.db.Model(&model.ReferralCoupon{}).
+		Where("id = ? AND status = ? AND locked_order_id = ?", coupon.ID, "locked", order.ID).
+		Updates(map[string]interface{}{"status": status, "locked_order_id": nil, "locked_at": nil}).Error
+}
+
+// ConsumeCouponForOrder atomically flips the order's locked coupon to used
+// and writes a merchant_coupon_consume audit row in the caller's transaction.
+// Legacy pre-lock orders may still consume an unused/expired coupon; a coupon
+// locked by another order, already used, or voided is a hard error.
 func (s *ShareService) ConsumeCouponForOrder(order *model.Order) error {
 	if order == nil || order.CouponID == nil {
 		return nil
 	}
 	now := time.Now()
 	result := s.db.Model(&model.ReferralCoupon{}).
-		Where("id = ? AND status IN ?", *order.CouponID, []string{"unused", "expired"}).
-		Updates(map[string]interface{}{
-			"status":  "used",
-			"used_at": &now,
-		})
+		Where("id = ? AND ((status = ? AND locked_order_id = ?) OR (status IN ? AND locked_order_id IS NULL))", *order.CouponID, "locked", order.ID, []string{"unused", "expired"}).
+		Updates(map[string]interface{}{"status": "used", "used_at": &now, "locked_order_id": nil, "locked_at": nil})
 	if result.Error != nil {
 		return result.Error
 	}
@@ -613,6 +763,8 @@ func (s *ShareService) ConsumeCouponForOrder(order *model.Order) error {
 			return errors.New("订单使用的奖励券不存在，无法确认收款，请联系顾客核对")
 		}
 		switch coupon.Status {
+		case "locked":
+			return errors.New("该奖励券已被另一笔未付款订单占用，无法确认收款，请联系顾客核对")
 		case "used":
 			return errors.New("该奖励券已被核销，不能重复使用，无法确认收款，请联系顾客核对")
 		case "voided":
@@ -629,23 +781,152 @@ func (s *ShareService) ConsumeCouponForOrder(order *model.Order) error {
 	return AppendAuditTx(s.db, AuditEvent{
 		Actor: AuditActor{Type: "system"},
 		Input: AuditRecordInput{
-			Action:     "merchant_coupon_consume",
-			TargetType: "referral_coupon",
-			TargetID:   coupon.ID,
-			MerchantID: &merchantID,
-			Detail: map[string]interface{}{
-				"status_after": "used",
-				"amount_cents": coupon.Amount,
-				"order_id":     order.ID,
-			},
+			Action: "merchant_coupon_consume", TargetType: "referral_coupon", TargetID: coupon.ID, MerchantID: &merchantID,
+			Detail: map[string]interface{}{"status_after": "used", "amount_cents": coupon.Amount, "order_id": order.ID, "channel": EffectiveCouponChannel(coupon)},
 		},
 	})
+}
+
+func (s *ShareService) couponChannelStats(merchantID uint, startAt, endAt *time.Time) ([]CouponChannelStats, error) {
+	query := s.db.Where("merchant_id = ?", merchantID)
+	if startAt != nil {
+		query = query.Where("created_at >= ?", *startAt)
+	}
+	if endAt != nil {
+		query = query.Where("created_at <= ?", *endAt)
+	}
+	var coupons []model.ReferralCoupon
+	if err := query.Find(&coupons).Error; err != nil {
+		return nil, err
+	}
+	byChannel := map[string]*CouponChannelStats{}
+	couponChannel := map[uint]string{}
+	for _, channel := range []string{CouponChannelTableCode, CouponChannelPoster, CouponChannelTargeted, CouponChannelManual} {
+		byChannel[channel] = &CouponChannelStats{Channel: channel, Label: couponChannelLabel(channel), Source: EvidenceSystemRecorded}
+	}
+	for _, coupon := range coupons {
+		channel := EffectiveCouponChannel(coupon)
+		couponChannel[coupon.ID] = channel
+		stats := byChannel[channel]
+		stats.IssuedCount++
+		switch coupon.Status {
+		case "unused":
+			stats.UnusedCount++
+		case "locked":
+			stats.LockedCount++
+		case "used":
+			stats.RedeemedCount++
+		case "expired":
+			stats.ExpiredCount++
+		case "voided":
+			stats.VoidedCount++
+		}
+	}
+	if len(couponChannel) > 0 {
+		ids := make([]uint, 0, len(couponChannel))
+		for id := range couponChannel {
+			ids = append(ids, id)
+		}
+		var orders []model.Order
+		if err := s.db.Where("merchant_id = ? AND referral_coupon_id IN ? AND paid_at IS NOT NULL AND total_amount > 0", merchantID, ids).Find(&orders).Error; err != nil {
+			return nil, err
+		}
+		for _, order := range orders {
+			if order.CouponID == nil {
+				continue
+			}
+			stats := byChannel[couponChannel[*order.CouponID]]
+			if stats == nil {
+				continue
+			}
+			stats.OrderCount++
+			stats.OrderAmountCents += order.TotalAmount
+			stats.DiscountCents += order.DiscountAmount
+		}
+	}
+	return []CouponChannelStats{*byChannel[CouponChannelTableCode], *byChannel[CouponChannelPoster], *byChannel[CouponChannelTargeted], *byChannel[CouponChannelManual]}, nil
+}
+
+type IssueMerchantCouponRequest struct {
+	StoreID        uint   `json:"store_id"`
+	OwnerPhone     string `json:"owner_phone"`
+	Title          string `json:"title"`
+	AmountCents    int64  `json:"amount_cents"`
+	ThresholdCents int64  `json:"threshold_cents"`
+	ValidDays      int    `json:"valid_days"`
+	ChannelSource  string `json:"channel_source"`
+}
+
+// IssueMerchantCoupon lets a growth merchant issue a table-code/manual (or
+// explicitly channel-marked) coupon to one phone, with audit.
+func (s *ShareService) IssueMerchantCoupon(merchantID uint, req IssueMerchantCouponRequest, audit ...AuditEvent) (*model.ReferralCoupon, error) {
+	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
+		return nil, err
+	}
+	channel, ok := NormalizeCouponChannel(req.ChannelSource)
+	if !ok {
+		return nil, errors.New("优惠券渠道只能是桌码、海报、定向或手工")
+	}
+	phone := normalizePhone(req.OwnerPhone)
+	if !isValidMainlandPhone(phone) {
+		return nil, errors.New("顾客手机号需要是11位数字")
+	}
+	if req.AmountCents <= 0 || req.AmountCents > 100000 || req.ThresholdCents < 0 || req.ThresholdCents > 1000000 {
+		return nil, errors.New("优惠金额或使用门槛不合理")
+	}
+	if req.ValidDays < 1 || req.ValidDays > 365 {
+		return nil, errors.New("有效天数需在1–365天之间")
+	}
+	var store model.Store
+	storeQuery := s.db.Where("merchant_id = ?", merchantID)
+	if req.StoreID > 0 {
+		storeQuery = storeQuery.Where("id = ?", req.StoreID)
+	}
+	if err := storeQuery.Order("id ASC").First(&store).Error; err != nil {
+		return nil, errors.New("门店不存在或不属于当前商家")
+	}
+	title := strings.TrimSpace(req.Title)
+	if title == "" {
+		title = "门店优惠券"
+	}
+	if len([]rune(title)) > 60 {
+		return nil, errors.New("券名称不能超过60个字")
+	}
+	now := time.Now()
+	validTo := now.AddDate(0, 0, req.ValidDays)
+	coupon := model.ReferralCoupon{
+		MerchantID: merchantID, StoreID: store.ID, CouponNo: newCouponNo("MC"),
+		OwnerPhone: phone, OwnerType: "manual", Title: title,
+		Amount: req.AmountCents, Threshold: req.ThresholdCents, Status: "unused",
+		ChannelSource: channel, ValidFrom: &now, ValidTo: &validTo, Remark: "商家手工发放",
+	}
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&coupon).Error; err != nil {
+			return err
+		}
+		event := AuditEvent{Actor: AuditActor{Type: "merchant_admin"}}
+		if len(audit) > 0 {
+			event = audit[0]
+		}
+		event.Input.Action = "merchant_coupon_issue"
+		event.Input.TargetType = "referral_coupon"
+		event.Input.TargetID = coupon.ID
+		event.Input.MerchantID = &merchantID
+		event.Input.Detail = map[string]interface{}{"status_after": "unused", "amount_cents": coupon.Amount, "threshold_cents": coupon.Threshold, "count": 1, "owner_type": coupon.OwnerType, "channel": channel, "store_id": store.ID}
+		return AppendAuditTx(tx, event)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &coupon, nil
 }
 
 // couponStatusHumanError explains, in merchant-facing words, why a coupon
 // in its current status cannot be redeemed or voided again.
 func couponStatusHumanError(status string) error {
 	switch status {
+	case "locked":
+		return errors.New("该奖励券已被一笔未付款订单占用，不能核销或作废；请先处理原订单")
 	case "used":
 		return errors.New("该奖励券已核销，不能重复操作")
 	case "voided":
@@ -790,6 +1071,7 @@ func (s *ShareService) issueRewardCoupons(campaign *model.ShareCampaign, order *
 			Amount:          config.FriendCouponAmount,
 			Threshold:       config.FriendCouponThreshold,
 			Status:          "unused",
+			ChannelSource:   CouponChannelPoster,
 			ValidFrom:       &now,
 			ValidTo:         &validTo,
 			Remark:          "好友扫码下单后自动发放",
@@ -808,6 +1090,7 @@ func (s *ShareService) issueRewardCoupons(campaign *model.ShareCampaign, order *
 			Amount:          config.ReferrerCouponAmount,
 			Threshold:       config.ReferrerCouponThreshold,
 			Status:          "unused",
+			ChannelSource:   CouponChannelPoster,
 			ValidFrom:       &now,
 			ValidTo:         &validTo,
 			Remark:          "好友完成支付后奖励给分享人",
@@ -833,6 +1116,7 @@ func (s *ShareService) issueRewardCoupons(campaign *model.ShareCampaign, order *
 					"amount_cents": coupon.Amount,
 					"count":        1,
 					"owner_type":   coupon.OwnerType,
+					"channel":      EffectiveCouponChannel(coupon),
 					"order_id":     order.ID,
 				},
 			},

@@ -35,6 +35,7 @@
       />
       <el-select v-model="filters.status" clearable placeholder="券状态" class="filter-select">
         <el-option label="未使用" value="unused" />
+        <el-option label="订单占用" value="locked" />
         <el-option label="已核销" value="used" />
         <el-option label="已过期" value="expired" />
         <el-option label="已作废" value="voided" />
@@ -112,7 +113,7 @@
             >
               作废
             </el-button>
-            <span v-if="!canWrite || row.status !== 'unused'" class="muted">{{ canWrite ? '已结束' : '只读查看' }}</span>
+            <span v-if="!canWrite || row.status !== 'unused'" class="muted">{{ !canWrite ? '只读查看' : row.status === 'locked' ? '订单占用中' : '已结束' }}</span>
           </template>
         </el-table-column>
       </el-table>
@@ -249,12 +250,14 @@ const formatMoney = (value) => `¥${(Number(value || 0) / 100).toFixed(2)}`
 const formatDate = (value) => value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '-'
 const statusLabel = (status) => ({
   unused: '未使用',
+  locked: '订单占用',
   used: '已核销',
   expired: '已过期',
   voided: '已作废'
 }[status] || status || '-')
 const statusType = (status) => ({
   unused: 'success',
+  locked: 'warning',
   used: 'primary',
   expired: 'info',
   voided: 'danger'

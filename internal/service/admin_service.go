@@ -1135,18 +1135,16 @@ func (s *AdminService) StopMerchantSubscription(id uint, audit ...AuditEvent) (*
 }
 
 type merchantSubscriptionAuditState struct {
-	Status      string     `json:"status"`
-	ExpireAt    *time.Time `json:"expire_at"`
-	PauseReason string     `json:"pause_reason,omitempty"`
-	PausedAt    *time.Time `json:"paused_at,omitempty"`
+	Status   string     `json:"status"`
+	ExpireAt *time.Time `json:"expire_at"`
+	PausedAt *time.Time `json:"paused_at,omitempty"`
 }
 
 func subscriptionAuditState(merchant model.Merchant) merchantSubscriptionAuditState {
 	return merchantSubscriptionAuditState{
-		Status:      merchant.SubscriptionStatus,
-		ExpireAt:    subscriptionExpiry(&merchant),
-		PauseReason: merchant.SubscriptionPauseReason,
-		PausedAt:    merchant.SubscriptionPausedAt,
+		Status:   merchant.SubscriptionStatus,
+		ExpireAt: subscriptionExpiry(&merchant),
+		PausedAt: merchant.SubscriptionPausedAt,
 	}
 }
 
@@ -1259,9 +1257,10 @@ func recordMerchantSubscriptionAudit(tx *gorm.DB, merchantID uint, merchantName,
 	if role == "" {
 		role = "unknown"
 	}
+	_ = reason // Pause reason stays on the merchant record, never in audit Detail.
 	detail, err := json.Marshal(map[string]interface{}{
+		"purpose":   auditPurposeForAction(action),
 		"action":    action,
-		"reason":    reason,
 		"timestamp": at,
 		"before":    before,
 		"after":     after,
@@ -1274,14 +1273,14 @@ func recordMerchantSubscriptionAudit(tx *gorm.DB, merchantID uint, merchantName,
 		BaseModel:  model.BaseModel{CreatedAt: at, UpdatedAt: at},
 		ActorID:    actor.ID,
 		ActorType:  role,
-		ActorName:  merchantSubscriptionActorName(tx, actor.ID, role),
+		ActorName:  "",
 		Action:     action,
 		TargetType: "merchant",
 		TargetID:   merchantID,
-		TargetName: merchantName,
+		TargetName: "",
 		MerchantID: &merchantIDCopy,
-		IP:         trimTo(actor.IP, 80),
-		UserAgent:  trimTo(actor.UserAgent, 255),
+		IP:         sanitizeAuditIP(actor.IP),
+		UserAgent:  truncateAuditUserAgent(actor.UserAgent),
 		Detail:     string(detail),
 	}
 	return tx.Create(log).Error

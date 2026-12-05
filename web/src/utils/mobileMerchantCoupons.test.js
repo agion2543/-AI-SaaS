@@ -15,11 +15,11 @@ const couponsPage = readFileSync(new URL('../mobile/merchant/MerchantCoupons.vue
 
 test('coupon page payload normalizes backend { stats, list, total }', () => {
   const page = normalizeMerchantCouponPage({
-    stats: { total: 9, unused: 4, used: 3, expired: 1, voided: 1 },
+    stats: { total: 10, unused: 4, locked: 1, used: 3, expired: 1, voided: 1 },
     list: [{ id: 1, status: 'unused' }],
     total: 4
   })
-  assert.deepEqual(page.stats, { total: 9, unused: 4, used: 3, expired: 1, voided: 1 })
+  assert.deepEqual(page.stats, { total: 10, unused: 4, locked: 1, used: 3, expired: 1, voided: 1 })
   assert.equal(page.list.length, 1)
   assert.equal(page.total, 4)
 })
@@ -27,7 +27,7 @@ test('coupon page payload normalizes backend { stats, list, total }', () => {
 test('coupon page payload tolerates missing stats/list/total', () => {
   for (const payload of [undefined, null, {}, { stats: null, list: null }]) {
     assert.deepEqual(normalizeMerchantCouponPage(payload), {
-      stats: { total: 0, unused: 0, used: 0, expired: 0, voided: 0 },
+      stats: { total: 0, unused: 0, locked: 0, used: 0, expired: 0, voided: 0 },
       list: [],
       total: 0
     })
@@ -37,9 +37,10 @@ test('coupon page payload tolerates missing stats/list/total', () => {
 test('coupon status tabs and labels use backend reward-coupon statuses only', () => {
   assert.deepEqual(
     merchantCouponStatusTabs.map((tab) => tab.value),
-    ['', 'unused', 'used', 'expired', 'voided']
+    ['', 'unused', 'locked', 'used', 'expired', 'voided']
   )
   assert.equal(merchantCouponStatusLabel('unused'), '未使用')
+  assert.equal(merchantCouponStatusLabel('locked'), '订单占用')
   assert.equal(merchantCouponStatusLabel('used'), '已核销')
   assert.equal(merchantCouponStatusLabel('expired'), '已过期')
   assert.equal(merchantCouponStatusLabel('voided'), '已作废')
@@ -61,7 +62,7 @@ test('manual redeem/void requires an unused coupon and a writable subscription',
   assert.equal(canActOnMerchantCoupon({ status: 'unused' }, true), true)
   // Expired subscription is read-only even for an unused coupon.
   assert.equal(canActOnMerchantCoupon({ status: 'unused' }, false), false)
-  for (const status of ['used', 'expired', 'voided']) {
+  for (const status of ['locked', 'used', 'expired', 'voided']) {
     assert.equal(canActOnMerchantCoupon({ status }, true), false)
   }
   assert.equal(canActOnMerchantCoupon(null, true), false)

@@ -10,6 +10,7 @@ test('coupon availability explains threshold, validity and status', () => {
     usable: false, reason: '还差 ¥5.00 达到使用门槛'
   })
   assert.equal(couponAvailability({ status: 'used' }, 5000, now).reason, '已使用')
+  assert.deepEqual(couponAvailability({ status: 'locked' }, 5000, now), { usable: false, reason: '已被未付款订单占用' })
   assert.equal(couponAvailability({ status: 'unused', valid_from: '2026-12-05T00:00:00Z' }, 5000, now).reason, '尚未生效')
   assert.equal(couponAvailability({ status: 'unused', valid_to: '2026-12-03T00:00:00Z' }, 5000, now).reason, '已过期')
   const decorated = decorateCoupons([

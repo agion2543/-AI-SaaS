@@ -192,6 +192,25 @@ func (ctl *ShareController) MerchantCoupons(c *gin.Context) {
 	utils.Success(c, gin.H{"stats": stats, "list": coupons, "total": total})
 }
 
+func (ctl *ShareController) IssueMerchantCoupon(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	var req service.IssueMerchantCouponRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	coupon, err := ctl.shares.IssueMerchantCoupon(merchantID, req, service.AuditEvent{Actor: service.AuditActorFromContext(c)})
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"coupon": coupon})
+}
+
 func (ctl *ShareController) RedeemMerchantCoupon(c *gin.Context) {
 	ctl.updateMerchantCoupon(c, "redeem")
 }

@@ -61,6 +61,7 @@ type CustomerOpsWakeSummary struct {
 type CustomerOpsCouponEffect struct {
 	Issued               int64    `json:"issued"`
 	Unused               int64    `json:"unused"`
+	Locked               int64    `json:"locked"`
 	Used                 int64    `json:"used"`
 	Expired              int64    `json:"expired"`
 	Voided               int64    `json:"voided"`
@@ -208,7 +209,7 @@ func (s *MerchantService) CustomerOpsLoop(merchantID uint) (*CustomerOpsLoop, er
 		return nil, err
 	}
 	for status, target := range map[string]*int64{
-		"unused": &result.Coupons.Unused, "used": &result.Coupons.Used,
+		"unused": &result.Coupons.Unused, "locked": &result.Coupons.Locked, "used": &result.Coupons.Used,
 		"expired": &result.Coupons.Expired, "voided": &result.Coupons.Voided,
 	} {
 		if err := couponQuery().Where("status = ?", status).Count(target).Error; err != nil {

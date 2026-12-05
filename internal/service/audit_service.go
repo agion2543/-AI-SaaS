@@ -80,9 +80,8 @@ func (s *AuditService) Record(c *gin.Context, input AuditRecordInput) error {
 	return AppendAuditTx(s.db, AuditEvent{Actor: AuditActorFromContext(c), Input: input})
 }
 
-// RecordSensitiveRead intentionally stores only the actor, object, action,
-// timestamp, and purpose; it does not copy phone numbers, names, notes, IPs, or
-// user-agent strings into the access audit.
+// RecordSensitiveRead stores actor, object, action, timestamp, purpose and
+// sanitized IP/user-agent; it never copies phone numbers, names or notes.
 func (s *AuditService) RecordSensitiveRead(c *gin.Context, action, targetType string, targetID, merchantID uint, purpose string) error {
 	if s == nil || s.db == nil {
 		return errors.New("audit database is unavailable")
@@ -113,6 +112,8 @@ func (s *AuditService) RecordSensitiveRead(c *gin.Context, action, targetType st
 		TargetType: targetType,
 		TargetID:   targetID,
 		MerchantID: &merchantRef,
+		IP:         sanitizeAuditIP(c.ClientIP()),
+		UserAgent:  truncateAuditUserAgent(c.GetHeader("User-Agent")),
 		Detail:     string(detail),
 	}).Error
 }
@@ -360,6 +361,10 @@ func auditPurposeForAction(action string) string {
 		return "更新服务工单状态"
 	case "merchant_subscription_open":
 		return "开通商家订阅"
+	case "merchant_subscription_pause":
+		return "暂停商家订阅"
+	case "merchant_subscription_resume":
+		return "恢复商家订阅"
 	case "merchant_subscription_stop":
 		return "停止商家订阅"
 	case "user_status_update":

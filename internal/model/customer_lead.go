@@ -67,6 +67,9 @@ type ReferralCoupon struct {
 	Amount          int64          `gorm:"not null;default:0" json:"amount"`
 	Threshold       int64          `gorm:"not null;default:0" json:"threshold"`
 	Status          string         `gorm:"size:20;default:unused;index" json:"status"`
+	ChannelSource   string         `gorm:"size:30;not null;default:manual" json:"channel_source"`
+	LockedOrderID   *uint          `json:"-"`
+	LockedAt        *time.Time     `json:"-"`
 	ValidFrom       *time.Time     `json:"valid_from"`
 	ValidTo         *time.Time     `json:"valid_to"`
 	UsedAt          *time.Time     `json:"used_at"`
