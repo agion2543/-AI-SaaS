@@ -143,4 +143,4 @@ MySQL 集成测试在无隔离 MySQL 时按设计跳过；跳过不等于通过�
 
 ## 云环境基线对应（2026-12-05 核对）
 
-腾讯云试用机运行提交与仓库 `dev/mainline` 一致（核对时为 `70a5b43`），schema 已迁移至 v22，`saas-server`/Nginx/MySQL 均 active；最近备份清单与恢复演练记录在服务器 `/var/backups/shangqing/` 与 `/var/lib/shangqing-ops/`，演练结果 passed。备份仍同机存放，机外复制未执行；告警 webhook 未配置。试用机为 HTTP development 内部验收环境，不是生产基线。
+腾讯云试用机运行提交与仓库 `dev/mainline` 一致（核对时为 `c025f00`），schema 已迁移至 v23，`saas-server`/Nginx/MySQL 均 active；最近备份清单与恢复演练记录在服务器 `/var/backups/shangqing/` 与 `/var/lib/shangqing-ops/`，演练结果 passed。备份仍同机存放，机外复制未执行；告警 webhook 未配置。试用机为 HTTP development 内部验收环境，不是生产基线。

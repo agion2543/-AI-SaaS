@@ -1,6 +1,6 @@
 # Phase1 核心加固复核验收（2026-12-05）
 
-基线：dev/mainline 629b0f6 → 本批提交（见 git log）。未改 UI，未合并 main。
+基线：dev/mainline 629b0f6 → c025f00。未改 UI，未合并 main。
 
 ## 修复的真问题
 1. 曝光/订阅页埋点去重竞态：原为先查 audit_logs 再写，并发重复可双写。
@@ -16,5 +16,5 @@
 - 对账负净额：退款期无实收时净额为负、日合计=周期净额；非 success 退款不计。
 
 ## 验证
-- Go vet + 全量测试、JS 全量测试、Vite build：见本批汇报。
-- MySQL 集成迁移测试（v22→v23）需隔离 MySQL，本机未实跑则如实标注；试用机部署迁移至 v23 并核对账本。
+- Go vet + 全量测试全包通过；JS 292/292；Vite build 成功（仅既有大 chunk 警告）。
+- MySQL 集成迁移测试（v22→v23）需隔离 MySQL，本机未实跑；试用机已真实迁移至 v23（账本 applied、去重表存在），三服务 active，health/ready/商家移动/顾客门店/超管/商家 PC 均 200。迁移前备份在服务器 /root/backup-pre-v23-c025f00.sql.gz（600）。
