@@ -5,7 +5,7 @@
 ## 已落地
 
 - `shangqing-backup.timer`：每日 03:17 生成 age 加密数据库备份和 uploads 加密归档，保留 14 天且至少保留最新一份，文件权限 600；同时生成 `backup-manifest-*.txt` 与 `backup-manifest-latest.txt` 清单（文件名、字节数、SHA-256、创建时间，不含私钥/凭据），可与密文一起导出核对。
-- `shangqing-restore-drill.timer`：每周日 04:17 解密最新备份，导入隔离临时库，校验表数、商家数、订单数后删除临时库；结果追加写入 `/var/lib/shangqing-ops/restore-drill.log`，最新一次写入 `restore-drill-latest.txt`（含通过/失败、备份名与计数），可导出核对。
+- `shangqing-restore-drill.timer`：每周日 04:17 解密最新备份，导入隔离临时库，校验表数、商家数、订单数后删除临时库；结果追加写入 `/var/lib/shangqing-ops/restore-drill.log`，最新一次写入 `restore-drill-latest.txt`（含通过/失败、备份名、耗时 `duration_seconds` 与计数），可导出核对。
 - `shangqing-healthcheck.timer`：每 5 分钟检查 `/health`、`/ready`、后端/Nginx/MySQL、磁盘 85% 阈值、备份 36 小时新鲜度。失败与恢复写入本机 `/var/lib/shangqing-ops/alert.log` 和 journal，`ALERT` 文件保留当前失败；同一失败签名不重复写日志、不重复发 webhook，签名变化或恢复才再记一条。
 - 可选告警：在服务器 `/etc/shangqing-ops.env`（600）设置 `ALERT_WEBHOOK_URL` 后，失败签名变化和恢复各发一条。日志明确标注 `webhook=not_configured`（未配置，不算外部告警）、`sent` 或 `send_failed`；配置了地址不等于送达，须实测接收端收到。
 

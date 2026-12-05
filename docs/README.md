@@ -34,6 +34,9 @@
 
 ## 验收与试点
 
+- [真实商家试点准入门槛清单](pilot-admission-checklist.md)
+- [试点问题追踪机制](pilot-issue-tracking.md)
+- [试点商家首次配置与故障处理说明](merchant-pilot-guide.md)
 - [商擎桌台试点验收一页纸（2026-12-03）](acceptance/table-pilot-acceptance-2026-12-03.md)
 - [腾讯云 0 元试用：领取前核对与部署预检（2026-12-03）](acceptance/tencent-trial-checklist-2026-12-03.md)
 - [两台手机扫码验收清单（真实验收记录用）](acceptance/two-phone-acceptance-checklist.md)
