@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -11,6 +12,7 @@ import (
 	"go-web-gin-health/internal/config"
 	"go-web-gin-health/internal/controller"
 	"go-web-gin-health/internal/middleware"
+	"go-web-gin-health/internal/observability"
 	"go-web-gin-health/internal/service"
 )
 
@@ -18,10 +20,17 @@ func Register(engine *gin.Engine, db *gorm.DB, cfg *config.Config) {
 	if err := engine.SetTrustedProxies(cfg.TrustedProxies); err != nil {
 		panic(fmt.Errorf("invalid TRUSTED_PROXIES configuration: %w", err))
 	}
+	slowThreshold := time.Duration(cfg.SlowRequestThresholdMS) * time.Millisecond
+	if slowThreshold <= 0 {
+		slowThreshold = time.Second
+	}
+	metricsCollector := observability.NewCollector(slowThreshold)
+	// Logger runs outside Recovery so panics converted to 500 responses are
+	// still counted in metrics and written to the access log.
+	engine.Use(middleware.LoggerWithMetrics(metricsCollector))
 	engine.Use(gin.Recovery())
 	engine.Use(middleware.SecurityHeaders())
 	engine.Use(middleware.RequestBodyLimit())
-	engine.Use(middleware.Logger())
 	engine.Use(middleware.CORS(cfg.FrontendURL))
 	globalRateLimit := cfg.RateLimitPerMinute
 	if globalRateLimit < 1 {
@@ -60,6 +69,7 @@ func Register(engine *gin.Engine, db *gorm.DB, cfg *config.Config) {
 	shareCtl := controller.NewShareController(shareService)
 	groupBuyCtl := controller.NewGroupBuyController(groupBuyService)
 	platformGroupBuyCtl := controller.NewPlatformGroupBuyController(platformGroupBuyService)
+	runtimeStatusCtl := controller.NewRuntimeStatusController(metricsCollector, db, cfg)
 
 	registerHealthRoutes(engine, db)
 	engine.Static("/uploads", "./uploads")
@@ -267,6 +277,7 @@ func Register(engine *gin.Engine, db *gorm.DB, cfg *config.Config) {
 			adminLegacy.GET("/audit-logs", adminCtl.AuditLogs)
 			adminLegacy.POST("/audit-logs/:id/review", adminCtl.ReviewAuditLog)
 			adminLegacy.GET("/security-check", adminCtl.SecurityCheck)
+			adminLegacy.GET("/runtime-status", runtimeStatusCtl.RuntimeStatus)
 			adminLegacy.GET("/ai-config/status", adminCtl.AIConfigStatus)
 			adminLegacy.POST("/ai-config/policy", adminCtl.SaveAIConfigPolicy)
 			adminLegacy.GET("/ai-usage/overview", adminCtl.AIUsageOverview)
@@ -483,6 +494,7 @@ func Register(engine *gin.Engine, db *gorm.DB, cfg *config.Config) {
 			adminGroup.GET("/audit-logs", adminCtl.AuditLogs)
 			adminGroup.POST("/audit-logs/:id/review", adminCtl.ReviewAuditLog)
 			adminGroup.GET("/security-check", adminCtl.SecurityCheck)
+			adminGroup.GET("/runtime-status", runtimeStatusCtl.RuntimeStatus)
 			adminGroup.GET("/ai-config/status", adminCtl.AIConfigStatus)
 			adminGroup.POST("/ai-config/policy", adminCtl.SaveAIConfigPolicy)
 			adminGroup.GET("/ai-usage/overview", adminCtl.AIUsageOverview)

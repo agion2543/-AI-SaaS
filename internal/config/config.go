@@ -50,6 +50,14 @@ type Config struct {
 	AITimeoutSeconds               int
 	OTPSendRateLimitPerIPPerMinute int
 	TrustedProxies                 []string
+	// Observability: slow-request log threshold and the operator status
+	// files summarized by the admin runtime-status endpoint. Paths only
+	// locate whitelisted status summaries; contents are never returned raw.
+	SlowRequestThresholdMS int
+	OpsBackupManifestPath  string
+	OpsRestoreDrillPath    string
+	OpsHealthStatePath     string
+	OpsAlertActivePath     string
 }
 
 func Load() (*Config, error) {
@@ -89,6 +97,11 @@ func Load() (*Config, error) {
 		AIAPIKey:                       getEnv("AI_API_KEY", ""),
 		AIModel:                        getEnv("AI_MODEL", "deepseek-chat"),
 		AITimeoutSeconds:               getEnvAsInt("AI_TIMEOUT_SECONDS", 20),
+		SlowRequestThresholdMS:         getEnvAsInt("SLOW_REQUEST_THRESHOLD_MS", 1000),
+		OpsBackupManifestPath:          getEnv("OPS_BACKUP_MANIFEST_PATH", "/var/backups/shangqing/backup-manifest-latest.txt"),
+		OpsRestoreDrillPath:            getEnv("OPS_RESTORE_DRILL_PATH", "/var/lib/shangqing-ops/restore-drill-latest.txt"),
+		OpsHealthStatePath:             getEnv("OPS_HEALTH_STATE_PATH", "/var/lib/shangqing-ops/health-state"),
+		OpsAlertActivePath:             getEnv("OPS_ALERT_ACTIVE_PATH", "/var/lib/shangqing-ops/ALERT"),
 	}
 
 	if err := cfg.Validate(); err != nil {
