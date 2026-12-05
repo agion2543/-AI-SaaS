@@ -28,23 +28,24 @@ import (
 //     “紧急关闭 → 商家预算 → 策略”检查再执行。
 
 const (
-	maxAIBudgetCents       int64 = 100_000_000_000
-	maxAIModelPriceCents   int64 = 100_000_000 // 分/百万 Token 上限
-	maxAIVendorBillCents   int64 = 100_000_000_000
-	maxAICostNoteRunes           = 500
+	maxAIBudgetCents     int64 = 100_000_000_000
+	maxAIModelPriceCents int64 = 100_000_000 // 分/百万 Token 上限
+	maxAIVendorBillCents int64 = 100_000_000_000
+	maxAICostNoteRunes         = 500
 )
 
 var (
-	ErrInvalidAICostControl    = errors.New("invalid AI cost control request")
-	ErrAIEmergencyDisabled     = errors.New("AI 已由超管紧急关闭，暂不可用")
-	ErrAIBudgetExceeded        = errors.New("已达到 AI 预算上限，调用被拒绝")
-	ErrAIBudgetManualReview    = errors.New("已达到 AI 预算上限，需超管人工审核后方可继续")
-	ErrAIHighCostRestricted    = errors.New("已达到 AI 预算上限，高成本功能暂不可用")
-	ErrAIModelPriceNotFound    = errors.New("model price was not found")
-	ErrAIBudgetNotFound        = errors.New("merchant AI budget was not found")
-	ErrAIVendorBillKeyConflict = errors.New("vendor bill idempotency key conflicts with an existing bill")
-	ErrAIModelPriceKeyConflict = errors.New("model price already exists for this model, provider and effective time")
-	ErrAINoDowngradeModel      = errors.New("已达到 AI 预算上限且未配置可降级模型，请超管配置模型价格表或调整预算")
+	ErrInvalidAICostControl             = errors.New("invalid AI cost control request")
+	ErrAIEmergencyDisabled              = errors.New("AI 已由超管紧急关闭，暂不可用")
+	ErrAIBudgetExceeded                 = errors.New("已达到 AI 预算上限，调用被拒绝")
+	ErrAIBudgetManualReview             = errors.New("已达到 AI 预算上限，需超管人工审核后方可继续")
+	ErrAIHighCostRestricted             = errors.New("已达到 AI 预算上限，高成本功能暂不可用")
+	ErrAIModelPriceNotFound             = errors.New("model price was not found")
+	ErrAIBudgetNotFound                 = errors.New("merchant AI budget was not found")
+	ErrAIVendorBillKeyConflict          = errors.New("vendor bill idempotency key conflicts with an existing bill")
+	ErrAIModelPriceKeyConflict          = errors.New("model price already exists for this model, provider and effective time")
+	ErrAINoDowngradeModel               = errors.New("已达到 AI 预算上限且未配置可降级模型，请超管配置模型价格表或调整预算")
+	ErrAIPlatformDailyCostLimitExceeded = errors.New("平台今日 AI 成本已达上限，请明日再试或联系平台管理员调整")
 )
 
 // AIBudgetThresholds 是预警阈值（百分比），按达到顺序产生预警记录。

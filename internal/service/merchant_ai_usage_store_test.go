@@ -8,6 +8,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -261,4 +262,118 @@ func TestMerchantAIUsageLogStructCreateKeepsSuccessFalse(t *testing.T) {
 	if stored.Success {
 		t.Fatalf("struct create flipped success=false to true: %+v", stored)
 	}
+}
+
+func setPlatformDailyAICostLimit(t *testing.T, db *gorm.DB, cents int64) {
+	t.Helper()
+	if err := db.Create(&model.SystemConfig{
+		ConfigKey:   "ai_policy_daily_cost_limit_cents",
+		ConfigValue: fmt.Sprintf("%d", cents),
+	}).Error; err != nil {
+		t.Fatalf("set platform daily AI cost limit: %v", err)
+	}
+}
+
+func insertPlatformAIUsageCost(t *testing.T, db *gorm.DB, merchantID uint, cents int64, usedAt time.Time) {
+	t.Helper()
+	if err := db.Create(&model.MerchantAIUsageLog{
+		MerchantID: merchantID, Scenario: "synthetic-platform-cost", Model: "synthetic-model",
+		Provider: "synthetic-provider", Success: true, EstimatedCostCents: cents, UsedAt: usedAt,
+	}).Error; err != nil {
+		t.Fatalf("insert platform AI usage cost: %v", err)
+	}
+}
+
+func countAllAIUsage(t *testing.T, db *gorm.DB) int64 {
+	t.Helper()
+	var count int64
+	if err := db.Model(&model.MerchantAIUsageLog{}).Count(&count).Error; err != nil {
+		t.Fatalf("count AI usage: %v", err)
+	}
+	return count
+}
+
+func TestPlatformDailyAICostHardLimit(t *testing.T) {
+	now := time.Now()
+	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	today := dayStart.Add(time.Minute)
+
+	t.Run("at limit across merchants denied without usage or quota consumption", func(t *testing.T) {
+		db := newAIUsageStoreTestDB(t)
+		svc := NewMerchantService(&config.Config{}, db)
+		merchant := createAIUsageStoreMerchant(t, db, "synthetic-platform-limit-merchant")
+		other := createAIUsageStoreMerchant(t, db, "synthetic-platform-limit-other")
+		setPlatformDailyAICostLimit(t, db, 1000)
+		insertPlatformAIUsageCost(t, db, merchant.ID, 400, today)
+		insertPlatformAIUsageCost(t, db, other.ID, 600, today)
+		before := countAllAIUsage(t, db)
+		quotaBefore, err := svc.AIQuota(merchant.ID)
+		if err != nil {
+			t.Fatalf("quota before: %v", err)
+		}
+
+		decision, err := svc.checkAIAccess(merchant.ID, "synthetic")
+		if !errors.Is(err, ErrAIPlatformDailyCostLimitExceeded) || decision.Allowed ||
+			decision.Action != "denied_platform_daily_cost_limit" {
+			t.Fatalf("at platform limit must deny: decision=%+v err=%v", decision, err)
+		}
+		if _, err := svc.GenerateAIMarketingCopy(merchant.ID, dto.GenerateAIMarketingCopyRequest{Scenario: "裂变海报"}); !errors.Is(err, ErrAIPlatformDailyCostLimitExceeded) {
+			t.Fatalf("direct generation entry must return platform limit error: %v", err)
+		}
+		script, err := svc.OpsContentScripts(context.Background(), merchant.ID, "new_dish")
+		if err != nil || script == nil || !script.Fallback || script.GeneratedBy != "template" {
+			t.Fatalf("ops entry must fall back to template: script=%+v err=%v", script, err)
+		}
+		if after := countAllAIUsage(t, db); after != before {
+			t.Fatalf("denied platform limit wrote usage rows: before=%d after=%d", before, after)
+		}
+		quotaAfter, err := svc.AIQuota(merchant.ID)
+		if err != nil {
+			t.Fatalf("quota after: %v", err)
+		}
+		if quotaAfter["used"] != quotaBefore["used"] {
+			t.Fatalf("denied platform limit consumed quota: before=%v after=%v", quotaBefore["used"], quotaAfter["used"])
+		}
+	})
+
+	t.Run("below limit allowed", func(t *testing.T) {
+		db := newAIUsageStoreTestDB(t)
+		svc := NewMerchantService(&config.Config{}, db)
+		merchant := createAIUsageStoreMerchant(t, db, "synthetic-platform-below-merchant")
+		other := createAIUsageStoreMerchant(t, db, "synthetic-platform-below-other")
+		setPlatformDailyAICostLimit(t, db, 1000)
+		insertPlatformAIUsageCost(t, db, merchant.ID, 399, today)
+		insertPlatformAIUsageCost(t, db, other.ID, 600, today)
+
+		decision, err := svc.checkAIAccess(merchant.ID, "synthetic")
+		if err != nil || !decision.Allowed {
+			t.Fatalf("below platform limit must allow: decision=%+v err=%v", decision, err)
+		}
+	})
+
+	t.Run("yesterday cost does not count", func(t *testing.T) {
+		db := newAIUsageStoreTestDB(t)
+		svc := NewMerchantService(&config.Config{}, db)
+		merchant := createAIUsageStoreMerchant(t, db, "synthetic-platform-yesterday-merchant")
+		setPlatformDailyAICostLimit(t, db, 1000)
+		insertPlatformAIUsageCost(t, db, merchant.ID, 1000, dayStart.Add(-time.Minute))
+
+		decision, err := svc.checkAIAccess(merchant.ID, "synthetic")
+		if err != nil || !decision.Allowed {
+			t.Fatalf("yesterday platform cost must not count: decision=%+v err=%v", decision, err)
+		}
+	})
+
+	t.Run("zero limit is unlimited", func(t *testing.T) {
+		db := newAIUsageStoreTestDB(t)
+		svc := NewMerchantService(&config.Config{}, db)
+		merchant := createAIUsageStoreMerchant(t, db, "synthetic-platform-unlimited-merchant")
+		setPlatformDailyAICostLimit(t, db, 0)
+		insertPlatformAIUsageCost(t, db, merchant.ID, 100000, today)
+
+		decision, err := svc.checkAIAccess(merchant.ID, "synthetic")
+		if err != nil || !decision.Allowed {
+			t.Fatalf("zero platform limit must be unlimited: decision=%+v err=%v", decision, err)
+		}
+	})
 }

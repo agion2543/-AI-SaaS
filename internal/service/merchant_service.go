@@ -1702,14 +1702,38 @@ func (s *MerchantService) AIQuota(merchantID uint) (map[string]interface{}, erro
 	}, nil
 }
 
-// checkAIAccess 是商家 AI 调用的后端强制门禁：紧急关闭 → 商家预算 → 超额策略。
-// 三个 GenerateAI* 入口都在次数配额之前先调它；门禁拒绝时不产生用量记录，
-// 不消耗当日次数配额。
+// checkAIAccess 是商家 AI 调用的后端强制门禁：基础版门控 → 紧急关闭 →
+// 商家预算/超额策略 → 平台当日成本硬闸。六个 AI 生成入口都在次数配额
+// 之前先调它；门禁拒绝时不产生用量记录，不消耗当日次数配额。
 func (s *MerchantService) checkAIAccess(merchantID uint, scenario string) (AIAccessDecision, error) {
 	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
 		return AIAccessDecision{}, err
 	}
-	return NewAICostGuard(s.db).CheckMerchantAIAccess(merchantID, scenario)
+	decision, err := NewAICostGuard(s.db).CheckMerchantAIAccess(merchantID, scenario)
+	if err != nil {
+		return decision, err
+	}
+	limit := s.aiPolicy().DailyCostLimitCents
+	if limit <= 0 {
+		return decision, nil
+	}
+	now := time.Now()
+	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	var used int64
+	if err := s.db.Model(&model.MerchantAIUsageLog{}).
+		Where("used_at >= ? AND used_at < ?", dayStart, dayStart.AddDate(0, 0, 1)).
+		Select("COALESCE(SUM(estimated_cost_cents),0)").Scan(&used).Error; err != nil {
+		return AIAccessDecision{}, err
+	}
+	if used >= limit {
+		return AIAccessDecision{
+			Allowed:      false,
+			Action:       "denied_platform_daily_cost_limit",
+			Reason:       ErrAIPlatformDailyCostLimitExceeded.Error(),
+			BudgetStatus: decision.BudgetStatus,
+		}, ErrAIPlatformDailyCostLimitExceeded
+	}
+	return decision, nil
 }
 
 func (s *MerchantService) ensureAIQuota(merchantID uint) (map[string]interface{}, error) {
