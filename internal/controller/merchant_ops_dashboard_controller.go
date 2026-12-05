@@ -275,3 +275,19 @@ func (ctl *MerchantController) ConfirmCustomerSegmentCoupon(c *gin.Context) {
 	}
 	utils.Success(c, result)
 }
+
+// RepurchaseLoop returns the segment -> coupon -> redemption -> repeat
+// order funnel with channel attribution. Growth-plan only.
+func (ctl *MerchantController) RepurchaseLoop(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	loop, err := ctl.merchant.RepurchaseLoop(merchantID)
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, loop)
+}

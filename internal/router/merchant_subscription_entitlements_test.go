@@ -108,6 +108,7 @@ func TestMerchantExpiredReadOnlyPauseLockAndRenewalRoutes(t *testing.T) {
 		{http.MethodGet, "/api/v1/merchant/ops-dashboard/anomaly-review", ""},
 		{http.MethodPost, "/api/v1/merchant/ops-dashboard/campaign-plan", `{}`},
 		{http.MethodGet, "/api/v1/merchant/ops-dashboard/customer-segment-coupons", ""},
+		{http.MethodGet, "/api/v1/merchant/ops-dashboard/repurchase-loop", ""},
 		{http.MethodPost, "/api/v1/merchant/ops-dashboard/customer-segment-coupons/draft", `{"segment":"new"}`},
 		{http.MethodPost, "/api/v1/merchant/ops-dashboard/customer-segment-coupons/confirm", `{"draft_id":"x","segment":"new","discount_cents":500,"valid_days":14}`},
 		{http.MethodPost, "/api/v1/merchant/ops-dashboard/wake-records", `{"tier":"light","action":"confirmed"}`},
