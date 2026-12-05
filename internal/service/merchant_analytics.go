@@ -208,7 +208,7 @@ func (s *MerchantService) AdminConversionFunnel() (map[string]interface{}, error
 	if err != nil {
 		return nil, err
 	}
-	paid, err := distinctMerchants("orders", "order_type = ? AND paid_at IS NOT NULL", "merchant_subscription")
+	paid, err := distinctMerchants("orders", "order_type = ? AND paid_at IS NOT NULL AND total_amount > 0", "merchant_subscription")
 	if err != nil {
 		return nil, err
 	}
@@ -236,5 +236,10 @@ func (s *MerchantService) AdminConversionFunnel() (map[string]interface{}, error
 	if err != nil {
 		return nil, err
 	}
-	return map[string]interface{}{"stages": stages, "hook_sources": hookSources, "source": "system_recorded"}, nil
+	return map[string]interface{}{"stages": stages, "hook_sources": hookSources, "source": EvidenceSystemRecorded, "definitions": map[string]string{
+		"stages":             "各阶段为累计去重商家数（系统记录）；转化率=本阶段商家数/上一阶段商家数，阶段之间不是同一批商家的严格先后漏斗",
+		"hook_impression":    "钩子曝光按商家/来源/北京时间自然日去重（服务端原子去重，历史重复在报表折叠）",
+		"click_rate":         "点击商家数/曝光商家数；点击只代表打开升级入口，不等于订阅成交",
+		"view_to_order_rate": "创建订阅单商家数/查看订阅页商家数；订阅单创建不等于已付款，订阅已确认按 paid_at 非空且金额大于 0 计",
+	}}, nil
 }

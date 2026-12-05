@@ -2507,9 +2507,10 @@ type merchantTurnoverChannelRow struct {
 // and total_amount > 0, i.e. real money received). Only orders of this
 // merchant are counted (merchant_id comes from the JWT, never from a request
 // parameter); an optional storeID narrows to one store of the same merchant
-// and can never widen the scope. The date window filters on order
-// created_at, the same dimension DashboardService.SummaryWithRange uses, so
-// the two can be reconciled. Amounts are cents, as everywhere else in the
+// and can never widen the scope. The date window filters on paid_at
+// (Beijing calendar days), the same attribution the ops dashboard, period
+// comparisons and finance reconciliation use, so list/board/export agree.
+// Amounts are cents, as everywhere else in the
 // codebase; net_amount is trade_amount minus successful refunds in the
 // window. by_channel breaks the same valid trades down by orders.channel
 // (store_qr / table / share).
@@ -2535,7 +2536,7 @@ func (s *MerchantService) MerchantTurnover(merchantID uint, startValue, endValue
 		query := s.db.Table("orders").
 			Where("orders.merchant_id = ? AND orders.order_type = ?", merchantID, "store_order").
 			Where(ValidTradeAmountConditionFor("orders")).
-			Where("orders.created_at BETWEEN ? AND ?", start, end)
+			Where("orders.paid_at BETWEEN ? AND ?", start, end)
 		if storeID > 0 {
 			query = query.Where("orders.store_id = ?", storeID)
 		}
@@ -2582,13 +2583,20 @@ func (s *MerchantService) MerchantTurnover(merchantID uint, startValue, endValue
 		"refund_amount": refundAmount,
 		"net_amount":    tradeAmount - refundAmount,
 		"by_channel":    byChannel,
+		"source":        EvidenceSystemRecorded,
+		"definitions": map[string]string{
+			"trade_amount":  "窗口内 paid_at 非空且 total_amount 大于 0 的门店订单 total_amount 合计，按确认收款时间（北京时间）归属；顾客标记付款、待商家核对的订单不计，人工确认收款不等于支付渠道自动到账",
+			"refund_amount": "窗口内创建的成功退款（status=success）合计，按退款记录时间归属",
+			"net_amount":    "trade_amount - refund_amount，不取 0 下限",
+			"by_channel":    "同一有效交易按订单来源渠道拆分（扫码/桌台/分享），渠道点击不等于成交",
+		},
 	}, nil
 }
 
 // MerchantBasicDiagnostics returns only aggregate, system-recorded facts for
 // the basic-free diagnostic hook. It deliberately does not return customer
 // identities or a customer list. Recent sales use the same valid-trade
-// definition and created_at window as MerchantTurnover; accumulated customers
+// definition and paid_at window as MerchantTurnover; accumulated customers
 // are distinct non-empty phone values already present on this merchant's own
 // store orders.
 func (s *MerchantService) MerchantBasicDiagnostics(merchantID uint) (map[string]interface{}, error) {
@@ -2611,7 +2619,7 @@ func (s *MerchantService) MerchantBasicDiagnostics(merchantID uint) (map[string]
 		return s.db.Table("orders").
 			Where("orders.merchant_id = ? AND orders.order_type = ?", merchantID, "store_order").
 			Where(ValidTradeAmountConditionFor("orders")).
-			Where("orders.created_at BETWEEN ? AND ?", start, end)
+			Where("orders.paid_at BETWEEN ? AND ?", start, end)
 	}
 	var recentOrderCount int64
 	if err := tradeQuery().Count(&recentOrderCount).Error; err != nil {
@@ -2629,8 +2637,11 @@ func (s *MerchantService) MerchantBasicDiagnostics(merchantID uint) (map[string]
 	}
 
 	var dormantCustomerCount int64
-	if err := s.db.Table("(SELECT TRIM(customer_phone) AS phone, MAX(paid_at) AS last_paid_at FROM orders WHERE merchant_id = ? AND order_type = ? AND TRIM(customer_phone) <> '' AND paid_at IS NOT NULL GROUP BY TRIM(customer_phone)) AS dormant_customers", merchantID, "store_order").
-		Where("last_paid_at < ?", now.AddDate(0, 0, -31)).Count(&dormantCustomerCount).Error; err != nil {
+	// Same dormant definition as OpsDormantCustomers / customer list:
+	// last valid trade (paid_at set, total_amount > 0) at least 31 Beijing
+	// calendar days ago, i.e. paid before (today-30d) 00:00 Beijing.
+	if err := s.db.Table("(SELECT TRIM(customer_phone) AS phone, MAX(paid_at) AS last_paid_at FROM orders WHERE merchant_id = ? AND order_type = ? AND TRIM(customer_phone) <> '' AND paid_at IS NOT NULL AND total_amount > 0 GROUP BY TRIM(customer_phone)) AS dormant_customers", merchantID, "store_order").
+		Where("last_paid_at < ?", todayStart.AddDate(0, 0, -30)).Count(&dormantCustomerCount).Error; err != nil {
 		return nil, err
 	}
 
@@ -2644,7 +2655,12 @@ func (s *MerchantService) MerchantBasicDiagnostics(merchantID uint) (map[string]
 			"start": start.Format("2006-01-02"),
 			"end":   todayStart.Format("2006-01-02"),
 		},
-		"source":       "system_recorded",
+		"source": EvidenceSystemRecorded,
+		"definitions": map[string]string{
+			"recent_30d_sales_amount":    "近30天（含今日，北京时间）有效交易合计：paid_at 非空且金额大于 0，按确认收款时间归属，未扣退款；人工确认不等于渠道自动到账",
+			"dormant_customer_count":     "最后一次有效交易距今 31 个北京时间自然日及以上的顾客数，与经营看板沉睡分层同口径",
+			"accumulated_customer_count": "本店门店订单中非空手机号去重数（含未付款订单留下的手机号），不等于已确认收款顾客名单",
+		},
 		"generated_at": now,
 	}, nil
 }
