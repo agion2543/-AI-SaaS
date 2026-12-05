@@ -9,6 +9,9 @@ import (
 	"time"
 
 	"go-web-gin-health/internal/model"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 var merchantAnalyticsEvents = map[string]bool{
@@ -45,25 +48,32 @@ func (s *MerchantService) RecordMerchantAnalyticsEvent(merchantID uint, event, s
 		return errors.New("invalid analytics event")
 	}
 	detail, _ := json.Marshal(map[string]string{"source": source})
-	// Exposure-type events are deduplicated per merchant/source/Beijing day so
-	// page refreshes and auto-refresh polling cannot inflate impression counts.
-	if event == "hook_impression" || event == "subscription_page_view" {
-		now := time.Now().In(beijingTimeZone)
-		dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, beijingTimeZone)
-		var existing int64
-		if err := s.db.Model(&model.AuditLog{}).
-			Where("merchant_id = ? AND action = ? AND detail = ? AND created_at >= ?", merchantID, "analytics_"+event, string(detail), dayStart).
-			Count(&existing).Error; err != nil {
-			return err
-		}
-		if existing > 0 {
-			return nil
-		}
-	}
-	return s.db.Create(&model.AuditLog{
+	audit := &model.AuditLog{
 		ActorType: "merchant", Action: "analytics_" + event, TargetType: "merchant",
 		TargetID: merchantID, MerchantID: &merchantID, Detail: string(detail),
-	}).Error
+	}
+	// Exposure-type events are deduplicated per merchant/source/Beijing day so
+	// page refreshes and auto-refresh polling cannot inflate impression counts.
+	// The dedupe row's primary key makes this atomic: concurrent duplicates
+	// collapse on insert (schema v23) instead of racing a check-then-write.
+	if event == "hook_impression" || event == "subscription_page_view" {
+		now := time.Now().In(beijingTimeZone)
+		day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, beijingTimeZone)
+		key := strconv.FormatUint(uint64(merchantID), 10) + ":" + event + ":" + source + ":" + day.Format("2006-01-02")
+		return s.db.Transaction(func(tx *gorm.DB) error {
+			result := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&model.MerchantAnalyticsDedupe{
+				DedupeKey: key, MerchantID: merchantID, Event: event, Source: source, Day: day,
+			})
+			if result.Error != nil {
+				return result.Error
+			}
+			if result.RowsAffected == 0 {
+				return nil
+			}
+			return tx.Create(audit).Error
+		})
+	}
+	return s.db.Create(audit).Error
 }
 
 type hookSourceStats struct {

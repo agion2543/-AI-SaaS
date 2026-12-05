@@ -147,6 +147,25 @@ func TestMerchantStaffLeastPrivilegeAndLifecycle(t *testing.T) {
 		t.Fatalf("cross-tenant staff disable succeeded body=%s", res.Body.String())
 	}
 
+	// Staff cannot act on another tenant's order even on allowed routes.
+	otherOrder := model.Order{OrderNo: "SYNTHETIC-STAFF-XTENANT", OrderType: "store_order", MerchantID: &other.ID, TotalAmount: 1200, Status: "submitted", Items: "[]"}
+	if err := db.Create(&otherOrder).Error; err != nil {
+		t.Fatal(err)
+	}
+	otherOrderPath := "/api/v1/merchant/orders/" + strconv.FormatUint(uint64(otherOrder.ID), 10)
+	for _, suffix := range []string{"/accept", "/confirm-payment", "/complete", "/close"} {
+		if res := request(staffToken, http.MethodPut, otherOrderPath+suffix, ""); res.Code == http.StatusOK {
+			t.Fatalf("staff cross-tenant order %s succeeded body=%s", suffix, res.Body.String())
+		}
+	}
+	var savedOther model.Order
+	if err := db.First(&savedOther, otherOrder.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if savedOther.Status != "submitted" || savedOther.PaidAt != nil {
+		t.Fatalf("staff cross-tenant actions mutated order: status=%q paidAt=%v", savedOther.Status, savedOther.PaidAt)
+	}
+
 	// Basic-free staff cannot use growth coupon routes.
 	if err := db.Model(&model.Merchant{}).Where("id = ?", merchant.ID).Updates(map[string]interface{}{"subscription_status": "free", "subscription_expire_at": nil}).Error; err != nil {
 		t.Fatal(err)

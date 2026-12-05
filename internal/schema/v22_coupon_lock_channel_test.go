@@ -13,8 +13,8 @@ func TestCouponLockChannelV22DefinitionIsChecksumPinned(t *testing.T) {
 	if CouponLockChannelV22Version != "schema-v22-coupon-lock-channel-20261205" {
 		t.Fatalf("v22 version=%q", CouponLockChannelV22Version)
 	}
-	if LatestVersion != CouponLockChannelV22Version {
-		t.Fatalf("LatestVersion=%q, want %q", LatestVersion, CouponLockChannelV22Version)
+	if LatestVersion != AnalyticsDedupeV23Version {
+		t.Fatalf("LatestVersion=%q, want %q", LatestVersion, AnalyticsDedupeV23Version)
 	}
 	if len(couponLockChannelV22Statements) != 5 || !strings.Contains(couponLockChannelV22Statements[0], "channel_source") || !strings.Contains(couponLockChannelV22Statements[1], "locked_order_id") {
 		t.Fatalf("unexpected v22 statement inventory: %v", couponLockChannelV22Statements)
@@ -35,8 +35,11 @@ func TestMySQLCouponLockChannelV22Migration(t *testing.T) {
 	if result, err := ApplyCouponLockChannelV22(ctx, db); err != nil || result != ResultAlready {
 		t.Fatalf("repeat exact v22 migration: result=%q err=%v", result, err)
 	}
+	if result, err := ApplyLatest(ctx, db); err != nil || result != ResultApplied {
+		t.Fatalf("latest upgrade after v22 to v23: result=%q err=%v", result, err)
+	}
 	if result, err := ApplyLatest(ctx, db); err != nil || result != ResultAlready {
-		t.Fatalf("latest verification after v22 upgrade: result=%q err=%v", result, err)
+		t.Fatalf("latest verification after v23 upgrade: result=%q err=%v", result, err)
 	}
 	assertLatestInventory(t, db)
 }

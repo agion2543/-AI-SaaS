@@ -61,9 +61,10 @@ type MerchantFinanceReconciliationDay struct {
 //   - refund_amount: successful refunds only (status = 'success')
 //     created inside the window; processing/pending_review/failed rows
 //     are not money returned yet.
-//   - net_amount: paid_amount - refund_amount, floored at 0. Refunds are
+//   - net_amount: paid_amount - refund_amount, not floored. Refunds are
 //     bucketed by refund date, so a refund for an earlier period's order
-//     still reduces this period's net.
+//     still reduces this period's net and can make it negative; flooring
+//     at 0 (per day or per period) would break daily-to-total addition.
 //   - demo rows (order_no / refund_no with the DEMO- prefix) are excluded
 //     from every figure and counted in excluded_demo_*.
 //
@@ -201,7 +202,7 @@ func (s *OrderService) MerchantFinanceReconciliation(merchantID uint, req Mercha
 			"discount_amount": "已支付订单 discount_amount 合计扣除同单奖励券面额后的活动等折扣，赠券不在折扣里重复计",
 			"coupon_amount":   "已支付订单使用的奖励券面额合计（以同单 discount_amount 为上限），与折扣合计等于 discount_amount 总额",
 			"refund_amount":   "周期内创建的成功退款（status=success）amount 合计（按退款日期归集），处理中/待复核/失败退款不计",
-			"net_amount":      "MAX(paid_amount - refund_amount, 0)",
+			"net_amount":      "paid_amount - refund_amount（不取0下限，退款按退款日期归集时可为负，日净额合计等于周期净额）",
 			"excluded_demo":   "order_no/refund_no 以 DEMO- 开头的演示数据不计入任何金额，仅统计排除笔数",
 			"disclaimer":      MerchantFinanceReconciliationDisclaimer,
 		},
@@ -257,14 +258,8 @@ func (s *OrderService) MerchantFinanceReconciliation(merchantID uint, req Mercha
 		}
 	}
 	out.NetAmount = out.PaidAmount - out.RefundAmount
-	if out.NetAmount < 0 {
-		out.NetAmount = 0
-	}
 	for i := range out.Daily {
 		out.Daily[i].NetAmount = out.Daily[i].PaidAmount - out.Daily[i].RefundAmount
-		if out.Daily[i].NetAmount < 0 {
-			out.Daily[i].NetAmount = 0
-		}
 	}
 	return out, nil
 }

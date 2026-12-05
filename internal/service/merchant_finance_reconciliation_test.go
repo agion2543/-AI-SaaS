@@ -151,3 +151,55 @@ func TestMerchantFinanceReconciliationWeekMonthCustomAndDemoExclusion(t *testing
 		t.Fatal("merchant id 0 unexpectedly accepted")
 	}
 }
+
+// A refund bucketed into a period with no paid orders makes the net
+// negative; daily nets must add up to the period net (no 0-flooring).
+func TestMerchantFinanceReconciliationNegativeNetDailySum(t *testing.T) {
+	db := newOrderBoundaryTestDB(t)
+	if err := db.AutoMigrate(&model.ReferralCoupon{}); err != nil {
+		t.Fatal(err)
+	}
+	merchant, store, _, baseOrder := createSyntheticStoreOrder(t, db, "RECON-NEG-BASE", "completed", 1000, nil)
+	_ = store
+	refundDay := time.Date(2026, time.December, 10, 12, 0, 0, 0, beijingTimeZone)
+	refund := model.RefundRecord{
+		OrderID: baseOrder.ID, MerchantID: &merchant.ID, RefundNo: "RECON-NEG-REFUND",
+		Amount: 3000, Status: "success",
+	}
+	if err := db.Create(&refund).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&model.RefundRecord{}).Where("id = ?", refund.ID).
+		Updates(map[string]interface{}{"created_at": refundDay, "updated_at": refundDay}).Error; err != nil {
+		t.Fatal(err)
+	}
+	// Non-success refunds must not reduce the net.
+	pending := model.RefundRecord{
+		OrderID: baseOrder.ID, MerchantID: &merchant.ID, RefundNo: "RECON-NEG-PENDING",
+		Amount: 9999, Status: "pending_review",
+	}
+	if err := db.Create(&pending).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&model.RefundRecord{}).Where("id = ?", pending.ID).
+		Updates(map[string]interface{}{"created_at": refundDay, "updated_at": refundDay}).Error; err != nil {
+		t.Fatal(err)
+	}
+	service := NewOrderService(db)
+	out, err := service.MerchantFinanceReconciliation(merchant.ID, MerchantFinanceReconciliationRequest{
+		StartDate: "2026-12-09", EndDate: "2026-12-11",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.PaidAmount != 0 || out.RefundAmount != 3000 || out.NetAmount != -3000 {
+		t.Fatalf("negative net mismatch: %+v", out)
+	}
+	var dailySum int64
+	for _, day := range out.Daily {
+		dailySum += day.NetAmount
+	}
+	if dailySum != out.NetAmount {
+		t.Fatalf("daily net sum %d != period net %d", dailySum, out.NetAmount)
+	}
+}

@@ -14,8 +14,8 @@ func TestLoginLockV21DefinitionIsChecksumPinned(t *testing.T) {
 	if LoginLockV21Version != "schema-v21-login-lock-20261203" {
 		t.Fatalf("v21 version=%q", LoginLockV21Version)
 	}
-	if LatestVersion != CouponLockChannelV22Version {
-		t.Fatalf("LatestVersion=%q, want %q", LatestVersion, CouponLockChannelV22Version)
+	if LatestVersion != AnalyticsDedupeV23Version {
+		t.Fatalf("LatestVersion=%q, want %q", LatestVersion, AnalyticsDedupeV23Version)
 	}
 	if len(loginLockV21Statements) != 6 ||
 		!strings.Contains(loginLockV21Statements[0], "users` ADD COLUMN `failed_login_attempts`") ||
