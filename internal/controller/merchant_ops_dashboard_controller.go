@@ -217,3 +217,61 @@ func (ctl *MerchantController) CreateCampaignPostmortem(c *gin.Context) {
 	}
 	utils.Success(c, row)
 }
+
+// CustomerSegmentCouponOverview returns segment counts (masked samples) and
+// recent targeted-coupon batch reviews. Growth-plan only.
+func (ctl *MerchantController) CustomerSegmentCouponOverview(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	overview, err := ctl.merchant.CustomerSegmentCouponOverview(merchantID)
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, overview)
+}
+
+// CustomerSegmentCouponDraft builds a targeted-coupon draft. It writes
+// nothing; coupons are issued only after merchant confirmation.
+func (ctl *MerchantController) CustomerSegmentCouponDraft(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	var req service.CustomerSegmentCouponDraftRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	draft, err := ctl.merchant.CustomerSegmentCouponDraft(merchantID, req)
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, draft)
+}
+
+// ConfirmCustomerSegmentCoupon issues coupons for a confirmed draft.
+// Re-confirming the same draft is idempotent and issues nothing twice.
+func (ctl *MerchantController) ConfirmCustomerSegmentCoupon(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	var req service.CustomerSegmentCouponConfirmRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	result, err := ctl.merchant.ConfirmCustomerSegmentCoupon(merchantID, req, service.AuditActorFromContext(c))
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, result)
+}

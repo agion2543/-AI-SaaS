@@ -16,6 +16,7 @@
 <van-cell title="唤醒与优惠券" :label="`已自行联系 ${customerLoop.wake.executed} 次 · ${opsCouponRedemptionText(customerLoop.coupons)}`" />
 <van-cell title="建议执行" :value="`已执行 ${customerLoop.suggestions.executed} 条`" />
 </van-cell-group>
+<CustomerSegmentCouponPanel v-if="customerLoop" />
 <van-search
       v-model="filters.keyword"
       shape="round"
@@ -112,6 +113,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast, showSuccessToast } from 'vant'
 import { fetchMerchantCustomers, fetchMerchantStores, fetchCustomerOpsLoop } from '@/api/modules'
+import CustomerSegmentCouponPanel from '@/components/CustomerSegmentCouponPanel.vue'
 import { formatCents } from '@/utils/productPricing'
 import { opsCustomerSegmentLabel, opsCustomerSegmentType, opsDormantDraft, opsDormantTierName, opsCouponRedemptionText } from '@/utils/opsDashboard'
 

@@ -280,6 +280,9 @@ export const fetchOpsContentScript = (params) => http.get('/merchant/ops-dashboa
 export const generateOpsSuggestions = () => http.post('/merchant/ops-dashboard/generate-suggestions')
 export const fetchOpsAnomalyReview = (params) => http.get('/merchant/ops-dashboard/anomaly-review', { params })
 export const generateOpsCampaignPlan = (payload) => http.post('/merchant/ops-dashboard/campaign-plan', payload)
+export const fetchCustomerSegmentCouponOverview = () => http.get('/merchant/ops-dashboard/customer-segment-coupons')
+export const createCustomerSegmentCouponDraft = (payload) => http.post('/merchant/ops-dashboard/customer-segment-coupons/draft', payload)
+export const confirmCustomerSegmentCoupon = (payload) => http.post('/merchant/ops-dashboard/customer-segment-coupons/confirm', payload)
 export const createMerchantCampaignPostmortem = (payload) => http.post('/merchant/campaign-postmortems', payload)
 
 export const fetchAdminGroupBuyLinks = (params) => http.get('/admin/group-buy-links', { params })

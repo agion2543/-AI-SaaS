@@ -12,6 +12,8 @@
       </template>
     </PageHero>
 
+    <CustomerSegmentCouponPanel v-if="canWrite" />
+
     <DataPanel
       eyebrow="CUSTOMERS"
       title="顾客档案"
@@ -127,6 +129,7 @@ import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
 import { ElMessage } from 'element-plus'
 import { fetchMerchantCustomers, fetchMerchantStores } from '../../api/modules'
+import CustomerSegmentCouponPanel from '../../components/CustomerSegmentCouponPanel.vue'
 import DataPanel from '../../components/design/DataPanel.vue'
 import PageHero from '../../components/design/PageHero.vue'
 import { formatCents } from '../../utils/aiCostControl'
