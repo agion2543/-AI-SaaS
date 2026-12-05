@@ -181,7 +181,7 @@ import { merchantCanWriteBusiness, merchantSubscriptionAccessState } from '../..
 import { sanitizeMerchantPhone } from '../../utils/phone'
 import QRCode from 'qrcode'
 import { ElMessage } from 'element-plus'
-import { configureMerchantStoreTables, createMerchantStore, deleteMerchantStore, fetchMerchantStoreTables, fetchMerchantStores, updateMerchantStore } from '../../api/modules'
+import { configureMerchantStoreTables, createMerchantStore, deleteMerchantStore, fetchMerchantStoreTables, fetchMerchantStores, recordMerchantAnalyticsEvent, updateMerchantStore } from '../../api/modules'
 
 const router = useRouter()
 const authStore = useMerchantAuthStore()
@@ -289,6 +289,12 @@ const validateForm = () => {
 }
 
 const openCreate = () => {
+  if (isBasicFree.value && enabledStores.value.length >= 1) {
+    recordMerchantAnalyticsEvent('hook_impression', 'second_store')
+    recordMerchantAnalyticsEvent('hook_click', 'second_store')
+    router.push({ path: '/merchant/subscription', query: { source: 'second_store' } })
+    return
+  }
   dialogMode.value = 'create'
   resetForm()
   dialogVisible.value = true

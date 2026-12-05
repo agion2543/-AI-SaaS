@@ -41,6 +41,17 @@
         <article v-for="stage in funnelStages" :key="stage.key"><span>{{ stage.label }}</span><strong>{{ stage.merchants }}</strong><small>转化率 {{ Number(stage.conversion_rate || 0).toFixed(1) }}%</small></article>
       </div>
       <el-empty v-else description="暂无转化漏斗数据" />
+      <el-table v-if="hookSources.length" :data="hookSources" size="small" style="margin-top:12px">
+        <el-table-column prop="label" label="钩子来源" min-width="110" />
+        <el-table-column prop="impressions" label="曝光" width="80" />
+        <el-table-column prop="clicks" label="点击" width="80" />
+        <el-table-column prop="dismissals" label="关闭" width="80" />
+        <el-table-column prop="subscription_views" label="订阅页" width="90" />
+        <el-table-column prop="subscription_orders" label="订阅单" width="90" />
+        <el-table-column label="点击率" width="90"><template #default="{ row }">{{ Number(row.click_rate || 0).toFixed(1) }}%</template></el-table-column>
+        <el-table-column label="看页→下单" width="110"><template #default="{ row }">{{ Number(row.view_to_order_rate || 0).toFixed(1) }}%</template></el-table-column>
+      </el-table>
+      <p v-if="hookSources.length" class="funnel-note">曝光与订阅页按商家/来源/日去重；无数据来源显示 0，不估算。</p>
     </DataPanel>
 
     <section class="action-strip">
@@ -298,6 +309,7 @@ const moreMetricsOpen = ref([])
 const dateRange = ref([today, today])
 const dashboard = ref({})
 const funnelStages = ref([])
+const hookSources = ref([])
 const colors = ['#2563eb', '#16a34a', '#f97316', '#9333ea']
 // 主卡数字 Count Up 入场（300ms，复用 utils/countUp.js）。
 const heroNetDisplay = ref(0)
@@ -317,7 +329,7 @@ const load = async () => {
     const [start, end] = dateRange.value?.length === 2 ? dateRange.value : [today, today]
     const res = await fetchDashboard({ start_date: start, end_date: end })
     dashboard.value = res.data || {}
-    try { funnelStages.value = (await fetchAdminConversionFunnel()).data?.stages || [] } catch { funnelStages.value = [] }
+    try { const funnel = (await fetchAdminConversionFunnel()).data || {}; funnelStages.value = funnel.stages || []; hookSources.value = funnel.hook_sources || [] } catch { funnelStages.value = []; hookSources.value = [] }
     animateHeroNet()
   } finally {
     loading.value = false
@@ -783,5 +795,5 @@ onMounted(load)
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
-.funnel-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}.funnel-grid article{padding:14px;border:1px solid #e5e7eb;border-radius:12px;display:grid;gap:4px}.funnel-grid strong{font-size:24px}.funnel-grid span,.funnel-grid small{color:#64748b}
+.funnel-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}.funnel-grid article{padding:14px;border:1px solid #e5e7eb;border-radius:12px;display:grid;gap:4px}.funnel-grid strong{font-size:24px}.funnel-grid span,.funnel-grid small{color:#64748b}.funnel-note{margin:8px 0 0;color:#64748b;font-size:12px}
 </style>

@@ -172,7 +172,7 @@ async function loadStores() {
 }
 
 function showAddStore() {
-  if (cachedMobileMerchantSubscriptionState() === 'free' && stores.value.length >= 1) { recordMerchantAnalyticsEvent('hook_click', 'second_store'); router.push({ path: '/m/merchant/subscription', query: { source: 'second_store' } }); return }
+  if (cachedMobileMerchantSubscriptionState() === 'free' && stores.value.length >= 1) { recordMerchantAnalyticsEvent('hook_impression', 'second_store'); recordMerchantAnalyticsEvent('hook_click', 'second_store'); router.push({ path: '/m/merchant/subscription', query: { source: 'second_store' } }); return }
   isEditing.value = false
   currentStoreId.value = null
   storeForm.value = {

@@ -16,3 +16,9 @@ test('payment states are explicit', () => {
   assert.equal(paymentConfigStatus({ id: 1, wechat_qr_code: 'x', audit_status: 'approved', status: 'enabled' }).key, 'enabled')
   assert.equal(paymentConfigStatus({ id: 1, wechat_qr_code: 'x', audit_status: 'rejected' }).key, 'rejected')
 })
+test('hook thresholds use only real aggregate counts', () => {
+  assert.equal(growthHookFromDiagnostics({ dormant_customer_count: 0, accumulated_customer_count: 0, recent_30d_order_count: 9 }), null)
+  assert.equal(growthHookFromDiagnostics({ accumulated_customer_count: 1 }).source, 'accumulated_customers')
+  assert.equal(growthHookFromDiagnostics({ recent_30d_order_count: 10 }).source, 'recent_orders')
+  assert.doesNotMatch(growthHookFromDiagnostics({ dormant_customer_count: 2 }).text, /损失|流失金额|预计/)
+})

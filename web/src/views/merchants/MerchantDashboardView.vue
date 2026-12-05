@@ -794,6 +794,8 @@ const load = async ({ silent = false, notify = false } = {}) => {
     refunds.value = normalizeList(refundsRes.data)
     paymentConfig.value = paymentRes.data?.config || paymentRes.data || {}
     basicDiagnostics.value = diagnosticsRes?.data || null
+    const hook = isBasicFree.value ? growthHookFromDiagnostics(basicDiagnostics.value) : null
+    if (hook) recordMerchantAnalyticsEvent('hook_impression', hook.source)
     updateRefreshSnapshot(nextOrders, notify)
   } finally {
     firstLoading.value = false

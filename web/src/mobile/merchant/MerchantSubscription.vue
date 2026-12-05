@@ -373,7 +373,7 @@ const redeemCard = async () => {
 }
 const enterWorkspace = () => router.push(route.query.redirect || '/m/merchant/home')
 
-onMounted(loadStatus)
+onMounted(() => { recordMerchantAnalyticsEvent('subscription_page_view', String(route.query.source || 'direct')); loadStatus() })
 onUnmounted(stopPolling)
 </script>
 

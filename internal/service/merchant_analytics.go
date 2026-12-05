@@ -3,7 +3,10 @@ package service
 import (
 	"encoding/json"
 	"errors"
+	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"go-web-gin-health/internal/model"
 )
@@ -13,17 +16,147 @@ var merchantAnalyticsEvents = map[string]bool{
 	"hook_dismiss": true, "subscription_page_view": true, "subscription_order_created": true,
 }
 
+var merchantHookSourceLabels = []struct{ key, label string }{
+	{"dormant_customers", "沉睡顾客"}, {"accumulated_customers", "已积累顾客"},
+	{"recent_orders", "近30天订单"}, {"second_store", "第二门店"},
+	{"history", "历史数据"}, {"dashboard", "经营看板"}, {"direct", "直接访问"},
+}
+
+func normalizeAnalyticsSource(source string) (string, bool) {
+	source = strings.ToLower(strings.TrimSpace(source))
+	if source == "" {
+		return "direct", true
+	}
+	if len(source) > 80 {
+		return "", false
+	}
+	for _, r := range source {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_' || r == '-') {
+			return "", false
+		}
+	}
+	return source, true
+}
+
 func (s *MerchantService) RecordMerchantAnalyticsEvent(merchantID uint, event, source string) error {
 	event = strings.TrimSpace(event)
-	source = strings.TrimSpace(source)
-	if merchantID == 0 || !merchantAnalyticsEvents[event] || len(source) > 80 {
+	source, ok := normalizeAnalyticsSource(source)
+	if merchantID == 0 || !merchantAnalyticsEvents[event] || !ok {
 		return errors.New("invalid analytics event")
 	}
 	detail, _ := json.Marshal(map[string]string{"source": source})
+	// Exposure-type events are deduplicated per merchant/source/Beijing day so
+	// page refreshes and auto-refresh polling cannot inflate impression counts.
+	if event == "hook_impression" || event == "subscription_page_view" {
+		now := time.Now().In(beijingTimeZone)
+		dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, beijingTimeZone)
+		var existing int64
+		if err := s.db.Model(&model.AuditLog{}).
+			Where("merchant_id = ? AND action = ? AND detail = ? AND created_at >= ?", merchantID, "analytics_"+event, string(detail), dayStart).
+			Count(&existing).Error; err != nil {
+			return err
+		}
+		if existing > 0 {
+			return nil
+		}
+	}
 	return s.db.Create(&model.AuditLog{
 		ActorType: "merchant", Action: "analytics_" + event, TargetType: "merchant",
 		TargetID: merchantID, MerchantID: &merchantID, Detail: string(detail),
 	}).Error
+}
+
+type hookSourceStats struct {
+	label        string
+	events       map[string]int64
+	merchants    map[string]map[uint]bool
+	seenExposure map[string]bool
+}
+
+func (s *MerchantService) hookSourceFunnel() ([]map[string]interface{}, error) {
+	stats := map[string]*hookSourceStats{}
+	order := []string{}
+	ensure := func(source, label string) *hookSourceStats {
+		if st, ok := stats[source]; ok {
+			return st
+		}
+		st := &hookSourceStats{label: label, events: map[string]int64{}, merchants: map[string]map[uint]bool{}, seenExposure: map[string]bool{}}
+		stats[source] = st
+		order = append(order, source)
+		return st
+	}
+	for _, item := range merchantHookSourceLabels {
+		ensure(item.key, item.label)
+	}
+	var logs []model.AuditLog
+	if err := s.db.Select("merchant_id", "action", "detail", "created_at").
+		Where("merchant_id IS NOT NULL AND merchant_id > 0 AND action IN ?", []string{
+			"analytics_hook_impression", "analytics_hook_click", "analytics_hook_dismiss",
+			"analytics_subscription_page_view", "analytics_subscription_order_created",
+		}).Find(&logs).Error; err != nil {
+		return nil, err
+	}
+	for _, log := range logs {
+		var detail map[string]string
+		_ = json.Unmarshal([]byte(log.Detail), &detail)
+		source, ok := normalizeAnalyticsSource(detail["source"])
+		if !ok {
+			continue
+		}
+		st := ensure(source, source)
+		event := strings.TrimPrefix(log.Action, "analytics_")
+		// Historical duplicate exposures (recorded before server dedupe) are
+		// collapsed to one per merchant/source/Beijing day in the report.
+		if event == "hook_impression" || event == "subscription_page_view" {
+			dedupeKey := event + ":" + log.CreatedAt.In(beijingTimeZone).Format("2006-01-02") + ":" + strconv.FormatUint(uint64(*log.MerchantID), 10)
+			if st.seenExposure[dedupeKey] {
+				continue
+			}
+			st.seenExposure[dedupeKey] = true
+		}
+		st.events[event]++
+		if st.merchants[event] == nil {
+			st.merchants[event] = map[uint]bool{}
+		}
+		st.merchants[event][*log.MerchantID] = true
+	}
+	known := map[string]int{}
+	for i, item := range merchantHookSourceLabels {
+		known[item.key] = i
+	}
+	sort.Slice(order, func(i, j int) bool {
+		ki, iok := known[order[i]]
+		kj, jok := known[order[j]]
+		if iok && jok {
+			return ki < kj
+		}
+		if iok != jok {
+			return iok
+		}
+		return order[i] < order[j]
+	})
+	rate := func(num, den int64) float64 {
+		if den <= 0 {
+			return 0
+		}
+		return float64(num) * 100 / float64(den)
+	}
+	out := []map[string]interface{}{}
+	for _, source := range order {
+		st := stats[source]
+		m := func(event string) int64 { return int64(len(st.merchants[event])) }
+		out = append(out, map[string]interface{}{
+			"source": source, "label": st.label,
+			"impressions": st.events["hook_impression"], "impression_merchants": m("hook_impression"),
+			"clicks": st.events["hook_click"], "click_merchants": m("hook_click"),
+			"dismissals": st.events["hook_dismiss"], "dismiss_merchants": m("hook_dismiss"),
+			"subscription_views": st.events["subscription_page_view"], "subscription_view_merchants": m("subscription_page_view"),
+			"subscription_orders": st.events["subscription_order_created"], "subscription_order_merchants": m("subscription_order_created"),
+			"click_rate":         rate(m("hook_click"), m("hook_impression")),
+			"view_to_order_rate": rate(m("subscription_order_created"), m("subscription_page_view")),
+		})
+	}
+	return out, nil
 }
 
 func (s *MerchantService) AdminConversionFunnel() (map[string]interface{}, error) {
@@ -89,5 +222,9 @@ func (s *MerchantService) AdminConversionFunnel() (map[string]interface{}, error
 		stages = append(stages, map[string]interface{}{"key": item.key, "label": item.label, "merchants": item.value, "conversion_rate": rate})
 		prev = item.value
 	}
-	return map[string]interface{}{"stages": stages, "source": "system_recorded"}, nil
+	hookSources, err := s.hookSourceFunnel()
+	if err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{"stages": stages, "hook_sources": hookSources, "source": "system_recorded"}, nil
 }
