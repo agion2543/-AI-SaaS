@@ -4,7 +4,7 @@ import {
   findNewMerchantOrderSoundAlerts,
   merchantOrderAlertBadgeText,
   merchantOrderAlertKey,
-  merchantOrderAlertPollDelay,
+  merchantOrderAlertRetryDelay,
   MERCHANT_ORDER_ALERT_SOUND_EVENT,
   merchantOrderAlertSummaryText,
   normalizeMerchantOrderAlertSummary,
@@ -79,12 +79,12 @@ export const useMerchantOrderAlerts = ({ enabled, expired, suppressSound } = {})
     seenOrderIds = new Set()
   }
 
-  const schedule = () => {
+  const schedule = (failed = false) => {
     window.clearTimeout(pollTimer)
     if (stopped || !isEnabled()) return
     pollTimer = window.setTimeout(() => {
       refresh()
-    }, merchantOrderAlertPollDelay(document.hidden))
+    }, merchantOrderAlertRetryDelay(failed, document.hidden))
   }
 
   const refresh = async () => {
@@ -94,6 +94,7 @@ export const useMerchantOrderAlerts = ({ enabled, expired, suppressSound } = {})
       return summary.value
     }
     if (requestInFlight) return requestInFlight
+    let refreshFailed = false
     requestInFlight = (async () => {
       try {
         const response = await fetchMerchantOrderAlertSummary()
@@ -120,13 +121,14 @@ export const useMerchantOrderAlerts = ({ enabled, expired, suppressSound } = {})
           }
         }
       } catch {
+        refreshFailed = true
         // Keep the last known reminder and tell the merchant it may be stale.
         connectionError.value = initialized
           ? '订单提醒刷新失败，当前显示上一次成功读取的待处理订单，可能不是最新状态。请检查网络，系统会自动重试。'
           : '订单提醒暂时无法读取，当前不能确认是否有新订单。请检查网络，系统会自动重试。'
       } finally {
         requestInFlight = null
-        schedule()
+        schedule(refreshFailed)
       }
       return summary.value
     })()
@@ -142,8 +144,15 @@ export const useMerchantOrderAlerts = ({ enabled, expired, suppressSound } = {})
       schedule()
       return
     }
+    // Returning from background: pull immediately so the banner/badge show
+    // the current unprocessed count. Seen order keys persist, so alerts
+    // already sounded do not ring again; only genuinely new ones do.
     refresh()
   }
+
+  const handlePageShow = () => { if (!document.hidden) refresh() }
+  const handleOnline = () => refresh()
+  const handleFocus = () => { if (!document.hidden) refresh() }
 
   if (enabled && typeof enabled !== 'function') {
     watch(enabled, (value) => {
@@ -158,12 +167,18 @@ export const useMerchantOrderAlerts = ({ enabled, expired, suppressSound } = {})
   onMounted(() => {
     stopped = false
     document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('pageshow', handlePageShow)
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('focus', handleFocus)
     window.addEventListener(MERCHANT_ORDER_ALERT_SOUND_EVENT, handleSoundPreferenceChange)
     refresh()
   })
   onBeforeUnmount(() => {
     stopped = true
     document.removeEventListener('visibilitychange', handleVisibilityChange)
+    window.removeEventListener('pageshow', handlePageShow)
+    window.removeEventListener('online', handleOnline)
+    window.removeEventListener('focus', handleFocus)
     window.removeEventListener(MERCHANT_ORDER_ALERT_SOUND_EVENT, handleSoundPreferenceChange)
     window.clearTimeout(pollTimer)
   })

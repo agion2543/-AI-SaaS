@@ -47,3 +47,14 @@ test('receipt printing refuses missing or empty printable content', () => {
   assert.match(orderReceiptPrintability({ items: [] }).message, /暂无可打印内容/)
   assert.equal(printStoreOrderReceipt({ items: [] }, { document: { open() {}, write() {}, close() {} } }), false)
 })
+
+test('receipt printability validates pickup code, items and amounts', () => {
+  const base = { order_no: 'SYNTHETIC-1', table_no: 3, table_label: 'A3', amount: 100, discount_amount: 0, total_amount: 100, items: [{ name: '合成商品', quantity: 1, price: 100, amount: 100 }] }
+  assert.equal(orderReceiptPrintability(base).ok, true)
+  assert.equal(orderReceiptPrintability({ ...base, order_no: '', id: '' }).reason, 'missing_pickup_code')
+  assert.equal(orderReceiptPrintability({ ...base, items: [{ name: '', quantity: 1, price: 100, amount: 100 }] }).reason, 'incomplete_item')
+  assert.equal(orderReceiptPrintability({ ...base, items: [{ name: '合成商品', quantity: 0, price: 100, amount: 0 }] }).reason, 'incomplete_item')
+  assert.equal(orderReceiptPrintability({ ...base, total_amount: 'bad', paid_amount: undefined, amount: 'bad' }).reason, 'invalid_amount')
+  // Non-table orders print without a table number.
+  assert.equal(orderReceiptPrintability({ ...base, table_no: 0, table_label: '' }).ok, true)
+})

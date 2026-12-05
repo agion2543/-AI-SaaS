@@ -72,6 +72,30 @@ trap - EXIT
 sha256sum "$uploads_out" > "$uploads_out.sha256"
 chmod 600 "$uploads_out" "$uploads_out.sha256"
 
+# Exportable off-machine custody manifest: filenames, sizes and checksums
+# only. It never contains the age identity, database credentials or app
+# secrets, so it can be copied with the ciphertext and re-verified offline.
+manifest_out="$BACKUP_DIR/backup-manifest-$(basename "$out" .sql.age).txt"
+manifest_tmp="$(mktemp "$BACKUP_DIR/.backup-manifest.XXXXXX.tmp")"
+{
+  printf 'format=shangqing-backup-manifest-v1\n'
+  printf 'created_at=%s\n' "$(date -Is)"
+  printf 'database_backup=%s\n' "$(basename "$out")"
+  printf 'database_backup_bytes=%s\n' "$(stat -c %s "$out")"
+  printf 'database_backup_sha256=%s\n' "$(cut -d' ' -f1 "$out.sha256")"
+  printf 'uploads_backup=%s\n' "$(basename "$uploads_out")"
+  printf 'uploads_backup_bytes=%s\n' "$(stat -c %s "$uploads_out")"
+  printf 'uploads_backup_sha256=%s\n' "$(cut -d' ' -f1 "$uploads_out.sha256")"
+  printf 'retention_days=%s\n' "$RETENTION_DAYS"
+  printf 'off_machine_custody=not_automated_copy_ciphertext_manifest_and_checksums_off_machine_then_reverify_sha256\n'
+  printf 'age_identity=store_separately_offline_never_with_backup\n'
+} > "$manifest_tmp"
+chmod 600 "$manifest_tmp"
+mv -n "$manifest_tmp" "$manifest_out"
+[[ ! -e "$manifest_tmp" && -s "$manifest_out" ]] || { echo "refusing to overwrite backup manifest" >&2; exit 1; }
+cp "$manifest_out" "$BACKUP_DIR/backup-manifest-latest.txt"
+chmod 600 "$manifest_out" "$BACKUP_DIR/backup-manifest-latest.txt"
+
 # Keep at least the newest encrypted backup even if retention is misconfigured.
 latest="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name '*.sql.age' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
 while IFS= read -r old; do
@@ -82,6 +106,9 @@ find "$BACKUP_DIR" -maxdepth 1 -type f -name 'uploads-*.tar.age' -mtime +"$RETEN
   ! -name "$(basename "$uploads_out")" -delete
 find "$BACKUP_DIR" -maxdepth 1 -type f -name 'uploads-*.tar.age.sha256' -mtime +"$RETENTION_DAYS" \
   ! -name "$(basename "$uploads_out").sha256" -delete
+find "$BACKUP_DIR" -maxdepth 1 -type f -name 'backup-manifest-*.txt' -mtime +"$RETENTION_DAYS" \
+  ! -name "$(basename "$manifest_out")" ! -name 'backup-manifest-latest.txt' -delete
 
 echo "Trial encrypted backup ready: $out"
 echo "Trial encrypted uploads backup ready: $uploads_out"
+echo "Trial backup manifest ready: $manifest_out"

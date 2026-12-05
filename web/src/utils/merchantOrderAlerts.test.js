@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   MERCHANT_ORDER_ALERT_HIDDEN_POLL_MS,
+  MERCHANT_ORDER_ALERT_FAILURE_RETRY_MS,
   MERCHANT_ORDER_ALERT_VISIBLE_POLL_MS,
   findNewMerchantOrderSoundAlerts,
   merchantOrderAlertBadgeText,
   merchantOrderAlertPollDelay,
+  merchantOrderAlertRetryDelay,
   merchantOrderAlertSummaryText,
   normalizeMerchantOrderAlertSummary,
   readMerchantOrderAlertSoundPreference,
@@ -91,4 +93,16 @@ test('polling is restrained and only active or expired merchants poll', () => {
   assert.equal(shouldPollMerchantOrderAlerts({ hasToken: true, accessState: 'paused' }), false)
   assert.equal(shouldPollMerchantOrderAlerts({ hasToken: true, accessState: 'active', pendingOnboarding: true }), false)
   assert.equal(shouldPollMerchantOrderAlerts({ hasToken: false, accessState: 'active' }), false)
+})
+
+test('failed polling retries sooner and background return listeners are wired', async () => {
+  assert.equal(merchantOrderAlertRetryDelay(true, false), MERCHANT_ORDER_ALERT_FAILURE_RETRY_MS)
+  assert.equal(merchantOrderAlertRetryDelay(true, true), MERCHANT_ORDER_ALERT_FAILURE_RETRY_MS)
+  assert.equal(merchantOrderAlertRetryDelay(false, true), MERCHANT_ORDER_ALERT_HIDDEN_POLL_MS)
+  const { readFile } = await import('node:fs/promises')
+  const source = await readFile(new URL('./useMerchantOrderAlerts.js', import.meta.url), 'utf8')
+  assert.match(source, /addEventListener\('visibilitychange'/)
+  assert.match(source, /addEventListener\('pageshow'/)
+  assert.match(source, /addEventListener\('online'/)
+  assert.match(source, /addEventListener\('focus'/)
 })

@@ -2,6 +2,7 @@ export const MERCHANT_ORDER_ALERT_SOUND_STORAGE_KEY = 'merchant_order_alert_soun
 export const MERCHANT_ORDER_ALERT_SOUND_EVENT = 'merchant-order-alert-sound-changed'
 export const MERCHANT_ORDER_ALERT_VISIBLE_POLL_MS = 8000
 export const MERCHANT_ORDER_ALERT_HIDDEN_POLL_MS = 60000
+export const MERCHANT_ORDER_ALERT_FAILURE_RETRY_MS = 15000
 
 const nonNegativeInteger = (value) => {
   const number = Number(value || 0)
@@ -73,6 +74,9 @@ export const findNewMerchantOrderSoundAlerts = (previousKeys, previousOrderIds, 
 
 export const merchantOrderAlertPollDelay = (hidden) =>
   hidden ? MERCHANT_ORDER_ALERT_HIDDEN_POLL_MS : MERCHANT_ORDER_ALERT_VISIBLE_POLL_MS
+
+export const merchantOrderAlertRetryDelay = (failed, hidden) =>
+  failed ? MERCHANT_ORDER_ALERT_FAILURE_RETRY_MS : merchantOrderAlertPollDelay(hidden)
 
 export const readMerchantOrderAlertSoundPreference = (storage) => {
   try {

@@ -38,10 +38,39 @@ const refundLabel = (status) => ({
   full: '全额退款'
 }[status] || '未退款')
 
+const finiteNonNegative = (value) => {
+  if (value === null || value === undefined || value === '') return false
+  const number = Number(value)
+  return Number.isFinite(number) && number >= 0
+}
+
 export const orderReceiptPrintability = (order) => {
   if (!order || typeof order !== 'object') return { ok: false, reason: 'missing_order', message: '订单详情尚未加载，暂无可打印内容，请刷新后重试。' }
   const items = Array.isArray(order.items) ? order.items : []
   if (!items.length) return { ok: false, reason: 'empty_items', message: '该订单暂无商品明细，暂无可打印内容，请刷新订单详情后重试。' }
+  // 核对码 comes from the order number (or id); without either the kitchen
+  // cannot match the receipt to an order.
+  if (!String(order.order_no || order.id || '').trim()) {
+    return { ok: false, reason: 'missing_pickup_code', message: '订单缺少订单号和核对码，暂不能打印，请刷新订单详情后重试。' }
+  }
+  // Table orders must carry a table identifier; non-table orders legitimately
+  // have none and print without a table line.
+  const tableNo = Number(order.table_no || 0)
+  if ((tableNo > 0 || order.table_label) && !(tableNo > 0 || String(order.table_label).trim())) {
+    return { ok: false, reason: 'missing_table', message: '桌台订单缺少桌号，暂不能打印，请刷新订单详情后重试。' }
+  }
+  for (const item of items) {
+    const quantity = Number(item?.quantity || 0)
+    if (!String(item?.name || '').trim() || !Number.isFinite(quantity) || quantity <= 0 ||
+        !finiteNonNegative(item?.price) || !finiteNonNegative(itemLineAmount(item || {}))) {
+      return { ok: false, reason: 'incomplete_item', message: '订单商品明细不完整（名称、数量或金额缺失），暂不能打印，请刷新订单详情后重试。' }
+    }
+  }
+  if (!finiteNonNegative(orderAmount(order)) ||
+      (order.amount !== undefined && order.amount !== null && !finiteNonNegative(order.amount)) ||
+      (order.discount_amount !== undefined && order.discount_amount !== null && !finiteNonNegative(order.discount_amount))) {
+    return { ok: false, reason: 'invalid_amount', message: '订单金额不完整，暂不能打印，请刷新订单详情后重试。' }
+  }
   return { ok: true, reason: '', message: '' }
 }
 
