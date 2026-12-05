@@ -305,7 +305,7 @@ const openEdit = (row) => {
     is_open: row.is_open !== false,
     business_hours: row.business_hours || '',
     pause_reason: row.pause_reason || '',
-    order_mode: row.order_mode || 'pay_first',
+    order_mode: row.order_mode || 'submit_later',
     auto_accept: Boolean(row.auto_accept)
   })
   dialogVisible.value = true
@@ -419,7 +419,7 @@ const toggleOpen = async (row, isOpen) => {
     is_open: isOpen,
     business_hours: row.business_hours || '',
     pause_reason: isOpen ? '' : (row.pause_reason || '商家暂停接单'),
-    order_mode: row.order_mode || 'pay_first',
+    order_mode: row.order_mode || 'submit_later',
     auto_accept: Boolean(row.auto_accept)
   })
   ElMessage.success(isOpen ? '已恢复接单' : '已暂停接单')
@@ -442,12 +442,12 @@ onMounted(load)
 const orderModeLabel = (value) => ({
   submit_later: '先提交后结算',
   pay_first: '下单即付款'
-}[value] || '下单即付款')
+}[value] || '先提交后结算')
 
 const storeCustomerImpact = (row) => {
   if (row.status !== 'active') return '顾客端不可访问'
   if (row.is_open === false) return '可浏览，不可下单'
-  if (row.order_mode === 'submit_later') return row.auto_accept ? '提交后进入处理中' : '提交后等待接单'
+  if (row.order_mode !== 'pay_first') return row.auto_accept ? '提交后进入处理中' : '提交后等待接单'
   return row.auto_accept ? '付款后进入处理中' : '付款后等待接单'
 }
 </script>

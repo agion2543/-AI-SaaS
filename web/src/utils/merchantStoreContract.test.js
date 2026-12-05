@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { buildMerchantStorePayload, isValidMerchantStorePhone } from './merchantStoreContract.js'
 
 test('builds create and update payloads with the backend store DTO field names', () => {
@@ -60,4 +61,10 @@ test('accepts only an 11-digit mainland mobile number for the required contact_p
   for (const phone of ['', '1380013800', '23800138000', '1380013800a']) {
     assert.equal(isValidMerchantStorePhone(phone), false)
   }
+})
+
+test('PC store edit and toggle never fall back to pay_first for an empty order mode', () => {
+  const source = readFileSync(new URL('../views/merchants/MerchantStoresView.vue', import.meta.url), 'utf8')
+  assert.equal(source.includes("|| 'pay_first'"), false)
+  assert.equal((source.match(/order_mode: row\.order_mode \|\| 'submit_later'/g) || []).length, 2)
 })
