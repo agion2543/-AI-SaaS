@@ -158,7 +158,7 @@ func TestMySQLPlatformExpensesV7Migration(t *testing.T) {
 		if _, err := db.Exec(`ALTER TABLE platform_expenses MODIFY COLUMN memo VARCHAR(120) NOT NULL DEFAULT ''`); err != nil {
 			t.Fatalf("create synthetic v7 schema drift: %v", err)
 		}
-		if _, err := ApplyLatest(ctx, db); err == nil || !strings.Contains(err.Error(), "v7") {
+		if _, err := ApplyLatest(ctx, db); err == nil || !strings.Contains(err.Error(), "drift") {
 			t.Fatalf("v7 schema drift was not refused: %v", err)
 		}
 	})

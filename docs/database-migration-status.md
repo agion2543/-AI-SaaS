@@ -139,7 +139,7 @@ v1 基线版本仍为 `schema-v1-candidate-20261113`，SHA-256 为 `d4277d6999a8
 | `offline-regression.yml` | Go build/vet/test、govulncheck、前端导航测试、npm audit | MySQL 集成、Compose、浏览器 |
 | `local-regression.yml` | Compose 配置校验、Windows 备份合成测试、隔离 MySQL 8 schema 生命周期、离线回归全量 | 真实部署、真实商家数据 |
 
-MySQL 集成测试在无隔离 MySQL 时按设计跳过；跳过不等于通过，发布前须在 CI 或隔离实例实际跑过。
+MySQL 集成测试在无隔离 MySQL 时按设计跳过；跳过不等于通过。2026-12-06 已在试用机一次性 socket-only MySQL 8.0.46 上全量实跑通过（空库 v1→v24、受管升级、v24 no-op、备份恢复及各业务集成组），见 docs/acceptance/mysql-isolated-integration-2026-12-06.md。
 
 ## 云环境基线对应（2026-12-05 核对）
 

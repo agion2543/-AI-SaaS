@@ -57,6 +57,7 @@ func TestMySQLMobileCustomerOrderAPIContract(t *testing.T) {
 		&model.MaintenancePlan{},
 		&model.OrderItem{},
 		&model.CustomerProfile{},
+		&model.AuditLog{},
 	); err != nil {
 		t.Fatalf("migrate disposable customer-order schema: %v", err)
 	}
@@ -110,8 +111,17 @@ func TestMySQLMobileCustomerOrderAPIContract(t *testing.T) {
 	if err := json.Unmarshal(couponData, &couponList); err != nil {
 		t.Fatalf("decode public coupon list: %v", err)
 	}
-	if len(couponList.List) != 1 || couponList.List[0].CouponNo != validCoupon.CouponNo {
+	// Lookup returns usable and unusable coupons for this phone/store so the
+	// customer page can show reasons; other-phone/other-tenant coupons stay out.
+	if len(couponList.List) != 2 {
 		t.Fatalf("phone/store-scoped coupon lookup returned unexpected coupons: %+v", couponList.List)
+	}
+	couponNos := map[string]string{}
+	for _, coupon := range couponList.List {
+		couponNos[coupon.CouponNo] = coupon.Status
+	}
+	if couponNos[validCoupon.CouponNo] != "unused" || couponNos[usedCoupon.CouponNo] != "used" {
+		t.Fatalf("phone/store-scoped coupon lookup statuses=%v", couponNos)
 	}
 
 	// Match the corrected mobile DTO field names and cents-based product value.
@@ -476,8 +486,8 @@ func TestMySQLMobileCustomerOrderAPIContract(t *testing.T) {
 	if err := db.First(&stillUnused, validCoupon.ID).Error; err != nil {
 		t.Fatal(err)
 	}
-	if stillUnused.Status != "unused" {
-		t.Fatalf("coupon must not be consumed before payment confirmation, status=%q", stillUnused.Status)
+	if stillUnused.Status != "locked" || stillUnused.LockedOrderID == nil || *stillUnused.LockedOrderID != stored.ID {
+		t.Fatalf("coupon must be locked by the unpaid order, not consumed, status=%q locked_order=%v", stillUnused.Status, stillUnused.LockedOrderID)
 	}
 	orderService := service.NewOrderService(db)
 	if err := orderService.AcceptMerchantOrder(merchant.ID, stored.ID); err == nil {

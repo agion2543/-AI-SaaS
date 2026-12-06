@@ -1,6 +1,8 @@
 package bootstrap
 
 import (
+	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -58,7 +60,22 @@ func openSafeDemoSeedMySQL(t *testing.T) *gorm.DB {
 	if !filepath.IsAbs(socket) || !strings.HasPrefix(socket, root+string(filepath.Separator)) {
 		t.Fatal("refusing MySQL socket outside the temporary MySQL root")
 	}
-	db, err := gorm.Open(gormmysql.Open(raw), &gorm.Config{})
+	// Each test gets its own disposable database so live orders created by
+	// one test cannot pollute another test's summary assertions.
+	control, err := sql.Open("mysql", raw)
+	if err != nil {
+		t.Fatalf("open disposable demo-seed control connection: %v", err)
+	}
+	dbName := fmt.Sprintf("cue_demo_seed_it_%d", time.Now().UnixNano())
+	if _, err := control.Exec("CREATE DATABASE " + dbName); err != nil {
+		t.Fatalf("create disposable demo-seed database: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = control.Exec("DROP DATABASE IF EXISTS " + dbName)
+		_ = control.Close()
+	})
+	parsed.DBName = dbName
+	db, err := gorm.Open(gormmysql.Open(parsed.FormatDSN()), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open disposable demo-seed MySQL: %v", err)
 	}

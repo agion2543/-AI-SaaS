@@ -218,6 +218,21 @@ func TestMySQLManualReviewV2Migration(t *testing.T) {
 		if result, err := ApplyTableBoardStatesV19(ctx, db); err != nil || result != ResultApplied {
 			t.Fatalf("upgrade exact managed v18 to v19: result=%q err=%v", result, err)
 		}
+		if result, err := ApplyTableAddDishesV20(ctx, db); err != nil || result != ResultApplied {
+			t.Fatalf("upgrade exact managed v19 to v20: result=%q err=%v", result, err)
+		}
+		if result, err := ApplyLoginLockV21(ctx, db); err != nil || result != ResultApplied {
+			t.Fatalf("upgrade exact managed v20 to v21: result=%q err=%v", result, err)
+		}
+		if result, err := ApplyCouponLockChannelV22(ctx, db); err != nil || result != ResultApplied {
+			t.Fatalf("upgrade exact managed v21 to v22: result=%q err=%v", result, err)
+		}
+		if result, err := ApplyAnalyticsDedupeV23(ctx, db); err != nil || result != ResultApplied {
+			t.Fatalf("upgrade exact managed v22 to v23: result=%q err=%v", result, err)
+		}
+		if result, err := ApplyQueryIndexesV24(ctx, db); err != nil || result != ResultApplied {
+			t.Fatalf("upgrade exact managed v23 to v24: result=%q err=%v", result, err)
+		}
 		assertLatestInventory(t, db)
 	})
 
@@ -289,9 +304,15 @@ func TestMySQLManualReviewV2Migration(t *testing.T) {
 		if result, err := ApplyCouponLockChannelV22(ctx, db); err != nil || result != ResultApplied {
 			t.Fatalf("upgrade exact managed v21 to v22: result=%q err=%v", result, err)
 		}
+		if result, err := ApplyAnalyticsDedupeV23(ctx, db); err != nil || result != ResultApplied {
+			t.Fatalf("upgrade exact managed v22 to v23: result=%q err=%v", result, err)
+		}
+		if result, err := ApplyQueryIndexesV24(ctx, db); err != nil || result != ResultApplied {
+			t.Fatalf("upgrade exact managed v23 to v24: result=%q err=%v", result, err)
+		}
 		assertLatestInventory(t, db)
 		if result, err := ApplyLatest(ctx, db); err != nil || result != ResultAlready {
-			t.Fatalf("repeat latest v22 migration: result=%q err=%v", result, err)
+			t.Fatalf("repeat latest v24 migration: result=%q err=%v", result, err)
 		}
 	})
 
