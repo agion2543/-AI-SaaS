@@ -5,6 +5,7 @@ import {
   customerProductCategories,
   customerProductCategoryName,
   customerResponseList,
+  customerSelectedCategoryCount,
   fetchCustomerCouponsForPhone,
   isCustomerOrderPaid,
   isDevMockPaymentFlagEnabled,
@@ -34,6 +35,19 @@ test('mobile categories derive counts from the public category string', () => {
     { id: '默认分类', name: '默认分类', count: 1 }
   ])
   assert.deepEqual(customerProductCategories([]), [{ id: 'all', name: '全部商品', count: 0 }])
+})
+
+test('category badge counts selected quantity only, never category product count', () => {
+  const products = [
+    { id: 1, category: '主食' },
+    { id: 2, category: '主食' },
+    { id: 3, category: '饮品' }
+  ]
+  assert.equal(customerSelectedCategoryCount(products, {}, 'all'), 0)
+  assert.equal(customerSelectedCategoryCount(products, {}, '主食'), 0)
+  assert.equal(customerSelectedCategoryCount(products, { 1: 2, 3: { quantity: 1 } }, '主食'), 2)
+  assert.equal(customerSelectedCategoryCount(products, { 1: 2, 3: { quantity: 1 } }, '饮品'), 1)
+  assert.equal(customerSelectedCategoryCount(products, { 1: 2, 3: { quantity: 1 } }, 'all'), 3)
 })
 
 test('coupon query requires a valid phone and sends only the existing phone query parameter', async () => {

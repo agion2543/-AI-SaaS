@@ -231,7 +231,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showSuccessToast } from 'vant'
 import { fetchCustomerStore, fetchCustomerStoreProducts, joinCustomerTableSession, fetchCustomerTableSession, updateCustomerTableCartItem, clearCustomerTableCart } from '@/api/modules'
-import { customerProductCategories, customerProductCategoryName, customerResponseList } from '@/utils/mobileCustomerOrder'
+import { customerProductCategories, customerProductCategoryName, customerResponseList, customerSelectedCategoryCount } from '@/utils/mobileCustomerOrder'
 import { describeProductPricing, getMinimumOrderQuantity, getProductPriceTiers, getProductUnitPrice } from '@/utils/productPricing'
 import { loadCustomerCart, saveCustomerCart } from '@/utils/customerCart'
 import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
@@ -318,7 +318,7 @@ function productDescription(product) {
 }
 
 function getCategoryCount(catId) {
-  return categories.value.find(cat => cat.id === catId)?.count || 0
+  return customerSelectedCategoryCount(products.value, cart.value, catId)
 }
 
 function onBack() {

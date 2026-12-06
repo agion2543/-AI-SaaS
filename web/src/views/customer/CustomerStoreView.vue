@@ -146,7 +146,7 @@
             @click="activeCategory = group.category"
           >
             <span>{{ group.category }}</span>
-            <b v-if="group.products.length > 0">{{ group.products.length }}</b>
+            <b v-if="categorySelectedCount(group) > 0" class="category-selected-badge">{{ categorySelectedCount(group) }}</b>
           </button>
         </div>
       </section>
@@ -487,6 +487,11 @@ const categoryGroups = computed(() => {
   const groups = Array.from(map.entries()).map(([category, list]) => ({ category, products: list }))
   return [{ category: allCategory, products: activeProducts.value }, ...groups]
 })
+
+const categorySelectedCount = (group) => (group?.products || []).reduce(
+  (sum, product) => sum + Math.max(Number(cart.value[product.id]?.quantity || 0), 0),
+  0
+)
 
 const visibleProducts = computed(() => {
   const selected = categoryGroups.value.find((group) => group.category === activeCategory.value)
@@ -1822,6 +1827,12 @@ onBeforeUnmount(() => { stopPolling(); stopTablePolling() })
 .category-chip.active b {
   color: #0f172a;
   background: #fff;
+}
+
+.category-chip b.category-selected-badge,
+.category-chip.active b.category-selected-badge {
+  color: #fff;
+  background: #ee0a24;
 }
 
 .product-section {

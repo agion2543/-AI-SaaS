@@ -24,6 +24,17 @@ export const customerProductCategories = (products = []) => {
   ]
 }
 
+// Sidebar badges represent selected quantity, not how many products exist in
+// a category. Returning 0 lets positiveBadgeValue hide the badge entirely.
+export const customerSelectedCategoryCount = (products = [], cart = {}, categoryId = 'all') => (
+  (Array.isArray(products) ? products : []).reduce((sum, product) => {
+    if (categoryId !== 'all' && customerProductCategoryName(product) !== categoryId) return sum
+    const entry = cart?.[product.id]
+    const quantity = Number(entry && typeof entry === 'object' ? entry.quantity : entry)
+    return sum + (Number.isFinite(quantity) && quantity > 0 ? quantity : 0)
+  }, 0)
+)
+
 export const fetchCustomerCouponsForPhone = async (fetchCoupons, storeId, phone) => {
   const normalizedPhone = String(phone || '').trim()
   if (!isValidCustomerPhone(normalizedPhone)) return null
