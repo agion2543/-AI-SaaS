@@ -36,7 +36,7 @@ func TestMerchantStaffLeastPrivilegeAndLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	future := time.Now().Add(24 * time.Hour)
-	merchant := model.Merchant{Name: "合成店员权限商家", Status: "active", SubscriptionStatus: "active", SubscriptionExpireAt: &future}
+	merchant := model.Merchant{Name: "合成店员权限商家", ContactPhone: "13900009999", Status: "active", SubscriptionPlan: "month", SubscriptionStatus: "active", SubscriptionExpireAt: &future, SubscriptionNote: "synthetic-owner-note", SubscriptionPauseReason: "synthetic-pause-reason"}
 	if err := db.Create(&merchant).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -100,16 +100,34 @@ func TestMerchantStaffLeastPrivilegeAndLifecycle(t *testing.T) {
 	if err := json.Unmarshal(login.Body.Bytes(), &loginPayload); err != nil || loginPayload.Data.Token == "" || loginPayload.Data.User.Role != "merchant_staff" {
 		t.Fatalf("staff login payload err=%v body=%s", err, login.Body.String())
 	}
-	if strings.Contains(login.Body.String(), "subscription_") || strings.Contains(login.Body.String(), "contact_phone") {
-		t.Fatalf("staff login must not expose owner subscription/contact fields body=%s", login.Body.String())
+	for _, field := range []string{`"subscription_status":"active"`, `"subscription_plan":"month"`, `"subscription_expire_at":`} {
+		if !strings.Contains(login.Body.String(), field) {
+			t.Fatalf("staff login must expose read-only subscription field %s body=%s", field, login.Body.String())
+		}
+	}
+	for _, field := range []string{"contact_phone", "13900009999", "subscription_note", "synthetic-owner-note", "subscription_pause_reason", "synthetic-pause-reason", "subscription_plan_id", "merchant_plan", "price_cents"} {
+		if strings.Contains(login.Body.String(), field) {
+			t.Fatalf("staff login must not expose owner billing/contact field %s body=%s", field, login.Body.String())
+		}
 	}
 	staffToken := loginPayload.Data.Token
 	if codeLogin := request("", http.MethodPost, "/api/v1/merchant/login", `{"phone":"13800138002","code":"123456"}`); codeLogin.Code == http.StatusOK {
 		t.Fatalf("staff code login must fail body=%s", codeLogin.Body.String())
 	}
 
-	if info := request(staffToken, http.MethodGet, "/api/v1/merchant/info", ""); info.Code != http.StatusOK || strings.Contains(info.Body.String(), "subscription_status") || strings.Contains(info.Body.String(), "contact_phone") {
-		t.Fatalf("staff info must be sanitized status=%d body=%s", info.Code, info.Body.String())
+	info := request(staffToken, http.MethodGet, "/api/v1/merchant/info", "")
+	if info.Code != http.StatusOK {
+		t.Fatalf("staff info status=%d body=%s", info.Code, info.Body.String())
+	}
+	for _, field := range []string{`"subscription_status":"active"`, `"subscription_plan":"month"`, `"subscription_expire_at":`} {
+		if !strings.Contains(info.Body.String(), field) {
+			t.Fatalf("staff info must expose read-only subscription field %s body=%s", field, info.Body.String())
+		}
+	}
+	for _, field := range []string{"contact_phone", "13900009999", "subscription_note", "synthetic-owner-note", "subscription_pause_reason", "synthetic-pause-reason", "subscription_plan_id", "merchant_plan", "price_cents"} {
+		if strings.Contains(info.Body.String(), field) {
+			t.Fatalf("staff info must not expose owner billing/contact field %s body=%s", field, info.Body.String())
+		}
 	}
 	for _, path := range []string{
 		"/api/v1/merchant/orders",
@@ -127,6 +145,10 @@ func TestMerchantStaffLeastPrivilegeAndLifecycle(t *testing.T) {
 		{http.MethodGet, "/api/v1/merchant/customers", ""},
 		{http.MethodGet, "/api/v1/merchant/ops-dashboard/daily", ""},
 		{http.MethodGet, "/api/v1/merchant/check-subscription", ""},
+		{http.MethodGet, "/api/v1/merchant/subscription", ""},
+		{http.MethodPost, "/api/v1/merchant/subscription/orders", `{"plan_id":1,"payment_channel":"platform_qr"}`},
+		{http.MethodPost, "/api/v1/merchant/subscription/orders/SYNTHETIC/paid", ""},
+		{http.MethodPost, "/api/v1/merchant/subscription/cards/redeem", `{"code":"SYNTHETIC"}`},
 		{http.MethodGet, "/api/v1/merchant/payment-config", ""},
 		{http.MethodGet, "/api/v1/merchant/staff", ""},
 		{http.MethodPost, "/api/v1/merchant/staff", `{"display_name":"越权","phone":"13800138003","password":"staff-password"}`},

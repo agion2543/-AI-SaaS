@@ -6,6 +6,7 @@
         <div class="merchant-copy">
           <h1>{{ merchantInfo.name || '商家' }}</h1>
           <van-tag :type="subscriptionStatus.type" plain>{{ subscriptionStatus.text }}</van-tag>
+          <p v-if="isStaff" class="staff-subscription">{{ staffSubscription.expiryText || '订阅状态只读' }}</p>
         </div>
       </div>
       <van-button v-if="!isStaff" size="small" plain type="primary" @click="router.push('/m/merchant/subscription')">
@@ -17,9 +18,9 @@
       <strong>{{ maintenanceNotice.title }}</strong>
       <span>{{ maintenanceNotice.expected_impact }}</span>
     </section>
-    <section v-if="!isStaff && subscriptionState === 'expired'" class="layout-notice warning" role="status">
-      <span>订阅已到期，当前为只读模式。</span>
-      <button type="button" @click="router.push('/m/merchant/subscription')">查看续费</button>
+    <section v-if="subscriptionState === 'expired'" class="layout-notice warning" role="status">
+      <span>{{ isStaff ? '订阅已到期，当前为只读模式，请联系老板续费。' : '订阅已到期，当前为只读模式。' }}</span>
+      <button v-if="!isStaff" type="button" @click="router.push('/m/merchant/subscription')">查看续费</button>
     </section>
 
     <div v-if="loading" class="loading-container"><van-loading type="spinner" size="36px">加载中...</van-loading></div>
@@ -146,7 +147,7 @@ import { opsPeriodComparisonText, opsPeriodComparisonTone } from '@/utils/opsDas
 import { merchantAvatarDataUri } from '@/utils/merchantIdentity'
 import { tableBoardCounts } from '@/utils/tableBoard'
 import { growthHookFromDiagnostics, hookDismissedRecently, dismissGrowthHook } from '@/utils/growthHook'
-import { isMerchantStaff } from '@/utils/merchantStaff'
+import { isMerchantStaff, merchantStaffSubscriptionSummary } from '@/utils/merchantStaff'
 
 const router = useRouter()
 const isStaff = isMerchantStaff(window.localStorage)
@@ -203,9 +204,13 @@ const rejectReason = ref('')
 
 const defaultAvatar = computed(() => merchantAvatarDataUri(merchantInfo.value.name))
 
+const staffSubscription = computed(() => merchantStaffSubscriptionSummary(merchantInfo.value))
 const subscriptionStatus = computed(() => {
   const state = mobileMerchantSubscriptionState(subscription.value)
-  if (isStaff) return { type: 'primary', text: '店员账号' }
+  if (isStaff) {
+    const type = state === 'active' ? 'success' : state === 'expired' ? 'warning' : state === 'paused' ? 'danger' : 'primary'
+    return { type, text: `店员账号 · ${staffSubscription.value.planText} · ${staffSubscription.value.statusText}` }
+  }
   if (state === 'active') return { type: 'success', text: '增长版服务中' }
   if (state === 'free') return { type: 'primary', text: '基础免费版' }
   if (state === 'expired') return { type: 'warning', text: '已过期 · 只读' }
@@ -339,6 +344,8 @@ async function loadMerchantInfo() {
   if (isStaff) {
     const infoRes = await fetchMerchantInfo().catch(() => ({ data: {} }))
     merchantInfo.value = infoRes.data?.merchant || infoRes.data || {}
+    subscription.value = { merchant: merchantInfo.value }
+    localStorage.setItem('merchant_current', JSON.stringify(merchantInfo.value))
     return true
   }
   let subRes
@@ -455,6 +462,7 @@ onMounted(async () => {
 .merchant-identity { display: flex; align-items: center; gap: 11px; min-width: 0; }
 .merchant-copy { min-width: 0; }
 .merchant-copy h1 { margin: 0 0 5px; overflow: hidden; font-size: 18px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.staff-subscription { margin: 5px 0 0; color: #64748b; font-size: 12px; }
 .layout-notice { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 10px 12px; border: 1px solid #dbeafe; border-radius: 12px; background: #eff6ff; color: #334155; font-size: 12px; line-height: 1.5; }
 .layout-notice.warning { border-color: #fde68a; background: #fffbeb; }
 .layout-notice button { flex: none; border: 0; background: none; color: #2563eb; font-size: 12px; }

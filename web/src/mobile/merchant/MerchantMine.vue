@@ -37,7 +37,7 @@ import { merchantAvatarDataUri } from '@/utils/merchantIdentity'
 import { isMerchantOnboardingRejected, isMerchantPending } from '@/utils/merchantOnboarding'
 import { merchantMobileMineGroups } from '@/utils/merchantMobileIA'
 import { cachedMobileMerchantSubscriptionState, mobileMerchantSubscriptionState } from '@/utils/mobileMerchantSubscription'
-import { isMerchantStaff } from '@/utils/merchantStaff'
+import { isMerchantStaff, merchantStaffSubscriptionSummary } from '@/utils/merchantStaff'
 
 const router = useRouter()
 const isStaff = isMerchantStaff(window.localStorage)
@@ -56,7 +56,7 @@ const groups = computed(() => isStaff ? [
   { key: 'settings', title: '设置', items: [{ key: 'account-settings', title: '账户与设置', icon: 'setting-o', to: '/m/merchant/settings' }] }
 ] : merchantMobileMineGroups(state.value))
 const accountSummary = computed(() => {
-  if (isStaff) return '店员账号 · 订单 / 桌台 / 核销'
+  if (isStaff) return merchantStaffSubscriptionSummary(merchant.value).summaryText
   if (isBasicFree.value) return '基础免费版 · 基础功能已开通'
   if (state.value === 'active') return '增长版服务中'
   if (state.value === 'expired') return '订阅已到期 · 只读模式'
@@ -78,7 +78,10 @@ const openItem = (item) => router.push(item.to)
 
 onMounted(async () => {
   const [infoRes, subscriptionRes] = await Promise.allSettled([fetchMerchantInfo(), isStaff ? Promise.reject(new Error('staff')) : fetchMerchantSubscription()])
-  if (infoRes.status === 'fulfilled') merchant.value = infoRes.value?.data?.merchant || infoRes.value?.data || {}
+  if (infoRes.status === 'fulfilled') {
+    merchant.value = infoRes.value?.data?.merchant || infoRes.value?.data || {}
+    if (isStaff) localStorage.setItem('merchant_current', JSON.stringify(merchant.value))
+  }
   if (subscriptionRes.status === 'fulfilled') {
     state.value = mobileMerchantSubscriptionState(subscriptionRes.value?.data)
     const subscriptionMerchant = subscriptionRes.value?.data?.merchant

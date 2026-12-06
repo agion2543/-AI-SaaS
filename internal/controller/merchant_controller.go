@@ -88,11 +88,23 @@ func (ctl *MerchantController) Login(c *gin.Context) {
 	})
 }
 
-// merchantForAuthUser hides owner subscription/billing fields from staff:
-// staff only need merchant identity to work orders/tables/redemption.
+// merchantForAuthUser gives staff a read-only subscription summary so they can
+// help the owner operate, without exposing prices, payment details, contact
+// information, notes, or any subscription write capability.
 func merchantForAuthUser(merchant *model.Merchant, user *model.User) interface{} {
 	if user != nil && user.Role == "merchant_staff" {
-		return gin.H{"id": merchant.ID, "name": merchant.Name, "status": merchant.Status}
+		expireAt := merchant.SubscriptionExpireAt
+		if expireAt == nil {
+			expireAt = merchant.SubscriptionExpiredAt
+		}
+		return gin.H{
+			"id":                     merchant.ID,
+			"name":                   merchant.Name,
+			"status":                 merchant.Status,
+			"subscription_status":    merchant.SubscriptionStatus,
+			"subscription_plan":      merchant.SubscriptionPlan,
+			"subscription_expire_at": expireAt,
+		}
 	}
 	return merchant
 }

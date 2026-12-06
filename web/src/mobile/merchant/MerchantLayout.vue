@@ -9,9 +9,9 @@
       <p><strong>可能影响：</strong>{{ maintenanceNotice.expected_impact }}</p>
       <p><strong>准备事项：</strong>{{ maintenanceNotice.preparation }}</p>
     </section>
-    <section v-if="!isStaff && subscriptionExpired && !isMerchantHeaderPage && route.path !== '/m/merchant/subscription'" class="expired-readonly-banner" role="status">
-      <span>{{ expiredMerchantReadOnlyNotice }}</span>
-      <van-button size="small" type="warning" plain @click="router.push('/m/merchant/subscription')">查看续费</van-button>
+    <section v-if="subscriptionExpired && !isMerchantHeaderPage && route.path !== '/m/merchant/subscription'" class="expired-readonly-banner" role="status">
+      <span>{{ isStaff ? '订阅已到期，当前为只读模式，请联系老板续费。' : expiredMerchantReadOnlyNotice }}</span>
+      <van-button v-if="!isStaff" size="small" type="warning" plain @click="router.push('/m/merchant/subscription')">查看续费</van-button>
     </section>
     <router-view />
 
