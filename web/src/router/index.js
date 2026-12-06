@@ -153,12 +153,12 @@ const routes = [
           { path: 'stores', component: MerchantStoresView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true } },
           { path: 'quick-onboarding', component: MerchantQuickOnboardingView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true, title: '快速开通' } },
           { path: 'table-board', component: MerchantTableBoardView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true, title: '桌台看板' } },
-          { path: 'orders', component: MerchantOrdersView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true } },
+          { path: 'orders', component: MerchantOrdersView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true, title: '订单管理' } },
           { path: 'orders/:id', component: MerchantOrderDetailView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true, title: '订单详情 / 订单小票' } },
           { path: 'finance', component: MerchantFinanceView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
           { path: 'coupons', component: MerchantCouponsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
           { path: 'payment-settings', component: MerchantPaymentSettingsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true } },
-          { path: 'stores/:storeId/products', component: MerchantStoreProductsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true } }
+          { path: 'stores/:storeId/products', component: MerchantStoreProductsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true, title: '商品管理' } }
         ]
       }
     ]

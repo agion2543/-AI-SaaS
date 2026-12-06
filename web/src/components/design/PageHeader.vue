@@ -106,6 +106,10 @@ const ROUTE_CRUMBS = {
     { label: '经营' },
     { label: '经营总览', to: '/merchant/dashboard' }
   ],
+  '/merchant/orders': [
+    { label: '订单' },
+    { label: '订单管理', to: '/merchant/orders' }
+  ],
   '/merchant/table-board': [
     { label: '订单' },
     { label: '桌台看板', to: '/merchant/table-board' }
@@ -152,6 +156,13 @@ const crumbs = computed(() => {
       { label: '商家管理' },
       { label: '商家运营', to: '/admin/merchants' },
       { label: props.title || '商家详情' }
+    ]
+  }
+  // 门店商品：/merchant/stores/:storeId/products。
+  if (/^\/merchant\/stores\/[^/]+\/products$/.test(path)) {
+    return [
+      { label: '门店', to: '/merchant/stores' },
+      { label: '商品管理' }
     ]
   }
   // 商家订单详情：/merchant/orders/:id，末级固定“订单详情”。

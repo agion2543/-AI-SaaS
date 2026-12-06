@@ -21,9 +21,9 @@ test('orders list folds advanced filters and caps the action column at 180px', (
 
 test('orders table keeps key columns visible without separate low-priority columns', () => {
   assert.ok(orders.includes('class="orders-table-wrap"'))
-  assert.ok(orders.includes('label="金额 / 收款" width="195"'))
+  assert.ok(orders.includes('label="金额 / 收款" width="165"'))
   assert.ok(orders.includes('退款后净额 {{ formatMoney(netReceived(row)) }}'))
-  assert.ok(orders.includes('label="备注" width="120"'))
+  assert.ok(orders.includes('label="备注" width="80"'))
   assert.doesNotMatch(orders, /label="退款后净额"/)
   assert.doesNotMatch(orders, /label="顾客备注"/)
   assert.doesNotMatch(orders, /label="内部备注"/)

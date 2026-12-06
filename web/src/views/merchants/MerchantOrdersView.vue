@@ -1,30 +1,25 @@
 <template>
   <div class="orders-page">
-    <PageHero
-      eyebrow="ORDER CENTER"
-      title="订单管理"
-      :description="canWrite ? '这里只展示顾客扫码点单订单，不混入商家订阅订单。商家可以在这里接单、完成、关闭、备注和进入售后处理。' : '订阅到期后仅可查看历史扫码点单订单和财务口径，订单处理需续费后恢复。'"
-      compact
-    >
+    <PageHeader :description="canWrite ? '顾客扫码点单订单 · 接单、确认收款与售后处理' : '订阅到期，仅查看历史扫码点单订单'">
       <template #actions>
-        <el-button plain @click="router.push('/merchant/finance')">查看财务对账</el-button>
+        <el-button plain @click="router.push('/merchant/finance')">财务对账</el-button>
         <el-button plain @click="router.push('/merchant/orders?quick=pay_issue')">支付异常</el-button>
-        <el-button type="primary" :loading="loading" @click="reload">刷新订单</el-button>
+        <el-button type="primary" :loading="loading" @click="reload">刷新</el-button>
       </template>
-    </PageHero>
+    </PageHeader>
 
-    <section class="orders-summary">
-      <MetricCard label="当前结果" :value="total" hint="符合当前筛选条件的扫码点单订单。" tone="primary" />
-      <MetricCard label="待确认收款" :value="formatMoney(pageConfirmingAmount)" hint="顾客已标记付款，需要核对到账。" tone="warning" />
-      <MetricCard label="已确认实收" :value="formatMoney(pageNetReceived)" hint="已确认收款扣除已记录退款。" tone="success" />
-      <el-collapse class="summary-more">
-        <el-collapse-item title="展开收银口径明细" name="ledger">
-          <div class="metric-grid compact">
-            <MetricCard label="当前页应收" :value="formatMoney(pageReceivableAmount)" hint="订单原始应收金额，含待付款和待确认。" tone="cyan" />
-            <MetricCard label="待顾客付款" :value="formatMoney(pagePendingPayAmount)" hint="待支付、支付失败订单暂不计入实收。" tone="warning" />
-          </div>
-        </el-collapse-item>
-      </el-collapse>
+    <section class="orders-strip" aria-label="订单汇总">
+      <div class="strip-main">
+        <span>当前结果</span>
+        <strong>{{ total }}</strong>
+        <small>符合当前筛选条件的扫码点单订单</small>
+      </div>
+      <div class="strip-metrics">
+        <div><span>本页待确认收款</span><strong>{{ formatMoney(pageConfirmingAmount) }}</strong><small>顾客已标记付款，需核对到账</small></div>
+        <div><span>本页已确认实收</span><strong>{{ formatMoney(pageNetReceived) }}</strong><small>已确认收款扣除已记录退款</small></div>
+        <div><span>本页应收</span><strong>{{ formatMoney(pageReceivableAmount) }}</strong><small>含待付款和待确认，不等于到账</small></div>
+        <div><span>本页待顾客付款</span><strong>{{ formatMoney(pagePendingPayAmount) }}</strong><small>待支付、支付失败不计入实收</small></div>
+      </div>
     </section>
 
     <section v-if="canWrite && orderNotice.visible" class="order-notice" :class="orderNotice.tone">
@@ -55,7 +50,7 @@
 
     <section class="cashier-handoff">
       <div class="handoff-main">
-        <span>CASHIER HANDOFF</span>
+        <span>收银交接</span>
         <strong>{{ cashierHandoff.title }}</strong>
         <p>{{ cashierHandoff.text }}</p>
       </div>
@@ -75,7 +70,7 @@
     <section v-if="canWrite && urgentQueue.length" class="queue-board">
       <div class="queue-head">
         <div>
-          <span>LIVE QUEUE</span>
+          <span>待办</span>
           <strong>营业待办队列</strong>
           <p>按确认收款、待处理、处理中、售后顺序排前 {{ urgentQueue.length }} 笔，适合营业高峰快速处理。</p>
         </div>
@@ -99,9 +94,9 @@
     </section>
 
     <DataPanel
-      eyebrow="ORDER WORKFLOW"
+      eyebrow="订单"
       title="订单列表"
-      description="支持按订单号、顾客手机号、商品、门店和状态快速筛选。列表区分应收、待确认和退款后净额，方便营业中快速核对。"
+      description="按状态、订单号、手机号、商品和门店筛选；金额区分应收、待确认与退款后净额。"
     >
       <div class="status-tabs">
         <button
@@ -220,7 +215,7 @@
           </el-empty>
         </template>
         <el-table-column v-if="canWrite" type="selection" width="42" fixed="left" />
-        <el-table-column label="订单 / 核对码" min-width="210">
+        <el-table-column label="订单 / 核对码" min-width="170">
           <template #default="{ row }">
             <div class="order-main">
               <el-link type="primary" @click="goDetail(row)">{{ row.order_no }}</el-link>
@@ -233,7 +228,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="门店 / 顾客" min-width="175">
+        <el-table-column label="门店 / 顾客" min-width="130">
           <template #default="{ row }">
             <div class="store-cell">
               <strong>{{ row.store?.name || '-' }}</strong>
@@ -246,7 +241,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="商品明细" min-width="225">
+        <el-table-column label="商品明细" min-width="170">
           <template #default="{ row }">
             <div class="items-preview">
               <strong class="items-count">共 {{ itemQuantity(row) }} 件</strong>
@@ -258,7 +253,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="备注" width="120">
+        <el-table-column label="备注" width="80">
           <template #default="{ row }">
             <div class="notes-cell">
               <el-button v-if="row.has_customer_note" size="small" text type="primary" @click="goDetail(row)">顾客备注</el-button>
@@ -267,7 +262,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="金额 / 收款" width="195">
+        <el-table-column label="金额 / 收款" width="165">
           <template #default="{ row }">
             <div class="money-cell">
               <span>应收 {{ formatMoney(receivableAmount(row)) }}</span>
@@ -279,11 +274,11 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="状态 / 售后" width="130">
+        <el-table-column label="状态 / 售后" width="110">
           <template #default="{ row }">
             <div class="status-cell">
-              <el-tag :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag>
-              <el-tag size="small" :type="refundType(row.refund_status)">
+              <el-tag :type="statusType(row.status)" effect="plain">{{ statusLabel(row.status) }}</el-tag>
+              <el-tag size="small" :type="refundType(row.refund_status)" effect="plain">
                 {{ refundLabel(row.refund_status) }}
               </el-tag>
               <small v-if="Number(row.refunded_amount || 0) > 0" class="risk-text">需核对退款</small>
@@ -330,7 +325,7 @@
       </div>
     </DataPanel>
 
-    <el-dialog v-model="noteDialogVisible" title="订单内部备注" width="520px">
+    <el-dialog v-model="noteDialogVisible" title="订单内部备注" width="min(520px, calc(100vw - 32px))">
       <el-input
         v-model="noteForm.merchant_note"
         type="textarea"
@@ -364,8 +359,7 @@ import {
   updateMerchantOrderNote
 } from '../../api/modules'
 import DataPanel from '../../components/design/DataPanel.vue'
-import MetricCard from '../../components/design/MetricCard.vue'
-import PageHero from '../../components/design/PageHero.vue'
+import PageHeader from '../../components/design/PageHeader.vue'
 import {
   mergeMerchantOrderRouteState,
   normalizeMerchantOrderRouteState,
@@ -1072,7 +1066,7 @@ onUnmounted(() => {
 }
 
 .orders-table-wrap :deep(.orders-table) {
-  min-width: 1280px;
+  min-width: 1040px;
 }
 
 .notes-cell {
@@ -1126,7 +1120,7 @@ onUnmounted(() => {
   padding: 16px;
   border: 1px solid #bfdbfe;
   border-radius: 8px;
-  background: linear-gradient(90deg, #eff6ff, #ffffff);
+  background: #ffffff;
 }
 
 .handoff-main,
@@ -1148,8 +1142,8 @@ onUnmounted(() => {
 .handoff-main span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.14em;
+  font-weight: 600;
+  letter-spacing: 0;
 }
 
 .handoff-main strong {
@@ -1222,44 +1216,46 @@ onUnmounted(() => {
 }
 
 .status-tabs {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
-  gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 14px;
 }
 
 .status-tabs button {
-  min-height: 70px;
-  padding: 12px;
-  text-align: left;
-  border: 1px solid #dbeafe;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: #f8fbff;
+  background: #ffffff;
   cursor: pointer;
-  transition: 0.2s ease;
+  transition: border-color 150ms ease, background 150ms ease;
 }
 
 .status-tabs button.active,
 .status-tabs button:hover {
-  border-color: #60a5fa;
+  border-color: #2563eb;
   background: #eff6ff;
-  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.1);
-}
-
-.status-tabs span,
-.status-tabs strong {
-  display: block;
+  box-shadow: none;
 }
 
 .status-tabs span {
-  color: #64748b;
-  font-size: 12px;
+  color: #475569;
+  font-size: 13px;
 }
 
 .status-tabs strong {
-  margin-top: 6px;
-  color: #0f2747;
-  font-size: 22px;
+  color: #0f172a;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-tabs button.active span,
+.status-tabs button.active strong {
+  color: #1d4ed8;
 }
 
 .quick-workbench {
@@ -1278,7 +1274,7 @@ onUnmounted(() => {
 }
 
 .quick-card {
-  min-height: 88px;
+  min-height: 72px;
   padding: 12px;
   text-align: left;
   border: 1px solid #e2e8f0;
@@ -1313,8 +1309,8 @@ onUnmounted(() => {
 
 .quick-card:hover,
 .quick-card.active {
-  transform: translateY(-1px);
-  box-shadow: 0 12px 26px rgba(15, 23, 42, 0.08);
+  transform: none;
+  box-shadow: none;
 }
 
 .quick-card.primary.active {
@@ -1383,8 +1379,8 @@ onUnmounted(() => {
 .refresh-strip span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0;
 }
 
 .refresh-strip strong {
@@ -1411,9 +1407,7 @@ onUnmounted(() => {
   padding: 16px;
   border: 1px solid #bfdbfe;
   border-radius: 8px;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(37, 99, 235, 0.1), transparent 34%),
-    #ffffff;
+  background: #ffffff;
 }
 
 .queue-head {
@@ -1435,8 +1429,8 @@ onUnmounted(() => {
 .queue-head span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0;
 }
 
 .queue-head strong {
@@ -1492,7 +1486,7 @@ onUnmounted(() => {
 .queue-main span {
   color: #64748b;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 600;
 }
 
 .queue-main strong {
@@ -1522,24 +1516,18 @@ onUnmounted(() => {
   padding: 16px 18px;
   border: 1px solid #fed7aa;
   border-radius: 8px;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(249, 115, 22, 0.13), transparent 34%),
-    linear-gradient(135deg, #fff7ed, #ffffff);
-  box-shadow: 0 14px 32px rgba(146, 64, 14, 0.08);
+  background: #ffffff;
+  box-shadow: none;
 }
 
 .order-notice.primary {
   border-color: #bfdbfe;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(37, 99, 235, 0.12), transparent 34%),
-    linear-gradient(135deg, #eff6ff, #ffffff);
+  background: #ffffff;
 }
 
 .order-notice.pay {
   border-color: #fde68a;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(245, 158, 11, 0.14), transparent 34%),
-    linear-gradient(135deg, #fffbeb, #ffffff);
+  background: #ffffff;
 }
 
 .order-notice span,
@@ -1551,8 +1539,8 @@ onUnmounted(() => {
 .order-notice span {
   color: #f97316;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0;
 }
 
 .order-notice.primary span {
@@ -1579,8 +1567,8 @@ onUnmounted(() => {
   margin-bottom: 14px;
   padding: 14px 16px;
   border: 1px solid #bfdbfe;
-  border-radius: 18px;
-  background: linear-gradient(135deg, #eff6ff, #ffffff);
+  border-radius: 12px;
+  background: #ffffff;
 }
 
 .handoff-strip span,
@@ -1592,8 +1580,8 @@ onUnmounted(() => {
 .handoff-strip span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0;
 }
 
 .handoff-strip strong {
@@ -1896,5 +1884,33 @@ onUnmounted(() => {
   .filter-item {
     width: 100%;
   }
+}
+
+/* UI V1：与经营总览样板同一汇总带语言 */
+.orders-page { min-width: 0; font-variant-numeric: tabular-nums; }
+.orders-page > * { min-width: 0; }
+.orders-strip { display: grid; grid-template-columns: minmax(200px, .75fr) 2.6fr; background: #fff; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.strip-main { padding: 18px 22px; border-right: 1px solid var(--border); }
+.strip-main span, .strip-metrics span { display: block; color: var(--muted); font-size: 13px; }
+.strip-main strong { display: block; margin: 7px 0 5px; font-size: 30px; line-height: 1.1; color: #0f172a; }
+.strip-main small, .strip-metrics small { display: block; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.strip-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.strip-metrics > div { padding: 18px 20px; }
+.strip-metrics > div + div { border-left: 1px solid #eef2f7; }
+.strip-metrics strong { display: block; margin: 7px 0 5px; font-size: 20px; line-height: 1.15; color: #0f172a; white-space: nowrap; }
+.orders-table-wrap :deep(.el-table) { border-radius: 8px; }
+.orders-table-wrap :deep(.el-table__cell) { padding: 10px 0; }
+.orders-table-wrap :deep(.el-empty) { padding: 36px 0; }
+.action-row :deep(.el-button) { margin-left: 0; }
+@media (max-width: 1180px) {
+  .orders-strip { grid-template-columns: 1fr; }
+  .strip-main { border-right: 0; border-bottom: 1px solid var(--border); }
+  .strip-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .strip-metrics > div:nth-child(odd) { border-left: 0; }
+  .strip-metrics > div:nth-child(n+3) { border-top: 1px solid #eef2f7; }
+}
+@media (max-width: 640px) {
+  .strip-metrics { grid-template-columns: 1fr; }
+  .strip-metrics > div + div { border-left: 0; border-top: 1px solid #eef2f7; }
 }
 </style>

@@ -112,9 +112,9 @@
     <section class="receipt-grid">
       <DataPanel eyebrow="汇总" title="订单小票" description="用于商家核对顾客、门店、应收、收款状态、优惠和退款。">
         <div class="status-row">
-          <el-tag size="large" :type="statusType(order.status)">{{ statusLabel(order.status) }}</el-tag>
-          <el-tag size="large" :type="refundType(order.refund_status)">{{ refundLabel(order.refund_status) }}</el-tag>
-          <el-tag v-if="order.settlement_id" size="large" type="success">已进结算单</el-tag>
+          <el-tag size="large" :type="statusType(order.status)" effect="plain">{{ statusLabel(order.status) }}</el-tag>
+          <el-tag size="large" :type="refundType(order.refund_status)" effect="plain">{{ refundLabel(order.refund_status) }}</el-tag>
+          <el-tag v-if="order.settlement_id" size="large" type="success" effect="plain">已进结算单</el-tag>
         </div>
 
         <div class="kitchen-check">
@@ -368,7 +368,7 @@
       </el-empty>
     </el-drawer>
 
-    <el-dialog v-model="manualRefundDialogVisible" title="线下退款登记" width="560px">
+    <el-dialog v-model="manualRefundDialogVisible" title="线下退款登记" width="min(560px, calc(100vw - 32px))">
       <el-alert
         class="refund-alert"
         type="warning"
@@ -400,7 +400,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="noteDialogVisible" title="订单内部备注" width="520px">
+    <el-dialog v-model="noteDialogVisible" title="订单内部备注" width="min(520px, calc(100vw - 32px))">
       <el-input
         v-model="noteForm.merchant_note"
         type="textarea"
@@ -415,7 +415,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="refundDialogVisible" title="售后退款记录" width="560px">
+    <el-dialog v-model="refundDialogVisible" title="售后退款记录" width="min(560px, calc(100vw - 32px))">
       <el-alert
         class="refund-alert"
         type="warning"
@@ -1063,7 +1063,7 @@ onMounted(load)
   align-items: stretch;
   padding: 20px;
   border: 1px solid #dbeafe;
-  border-radius: 16px;
+  border-radius: 12px;
   background: #fff;
 }
 
@@ -1159,7 +1159,7 @@ onMounted(load)
   min-height: 118px;
   padding: 16px;
   border: 1px solid #dbeafe;
-  border-radius: 16px;
+  border-radius: 12px;
   background: #ffffff;
 }
 
@@ -1234,7 +1234,7 @@ onMounted(load)
   align-items: stretch;
   padding: 20px;
   border: 1px solid #fbbf24;
-  border-radius: 16px;
+  border-radius: 12px;
   background: #fffbeb;
 }
 
@@ -1541,7 +1541,7 @@ onMounted(load)
   gap: 12px;
   padding: 16px 20px;
   border: 1px solid #bfdbfe;
-  border-radius: 16px;
+  border-radius: 12px;
   background: #fff;
 }
 
@@ -1646,7 +1646,7 @@ onMounted(load)
 .product-cell img {
   width: 54px;
   height: 54px;
-  border-radius: 14px;
+  border-radius: 8px;
   object-fit: cover;
   background: #eef4fb;
 }
@@ -1905,5 +1905,21 @@ onMounted(load)
   .content-grid {
     display: block;
   }
+}
+
+/* UI V1：退款抽屉汇总改为一条带，不堆卡片 */
+.order-detail-page { min-width: 0; font-variant-numeric: tabular-nums; }
+.order-detail-page > * { min-width: 0; }
+.refund-dashboard { gap: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: #fff; }
+.refund-status-card, .refund-metric { min-height: 0; border: 0; border-radius: 0; background: #fff; }
+.refund-dashboard > div + div { border-left: 1px solid #eef2f7; }
+.refund-status-card.partial, .refund-status-card.full, .refund-metric.highlight { background: #fff; }
+.refund-advice, .manual-refund-record, .refund-records { background: #fff; }
+@media (max-width: 1180px) {
+  .refund-dashboard > div:nth-child(odd) { border-left: 0; }
+  .refund-dashboard > div:nth-child(n+3) { border-top: 1px solid #eef2f7; }
+}
+@media (max-width: 720px) {
+  .refund-dashboard > div + div { border-left: 0; border-top: 1px solid #eef2f7; }
 }
 </style>

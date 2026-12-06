@@ -1,25 +1,25 @@
 <template>
   <div class="products-page">
-    <PageHero
-      eyebrow="PRODUCT CENTER"
-      title="商品管理"
-      :description="canWrite ? '维护当前门店的商品、分类、图片、价格、上下架和排序。顾客扫码点单页会实时同步展示。' : '订阅到期后仅可查看当前门店已有商品，新增、编辑、上下架和排序需续费后恢复。'"
-      compact
-    >
+    <PageHeader :description="canWrite ? '当前门店商品 · 分类、图片、价格、上下架与排序同步顾客扫码页' : '订阅到期，仅查看当前门店已有商品'">
       <template #actions>
-        <el-button plain @click="router.push('/merchant/stores')">返回门店管理</el-button>
+        <el-button plain @click="router.push('/merchant/stores')">返回门店</el-button>
         <el-button plain @click="openCustomerPreview">预览顾客端</el-button>
         <el-button v-if="canWrite" plain @click="openProductAI">{{ isBasicFree ? '商品体检 · 增长版' : '商品体检' }}</el-button>
         <el-button v-if="canWrite" type="primary" @click="openCreate">新增商品</el-button>
       </template>
-    </PageHero>
+    </PageHeader>
 
-    <section class="metric-grid">
-      <MetricCard label="商品总数" :value="products.length" hint="当前门店已维护商品数量。" tone="primary" />
-      <MetricCard label="上架商品" :value="activeCount" hint="顾客扫码页可见的商品。" tone="success" />
-      <MetricCard label="商品分类" :value="categoryOptions.length" hint="用于顾客按分类点单。" tone="cyan" />
-      <MetricCard label="平均价格" :value="formatMoney(avgPrice)" hint="当前商品平均售价。" tone="warning" />
-      <MetricCard label="开卖完成度" :value="`${launchScore}%`" hint="图片、描述、分类、上架、排序综合评分。" />
+    <section class="products-strip" aria-label="商品汇总">
+      <div class="strip-main">
+        <span>上架商品</span>
+        <strong>{{ activeCount }}<small> / {{ products.length }}</small></strong>
+        <small>顾客扫码页可见 / 当前门店商品总数</small>
+      </div>
+      <div class="strip-metrics">
+        <div><span>商品分类</span><strong>{{ categoryOptions.length }}</strong><small>顾客按分类点单</small></div>
+        <div><span>平均价格</span><strong>{{ formatMoney(avgPrice) }}</strong><small>当前商品平均售价</small></div>
+        <div><span>开卖完成度</span><strong>{{ launchScore }}%</strong><small>图片、描述、分类、上架与排序</small></div>
+      </div>
     </section>
 
     <section class="ops-focus">
@@ -55,7 +55,7 @@
 
     <section class="launch-board" :class="launchTone">
       <div class="launch-summary">
-        <span>MENU LAUNCH CHECK</span>
+        <span>开卖检查</span>
         <strong>{{ launchBrief.title }}</strong>
         <p>{{ launchBrief.text }}</p>
       </div>
@@ -91,9 +91,9 @@
     </section>
 
     <DataPanel
-      eyebrow="FILTER"
+      eyebrow="商品"
       title="商品列表"
-      description="支持按名称、描述、分类、状态和排序方式筛选。排序值越小，顾客端展示越靠前。"
+      description="按名称、描述、分类、状态和排序筛选；排序值越小，顾客端越靠前。"
     >
       <template #actions>
         <el-button v-if="canWrite" text type="primary" :disabled="!selectedProducts.length" @click="batchEnable">批量上架</el-button>
@@ -139,6 +139,7 @@
         <el-button plain @click="resetQualityFilter">清空筛选</el-button>
       </div>
 
+      <div class="products-table-wrap">
       <el-table
         v-loading="loading"
         :data="visibleProducts"
@@ -151,7 +152,7 @@
           </el-empty>
         </template>
         <el-table-column v-if="canWrite" type="selection" width="44" />
-        <el-table-column label="商品" min-width="280">
+        <el-table-column label="商品" min-width="230">
           <template #default="{ row }">
             <div class="product-cell">
               <div class="thumb">
@@ -176,20 +177,20 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="category" label="分类" width="140">
+        <el-table-column prop="category" label="分类" width="105">
           <template #default="{ row }">
-            <el-tag effect="plain">{{ row.category || defaultCategory }}</el-tag>
+            <el-tag effect="plain" type="info">{{ row.category || defaultCategory }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="价格 / 批量档位" min-width="190" sortable>
+        <el-table-column label="价格 / 批量档位" min-width="155" sortable>
           <template #default="{ row }">
             <strong>{{ formatMoney(row.price) }}<span v-if="row.sales_unit"> / {{ row.sales_unit }}</span></strong>
             <small v-if="row.minimum_order_quantity > 1" class="tier-summary">最低 {{ row.minimum_order_quantity }} 起订</small>
             <small v-if="row.price_tiers?.length" class="tier-summary">{{ displayTierSummary(row.price_tiers, row.sales_unit) }}</small>
           </template>
         </el-table-column>
-        <el-table-column prop="sort" label="排序" width="90" sortable />
-        <el-table-column label="顾客端展示" min-width="150">
+        <el-table-column prop="sort" label="排序" width="65" sortable />
+        <el-table-column label="顾客端展示" min-width="120">
           <template #default="{ row }">
             <div class="display-cell">
               <strong>{{ displayRank(row) }}</strong>
@@ -197,9 +198,9 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="110">
+        <el-table-column label="状态" width="90">
           <template #default="{ row }">
-            <el-tag :type="row.status === 'active' ? 'success' : 'info'">
+            <el-tag :type="row.status === 'active' ? 'success' : 'info'" effect="plain">
               {{ row.status === 'active' ? '已上架' : '已下架' }}
             </el-tag>
           </template>
@@ -226,6 +227,7 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
 
       <div class="products-pagination">
         <el-pagination
@@ -239,7 +241,7 @@
       </div>
     </DataPanel>
 
-    <el-dialog v-model="dialogVisible" :title="dialogMode === 'create' ? '新增商品' : '编辑商品'" width="720px">
+    <el-dialog v-model="dialogVisible" :title="dialogMode === 'create' ? '新增商品' : '编辑商品'" width="min(720px, calc(100vw - 32px))">
       <el-form :model="form" label-position="top">
         <div class="form-grid">
           <el-form-item label="商品名称">
@@ -369,7 +371,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="batchCategoryVisible" title="批量修改商品分类" width="520px">
+    <el-dialog v-model="batchCategoryVisible" title="批量修改商品分类" width="min(520px, calc(100vw - 32px))">
       <div class="batch-category-dialog">
         <p>已选择 {{ selectedProducts.length }} 个商品，修改后会同步影响顾客扫码页的分类展示。</p>
         <el-form label-position="top">
@@ -412,8 +414,7 @@ import {
   uploadMerchantProductImage
 } from '../../api/modules'
 import DataPanel from '../../components/design/DataPanel.vue'
-import MetricCard from '../../components/design/MetricCard.vue'
-import PageHero from '../../components/design/PageHero.vue'
+import PageHeader from '../../components/design/PageHeader.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -1028,7 +1029,7 @@ onMounted(load)
 .ops-more {
   grid-column: 1 / -1;
   border: 1px solid #dbeafe;
-  border-radius: 16px;
+  border-radius: 12px;
   overflow: hidden;
   background: #ffffff;
 }
@@ -1038,40 +1039,40 @@ onMounted(load)
 }
 
 .ops-card {
-  min-height: 110px;
+  min-height: 84px;
   padding: 15px;
   text-align: left;
   border: 1px solid #dbeafe;
-  border-radius: 20px;
-  background: linear-gradient(135deg, #f8fbff, #ffffff);
-  box-shadow: 0 12px 30px rgba(15, 39, 71, 0.06);
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: none;
   cursor: pointer;
   transition: 0.2s ease;
 }
 
 .ops-card:hover {
-  transform: translateY(-2px);
+  transform: none;
   border-color: #93c5fd;
-  box-shadow: 0 18px 38px rgba(15, 39, 71, 0.1);
+  box-shadow: none;
 }
 
 .ops-card.warning {
   border-color: #fed7aa;
-  background: linear-gradient(135deg, #fff7ed, #ffffff);
+  background: #ffffff;
 }
 
 .ops-card.danger {
   border-color: #fecaca;
-  background: linear-gradient(135deg, #fef2f2, #ffffff);
+  background: #ffffff;
 }
 
 .ops-card.muted {
-  background: linear-gradient(135deg, #f8fafc, #ffffff);
+  background: #ffffff;
 }
 
 .ops-card.good {
   border-color: #bbf7d0;
-  background: linear-gradient(135deg, #ecfdf5, #ffffff);
+  background: #ffffff;
 }
 
 .ops-card span,
@@ -1088,7 +1089,7 @@ onMounted(load)
 .ops-card strong {
   margin: 7px 0 5px;
   color: #0f2747;
-  font-size: 25px;
+  font-size: 21px;
 }
 
 .ops-card small {
@@ -1102,31 +1103,31 @@ onMounted(load)
   gap: 14px;
   padding: 18px 20px;
   border: 1px solid #dbeafe;
-  border-radius: 22px;
+  border-radius: 12px;
   background: #ffffff;
-  box-shadow: 0 14px 36px rgba(15, 39, 71, 0.07);
+  box-shadow: none;
 }
 
 .launch-board.good {
   border-color: #bbf7d0;
-  background: linear-gradient(135deg, #ecfdf5, #ffffff);
+  background: #ffffff;
 }
 
 .launch-board.warning {
   border-color: #fed7aa;
-  background: linear-gradient(135deg, #fff7ed, #ffffff);
+  background: #ffffff;
 }
 
 .launch-board.danger {
   border-color: #fecaca;
-  background: linear-gradient(135deg, #fef2f2, #ffffff);
+  background: #ffffff;
 }
 
 .launch-summary,
 .launch-checks div {
   padding: 14px;
   border: 1px solid rgba(203, 213, 225, 0.82);
-  border-radius: 16px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.78);
 }
 
@@ -1143,8 +1144,8 @@ onMounted(load)
 .launch-checks span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0;
 }
 
 .launch-summary strong {
@@ -1162,7 +1163,7 @@ onMounted(load)
 
 .launch-checks {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 10px;
 }
 
@@ -1192,8 +1193,13 @@ onMounted(load)
 }
 
 .category-strip button {
-  min-width: 128px;
-  padding: 10px 12px;
+  flex: none;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 12px;
   text-align: left;
   border: 1px solid #e2e8f0;
   border-radius: 8px;
@@ -1206,13 +1212,13 @@ onMounted(load)
 .category-strip button.active {
   border-color: #2563eb;
   background: #eff6ff;
-  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.08);
+  box-shadow: none;
 }
 
 .category-strip span,
 .category-strip strong,
 .category-strip small {
-  display: block;
+  display: inline;
 }
 
 .category-strip span {
@@ -1221,13 +1227,17 @@ onMounted(load)
 }
 
 .category-strip strong {
-  margin-top: 4px;
-  color: #0f2747;
-  font-size: 20px;
+  color: #0f172a;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.category-strip button.active span,
+.category-strip button.active strong {
+  color: #1d4ed8;
 }
 
 .category-strip small {
-  margin-top: 2px;
   color: #64748b;
   font-size: 12px;
 }
@@ -1260,7 +1270,7 @@ onMounted(load)
   margin-bottom: 14px;
   padding: 12px 14px;
   border: 1px solid #dbeafe;
-  border-radius: 16px;
+  border-radius: 12px;
   background: #f8fbff;
 }
 
@@ -1320,7 +1330,7 @@ onMounted(load)
   display: grid;
   place-items: center;
   overflow: hidden;
-  background: linear-gradient(135deg, #eff6ff, #f8fafc);
+  background: #ffffff;
   color: #2563eb;
   font-weight: 800;
   border: 1px solid #dbeafe;
@@ -1329,7 +1339,7 @@ onMounted(load)
 .thumb {
   width: 56px;
   height: 56px;
-  border-radius: 16px;
+  border-radius: 12px;
   flex: 0 0 auto;
 }
 
@@ -1430,7 +1440,7 @@ onMounted(load)
   margin: 12px 0;
   padding: 12px 14px;
   border: 1px solid #bfdbfe;
-  border-radius: 14px;
+  border-radius: 12px;
   background: #eff6ff;
   color: #475569;
   white-space: pre-line;
@@ -1451,7 +1461,7 @@ onMounted(load)
   margin-top: 14px;
   padding: 14px;
   border: 1px solid rgba(148, 163, 184, 0.2);
-  border-radius: 16px;
+  border-radius: 12px;
   background: #f8fbff;
 }
 
@@ -1516,7 +1526,7 @@ onMounted(load)
 .preview {
   width: 150px;
   height: 120px;
-  border-radius: 18px;
+  border-radius: 12px;
 }
 
 .image-tools {
@@ -1595,5 +1605,31 @@ onMounted(load)
   .preview {
     width: 100%;
   }
+}
+
+/* UI V1：与经营总览样板同一汇总带语言 */
+.products-page { min-width: 0; font-variant-numeric: tabular-nums; }
+.products-page > * { min-width: 0; }
+.products-strip { display: grid; grid-template-columns: minmax(220px, .85fr) 2fr; background: #fff; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.strip-main { padding: 18px 22px; border-right: 1px solid var(--border); }
+.strip-main span, .strip-metrics span { display: block; color: var(--muted); font-size: 13px; }
+.strip-main strong { display: block; margin: 7px 0 5px; font-size: 30px; line-height: 1.1; color: #0f172a; }
+.strip-main strong small { display: inline; font-size: 16px; color: var(--muted); }
+.strip-main small, .strip-metrics small { display: block; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.strip-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.strip-metrics > div { padding: 18px 20px; }
+.strip-metrics > div + div { border-left: 1px solid #eef2f7; }
+.strip-metrics strong { display: block; margin: 7px 0 5px; font-size: 20px; line-height: 1.15; color: #0f172a; white-space: nowrap; }
+.products-table-wrap { max-width: 100%; overflow-x: auto; }
+.products-table-wrap :deep(.el-table) { min-width: 1000px; border-radius: 8px; }
+.products-table-wrap :deep(.el-table__cell) { padding: 10px 0; }
+.products-table-wrap :deep(.el-empty) { padding: 36px 0; }
+.product-cell p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.action-row :deep(.el-button) { margin-left: 0; }
+@media (max-width: 900px) {
+  .products-strip { grid-template-columns: 1fr; }
+  .strip-main { border-right: 0; border-bottom: 1px solid var(--border); }
+  .strip-metrics { grid-template-columns: 1fr; }
+  .strip-metrics > div + div { border-left: 0; border-top: 1px solid #eef2f7; }
 }
 </style>
