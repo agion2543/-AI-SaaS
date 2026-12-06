@@ -316,7 +316,29 @@ func schemaFingerprintFiltered(ctx context.Context, conn *sql.Conn, excludedTabl
 	return schemaFingerprintFilteredColumns(ctx, conn, excludedTables, excludedTriggers, excludedColumns)
 }
 
+type schemaIndex struct {
+	table string
+	name  string
+}
+
+// schemaFingerprintExcludingIndexes recomputes a prior version's
+// fingerprint on a schema where a later migration only added indexes to
+// existing tables (v24): the named indexes are left out of the indexes
+// section, everything else hashes exactly as before.
+func schemaFingerprintExcludingIndexes(ctx context.Context, conn *sql.Conn, excludedIndexes []schemaIndex) (string, error) {
+	for _, excluded := range excludedIndexes {
+		if excluded.table == "" || excluded.name == "" {
+			return "", fmt.Errorf("both table and index name are required for schema fingerprint exclusion")
+		}
+	}
+	return schemaFingerprintFilteredIndexes(ctx, conn, nil, nil, nil, excludedIndexes)
+}
+
 func schemaFingerprintFilteredColumns(ctx context.Context, conn *sql.Conn, excludedTables, excludedTriggers []string, excludedColumns []schemaColumn) (string, error) {
+	return schemaFingerprintFilteredIndexes(ctx, conn, excludedTables, excludedTriggers, excludedColumns, nil)
+}
+
+func schemaFingerprintFilteredIndexes(ctx context.Context, conn *sql.Conn, excludedTables, excludedTriggers []string, excludedColumns []schemaColumn, excludedIndexes []schemaIndex) (string, error) {
 	h := sha256.New()
 	tableFilter := " AND TABLE_NAME<>?"
 	tableArgs := []any{ledgerTable}
@@ -336,6 +358,12 @@ func schemaFingerprintFilteredColumns(ctx context.Context, conn *sql.Conn, exclu
 		columnFilter += " AND NOT (TABLE_NAME=? AND COLUMN_NAME=?)"
 		columnArgs = append(columnArgs, excluded.table, excluded.column)
 	}
+	indexFilter := tableFilter
+	indexArgs := append([]any(nil), tableArgs...)
+	for _, excluded := range excludedIndexes {
+		indexFilter += " AND NOT (TABLE_NAME=? AND INDEX_NAME=?)"
+		indexArgs = append(indexArgs, excluded.table, excluded.name)
+	}
 	triggerFilter := ""
 	triggerArgs := make([]any, 0, len(excludedTriggers))
 	for _, trigger := range excludedTriggers {
@@ -349,7 +377,7 @@ func schemaFingerprintFilteredColumns(ctx context.Context, conn *sql.Conn, exclu
 	}{
 		{"tables", fmt.Sprintf(`SELECT TABLE_NAME, COALESCE(ENGINE, '<NULL>'), COALESCE(TABLE_COLLATION, '<NULL>') FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'%s ORDER BY TABLE_NAME`, tableFilter), tableArgs},
 		{"columns", fmt.Sprintf(`SELECT TABLE_NAME, COLUMN_NAME, CAST(ORDINAL_POSITION AS CHAR), COLUMN_TYPE, IS_NULLABLE, COALESCE(CAST(COLUMN_DEFAULT AS CHAR), '<NULL>'), EXTRA, COALESCE(COLLATION_NAME, '<NULL>') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()%s ORDER BY TABLE_NAME, ORDINAL_POSITION`, columnFilter), columnArgs},
-		{"indexes", fmt.Sprintf(`SELECT TABLE_NAME, INDEX_NAME, CAST(NON_UNIQUE AS CHAR), CAST(SEQ_IN_INDEX AS CHAR), COALESCE(COLUMN_NAME, '<NULL>'), COALESCE(CAST(SUB_PART AS CHAR), '<NULL>'), COALESCE(COLLATION, '<NULL>'), INDEX_TYPE, COALESCE(NULLABLE, '<NULL>'), IS_VISIBLE FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE()%s ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX`, tableFilter), tableArgs},
+		{"indexes", fmt.Sprintf(`SELECT TABLE_NAME, INDEX_NAME, CAST(NON_UNIQUE AS CHAR), CAST(SEQ_IN_INDEX AS CHAR), COALESCE(COLUMN_NAME, '<NULL>'), COALESCE(CAST(SUB_PART AS CHAR), '<NULL>'), COALESCE(COLLATION, '<NULL>'), INDEX_TYPE, COALESCE(NULLABLE, '<NULL>'), IS_VISIBLE FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE()%s ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX`, indexFilter), indexArgs},
 		{"constraints", fmt.Sprintf(`SELECT tc.TABLE_NAME, tc.CONSTRAINT_NAME, tc.CONSTRAINT_TYPE, COALESCE(kcu.COLUMN_NAME, '<NULL>'), COALESCE(CAST(kcu.ORDINAL_POSITION AS CHAR), '<NULL>'), COALESCE(kcu.REFERENCED_TABLE_NAME, '<NULL>'), COALESCE(kcu.REFERENCED_COLUMN_NAME, '<NULL>'), COALESCE(rc.MATCH_OPTION, '<NULL>'), COALESCE(rc.UPDATE_RULE, '<NULL>'), COALESCE(rc.DELETE_RULE, '<NULL>') FROM information_schema.TABLE_CONSTRAINTS tc LEFT JOIN information_schema.KEY_COLUMN_USAGE kcu ON kcu.CONSTRAINT_SCHEMA=tc.CONSTRAINT_SCHEMA AND kcu.TABLE_NAME=tc.TABLE_NAME AND kcu.CONSTRAINT_NAME=tc.CONSTRAINT_NAME LEFT JOIN information_schema.REFERENTIAL_CONSTRAINTS rc ON rc.CONSTRAINT_SCHEMA=tc.CONSTRAINT_SCHEMA AND rc.TABLE_NAME=tc.TABLE_NAME AND rc.CONSTRAINT_NAME=tc.CONSTRAINT_NAME WHERE tc.CONSTRAINT_SCHEMA=DATABASE()%s ORDER BY tc.TABLE_NAME, tc.CONSTRAINT_NAME, kcu.ORDINAL_POSITION`, constraintFilter), constraintArgs},
 		{"triggers", fmt.Sprintf(`SELECT TRIGGER_NAME, EVENT_MANIPULATION, EVENT_OBJECT_TABLE, ACTION_TIMING, ACTION_STATEMENT FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()%s ORDER BY TRIGGER_NAME`, triggerFilter), triggerArgs},
 	}

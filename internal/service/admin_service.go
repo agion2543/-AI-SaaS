@@ -240,24 +240,28 @@ func (s *AdminService) ListCustomerProfiles(page, pageSize int, filter CustomerP
 	aiTag := strings.TrimSpace(filter.AITag)
 	status := strings.TrimSpace(filter.Status)
 
-	// AITag / Status are derived at read time (buildCustomerInsight), so
-	// they cannot be pushed into SQL: when either filter is set, fetch the
-	// keyword-filtered, SQL-sorted rows and filter + paginate in Go, exactly
-	// as the old live-aggregation version did. Without those filters the
-	// count and the page both come from SQL.
-	if aiTag != "" || status != "" {
+	// Status is the materialized last_status column, so it filters in
+	// SQL. AITag is derived at read time (buildCustomerInsight) and
+	// cannot be pushed down: only when it is set do we fetch the
+	// keyword/status-filtered, SQL-sorted rows and filter + paginate
+	// in Go. Otherwise count and page both come from SQL.
+	baseQuery := func() *gorm.DB {
+		query := customerProfileBaseQuery(s.db, filter.Keyword, filter.IncludeContact)
+		if status != "" {
+			query = query.Where("customer_profiles.last_status = ?", status)
+		}
+		return query
+	}
+	if aiTag != "" {
 		var scanned []customerProfileListRow
-		if err := customerProfileListSelect(customerProfileBaseQuery(s.db, filter.Keyword, filter.IncludeContact)).
+		if err := customerProfileListSelect(baseQuery()).
 			Order(sortClause).Scan(&scanned).Error; err != nil {
 			return nil, 0, err
 		}
 		rows := customerProfileRowsFromListRows(scanned)
 		filtered := rows[:0]
 		for _, row := range rows {
-			if aiTag != "" && row.AITag != aiTag {
-				continue
-			}
-			if status != "" && row.LastStatus != status {
+			if row.AITag != aiTag {
 				continue
 			}
 			filtered = append(filtered, row)
@@ -276,11 +280,11 @@ func (s *AdminService) ListCustomerProfiles(page, pageSize int, filter CustomerP
 	}
 
 	var total int64
-	if err := customerProfileBaseQuery(s.db, filter.Keyword, filter.IncludeContact).Model(&model.CustomerProfile{}).Count(&total).Error; err != nil {
+	if err := baseQuery().Model(&model.CustomerProfile{}).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 	var scanned []customerProfileListRow
-	if err := customerProfileListSelect(customerProfileBaseQuery(s.db, filter.Keyword, filter.IncludeContact)).
+	if err := customerProfileListSelect(baseQuery()).
 		Order(sortClause).Offset((page - 1) * pageSize).Limit(pageSize).Scan(&scanned).Error; err != nil {
 		return nil, 0, err
 	}

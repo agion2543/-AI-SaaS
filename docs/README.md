@@ -42,6 +42,7 @@
 - [商擎桌台试点验收一页纸（2026-12-03）](acceptance/table-pilot-acceptance-2026-12-03.md)
 - [腾讯云 0 元试用：领取前核对与部署预检（2026-12-03）](acceptance/tencent-trial-checklist-2026-12-03.md)
 - [两台手机扫码验收清单（真实验收记录用）](acceptance/two-phone-acceptance-checklist.md)
+- [审计与高频查询性能复核验收（2026-12-06）](acceptance/audit-query-performance-2026-12-06.md)
 
 ## 功能迭代记录
 

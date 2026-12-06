@@ -58,3 +58,41 @@ func TestAuditServiceListUsesIDAsStableTieBreakerAcrossPages(t *testing.T) {
 		}
 	}
 }
+
+func TestAuditServiceListTimeRangeFilter(t *testing.T) {
+	db := newOrderBoundaryTestDB(t)
+	if err := db.AutoMigrate(&model.AuditLog{}); err != nil {
+		t.Fatalf("migrate synthetic audit table: %v", err)
+	}
+	base := time.Date(2026, time.December, 1, 12, 0, 0, 0, time.UTC)
+	for i := 0; i < 5; i++ {
+		at := base.AddDate(0, 0, i)
+		log := model.AuditLog{
+			BaseModel: model.BaseModel{CreatedAt: at, UpdatedAt: at},
+			Action:    "synthetic_audit_range_test",
+		}
+		if err := db.Create(&log).Error; err != nil {
+			t.Fatalf("create synthetic audit event %d: %v", i+1, err)
+		}
+	}
+	service := NewAuditService(db)
+	start := base.AddDate(0, 0, 1)
+	endBefore := base.AddDate(0, 0, 4)
+	logs, total, err := service.List(AuditListFilter{StartAt: &start, EndBefore: &endBefore}, 1, 100)
+	if err != nil {
+		t.Fatalf("list audit range: %v", err)
+	}
+	if total != 3 || len(logs) != 3 {
+		t.Fatalf("range total=%d len=%d, want 3/3 ([start, end) inclusive-exclusive)", total, len(logs))
+	}
+	if !logs[0].CreatedAt.Equal(base.AddDate(0, 0, 3)) || !logs[2].CreatedAt.Equal(start) {
+		t.Fatalf("range order/bounds wrong: first=%v last=%v", logs[0].CreatedAt, logs[2].CreatedAt)
+	}
+	// Open-ended sides.
+	if _, total, err := service.List(AuditListFilter{StartAt: &endBefore}, 1, 100); err != nil || total != 1 {
+		t.Fatalf("start-only total=%d err=%v, want 1", total, err)
+	}
+	if _, total, err := service.List(AuditListFilter{EndBefore: &start}, 1, 100); err != nil || total != 1 {
+		t.Fatalf("end-only total=%d err=%v, want 1", total, err)
+	}
+}

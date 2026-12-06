@@ -27,6 +27,10 @@ type AuditListFilter struct {
 	ReviewStatus string
 	Keyword      string
 	MerchantID   uint
+	// StartAt/EndBefore bound created_at as [StartAt, EndBefore); either
+	// may be nil for an open-ended range.
+	StartAt   *time.Time
+	EndBefore *time.Time
 }
 
 type AuditRecordInput struct {
@@ -424,6 +428,12 @@ func (s *AuditService) List(filter AuditListFilter, page, pageSize int) ([]model
 	}
 	if filter.MerchantID > 0 {
 		query = query.Where("merchant_id = ?", filter.MerchantID)
+	}
+	if filter.StartAt != nil {
+		query = query.Where("created_at >= ?", *filter.StartAt)
+	}
+	if filter.EndBefore != nil {
+		query = query.Where("created_at < ?", *filter.EndBefore)
 	}
 	if keyword := strings.TrimSpace(filter.Keyword); keyword != "" {
 		like := "%" + keyword + "%"

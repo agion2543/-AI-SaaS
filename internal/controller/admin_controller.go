@@ -42,14 +42,36 @@ func (ctl *AdminController) Dashboard(c *gin.Context) {
 
 func (ctl *AdminController) AuditLogs(c *gin.Context) {
 	page, pageSize := utils.NormalizePage(atoi(c.Query("page")), atoi(c.Query("page_size")))
-	logs, total, err := ctl.audit.List(service.AuditListFilter{
+	filter := service.AuditListFilter{
 		Action:       c.Query("action"),
 		ActorType:    c.Query("actor_type"),
 		TargetType:   c.Query("target_type"),
 		ReviewStatus: c.Query("review_status"),
 		Keyword:      c.Query("keyword"),
 		MerchantID:   uint(atoi(c.Query("merchant_id"))),
-	}, page, pageSize)
+	}
+	if raw := c.Query("start_date"); raw != "" {
+		parsed, err := time.ParseInLocation("2006-01-02", raw, time.Local)
+		if err != nil {
+			utils.Error(c, http.StatusBadRequest, "start_date 必须使用 YYYY-MM-DD 格式")
+			return
+		}
+		filter.StartAt = &parsed
+	}
+	if raw := c.Query("end_date"); raw != "" {
+		parsed, err := time.ParseInLocation("2006-01-02", raw, time.Local)
+		if err != nil {
+			utils.Error(c, http.StatusBadRequest, "end_date 必须使用 YYYY-MM-DD 格式")
+			return
+		}
+		endBefore := parsed.AddDate(0, 0, 1)
+		filter.EndBefore = &endBefore
+	}
+	if filter.StartAt != nil && filter.EndBefore != nil && !filter.EndBefore.After(*filter.StartAt) {
+		utils.Error(c, http.StatusBadRequest, "end_date 不能早于 start_date")
+		return
+	}
+	logs, total, err := ctl.audit.List(filter, page, pageSize)
 	if err != nil {
 		utils.Error(c, http.StatusInternalServerError, err.Error())
 		return

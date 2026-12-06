@@ -427,6 +427,35 @@ func (s *ShareService) FindByCode(code string) (*model.ShareCampaign, error) {
 	return &campaign, nil
 }
 
+// couponStatusCounts returns per-status coupon counts for one merchant
+// in a single GROUP BY query (previously one COUNT per status). The
+// optional created_at window matches StatsByMerchant semantics
+// (start inclusive, end inclusive).
+func (s *ShareService) couponStatusCounts(merchantID uint, startAt, endAt *time.Time) (map[string]int64, int64, error) {
+	query := s.db.Model(&model.ReferralCoupon{}).Where("merchant_id = ?", merchantID)
+	if startAt != nil {
+		query = query.Where("created_at >= ?", *startAt)
+	}
+	if endAt != nil {
+		query = query.Where("created_at <= ?", *endAt)
+	}
+	type statusCount struct {
+		Status string
+		Count  int64
+	}
+	var rows []statusCount
+	if err := query.Select("status, COUNT(*) AS count").Group("status").Scan(&rows).Error; err != nil {
+		return nil, 0, err
+	}
+	counts := make(map[string]int64, len(rows))
+	var total int64
+	for _, row := range rows {
+		counts[row.Status] = row.Count
+		total += row.Count
+	}
+	return counts, total, nil
+}
+
 func (s *ShareService) StatsByMerchant(merchantID uint, params ShareStatsParams) (*ShareStats, []model.ShareCampaign, []model.ReferralCoupon, error) {
 	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
 		return nil, nil, nil, err
@@ -447,29 +476,16 @@ func (s *ShareService) StatsByMerchant(merchantID uint, params ShareStatsParams)
 	query.Select("COALESCE(SUM(conversion_count),0)").Scan(&stats.ConversionCount)
 	query.Select("COALESCE(SUM(conversion_amount),0)").Scan(&stats.ConversionAmount)
 
-	couponQuery := s.db.Model(&model.ReferralCoupon{}).Where("merchant_id = ?", merchantID)
-	if params.StartAt != nil {
-		couponQuery = couponQuery.Where("created_at >= ?", *params.StartAt)
+	statusCounts, rewardTotal, err := s.couponStatusCounts(merchantID, params.StartAt, params.EndAt)
+	if err != nil {
+		return nil, nil, nil, err
 	}
-	if params.EndAt != nil {
-		couponQuery = couponQuery.Where("created_at <= ?", *params.EndAt)
-	}
-	couponQuery.Count(&stats.RewardCouponCount)
-	couponStatusQuery := func(status string) *gorm.DB {
-		q := s.db.Model(&model.ReferralCoupon{}).Where("merchant_id = ? AND status = ?", merchantID, status)
-		if params.StartAt != nil {
-			q = q.Where("created_at >= ?", *params.StartAt)
-		}
-		if params.EndAt != nil {
-			q = q.Where("created_at <= ?", *params.EndAt)
-		}
-		return q
-	}
-	couponStatusQuery("unused").Count(&stats.UnusedCouponCount)
-	couponStatusQuery("used").Count(&stats.UsedCouponCount)
-	couponStatusQuery("expired").Count(&stats.ExpiredCouponCount)
-	couponStatusQuery("voided").Count(&stats.VoidedCouponCount)
-	couponStatusQuery("locked").Count(&stats.LockedCouponCount)
+	stats.RewardCouponCount = rewardTotal
+	stats.UnusedCouponCount = statusCounts["unused"]
+	stats.UsedCouponCount = statusCounts["used"]
+	stats.ExpiredCouponCount = statusCounts["expired"]
+	stats.VoidedCouponCount = statusCounts["voided"]
+	stats.LockedCouponCount = statusCounts["locked"]
 	channels, err := s.couponChannelStats(merchantID, params.StartAt, params.EndAt)
 	if err != nil {
 		return nil, nil, nil, err
@@ -511,12 +527,16 @@ func (s *ShareService) ListMerchantCoupons(merchantID uint, params CouponListPar
 	}
 
 	stats := &CouponManageStats{}
-	s.db.Model(&model.ReferralCoupon{}).Where("merchant_id = ?", merchantID).Count(&stats.Total)
-	s.db.Model(&model.ReferralCoupon{}).Where("merchant_id = ? AND status = ?", merchantID, "unused").Count(&stats.Unused)
-	s.db.Model(&model.ReferralCoupon{}).Where("merchant_id = ? AND status = ?", merchantID, "used").Count(&stats.Used)
-	s.db.Model(&model.ReferralCoupon{}).Where("merchant_id = ? AND status = ?", merchantID, "expired").Count(&stats.Expired)
-	s.db.Model(&model.ReferralCoupon{}).Where("merchant_id = ? AND status = ?", merchantID, "voided").Count(&stats.Voided)
-	s.db.Model(&model.ReferralCoupon{}).Where("merchant_id = ? AND status = ?", merchantID, "locked").Count(&stats.Locked)
+	statusCounts, totalCoupons, err := s.couponStatusCounts(merchantID, nil, nil)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	stats.Total = totalCoupons
+	stats.Unused = statusCounts["unused"]
+	stats.Used = statusCounts["used"]
+	stats.Expired = statusCounts["expired"]
+	stats.Voided = statusCounts["voided"]
+	stats.Locked = statusCounts["locked"]
 	channels, err := s.couponChannelStats(merchantID, nil, nil)
 	if err != nil {
 		return nil, nil, 0, err

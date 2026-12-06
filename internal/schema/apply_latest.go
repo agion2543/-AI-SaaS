@@ -13,7 +13,7 @@ import (
 // LatestVersion is the newest managed schema version ApplyLatest can
 // install. Keep it in step with the last entry of the steps list in
 // ApplyLatest so operator output never prints a stale version.
-const LatestVersion = AnalyticsDedupeV23Version
+const LatestVersion = QueryIndexesV24Version
 
 // ApplyLatest installs v1 into a genuinely empty schema, then appends the
 // subscription manual-review v2, administrator auth-version v3, phone OTP
@@ -30,7 +30,9 @@ const LatestVersion = AnalyticsDedupeV23Version
 // add-dishes v20 (occupancy-cycle columns for multi-round dining) and login
 // lock v21 (persistent account-level password failure state) and coupon
 // lock/channel v22 (unpaid-order coupon lock + channel attribution) and
-// analytics dedupe v23 (atomic exposure-event dedupe table) migrations.
+// analytics dedupe v23 (atomic exposure-event dedupe table) and query
+// indexes v24 (composite indexes for audit/order/coupon/customer lists)
+// migrations.
 // Existing schemas are accepted only when they are exact
 // managed versions; legacy and unknown databases stay fail-closed.
 func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
@@ -61,6 +63,7 @@ func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
 		{LoginLockV21Version, ApplyLoginLockV21},
 		{CouponLockChannelV22Version, ApplyCouponLockChannelV22},
 		{AnalyticsDedupeV23Version, ApplyAnalyticsDedupeV23},
+		{QueryIndexesV24Version, ApplyQueryIndexesV24},
 	}
 	continueFrom := func(version string, prior Result) (Result, error) {
 		current := -1
@@ -100,6 +103,7 @@ func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
 	// source schema before it can write, so failed probes leave the database
 	// untouched; a successful probe is then advanced through every later step.
 	probes := []migrationStep{
+		{QueryIndexesV24Version, ApplyQueryIndexesV24},
 		{AnalyticsDedupeV23Version, ApplyAnalyticsDedupeV23},
 		{CouponLockChannelV22Version, ApplyCouponLockChannelV22},
 		{LoginLockV21Version, ApplyLoginLockV21},

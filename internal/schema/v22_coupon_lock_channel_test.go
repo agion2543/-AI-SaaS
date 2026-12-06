@@ -13,8 +13,8 @@ func TestCouponLockChannelV22DefinitionIsChecksumPinned(t *testing.T) {
 	if CouponLockChannelV22Version != "schema-v22-coupon-lock-channel-20261205" {
 		t.Fatalf("v22 version=%q", CouponLockChannelV22Version)
 	}
-	if LatestVersion != AnalyticsDedupeV23Version {
-		t.Fatalf("LatestVersion=%q, want %q", LatestVersion, AnalyticsDedupeV23Version)
+	if LatestVersion != QueryIndexesV24Version {
+		t.Fatalf("LatestVersion=%q, want %q", LatestVersion, QueryIndexesV24Version)
 	}
 	if len(couponLockChannelV22Statements) != 5 || !strings.Contains(couponLockChannelV22Statements[0], "channel_source") || !strings.Contains(couponLockChannelV22Statements[1], "locked_order_id") {
 		t.Fatalf("unexpected v22 statement inventory: %v", couponLockChannelV22Statements)

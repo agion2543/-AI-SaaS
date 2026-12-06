@@ -548,40 +548,12 @@ func (s *MerchantService) OpsDormantCustomers(merchantID uint) (*OpsDormantCusto
 	if merchantID == 0 {
 		return nil, errors.New("merchant id is required")
 	}
-	now := time.Now().In(beijingTimeZone)
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, beijingTimeZone)
+	now := time.Now()
+	today := time.Now().In(beijingTimeZone)
 	// Materialized profiles (v16) carry last_paid_at per (merchant, phone),
-	// so the tiers read one row per customer instead of every paid order.
-	// The population is identical to the old orders scan: only valid trades
-	// (paid_at set, total_amount > 0) ever create a profile row. Note the
-	// old code used MAX(paid_at) while the profile list used
-	// MAX(created_at); both facts are now stored side by side, and this
-	// function reads last_paid_at.
-	type tradeRow struct {
-		Phone  string    `gorm:"column:phone"`
-		PaidAt time.Time `gorm:"column:paid_at"`
-	}
-	var tradeRows []tradeRow
-	if err := s.db.Model(&model.CustomerProfile{}).
-		Select("customer_phone AS phone, last_paid_at AS paid_at").
-		Where("merchant_id = ? AND last_paid_at IS NOT NULL", merchantID).
-		Scan(&tradeRows).Error; err != nil {
-		return nil, err
-	}
-	lastByPhone := make(map[string]time.Time, len(tradeRows))
-	for _, row := range tradeRows {
-		if last, ok := lastByPhone[row.Phone]; !ok || row.PaidAt.After(last) {
-			lastByPhone[row.Phone] = row.PaidAt
-		}
-	}
-	type lastTrade struct {
-		Phone    string
-		LastPaid time.Time
-	}
-	trades := make([]lastTrade, 0, len(lastByPhone))
-	for phone, last := range lastByPhone {
-		trades = append(trades, lastTrade{Phone: phone, LastPaid: last})
-	}
+	// so tiers count in SQL over one row per customer instead of scanning
+	// every profile into Go. Tier windows are the shared Beijing-calendar
+	// ranges (applyDormantTierFilter in customer_profile.go).
 	tiers := []struct {
 		key, name string
 		min, max  int
@@ -600,20 +572,23 @@ func (s *MerchantService) OpsDormantCustomers(merchantID uint) (*OpsDormantCusto
 		Note:   "分层依据是顾客最后一次有效交易的距今天数；手机号仅展示打码抽样。唤醒草稿是模板文案、供商家自己发给顾客，内权益由商家填写，绝不承诺平台没有的优惠，也绝不写顾客评价。",
 	}
 	for _, tier := range tiers {
+		tierQuery := func() *gorm.DB {
+			return applyDormantTierFilter(
+				s.db.Model(&model.CustomerProfile{}).Where("merchant_id = ?", merchantID),
+				tier.key, now)
+		}
 		var count int64
-		phones := make([]string, 0, 10)
-		for _, tr := range trades {
-			// Thresholds and Beijing-calendar day count are shared with
-			// the merchant customer list (dormantTierForDays /
-			// dormantDaysSince in customer_profile.go); change one place
-			// and both stay in sync.
-			if dormantTierForDays(dormantDaysSince(tr.LastPaid, now)) != tier.key {
-				continue
-			}
-			count++
-			if len(phones) < 10 {
-				phones = append(phones, maskPhone(tr.Phone))
-			}
+		if err := tierQuery().Count(&count).Error; err != nil {
+			return nil, err
+		}
+		var samplePhones []string
+		if err := tierQuery().Order("last_paid_at DESC, id DESC").Limit(10).
+			Pluck("customer_phone", &samplePhones).Error; err != nil {
+			return nil, err
+		}
+		phones := make([]string, 0, len(samplePhones))
+		for _, phone := range samplePhones {
+			phones = append(phones, maskPhone(phone))
 		}
 		result.Tiers = append(result.Tiers, OpsDormantTier{
 			Tier: tier.key, TierName: tier.name, MinDays: tier.min, MaxDays: tier.max,

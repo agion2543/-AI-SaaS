@@ -328,6 +328,53 @@ func dormantTierForPaidAt(lastPaidAt *time.Time, now time.Time) string {
 	return dormantTierForDays(dormantDaysSince(*lastPaidAt, now))
 }
 
+// dormantTierPaidAtRange returns the [from, before) last_paid_at window
+// for a dormant tier, equivalent to dormantTierForDays(dormantDaysSince)
+// with Beijing calendar days: days>=31 means the Beijing paid date is at
+// most today-31, i.e. last_paid_at < today-30 (Beijing midnight). Either
+// bound may be nil for an open side. "active" is handled separately
+// because a nil last_paid_at also counts as active.
+func dormantTierPaidAtRange(tier string, now time.Time) (from, before *time.Time, ok bool) {
+	nowBeijing := now.In(beijingTimeZone)
+	today := time.Date(nowBeijing.Year(), nowBeijing.Month(), nowBeijing.Day(), 0, 0, 0, 0, beijingTimeZone)
+	at := func(daysAgo int) *time.Time {
+		t := today.AddDate(0, 0, -daysAgo)
+		return &t
+	}
+	switch tier {
+	case "light": // 31-60 days
+		return at(60), at(30), true
+	case "medium": // 61-90 days
+		return at(90), at(60), true
+	case "deep": // 91+ days
+		return nil, at(90), true
+	case "active": // <=30 days (nil last_paid_at handled by caller)
+		return at(30), nil, true
+	}
+	return nil, nil, false
+}
+
+// applyDormantTierFilter pushes a dormant-tier filter into SQL on
+// customer_profiles.last_paid_at so list queries paginate in the
+// database instead of fetching every profile row. Unknown tiers leave
+// the query unchanged.
+func applyDormantTierFilter(query *gorm.DB, tier string, now time.Time) *gorm.DB {
+	from, before, ok := dormantTierPaidAtRange(tier, now)
+	if !ok {
+		return query
+	}
+	if tier == "active" {
+		return query.Where("(customer_profiles.last_paid_at IS NULL OR customer_profiles.last_paid_at >= ?)", *from)
+	}
+	if from != nil {
+		query = query.Where("customer_profiles.last_paid_at >= ?", *from)
+	}
+	if before != nil {
+		query = query.Where("customer_profiles.last_paid_at < ?", *before)
+	}
+	return query
+}
+
 // MerchantCustomerProfileFilter is the merchant-side customer list filter.
 // DormantTier is "" (no filter) or light/medium/deep/active; any other
 // value is treated as no filter. "active" means not dormant: last_paid_at
@@ -369,18 +416,10 @@ func (s *MerchantService) ListMerchantCustomers(merchantID uint, page, pageSize 
 		pageSize = 10
 	}
 	dormantFilter := strings.TrimSpace(filter.DormantTier)
-	wantTier := ""
-	hasDormantFilter := false
-	switch dormantFilter {
-	case "light", "medium", "deep":
-		wantTier = dormantFilter
-		hasDormantFilter = true
-	case "active":
-		// 非沉睡：last_paid_at 在 30 天以内（含当天），即不属于任何
-		// 沉睡档（dormant_tier == ""）；nil last_paid_at 同样归入此处。
-		wantTier = ""
-		hasDormantFilter = true
-	}
+	// "active" means not dormant: last_paid_at within 30 days (today
+	// included) or nil, matching dormantTierForPaidAt.
+	hasDormantFilter := dormantFilter == "light" || dormantFilter == "medium" || dormantFilter == "deep" || dormantFilter == "active"
+	now := time.Now()
 	baseQuery := func() *gorm.DB {
 		// A merchant searching its own customers by phone fragment is the
 		// established product behaviour; the admin oracle restriction is
@@ -390,10 +429,12 @@ func (s *MerchantService) ListMerchantCustomers(merchantID uint, page, pageSize 
 		if filter.StoreID > 0 {
 			query = query.Where("customer_profiles.last_store_id = ?", filter.StoreID)
 		}
+		if hasDormantFilter {
+			query = applyDormantTierFilter(query, dormantFilter, now)
+		}
 		return query
 	}
 	sortClause := customerProfileSortClause(filter.SortBy, filter.SortOrder, true)
-	now := time.Now()
 
 	// Every returned row carries its dormant tier (derived from
 	// last_paid_at) and a masked phone; there is no full-number branch.
@@ -406,37 +447,10 @@ func (s *MerchantService) ListMerchantCustomers(merchantID uint, page, pageSize 
 		return rows
 	}
 
-	// dormant_tier is derived at read time from last_paid_at, so it cannot
-	// be pushed into SQL: same pattern as AdminService.ListCustomerProfiles
-	// for ai_tag/status — fetch the keyword/store-filtered, SQL-sorted rows
-	// and filter + paginate in Go. total is the post-filter count.
-	// "active" filters for rows whose derived tier is "" (not dormant).
-	if hasDormantFilter {
-		var scanned []customerProfileListRow
-		if err := customerProfileListSelect(baseQuery()).Order(sortClause).Scan(&scanned).Error; err != nil {
-			return nil, 0, err
-		}
-		rows := toMerchantRows(scanned)
-		filtered := rows[:0]
-		for _, row := range rows {
-			if row.DormantTier != wantTier {
-				continue
-			}
-			filtered = append(filtered, row)
-		}
-		rows = filtered
-		total := int64(len(rows))
-		start := (page - 1) * pageSize
-		if start >= len(rows) {
-			return []CustomerProfileRow{}, total, nil
-		}
-		end := start + pageSize
-		if end > len(rows) {
-			end = len(rows)
-		}
-		return rows[start:end], total, nil
-	}
-
+	// dormant_tier is derived from last_paid_at, but the tier boundaries
+	// are Beijing-calendar-day ranges, so the filter is pushed into SQL
+	// (applyDormantTierFilter) and count + pagination stay in the
+	// database; rows still carry the derived tier for display.
 	var total int64
 	if err := baseQuery().Model(&model.CustomerProfile{}).Count(&total).Error; err != nil {
 		return nil, 0, err
