@@ -102,7 +102,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast, showDialog } from 'vant'
-import { fetchCustomerStoreProducts, createCustomerStoreOrder, recoverCustomerStoreOrder } from '@/api/modules'
+import { fetchCustomerStore, fetchCustomerStoreProducts, createCustomerStoreOrder, recoverCustomerStoreOrder } from '@/api/modules'
 import CustomerCouponPanel from './CustomerCouponPanel.vue'
 import { mobileCustomerOrderAccessPath, saveCustomerOrderAccessToken } from '@/utils/customerOrderAccess'
 import { clearCustomerOrderAttempt, getOrCreateCustomerOrderAttempt, readCustomerOrderAttempt } from '@/utils/customerOrderAttempt'
@@ -111,6 +111,7 @@ import { describeProductPricing, getMinimumOrderQuantity, getProductUnitPrice } 
 import { loadCustomerCart, saveCustomerCart } from '@/utils/customerCart'
 import { readSavedCustomerPhone } from '@/utils/customerCoupons'
 import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
+import { combinedDiscount } from '@/utils/promotionDiscount'
 
 const route = useRoute()
 const router = useRouter()
@@ -125,6 +126,7 @@ const cart = ref({})
 const remark = ref('')
 const customerPhone = ref(readSavedCustomerPhone(window.sessionStorage, storeId))
 const selectedCoupon = ref(null)
+const promotions = ref([])
 
 const defaultProductImg = DEFAULT_PRODUCT_IMAGE
 
@@ -155,10 +157,7 @@ const minimumOrderIssue = computed(() => {
   return `${invalid.name} 最低起订量为 ${minimum}${invalid.sales_unit || '件'}`
 })
 
-const discountAmount = computed(() => {
-  if (!selectedCoupon.value) return 0
-  return Math.min(selectedCoupon.value.value, originalPrice.value)
-})
+const discountAmount = computed(() => combinedDiscount(promotions.value, originalPrice.value, selectedCoupon.value?.value || 0))
 
 const finalPrice = computed(() => {
   return Math.max(0, originalPrice.value - discountAmount.value)
@@ -333,8 +332,8 @@ async function submitOrder() {
 async function loadData() {
   loading.value = true
   try {
-    const productsRes = await fetchCustomerStoreProducts(storeId)
-
+    const [storeRes, productsRes] = await Promise.all([fetchCustomerStore(storeId), fetchCustomerStoreProducts(storeId)])
+    promotions.value = storeRes.data?.promotions || []
     products.value = customerResponseList(productsRes)
     loadCart()
   } catch (e) {

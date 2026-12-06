@@ -106,6 +106,7 @@ import { readSavedCustomerPhone } from '@/utils/customerCoupons'
 import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
 import { maintenanceBlockText } from '@/utils/maintenance'
 import { rememberTableAccess, tableSessionCustomerState } from '@/utils/tableCustomer'
+import { combinedDiscount } from '@/utils/promotionDiscount'
 
 const route = useRoute()
 const router = useRouter()
@@ -129,6 +130,7 @@ const cart = ref({})
 const remark = ref('')
 const customerPhone = ref(readSavedCustomerPhone(window.sessionStorage, storeId))
 const selectedCoupon = ref(null)
+const promotions = ref([])
 const isDevMockPaymentEnabled = isDevMockPaymentFlagEnabled(import.meta.env)
 const isSyntheticPreview = import.meta.env.DEV && route.query.synthetic === '1'
 
@@ -164,10 +166,7 @@ const minimumOrderIssue = computed(() => {
   return `${invalid.name} 最低起订量为 ${minimum}${invalid.sales_unit || '件'}，请返回购物车调整`
 })
 
-const discountAmount = computed(() => {
-  if (!selectedCoupon.value) return 0
-  return Math.min(selectedCoupon.value.value || 0, originalPrice.value)
-})
+const discountAmount = computed(() => combinedDiscount(promotions.value, originalPrice.value, selectedCoupon.value?.value || 0))
 
 const finalPrice = computed(() => {
   return Math.max(0, originalPrice.value - discountAmount.value)
@@ -319,6 +318,7 @@ async function loadData() {
     const [storeRes, productsRes, sessionRes] = await Promise.all(requests)
 
     storeInfo.value = storeRes.data?.store || storeRes.data || {}
+    promotions.value = storeRes.data?.promotions || []
     products.value = customerResponseList(productsRes)
     if (isTableMode) {
       const snapshot = sessionRes?.data?.session
