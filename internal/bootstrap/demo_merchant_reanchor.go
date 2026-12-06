@@ -128,6 +128,13 @@ func moveDemoMerchantDataset(db *gorm.DB, now time.Time) (DemoReanchorResult, er
 		}
 		order.CreatedAt = created
 		order.UpdatedAt = created
+		if order.PaidAt != nil && order.TransactionNo != "" {
+			if err := db.Model(&model.PaymentRecord{}).
+				Where("transaction_no = ? AND order_id = ?", order.TransactionNo, order.ID).
+				Updates(map[string]interface{}{"created_at": *order.PaidAt, "updated_at": *order.PaidAt}).Error; err != nil {
+				return result, err
+			}
+		}
 		ordersBySeq[spec.seq] = order
 		result.Orders++
 
@@ -370,6 +377,14 @@ func moveDemoRiversideDataset(db *gorm.DB, now time.Time, result *DemoReanchorRe
 		if err := db.Model(&model.Order{}).Where("id =? AND order_no =? AND merchant_id =? AND store_id =?", order.ID, orderNo, merchant.ID, store.ID).
 			Updates(updates).Error; err != nil {
 			return err
+		}
+		if order.PaidAt != nil && order.TransactionNo != "" {
+			paidAt := created.Add(2 * time.Minute)
+			if err := db.Model(&model.PaymentRecord{}).
+				Where("transaction_no = ? AND order_id = ?", order.TransactionNo, order.ID).
+				Updates(map[string]interface{}{"created_at": paidAt, "updated_at": paidAt}).Error; err != nil {
+				return err
+			}
 		}
 		result.Orders++
 		itemResult := db.Model(&model.OrderItem{}).Where("order_id =?", order.ID).

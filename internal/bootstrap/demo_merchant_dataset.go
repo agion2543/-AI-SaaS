@@ -162,7 +162,7 @@ var demoLeads = []demoLead{
 func demoDatasetTablesReady(db *gorm.DB) bool {
 	for _, table := range []interface{}{
 		&model.Merchant{}, &model.Store{}, &model.StoreProduct{},
-		&model.Order{}, &model.OrderItem{}, &model.RefundRecord{},
+		&model.Order{}, &model.OrderItem{}, &model.PaymentRecord{}, &model.RefundRecord{},
 		&model.CustomerLead{}, &model.ShareCampaign{}, &model.ReferralCoupon{},
 		&model.Promotion{}, &model.CampaignTarget{}, &model.CampaignPostmortem{},
 		&model.AISuggestionExecution{}, &model.GroupBuyManualRedemption{},
@@ -185,6 +185,37 @@ func SeedDemoMerchantDataset(db *gorm.DB) error {
 		return errors.New("demo seed requires the full migrated schema (run cmd/schema-migrate first)")
 	}
 	return seedDemoMerchantDataset(db)
+}
+
+// ensureDemoPaymentRecord backfills the success payment record a paid demo
+// order claims via its DEMO transaction number. Without it the super-admin
+// data-quality check reports every paid demo order as "paid without a
+// success payment record" (18 on the trial box: 15 cafe + 3 riverside),
+// burying real anomalies. Idempotent by the fixed transaction number, so
+// reseeding an existing demo database backfills instead of duplicating.
+// The payload labels the row as demo seed data, never a real channel receipt.
+func ensureDemoPaymentRecord(db *gorm.DB, order model.Order) error {
+	if order.PaidAt == nil || order.TotalAmount <= 0 || order.TransactionNo == "" {
+		return nil
+	}
+	var existing model.PaymentRecord
+	if err := db.Where("transaction_no = ?", order.TransactionNo).First(&existing).Error; err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		channel := order.PaymentChannel
+		if channel == "" {
+			channel = "alipay"
+		}
+		record := model.PaymentRecord{
+			OrderID: order.ID, PaymentChannel: channel,
+			TransactionNo: order.TransactionNo, Amount: order.TotalAmount,
+			Status: "success", RawPayload: `{"source":"demo_seed","demo":true}`,
+			BaseModel: model.BaseModel{CreatedAt: *order.PaidAt, UpdatedAt: *order.PaidAt},
+		}
+		return db.Create(&record).Error
+	}
+	return nil
 }
 
 // demoDayTime returns the clock time hour:minute on the day daysAgo days
@@ -359,6 +390,9 @@ func seedDemoMerchantDataset(db *gorm.DB) error {
 			}
 		}
 		ordersBySeq[spec.seq] = order
+		if err := ensureDemoPaymentRecord(db, order); err != nil {
+			return err
+		}
 
 		// v11 detail rows (idempotent by order + product).
 		for _, item := range spec.items {
@@ -766,6 +800,9 @@ func seedDemoRiversideDataset(db *gorm.DB, now time.Time) error {
 			if err := db.Create(&order).Error; err != nil {
 				return err
 			}
+		}
+		if err := ensureDemoPaymentRecord(db, order); err != nil {
+			return err
 		}
 		for _, item := range spec.items {
 			product := productByName[item.name]

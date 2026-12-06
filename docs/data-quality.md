@@ -14,3 +14,5 @@
 - 渠道来源完整性：订单 channel 合法集（store_qr/table/share）、分享渠道带 share_code、券 channel_source 合法集（table_code/poster/targeted/manual）。
 
 AI 结论卡字段一致性由自动化测试固定：复购结论卡 title/summary/actions(≤3)/source，异常项 title/evidence/next_action/source/analysis_source，活动方案 goal/checklist/source/analysis_source/explanation；证据等级标注不得为空。
+
+演示种子口径：已付演示订单（山风 15 单 + 河岸 3 单）由种子同步写入成功支付记录（交易号为订单的 DEMO 交易号，payload 标注 `demo_seed`），重跑种子按交易号幂等补齐、重锚同步移动支付记录时间。因此试用机上“已付订单无成功支付记录”不应再被演示数据占满；商家人工确认收款本身也会写成功支付记录（`merchant_qr`），该项再出现计数即为需人工判断的真实不一致或历史数据。

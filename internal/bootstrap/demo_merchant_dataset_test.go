@@ -27,7 +27,7 @@ func openDemoDatasetTestDB(t *testing.T) *gorm.DB {
 	if err := db.AutoMigrate(
 		&model.AdminRole{}, &model.AdminUser{}, &model.MembershipPackage{}, &model.MerchantPlan{},
 		&model.Merchant{}, &model.Store{}, &model.StoreProduct{},
-		&model.Order{}, &model.OrderItem{}, &model.RefundRecord{},
+		&model.Order{}, &model.OrderItem{}, &model.PaymentRecord{}, &model.RefundRecord{},
 		&model.CustomerLead{}, &model.ShareCampaign{}, &model.ReferralCoupon{},
 		&model.Promotion{}, &model.CampaignTarget{}, &model.CampaignPostmortem{},
 		&model.AISuggestionExecution{}, &model.GroupBuyManualRedemption{},
@@ -69,6 +69,7 @@ func demoDatasetCounts(t *testing.T, db *gorm.DB) map[string]int64 {
 		"redemptions": countDemoRows(t, db, &model.GroupBuyManualRedemption{}, ""),
 		"suggestions": countDemoRows(t, db, &model.AISuggestionExecution{}, ""),
 		"refunds":     countDemoRows(t, db, &model.RefundRecord{}, ""),
+		"payments":    countDemoRows(t, db, &model.PaymentRecord{}, ""),
 		"group_links": countDemoRows(t, db, &model.MerchantGroupBuyLink{}, ""),
 	}
 }
@@ -96,12 +97,25 @@ func TestSeedDemoMerchantDatasetIsIdempotent(t *testing.T) {
 		"merchants": 1, "stores": 1, "products": 19, "orders": 19,
 		"order_items": 32, "profiles": 18, "leads": 6, "coupons": 4,
 		"campaigns": 1, "promotions": 1, "targets": 1, "postmortems": 1,
-		"redemptions": 1, "suggestions": 2, "refunds": 1, "group_links": 4,
+		"redemptions": 1, "suggestions": 2, "refunds": 1, "group_links": 4, "payments": 18,
 	}
 	for key, wantCount := range want {
 		if after[key] != wantCount {
 			t.Errorf("got %d %s, want %d", after[key], key, wantCount)
 		}
+	}
+
+	// Every paid demo order carries its success payment record, so the
+	// data-quality check does not report demo orders as anomalies.
+	var paidWithoutPayment int64
+	if err := db.Model(&model.Order{}).
+		Where("paid_at IS NOT NULL AND total_amount > 0").
+		Where("NOT EXISTS (SELECT 1 FROM payment_records WHERE payment_records.order_id = orders.id AND payment_records.status = 'success')").
+		Count(&paidWithoutPayment).Error; err != nil {
+		t.Fatalf("count paid demo orders without payment record: %v", err)
+	}
+	if paidWithoutPayment != 0 {
+		t.Errorf("paid demo orders without success payment record=%d, want 0", paidWithoutPayment)
 	}
 
 	// Demo merchant must be active with a live subscription (the H1
