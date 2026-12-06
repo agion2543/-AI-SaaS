@@ -17,6 +17,7 @@
 - [AI 经营模块：当前状态与后续接入步骤](ai-provider-setup.md)
 - [团购入口自动审核规则与异常处理（v1）](group-buy-auto-review.md)
 - [个人信息与数据保留策略（产品默认）](privacy-data-retention.md)
+- [密钥清单与轮换预案](secrets-and-rotation.md)
 - [商家订阅权益与到期访问规则草案](merchant-subscription-entitlement-policy-draft.md)
 - [AI-SaaS 安全审计清单（2026-11-28）](security-audit-2026-11-28.md)
 - [真实样本与上线环境验证清单](REAL_VALIDATION_CHECKLIST.md)
