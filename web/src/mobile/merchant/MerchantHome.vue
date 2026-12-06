@@ -457,20 +457,20 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.merchant-home { min-height: calc(100vh - 50px); padding: 12px 12px 72px; background: #f5f7fa; color: #172033; box-sizing: border-box; }
-.merchant-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px; border: 1px solid #e5eaf2; border-radius: 16px; background: #fff; }
+.merchant-home { min-height: calc(100vh - 50px); padding: 10px 10px 68px; background: #f5f7fa; color: #172033; box-sizing: border-box; }
+.merchant-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid #e5eaf2; border-radius: 12px; background: #fff; }
 .merchant-identity { display: flex; align-items: center; gap: 11px; min-width: 0; }
 .merchant-copy { min-width: 0; }
-.merchant-copy h1 { margin: 0 0 5px; overflow: hidden; font-size: 18px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.merchant-copy h1 { margin: 0 0 5px; overflow: hidden; font-size: 17px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
 .staff-subscription { margin: 5px 0 0; color: #64748b; font-size: 12px; }
 .layout-notice { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 10px 12px; border: 1px solid #dbeafe; border-radius: 12px; background: #eff6ff; color: #334155; font-size: 12px; line-height: 1.5; }
 .layout-notice.warning { border-color: #fde68a; background: #fffbeb; }
 .layout-notice button { flex: none; border: 0; background: none; color: #2563eb; font-size: 12px; }
 .loading-container { display: flex; align-items: center; justify-content: center; min-height: 45vh; }
-.home-sections { display: grid; gap: 12px; margin-top: 12px; }
-.home-card { padding: 14px; border: 1px solid #e5eaf2; border-radius: 16px; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .04); }
-.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-.card-head h2 { margin: 0; font-size: 16px; line-height: 1.3; }
+.home-sections { display: grid; gap: 10px; margin-top: 10px; }
+.home-card { padding: 12px; border: 1px solid #e5eaf2; border-radius: 12px; background: #fff; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.card-head h2 { margin: 0; font-size: 15px; line-height: 1.3; }
 .text-link { flex: none; padding: 4px 0; border: 0; background: none; color: #2563eb; font-size: 13px; }
 .pending-strip { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; border: 1px solid #fecaca; border-radius: 12px; background: #fff7f7; color: #991b1b; text-align: left; }
 .pending-strip strong { flex: none; font-size: 14px; }
@@ -495,14 +495,14 @@ onMounted(async () => {
 .pending-actions { display: flex; flex: none; align-items: center; gap: 6px; min-width: 28px; justify-content: flex-end; color: #94a3b8; }
 .reject-link { padding: 4px 2px; border: 0; background: transparent; color: #94a3b8; font-size: 12px; }
 .table-overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; width: 100%; padding: 0; border: 0; background: none; color: inherit; }
-.table-overview span { padding: 12px 4px; border-radius: 12px; background: #f8fafc; text-align: center; }
+.table-overview span { padding: 10px 4px; border-radius: 10px; background: #f8fafc; text-align: center; }
 .table-overview span.attention { background: #fff7f7; color: #991b1b; }
 .table-overview strong, .table-overview small { display: block; }
-.table-overview strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.table-overview strong { font-size: 18px; font-variant-numeric: tabular-nums; }
 .table-overview small { margin-top: 4px; color: #64748b; font-size: 11px; }
 .card-note { margin: 10px 0 0; color: #64748b; font-size: 12px; line-height: 1.5; }
-.ai-row { display: flex; align-items: center; gap: 11px; width: 100%; padding: 12px; border: 1px solid #dbeafe; border-radius: 14px; background: #f8fbff; color: inherit; text-align: left; }
-.ai-icon { display: grid; flex: none; width: 38px; height: 38px; place-items: center; border-radius: 12px; background: #dbeafe; color: #2563eb; font-size: 20px; }
+.ai-row { display: flex; align-items: center; gap: 11px; width: 100%; padding: 12px; border: 1px solid #dbeafe; border-radius: 12px; background: #f8fbff; color: inherit; text-align: left; }
+.ai-icon { display: grid; flex: none; width: 34px; height: 34px; place-items: center; border-radius: 10px; background: #dbeafe; color: #2563eb; font-size: 20px; }
 .ai-copy { flex: 1; min-width: 0; }
 .ai-copy strong, .ai-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-copy strong { font-size: 14px; }
