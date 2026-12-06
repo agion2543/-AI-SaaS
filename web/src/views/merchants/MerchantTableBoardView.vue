@@ -70,6 +70,20 @@
     </el-empty>
 
     <template v-else>
+      <section class="board-strip" aria-label="桌台汇总">
+        <div class="strip-main">
+          <span>全部桌台</span>
+          <strong>{{ counts.all || 0 }}</strong>
+          <small>当前门店已配置桌台</small>
+        </div>
+        <div class="strip-metrics">
+          <div><span>待处理</span><strong>{{ counts.attention || 0 }}</strong><small>需商家尽快处理</small></div>
+          <div><span>空闲</span><strong>{{ counts.available || 0 }}</strong><small>可接待新顾客扫码</small></div>
+          <div><span>占用中</span><strong>{{ occupiedCount }}</strong><small>含点单、就餐与待清台</small></div>
+          <div><span>本店已收 / 待处理</span><strong>{{ formatCents(boardReceivedAmount) }}</strong><small>待处理 {{ formatCents(boardPendingAmount) }}，未计入已收</small></div>
+        </div>
+      </section>
+
       <nav class="status-filters" aria-label="按桌台状态筛选">
         <button
           v-for="status in TABLE_BOARD_STATUSES"
@@ -152,7 +166,7 @@
     <el-drawer
       v-model="drawerVisible"
       :title="selectedTable ? `${selectedTable.table_label} · ${selectedTable.status_label}` : '桌台详情'"
-      size="520px"
+      size="min(520px, 100vw)"
       destroy-on-close
       @closed="closeDrawer"
     >
@@ -374,6 +388,9 @@ let requestSequence = 0
 let audioContext = null
 
 const counts = computed(() => tableBoardCounts(board.value.tables || []))
+const occupiedCount = computed(() => Math.max(0, (counts.value.all || 0) - (counts.value.available || 0)))
+const boardReceivedAmount = computed(() => (board.value.tables || []).reduce((sum, table) => sum + Number(table.received_amount ?? table.total_amount ?? 0), 0))
+const boardPendingAmount = computed(() => (board.value.tables || []).reduce((sum, table) => sum + Number(table.pending_amount || 0), 0))
 const visibleTables = computed(() => filterTableBoardTables(board.value.tables || [], activeFilter.value))
 const activeFilterLabel = computed(() => TABLE_BOARD_STATUSES.find((item) => item.value === activeFilter.value)?.label || '')
 const selectedTable = computed(() => (board.value.tables || []).find((table) => table.table_no === selectedTableNo.value) || null)
@@ -672,7 +689,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .table-board-page { display: flex; flex-direction: column; gap: 16px; }
 .sound-toggle-label { color: var(--muted); font-size: 13px; white-space: nowrap; }
-.board-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); }
+.board-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
 .store-picker { display: flex; align-items: center; gap: 10px; }
 .store-picker label { color: var(--muted); font-size: 13px; font-weight: 600; }
 .store-select { width: 260px; }
@@ -681,7 +698,27 @@ onBeforeUnmount(() => {
 .refresh-dot.paused { background: var(--warning); }
 .readonly-alert, .refresh-error { margin: 0; }
 .board-state { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
-.skeleton-card { height: 150px; border-radius: 16px; }
+.skeleton-card { height: 150px; border-radius: 12px; }
+.board-strip { display: grid; grid-template-columns: minmax(200px, .75fr) 2.6fr; background: #fff; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.strip-main { padding: 18px 22px; border-right: 1px solid var(--border); }
+.strip-main span, .strip-metrics span { display: block; color: var(--muted); font-size: 13px; }
+.strip-main strong { display: block; margin: 7px 0 5px; font-size: 30px; line-height: 1.1; color: #0f172a; }
+.strip-main small, .strip-metrics small { display: block; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.strip-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.strip-metrics > div { padding: 18px 20px; }
+.strip-metrics > div + div { border-left: 1px solid #eef2f7; }
+.strip-metrics strong { display: block; margin: 7px 0 5px; font-size: 20px; line-height: 1.15; color: #0f172a; white-space: nowrap; }
+@media (max-width: 1180px) {
+  .board-strip { grid-template-columns: 1fr; }
+  .strip-main { border-right: 0; border-bottom: 1px solid var(--border); }
+  .strip-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .strip-metrics > div:nth-child(odd) { border-left: 0; }
+  .strip-metrics > div:nth-child(n+3) { border-top: 1px solid #eef2f7; }
+}
+@media (max-width: 640px) {
+  .strip-metrics { grid-template-columns: 1fr; }
+  .strip-metrics > div + div { border-left: 0; border-top: 1px solid #eef2f7; }
+}
 .status-filters { display: flex; flex-wrap: wrap; gap: 8px; }
 .status-filter { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 7px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel); color: var(--text); cursor: pointer; transition: border-color 150ms var(--motion-ease), background 150ms var(--motion-ease), transform 150ms var(--motion-ease); }
 .status-filter:hover { border-color: #93c5fd; }
@@ -690,18 +727,18 @@ onBeforeUnmount(() => {
 .status-filter strong { min-width: 22px; padding: 1px 6px; border-radius: 999px; background: #eef2f7; text-align: center; }
 .status-filter.active strong { background: #dbeafe; }
 .table-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
-.table-card { position: relative; display: flex; flex-direction: column; gap: 10px; min-height: 158px; padding: 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--panel); color: var(--text); text-align: left; cursor: pointer; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); transition: border-color 150ms var(--motion-ease), box-shadow 150ms var(--motion-ease), transform 150ms var(--motion-ease); }
-.table-card:hover { border-color: #93c5fd; box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08); }
+.table-card { position: relative; display: flex; flex-direction: column; gap: 10px; min-height: 158px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: #fff; color: var(--text); text-align: left; cursor: pointer; transition: border-color 150ms var(--motion-ease), transform 150ms var(--motion-ease); }
+.table-card:hover { border-color: #93c5fd; }
 .table-card:active { transform: scale(0.99); }
 .table-card.selected { outline: 2px solid rgba(37, 99, 235, 0.35); outline-offset: 1px; }
 .table-card.attention { border-color: #f59e0b; }
-.table-card.is-new-attention { border-color: #dc2626; box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14); }
+.table-card.is-new-attention { border-color: #dc2626; outline: 2px solid rgba(220, 38, 38, 0.18); outline-offset: 1px; }
 .new-badge { position: absolute; top: -9px; right: 12px; padding: 2px 8px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 12px; font-weight: 700; }
 .table-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .table-card-head strong { font-size: 20px; line-height: 1.25; }
 .status-pill { flex: none; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; }
 .table-next { min-height: 40px; color: var(--muted); font-size: 13px; line-height: 1.5; }
-.table-meta { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+.table-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; white-space: nowrap; color: var(--muted); font-size: 13px; }
 .table-meta strong { margin-left: auto; color: var(--text); font-size: 16px; }
 .table-pending { color: #b45309; font-size: 12px; font-weight: 700; }
 .table-order { overflow: hidden; color: #475569; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
@@ -715,16 +752,8 @@ onBeforeUnmount(() => {
 .tone-dining .status-pill { background: #dcfce7; color: #15803d; }
 .tone-cleaning .status-pill { background: #f1f5f9; color: #475569; }
 .tone-exception .status-pill { background: #fee2e2; color: #b91c1c; }
-.table-card.tone-available { background: linear-gradient(180deg, #ffffff, #f7fef9); }
-.table-card.tone-ordering { background: linear-gradient(180deg, #ffffff, #f5f9ff); }
-.table-card.tone-payment, .table-card.tone-confirmation { background: linear-gradient(180deg, #ffffff, #fffaf0); }
-.table-card.tone-acceptance { background: linear-gradient(180deg, #ffffff, #f5f7ff); }
-.table-card.tone-preparing { background: linear-gradient(180deg, #ffffff, #f0f9ff); }
-.table-card.tone-dining { background: linear-gradient(180deg, #ffffff, #f2fdf5); }
-.table-card.tone-cleaning { background: linear-gradient(180deg, #ffffff, #f8fafc); }
-.table-card.tone-exception { background: linear-gradient(180deg, #ffffff, #fff5f5); }
-.drawer-content { display: flex; flex-direction: column; gap: 18px; }
-.drawer-status { display: flex; justify-content: space-between; gap: 16px; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: #f8fafc; }
+.table-card.tone-payment, .drawer-content { display: flex; flex-direction: column; gap: 18px; }
+.drawer-status { display: flex; justify-content: space-between; gap: 16px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: #f8fafc; }
 .drawer-status span { color: var(--muted); font-size: 12px; }
 .drawer-status strong { display: block; margin-top: 4px; font-size: 22px; }
 .drawer-status p { margin: 6px 0 0; color: var(--muted); line-height: 1.5; }
@@ -736,7 +765,7 @@ onBeforeUnmount(() => {
 .order-rounds { display: flex; flex-direction: column; gap: 8px; }
 .order-round { display: flex; justify-content: space-between; gap: 14px; width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: #fff; color: var(--text); text-align: left; cursor: pointer; }
 .order-round.active { border-color: var(--brand); background: #eff6ff; }
-.order-round.priority { box-shadow: inset 3px 0 0 #f59e0b; }
+.order-round.priority { border-left: 3px solid #f59e0b; }
 .order-round small { display: block; margin-top: 3px; color: var(--muted); line-height: 1.45; overflow-wrap: anywhere; }
 .round-amount { flex: none; text-align: right; }
 .order-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
