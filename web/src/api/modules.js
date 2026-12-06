@@ -275,6 +275,7 @@ export const fetchOpsProductHealth = (params) => http.get('/merchant/ops-dashboa
 export const fetchOpsDormantCustomers = () => http.get('/merchant/ops-dashboard/dormant-customers')
 export const fetchMerchantCustomers = (params) => http.get('/merchant/customers', { params })
 export const fetchCustomerOpsLoop = () => http.get('/merchant/ops-dashboard/customer-ops-loop')
+export const fetchMerchantRepurchaseLoop = () => http.get('/merchant/ops-dashboard/repurchase-loop')
 export const recordCustomerWakeConfirmation = (payload) => http.post('/merchant/ops-dashboard/wake-records', payload)
 export const fetchOpsContentScript = (params) => http.get('/merchant/ops-dashboard/content-scripts', { params })
 export const generateOpsSuggestions = () => http.post('/merchant/ops-dashboard/generate-suggestions')

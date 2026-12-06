@@ -141,7 +141,7 @@ const routes = [
           { path: 'group-buy', component: MerchantGroupBuyView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
           { path: 'ai', component: MerchantAIView, meta: { requiresMerchantAuth: true, title: 'AI 经营分析' } },
           { path: 'ops-dashboard', component: MerchantOpsDashboardView, meta: { requiresMerchantAuth: true, title: '经营看板' } },
-          { path: 'customers', component: MerchantCustomersView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
+          { path: 'customers', component: MerchantCustomersView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, title: '顾客运营' } },
           { path: 'announcements', component: MerchantAnnouncementsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
           { path: 'tickets', component: MerchantTicketsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
           { path: 'share', redirect: '/merchant/share/overview', meta: { requiresMerchantAuth: true } },

@@ -147,7 +147,7 @@ onMounted(loadOverview)
   gap: 14px;
   padding: 16px;
   border: 1px solid #e2e8f0;
-  border-radius: 16px;
+  border-radius: 12px;
   background: #fff;
 }
 header, .segment-head, .actions {

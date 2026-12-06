@@ -1,21 +1,61 @@
 <template>
   <div class="customers-page">
-    <PageHero
-      eyebrow="CUSTOMER LIST"
-      title="顾客列表"
-      description="按有效交易汇总的顾客档案：手机号仅展示打码，沉睡分层按最后一次有效交易的付款时间算，30 天以内不沉睡。只读列表，不做积分、储值与导出。"
-      compact
-    >
+    <PageHeader description="按有效交易汇总的顾客档案：手机号仅展示打码，沉睡分层按最后一次有效交易的付款时间算，30 天以内不沉睡。只读列表，不做积分、储值与导出。">
       <template #actions>
         <el-button v-if="canWrite" plain @click="router.push('/merchant/ops-dashboard?tab=dormant')">查看经营看板沉睡顾客</el-button>
-        <el-button type="primary" :loading="loading" @click="reload">刷新</el-button>
+        <el-button type="primary" :loading="loading" @click="reloadAll">刷新</el-button>
       </template>
-    </PageHero>
+    </PageHeader>
+
+    <section class="customers-strip" aria-label="顾客汇总">
+      <div class="strip-main">
+        <span>顾客档案</span>
+        <strong>{{ total }}</strong>
+        <small>{{ hasActiveFilters ? '当前筛选结果' : '有有效交易的顾客' }}</small>
+      </div>
+      <div class="strip-metrics">
+        <div><span>定向券已发</span><strong>{{ repurchaseMetric('issuedCount') }}</strong><small>系统记录</small></div>
+        <div><span>已核销</span><strong>{{ repurchaseMetric('redeemedCount') }}</strong><small>核销率 {{ formatRedemptionRate(overallRedemptionRate) }}</small></div>
+        <div><span>复购顾客</span><strong>{{ repurchaseMetric('repeatCustomers') }}</strong><small>用券且此前有已付订单</small></div>
+        <div><span>券单实收</span><strong>{{ repurchase ? formatCents(repurchaseTotalsData.orderAmountCents) : '—' }}</strong><small>平台内交易，非门店全部营收</small></div>
+      </div>
+    </section>
+
+    <section v-if="canUseGrowth" class="repurchase-card" aria-label="复购漏斗">
+      <header class="repurchase-head">
+        <div>
+          <span class="repurchase-eyebrow">复购漏斗</span>
+          <h2>{{ repurchase?.conclusion_card?.title || '分层发券到复购' }}</h2>
+          <p>{{ repurchase?.conclusion_card?.summary || '分层人数、定向券核销与复购订单均为系统记录，不估算增量。' }}</p>
+        </div>
+        <span v-if="repurchase" class="repurchase-source">{{ repurchase.source || '系统记录' }}<template v-if="repurchase.as_of_date"> · {{ repurchase.as_of_date }}</template></span>
+      </header>
+      <el-skeleton v-if="repurchaseLoading && !repurchase" :rows="3" animated />
+      <el-alert v-else-if="repurchaseError" type="error" show-icon :closable="false" title="复购漏斗加载失败" :description="repurchaseError">
+        <template #default><el-button size="small" type="primary" plain @click="loadRepurchase">重试</el-button></template>
+      </el-alert>
+      <el-empty v-else-if="repurchaseEmpty" :image-size="72" description="暂无分层顾客，也未发过定向券；有顾客完成有效交易后，这里会显示分层与复购数据。" />
+      <div v-else class="repurchase-rows">
+        <div class="repurchase-row repurchase-row--head" aria-hidden="true">
+          <span>分层</span><span>当前人数</span><span>已发券</span><span>已核销</span><span>核销率</span><span>复购顾客</span><span>券单实收</span>
+        </div>
+        <div v-for="segment in repurchase.segments" :key="segment.segment" class="repurchase-row">
+          <strong>{{ segment.segment_name }}</strong>
+          <span>{{ segment.current_customers }}</span>
+          <span>{{ segment.issued_count }}</span>
+          <span>{{ segment.redeemed_count }}</span>
+          <span>{{ formatRedemptionRate(segment.redemption_rate) }}</span>
+          <span>{{ segment.repeat_customers }}</span>
+          <span>{{ formatCents(segment.order_amount_cents) }}</span>
+        </div>
+      </div>
+      <p v-if="repurchase?.note" class="repurchase-note">{{ repurchase.note }}</p>
+    </section>
 
     <CustomerSegmentCouponPanel v-if="canWrite" />
 
     <DataPanel
-      eyebrow="CUSTOMERS"
+      eyebrow="顾客档案"
       title="顾客档案"
       description="搜索匹配手机号或最近门店名；门店筛选只按顾客最新一单的门店。沉睡分层以后端返回为准：轻度 31–60 天、中度 61–90 天、重度 91 天以上未到店。"
     >
@@ -52,6 +92,7 @@
 
       <el-skeleton v-if="firstLoading" :rows="6" animated />
       <template v-else>
+        <div class="customers-table-wrap">
         <el-table
           v-loading="loading"
           :data="customers"
@@ -97,6 +138,7 @@
             </template>
           </el-table-column>
         </el-table>
+        </div>
 
         <div class="customers-pagination">
           <el-pagination
@@ -111,7 +153,7 @@
       </template>
     </DataPanel>
 
-    <el-dialog v-model="wakeDialogVisible" :title="wakeDialogTitle" width="520px">
+    <el-dialog v-model="wakeDialogVisible" :title="wakeDialogTitle" width="min(520px, calc(100vw - 32px))">
       <p class="wake-draft">{{ wakeDraft }}</p>
       <p class="wake-note">唤醒草稿是模板文案，供商家自己发给顾客，内权益由商家填写，绝不承诺平台没有的优惠，也绝不写顾客评价。</p>
       <template #footer>
@@ -126,18 +168,29 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
-import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
+import { merchantCanWriteBusiness, merchantSubscriptionAccessState, merchantSubscriptionActions } from '../../utils/merchantSubscriptionState'
 import { ElMessage } from 'element-plus'
-import { fetchMerchantCustomers, fetchMerchantStores } from '../../api/modules'
+import { fetchMerchantCustomers, fetchMerchantRepurchaseLoop, fetchMerchantStores } from '../../api/modules'
 import CustomerSegmentCouponPanel from '../../components/CustomerSegmentCouponPanel.vue'
 import DataPanel from '../../components/design/DataPanel.vue'
-import PageHero from '../../components/design/PageHero.vue'
+import PageHeader from '../../components/design/PageHeader.vue'
+import { formatRedemptionRate, repurchaseIsEmpty, repurchaseTotals } from '../../utils/repurchaseLoop'
 import { formatCents } from '../../utils/aiCostControl'
 import { opsCustomerSegmentLabel, opsCustomerSegmentType, opsDormantDraft, opsDormantTierName } from '../../utils/opsDashboard'
 
 const router = useRouter()
 const authStore = useMerchantAuthStore()
 const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
+const canUseGrowth = computed(() => merchantSubscriptionActions(merchantSubscriptionAccessState(authStore.merchant || {})).canUseGrowth)
+const repurchase = ref(null)
+const repurchaseLoading = ref(false)
+const repurchaseError = ref('')
+const repurchaseTotalsData = computed(() => repurchaseTotals(repurchase.value))
+const repurchaseEmpty = computed(() => repurchaseIsEmpty(repurchase.value))
+const overallRedemptionRate = computed(() => repurchaseTotalsData.value.issuedCount > 0
+  ? repurchaseTotalsData.value.redeemedCount / repurchaseTotalsData.value.issuedCount
+  : null)
+const repurchaseMetric = (key) => (repurchase.value ? repurchaseTotalsData.value[key] : '—')
 const customers = ref([])
 const stores = ref([])
 const total = ref(0)
@@ -249,15 +302,38 @@ const statusLabel = (status) => ({
   failed: '支付失败'
 }[status] || status || '-')
 
+const loadRepurchase = async () => {
+  if (!canUseGrowth.value) return
+  repurchaseLoading.value = true
+  repurchaseError.value = ''
+  try {
+    const res = await fetchMerchantRepurchaseLoop()
+    repurchase.value = res.data || null
+  } catch (err) {
+    repurchaseError.value = err?.response?.data?.message || '请稍后重试，顾客档案不受影响。'
+  } finally {
+    repurchaseLoading.value = false
+  }
+}
+
+const reloadAll = async () => {
+  await Promise.all([reload(), loadRepurchase()])
+}
+
 onMounted(async () => {
-  await Promise.all([loadStores(), loadCustomers()])
+  await Promise.all([loadStores(), loadCustomers(), loadRepurchase()])
 })
 </script>
 
 <style scoped>
 .customers-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
+}
+
+.customers-page > * {
+  min-width: 0;
 }
 
 .filter-row {
@@ -309,5 +385,38 @@ onMounted(async () => {
   display: flex;
   justify-content: flex-end;
   margin-top: 16px;
+}
+
+.customers-strip { display: grid; grid-template-columns: minmax(200px, .75fr) 2.6fr; background: #fff; border: 1px solid var(--border, #e2e8f0); border-radius: 12px; overflow: hidden; }
+.strip-main { padding: 18px 22px; border-right: 1px solid var(--border, #e2e8f0); }
+.strip-main span, .strip-metrics span { display: block; color: var(--muted, #64748b); font-size: 13px; }
+.strip-main strong { display: block; margin: 7px 0 5px; font-size: 30px; line-height: 1.1; color: #0f172a; }
+.strip-main small, .strip-metrics small { display: block; color: var(--muted, #64748b); font-size: 12px; line-height: 1.5; }
+.strip-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.strip-metrics > div { padding: 18px 20px; }
+.strip-metrics > div + div { border-left: 1px solid #eef2f7; }
+.strip-metrics strong { display: block; margin: 7px 0 5px; font-size: 20px; line-height: 1.15; color: #0f172a; white-space: nowrap; }
+.repurchase-card { padding: 18px; background: #fff; border: 1px solid #dce8f5; border-radius: 12px; }
+.repurchase-head { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.repurchase-eyebrow { color: #2563eb; font-size: 12px; font-weight: 600; }
+.repurchase-head h2 { margin: 4px 0 6px; color: #0f172a; font-size: 17px; }
+.repurchase-head p, .repurchase-note { margin: 0; color: #64748b; font-size: 13px; line-height: 1.6; }
+.repurchase-source { flex: none; color: #94a3b8; font-size: 12px; }
+.repurchase-rows { overflow-x: auto; }
+.repurchase-row { display: grid; grid-template-columns: minmax(120px, 1.4fr) repeat(6, minmax(84px, 1fr)); gap: 12px; align-items: center; min-width: 680px; padding: 10px 4px; border-top: 1px solid #eef2f7; color: #334155; font-size: 13px; }
+.repurchase-row--head { border-top: 0; color: #94a3b8; font-size: 12px; }
+.repurchase-note { margin-top: 10px; font-size: 12px; }
+.customers-table-wrap { overflow-x: auto; }
+@media (max-width: 1180px) {
+  .customers-strip { grid-template-columns: 1fr; }
+  .strip-main { border-right: 0; border-bottom: 1px solid var(--border, #e2e8f0); }
+  .strip-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .strip-metrics > div:nth-child(odd) { border-left: 0; }
+  .strip-metrics > div:nth-child(n+3) { border-top: 1px solid #eef2f7; }
+}
+@media (max-width: 640px) {
+  .strip-metrics { grid-template-columns: 1fr; }
+  .strip-metrics > div + div { border-left: 0; border-top: 1px solid #eef2f7; }
+  .filter-item, .keyword-input { width: 100%; }
 }
 </style>
