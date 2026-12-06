@@ -241,7 +241,7 @@ async function onSubmit() {
 
     // 注册成功后自动保存 token 并跳转
     localStorage.setItem('merchant_token', res.data.token)
-    localStorage.setItem('merchant_profile', JSON.stringify(res.data.merchant))
+    localStorage.setItem('merchant_profile', JSON.stringify(res.data.user))
     localStorage.setItem('merchant_current', JSON.stringify(res.data.merchant))
 
     router.replace('/m/merchant/home')

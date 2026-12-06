@@ -46,7 +46,7 @@ const state = ref(cachedMobileMerchantSubscriptionState())
 const layoutNotices = inject('merchantLayoutNotices', {})
 const maintenanceNotice = computed(() => layoutNotices.maintenanceNotice?.value || null)
 const defaultAvatar = computed(() => merchantAvatarDataUri(merchant.value.name))
-const isBasicFree = computed(() => state.value === 'free' || merchant.value.subscription_status === 'free')
+const isBasicFree = computed(() => !isStaff && (state.value === 'free' || merchant.value.subscription_status === 'free'))
 const groups = computed(() => isStaff ? [
   { key: 'daily', title: '店员工作', items: [
     { key: 'orders', title: '订单', icon: 'orders-o', to: '/m/merchant/orders' },

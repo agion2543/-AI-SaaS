@@ -13,3 +13,13 @@ test('merchant staff role and route allowlists are least privilege', () => {
   assert.equal(merchantStaffPCAllowed('/merchant/payment-settings'), false)
   assert.equal(merchantStaffPCAllowed('/merchant/subscription'), false)
 })
+
+import { readFileSync } from 'node:fs'
+test('mobile login stores user role and PC settings exposes staff management to owner only', () => {
+  const login = readFileSync(new URL('../mobile/merchant/MerchantLogin.vue', import.meta.url), 'utf8')
+  assert.match(login, /merchant_profile', JSON\.stringify\(res\.data\.user\)/)
+  assert.doesNotMatch(login, /merchant_profile', JSON\.stringify\(res\.data\.merchant\)/)
+  const layout = readFileSync(new URL('../layout/MerchantLayout.vue', import.meta.url), 'utf8')
+  assert.match(layout, /v-if="!isStaff" class="settings-group">\s*<h3>店员账号<\/h3>/)
+  assert.match(layout, /createMerchantStaff\(staffForm\.value\)/)
+})

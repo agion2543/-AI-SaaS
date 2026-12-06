@@ -82,10 +82,19 @@ func (ctl *MerchantController) Login(c *gin.Context) {
 	}
 
 	utils.Success(c, gin.H{
-		"merchant": merchant,
+		"merchant": merchantForAuthUser(merchant, user),
 		"user":     sanitizeAuthUser(user),
 		"token":    token,
 	})
+}
+
+// merchantForAuthUser hides owner subscription/billing fields from staff:
+// staff only need merchant identity to work orders/tables/redemption.
+func merchantForAuthUser(merchant *model.Merchant, user *model.User) interface{} {
+	if user != nil && user.Role == "merchant_staff" {
+		return gin.H{"id": merchant.ID, "name": merchant.Name, "status": merchant.Status}
+	}
+	return merchant
 }
 
 func (ctl *MerchantController) SendLoginCode(c *gin.Context) {
@@ -153,7 +162,7 @@ func (ctl *MerchantController) Info(c *gin.Context) {
 		return
 	}
 	if c.GetString("role") == "merchant_staff" {
-		utils.Success(c, gin.H{"merchant": gin.H{"id": merchant.ID, "name": merchant.Name, "status": merchant.Status}})
+		utils.Success(c, gin.H{"merchant": merchantForAuthUser(merchant, &model.User{Role: "merchant_staff"})})
 		return
 	}
 	utils.Success(c, gin.H{"merchant": merchant})

@@ -340,7 +340,8 @@ async function onLogin() {
     const res = await merchantLogin(payload)
 
     localStorage.setItem('merchant_token', res.data.token)
-    localStorage.setItem('merchant_profile', JSON.stringify(res.data.merchant))
+    localStorage.setItem('merchant_profile', JSON.stringify(res.data.user))
+    localStorage.setItem('merchant_current', JSON.stringify(res.data.merchant))
 
     showSuccessToast('登录成功')
 

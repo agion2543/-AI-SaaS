@@ -17,7 +17,7 @@
       <strong>{{ maintenanceNotice.title }}</strong>
       <span>{{ maintenanceNotice.expected_impact }}</span>
     </section>
-    <section v-if="subscriptionState === 'expired'" class="layout-notice warning" role="status">
+    <section v-if="!isStaff && subscriptionState === 'expired'" class="layout-notice warning" role="status">
       <span>订阅已到期，当前为只读模式。</span>
       <button type="button" @click="router.push('/m/merchant/subscription')">查看续费</button>
     </section>

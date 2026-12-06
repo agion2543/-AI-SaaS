@@ -71,7 +71,7 @@
     <div v-if="!isStaff" class="section">
       <van-cell-group inset title="店员账号">
         <van-cell title="新建店员" label="店员只能处理订单、桌台与核销" is-link @click="showCreateStaff = true" />
-        <van-cell v-for="staff in staffList" :key="staff.id" :title="staff.display_name" :label="`${staff.phone_masked} · ${staff.status === 'active' ? '启用中' : '已停用'}`">
+        <van-cell v-for="staff in staffList" :key="staff.id" :title="staff.display_name" :label="`${staff.phone} · ${staff.status === 'active' ? '启用中' : '已停用'}`">
           <template #value>
             <van-button size="mini" plain type="primary" @click="resetStaff(staff)">重置密码</van-button>
             <van-button size="mini" plain :type="staff.status === 'active' ? 'danger' : 'success'" @click="toggleStaff(staff)">{{ staff.status === 'active' ? '停用' : '启用' }}</van-button>

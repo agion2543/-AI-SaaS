@@ -100,6 +100,9 @@ func TestMerchantStaffLeastPrivilegeAndLifecycle(t *testing.T) {
 	if err := json.Unmarshal(login.Body.Bytes(), &loginPayload); err != nil || loginPayload.Data.Token == "" || loginPayload.Data.User.Role != "merchant_staff" {
 		t.Fatalf("staff login payload err=%v body=%s", err, login.Body.String())
 	}
+	if strings.Contains(login.Body.String(), "subscription_") || strings.Contains(login.Body.String(), "contact_phone") {
+		t.Fatalf("staff login must not expose owner subscription/contact fields body=%s", login.Body.String())
+	}
 	staffToken := loginPayload.Data.Token
 	if codeLogin := request("", http.MethodPost, "/api/v1/merchant/login", `{"phone":"13800138002","code":"123456"}`); codeLogin.Code == http.StatusOK {
 		t.Fatalf("staff code login must fail body=%s", codeLogin.Body.String())

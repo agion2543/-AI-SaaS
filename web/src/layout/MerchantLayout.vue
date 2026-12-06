@@ -149,6 +149,24 @@
         <button type="button" class="settings-link" @click="goSettings('/merchant/quick-onboarding')">快速开通<span>›</span></button>
       </section>
       <section v-if="!isStaff" class="settings-group">
+        <h3>店员账号</h3>
+        <p class="settings-note">店员只能处理订单、桌台与核销，用手机号和初始密码登录；看不到财务、顾客名单和订阅状态。</p>
+        <div v-for="staff in staffList" :key="staff.id" class="settings-row">
+          <div><strong>{{ staff.display_name }}</strong><p>{{ staff.phone }} · {{ staff.status === 'active' ? '启用中' : '已停用' }}</p></div>
+          <div class="staff-actions">
+            <el-button plain size="small" @click="resetStaff(staff)">重置密码</el-button>
+            <el-button plain size="small" :type="staff.status === 'active' ? 'danger' : 'success'" @click="toggleStaff(staff)">{{ staff.status === 'active' ? '停用' : '启用' }}</el-button>
+          </div>
+        </div>
+        <p v-if="staffLoaded && !staffList.length" class="settings-note">暂无店员</p>
+        <el-form :model="staffForm" label-position="top" class="staff-form" @submit.prevent="createStaff">
+          <el-form-item label="店员姓名"><el-input v-model="staffForm.display_name" placeholder="店员姓名" /></el-form-item>
+          <el-form-item label="手机号"><el-input v-model="staffForm.phone" maxlength="11" placeholder="11位手机号" /></el-form-item>
+          <el-form-item label="初始密码"><el-input v-model="staffForm.password" type="password" show-password autocomplete="new-password" placeholder="至少6位" /></el-form-item>
+          <el-button type="primary" native-type="submit" :loading="staffCreating">新建店员</el-button>
+        </el-form>
+      </section>
+      <section v-if="!isStaff" class="settings-group">
         <h3>服务</h3>
         <button type="button" class="settings-link" @click="goSettings('/merchant/announcements')">平台公告<span>›</span></button>
         <button type="button" class="settings-link" @click="goSettings('/merchant/tickets')">我的工单<span>›</span></button>
@@ -181,7 +199,8 @@ import {
   User,
   Wallet
 } from '@element-plus/icons-vue'
-import { fetchMerchantInfo, fetchMerchantMaintenanceNotice } from '../api/modules'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { fetchMerchantInfo, fetchMerchantMaintenanceNotice, fetchMerchantStaff, createMerchantStaff, updateMerchantStaffStatus, resetMerchantStaffPassword } from '../api/modules'
 import { useMerchantAuthStore } from '../stores/merchantAuth'
 import { expiredMerchantReadOnlyNotice, merchantSubscriptionAccessState } from '../utils/merchantSubscriptionState'
 import { getMerchantPcActivePath } from '../utils/navigation'
@@ -273,6 +292,39 @@ const notificationPermission = ref(typeof Notification === 'undefined' ? 'unsupp
 const notificationLabel = computed(() => notificationPermission.value === 'granted' ? '已开启，页面打开时提醒新订单' : notificationPermission.value === 'denied' ? '已被浏览器阻止，请在浏览器站点设置中允许' : notificationPermission.value === 'unsupported' ? '当前浏览器不支持通知' : '未开启，开启后页面打开时提醒新订单')
 const enableBrowserNotification = async () => { if (typeof Notification === 'undefined') return; notificationPermission.value = await Notification.requestPermission() }
 const goSettings = (path) => { settingsOpen.value = false; mobileMenuOpen.value = false; router.push(path) }
+const staffList = ref([])
+const staffLoaded = ref(false)
+const staffCreating = ref(false)
+const staffForm = ref({ display_name: '', phone: '', password: '' })
+const loadStaff = async () => {
+  if (isStaff) return
+  try { const res = await fetchMerchantStaff(); staffList.value = res.data?.staff || [] } catch { staffList.value = [] } finally { staffLoaded.value = true }
+}
+const createStaff = async () => {
+  if (staffCreating.value) return
+  staffCreating.value = true
+  try {
+    await createMerchantStaff(staffForm.value)
+    ElMessage.success('店员已创建')
+    staffForm.value = { display_name: '', phone: '', password: '' }
+    await loadStaff()
+  } catch (e) { ElMessage.error(e.response?.data?.message || '创建失败') } finally { staffCreating.value = false }
+}
+const toggleStaff = async (staff) => {
+  try {
+    await updateMerchantStaffStatus(staff.id, staff.status === 'active' ? 'disabled' : 'active')
+    ElMessage.success(staff.status === 'active' ? '店员已停用' : '店员已启用')
+    await loadStaff()
+  } catch (e) { ElMessage.error(e.response?.data?.message || '操作失败') }
+}
+const resetStaff = async (staff) => {
+  try {
+    const { value } = await ElMessageBox.prompt('请输入新密码（至少6位）', '重置店员密码', { inputType: 'password', inputValidator: (v) => (v && v.length >= 6) || '密码至少6位' })
+    await resetMerchantStaffPassword(staff.id, value)
+    ElMessage.success('密码已重置')
+  } catch (e) { if (e !== 'cancel' && e !== 'close') ElMessage.error(e.response?.data?.message || '重置失败') }
+}
+watch(settingsOpen, (open) => { if (open) loadStaff() })
 /* 外壳收起：组件内状态，不持久化；窄屏（≤960px）下侧栏变顶栏，收起不生效。
    图标只放顶级菜单项与二级菜单标题：收起态子项进弹出层显示全文，展开态
    沿用原缩进排版；announcements/tickets 两项保持原样（测试钉住其写法）。 */
@@ -400,7 +452,7 @@ onBeforeUnmount(() => {
 }
 
 .merchant-menu{border:none;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}
-.sidebar-settings{flex:none;margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,.18)}.settings-entry{display:flex;align-items:center;gap:12px;width:100%;height:44px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#cfe4ef;font-size:14px;cursor:pointer}.settings-entry:hover{background:rgba(37,99,235,.18);color:#fff}.settings-entry .el-icon{font-size:18px}.merchant-layout--collapsed .settings-entry{justify-content:center;padding:0}.merchant-layout--collapsed .settings-entry-label{display:none}.settings-group{padding:4px 0 18px}.settings-group h3{margin:0 0 8px;font-size:13px;color:#64748b}.settings-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid #eef2f7}.settings-row strong{font-size:14px}.settings-row p{margin:4px 0 0;color:#64748b;font-size:12px;line-height:1.5}.settings-link{display:flex;justify-content:space-between;width:100%;padding:13px 0;border:0;border-bottom:1px solid #eef2f7;background:#fff;color:#0f172a;font-size:14px;text-align:left;cursor:pointer}.settings-link span{color:#94a3b8}
+.sidebar-settings{flex:none;margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,.18)}.settings-entry{display:flex;align-items:center;gap:12px;width:100%;height:44px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#cfe4ef;font-size:14px;cursor:pointer}.settings-entry:hover{background:rgba(37,99,235,.18);color:#fff}.settings-entry .el-icon{font-size:18px}.merchant-layout--collapsed .settings-entry{justify-content:center;padding:0}.merchant-layout--collapsed .settings-entry-label{display:none}.settings-group{padding:4px 0 18px}.settings-group h3{margin:0 0 8px;font-size:13px;color:#64748b}.settings-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid #eef2f7}.settings-row strong{font-size:14px}.settings-row p{margin:4px 0 0;color:#64748b;font-size:12px;line-height:1.5}.settings-link{display:flex;justify-content:space-between;width:100%;padding:13px 0;border:0;border-bottom:1px solid #eef2f7;background:#fff;color:#0f172a;font-size:14px;text-align:left;cursor:pointer}.settings-link span{color:#94a3b8}.settings-note{margin:0 0 8px;color:#64748b;font-size:12px;line-height:1.5}.staff-actions{display:flex;gap:6px;flex:none}.staff-form{margin-top:12px}.staff-form .el-form-item{margin-bottom:10px}
 
 .merchant-menu :deep(.el-menu-item),
 .merchant-menu :deep(.el-sub-menu__title) {
