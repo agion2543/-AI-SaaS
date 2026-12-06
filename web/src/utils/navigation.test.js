@@ -164,7 +164,7 @@ test('PageHeader titles live in route meta, not in per-page title props', async 
     ["path: 'platform-costs/income', component: PlatformCostIncomeView", '收入台账'],
     ["path: 'platform-costs/mrr', component: PlatformCostMrrView", 'MRR 与保本'],
     ["path: 'ai', component: MerchantAIView", 'AI 经营分析'],
-    ["path: 'ops-dashboard', component: MerchantOpsDashboardView", '经营看板'],
+    ["path: 'ops-dashboard', component: MerchantOpsDashboardView", '经营分析'],
     ["path: 'share/overview', component: ShareOverviewView", '裂变效果 · 看数'],
     ["path: 'share/settings', component: ShareSettingsView", '裂变效果 · 设置'],
     ["path: 'share/review', component: ShareReviewView", '裂变效果 · 复盘'],

@@ -102,6 +102,11 @@ const ROUTE_CRUMBS = {
     { label: '系统配置', to: '/admin/system/config' },
     { label: 'AI 模块' }
   ],
+  '/admin/system/health': [
+    { label: '系统管理' },
+    { label: '系统配置', to: '/admin/system/config' },
+    { label: '系统健康' }
+  ],
   '/merchant/dashboard': [
     { label: '经营' },
     { label: '经营总览', to: '/merchant/dashboard' }
@@ -124,7 +129,7 @@ const ROUTE_CRUMBS = {
   ],
   '/merchant/ops-dashboard': [
     { label: '活动与效果报告' },
-    { label: '经营看板', to: '/merchant/ops-dashboard' }
+    { label: '经营分析', to: '/merchant/ops-dashboard' }
   ],
   '/merchant/share/overview': [
     { label: '活动与效果报告' },

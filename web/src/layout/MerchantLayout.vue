@@ -227,7 +227,7 @@ const text = {
   groupBuy: '外部团购跳转入口',
   coupons: '券包 / 核销',
   ai: 'AI 经营分析',
-  opsDashboard: '经营看板',
+  opsDashboard: '经营分析',
   customers: '顾客列表',
   announcements: '平台公告',
   tickets: '我的工单',

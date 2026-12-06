@@ -851,14 +851,16 @@ onMounted(() => {
 .ops-dashboard {
   --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
+.ops-dashboard > * { min-width: 0; }
 .ops-dashboard :deep(.el-button) { transition: transform 150ms var(--motion-ease); }
 .ops-dashboard :deep(.el-button:active) { transform: scale(0.98); }
 .ops-dashboard :deep(.el-table) { font-variant-numeric: tabular-nums; }
-.page-card { padding: 20px; border: 1px solid #dce8f5; border-radius: 16px; background: #fff; }
+.page-card { padding: 18px; border: 1px solid #dce8f5; border-radius: 12px; background: #fff; box-shadow: none; }
 .tabs { padding-top: 8px; }
-.health-check { display: grid; gap: 12px; padding: 20px; border: 1px solid #dce8f5; border-radius: 16px; background: #fff; box-sizing: border-box; max-width: 100%; }
+.health-check { display: grid; gap: 12px; padding: 18px; border: 1px solid #dce8f5; border-radius: 12px; background: #fff; box-shadow: none; box-sizing: border-box; max-width: 100%; }
 .health-check > header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
 .health-check h2 { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
 .health-check > header p { margin: 0; color: #334155; font-size: 13px; }
@@ -965,6 +967,9 @@ onMounted(() => {
 @media (max-width: 1100px) { .loop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 900px) {
   .daily-hero, .daily-skeleton, .period-grid { grid-template-columns: 1fr; }
+  .inline-form { grid-template-columns: 1fr; }
+  .chart-row { grid-template-columns: 76px minmax(0, 1fr) auto; }
+  .chart-row small { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ops-dashboard :deep(.el-button) { transition: none; }
@@ -976,7 +981,7 @@ onMounted(() => {
 .playbook-chips button { flex: 0 0 auto; border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 999px; padding: 7px 14px; color: #334155; cursor: pointer; }
 .playbook-chips button.active { border-color: #2563eb; background: #2563eb; color: #fff; }
 .campaign-plan { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(240px, 1fr); gap: 16px; align-items: start; }
-.campaign-card, .campaign-poster { display: grid; gap: 12px; padding: 18px; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; }
+.campaign-card, .campaign-poster { display: grid; gap: 12px; padding: 18px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; box-shadow: none; }
 .campaign-card header { display: flex; gap: 10px; align-items: center; }
 .campaign-card header strong { font-size: 19px; }
 .campaign-audience { margin: 0; color: #64748b; font-size: 13px; }

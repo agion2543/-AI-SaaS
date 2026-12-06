@@ -29,6 +29,7 @@ const CardsView = () => import('../views/cards/CardsView.vue')
 const SystemConfigView = () => import('../views/system/system-config/SystemConfigView.vue')
 const SystemPatrolView = () => import('../views/system/system-config/SystemPatrolView.vue')
 const SystemAiView = () => import('../views/system/system-config/SystemAiView.vue')
+const SystemHealthView = () => import('../views/system/SystemHealthView.vue')
 const PlatformCostExpensesView = () => import('../views/system/platform-cost/PlatformCostExpensesView.vue')
 const PlatformCostAiUsageView = () => import('../views/system/platform-cost/PlatformCostAiUsageView.vue')
 const PlatformCostAiBudgetView = () => import('../views/system/platform-cost/PlatformCostAiBudgetView.vue')
@@ -113,6 +114,7 @@ const routes = [
       { path: 'system/config', component: SystemConfigView, meta: { title: '系统配置' } },
       { path: 'system/patrol', component: SystemPatrolView, meta: { title: '巡检与备份' } },
       { path: 'system/ai', component: SystemAiView, meta: { title: 'AI 模块' } },
+      { path: 'system/health', component: SystemHealthView, meta: { title: '系统健康' } },
       { path: 'platform-costs', redirect: '/admin/platform-costs/expenses' },
       { path: 'platform-costs/expenses', component: PlatformCostExpensesView, meta: { title: '平台支出' } },
       { path: 'platform-costs/ai-usage', component: PlatformCostAiUsageView, meta: { title: 'AI 用量与账单' } },
@@ -140,7 +142,7 @@ const routes = [
           { path: 'promotion-calculator', component: MerchantPromotionCalculatorView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
           { path: 'group-buy', component: MerchantGroupBuyView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
           { path: 'ai', component: MerchantAIView, meta: { requiresMerchantAuth: true, title: 'AI 经营分析' } },
-          { path: 'ops-dashboard', component: MerchantOpsDashboardView, meta: { requiresMerchantAuth: true, title: '经营看板' } },
+          { path: 'ops-dashboard', component: MerchantOpsDashboardView, meta: { requiresMerchantAuth: true, title: '经营分析' } },
           { path: 'customers', component: MerchantCustomersView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, title: '顾客运营' } },
           { path: 'announcements', component: MerchantAnnouncementsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
           { path: 'tickets', component: MerchantTicketsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
