@@ -1,31 +1,32 @@
 <template>
   <div class="merchant-dashboard">
-    <PageHero
-      eyebrow="MERCHANT COCKPIT"
-      :title="`欢迎，${merchantName}`"
-      :description="isBasicFree ? '基础免费版已开通：先处理订单、维护 1 家门店与商品，近30天基础数据会持续积累；增长功能可按需升级。' : canWrite ? '一屏看清今日订单、实收、待办、热销商品和经营数据。目标不是堆报表，而是让商家马上知道今天先做什么。' : '订阅到期后仅可查看已开放的历史订单、顾客、优惠券和营业额等数据；经营处理和未开放功能需续费后恢复。'"
-      compact
-    >
+    <PageHeader :description="`${merchantName} · ${today} · ${isBasicFree ? '基础免费版，近30天基础数据持续积累' : canWrite ? '今日订单、实收与待办' : '订阅到期，仅查看已开放历史数据'}`">
       <template #actions>
         <el-button plain @click="router.push('/merchant/orders')">{{ canWrite ? '处理订单' : '查看订单' }}</el-button>
         <el-button plain @click="router.push(isBasicFree ? '/merchant/subscription' : '/merchant/finance')">{{ isBasicFree ? '财务对账 · 增长版' : '财务对账' }}</el-button>
-        <el-button type="primary" :loading="loading" @click="load">刷新看板</el-button>
+        <el-button type="primary" :loading="loading" @click="load">刷新</el-button>
       </template>
-    </PageHero>
+    </PageHeader>
 
     <el-skeleton :loading="firstLoading" animated>
-      <section class="metric-grid">
-        <MetricCard label="今日订单" :value="todayOrders.length" hint="只统计顾客扫码点单订单。" tone="primary" />
-        <MetricCard label="今日应收" :value="formatMoney(todayReceivableAmount)" hint="今日扫码订单账面金额，不等于已到账。" tone="primary" />
-        <MetricCard label="待确认收款" :value="formatMoney(todayUnconfirmedAmount)" hint="顾客已标记付款，需核对到账。" tone="warning" />
-        <MetricCard label="今日净实收" :value="formatMoney(todayNetIncome)" hint="今日确认实收扣除今日退款。" tone="success" />
+      <section class="overview-strip" aria-label="今日经营汇总">
+        <div class="overview-main">
+          <span>今日净实收</span>
+          <strong>{{ formatMoney(todayNetIncome) }}</strong>
+          <small>今日确认实收扣除今日退款</small>
+        </div>
+        <div class="overview-metrics">
+          <div><span>今日订单</span><strong>{{ todayOrders.length }}</strong><small>顾客扫码点单</small></div>
+          <div><span>今日应收</span><strong>{{ formatMoney(todayReceivableAmount) }}</strong><small>账面金额，不等于已到账</small></div>
+          <div><span>待确认收款</span><strong>{{ formatMoney(todayUnconfirmedAmount) }}</strong><small>顾客已标记付款，需核对到账</small></div>
+        </div>
       </section>
     </el-skeleton>
 
     <section v-if="isBasicFree" class="basic-diagnostic" aria-label="基础免费版经营诊断">
       <div class="basic-diagnostic-head">
         <div>
-          <span>BASIC FREE DIAGNOSTIC</span>
+          <span>基础版</span>
           <strong>基础经营诊断</strong>
           <p v-if="basicDiagnostics">以下均为系统记录的真实聚合数据；顾客仅显示累计人数，不展示名单。升级增长版后可查看顾客名单、沉睡分层与经营分析。</p>
           <p v-else>诊断数据暂时无法读取，未用估算数字代替；基础订单处理不受影响。</p>
@@ -44,7 +45,7 @@
     <section class="dashboard-cashier">
       <div class="dashboard-cashier-head">
         <div>
-          <span>CASHIER TODAY</span>
+          <span>收银</span>
           <strong>今日收银口径</strong>
           <p>订单数和金额仅基于接口返回的最新 100 笔扫码订单；超过 100 笔时可能漏计，不代表全量日合计。未付款不进收入，已标记付款先核对，确认收款后才算实收。</p>
         </div>
@@ -97,7 +98,7 @@
     <section class="fulfillment-board">
       <div class="fulfillment-head">
         <div>
-          <span>TRANSACTION QUEUE</span>
+          <span>待办</span>
           <strong>收银履约待办</strong>
           <p>把支付、接单、履约、退款这些会影响真实成交的事项集中到一排。</p>
         </div>
@@ -119,7 +120,7 @@
     </section>
 
     <DataPanel
-      eyebrow="DAILY REPORT"
+      eyebrow="日报"
       title="今日经营日报"
       description="把今日订单、实收、退款、客单价和下一步动作汇总成商家每天能直接看的简报。"
     >
@@ -179,7 +180,7 @@
 
     <section class="main-grid single">
       <DataPanel
-        eyebrow="TODAY ACTIONS"
+        eyebrow="动作"
         title="今日优先动作"
         description="根据订单、退款、顾客沉淀和收款配置自动整理。先处理这些，商家每天不用到处找重点。"
       >
@@ -204,7 +205,7 @@
       <el-collapse-item title="更多经营详情：顾客资产、商品与最近订单 / 线索" name="more">
         <section v-if="!isBasicFree" class="main-grid single">
           <DataPanel
-            eyebrow="CUSTOMER ASSET"
+            eyebrow="顾客"
             title="顾客经营资产"
             description="扫码点单不是只收钱，更重要是沉淀手机号、复购行为和可触达的顾客标签。"
           >
@@ -231,7 +232,7 @@
     </section>
 
     <section class="main-grid">
-      <DataPanel eyebrow="PRODUCTS" title="热销商品" description="优先完善热销商品图片、上下架状态和套餐搭配，适合放在扫码页更靠前的位置。">
+      <DataPanel eyebrow="商品" title="热销商品" description="优先完善热销商品图片、上下架状态和套餐搭配，适合放在扫码页更靠前的位置。">
         <template #actions>
           <el-button text type="primary" @click="router.push('/merchant/stores')">{{ canWrite ? '管理商品' : '查看商品' }}</el-button>
         </template>
@@ -244,7 +245,7 @@
         </el-table>
       </DataPanel>
 
-      <DataPanel eyebrow="OPTIMIZE" title="低动销商品" description="用于发现需要换图、改标题、降价或参与满减活动的商品。">
+      <DataPanel eyebrow="商品" title="低动销商品" description="用于发现需要换图、改标题、降价或参与满减活动的商品。">
         <el-table :data="slowProducts" empty-text="暂无低动销商品，商品产生销量后自动判断">
           <el-table-column prop="name" label="商品" min-width="150" />
           <el-table-column prop="quantity" label="销量" width="90" />
@@ -256,7 +257,7 @@
     </section>
 
     <section class="main-grid">
-      <DataPanel eyebrow="ORDERS" title="最近订单" description="快速查看最新扫码点单状态。">
+      <DataPanel eyebrow="订单" title="最近订单" description="快速查看最新扫码点单状态。">
         <template #actions>
           <el-button text type="primary" @click="router.push('/merchant/orders')">查看全部</el-button>
         </template>
@@ -273,7 +274,7 @@
         </el-table>
       </DataPanel>
 
-      <DataPanel v-if="!isBasicFree" eyebrow="LEADS" title="最近线索" description="来自扫码、裂变海报和营销活动的潜在顾客。">
+      <DataPanel v-if="!isBasicFree" eyebrow="线索" title="最近线索" description="来自扫码、裂变海报和营销活动的潜在顾客。">
         <template #actions>
           <el-button v-if="canUseGrowth" text type="primary" @click="router.push('/merchant/ops-dashboard?tab=dormant')">去经营看板看沉睡顾客</el-button>
         </template>
@@ -311,8 +312,7 @@ import {
 } from '../../api/modules'
 import ActionCard from '../../components/design/ActionCard.vue'
 import DataPanel from '../../components/design/DataPanel.vue'
-import MetricCard from '../../components/design/MetricCard.vue'
-import PageHero from '../../components/design/PageHero.vue'
+import PageHeader from '../../components/design/PageHeader.vue'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { merchantCanWriteBusiness, merchantSubscriptionAccessState, merchantSubscriptionActions } from '../../utils/merchantSubscriptionState'
 import { growthHookFromDiagnostics } from '../../utils/growthHook'
@@ -879,10 +879,8 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.merchant-dashboard {
-  display: grid;
-  gap: 16px;
-}
+.merchant-dashboard{display:grid;gap:16px;font-variant-numeric:tabular-nums}
+.overview-strip{display:grid;grid-template-columns:minmax(240px,.9fr) 2fr;background:#fff;border:1px solid var(--border);border-radius:12px;overflow:hidden}.overview-main{padding:20px 24px;border-right:1px solid var(--border)}.overview-main span,.overview-metrics span{display:block;color:var(--muted);font-size:13px}.overview-main strong{display:block;margin:8px 0 6px;font-size:32px;line-height:1.1;color:#0f172a}.overview-main small,.overview-metrics small{display:block;color:var(--muted);font-size:12px;line-height:1.5}.overview-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.overview-metrics>div{padding:20px 24px}.overview-metrics>div+div{border-left:1px solid #eef2f7}.overview-metrics strong{display:block;margin:8px 0 6px;font-size:22px;line-height:1.15;color:#0f172a}@media(max-width:900px){.overview-strip{grid-template-columns:1fr}.overview-main{border-right:0;border-bottom:1px solid var(--border)}.overview-metrics{grid-template-columns:1fr}.overview-metrics>div+div{border-left:0;border-top:1px solid #eef2f7}}
 
 .metric-grid,
 .shortcut-grid,
@@ -902,25 +900,19 @@ onUnmounted(() => {
   align-items: center;
   padding: 18px 20px;
   border: 1px solid #fed7aa;
-  border-radius: 22px;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(249, 115, 22, 0.14), transparent 34%),
-    linear-gradient(135deg, #fff7ed, #ffffff);
-  box-shadow: 0 16px 40px rgba(146, 64, 14, 0.1);
+  border-radius:12px;
+  background:#fff;
+  box-shadow:none;
 }
 
 .priority-notice.primary {
   border-color: #bfdbfe;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(37, 99, 235, 0.12), transparent 34%),
-    linear-gradient(135deg, #eff6ff, #ffffff);
+  background:#fff;
 }
 
 .priority-notice.pay {
   border-color: #fde68a;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(245, 158, 11, 0.14), transparent 34%),
-    linear-gradient(135deg, #fffbeb, #ffffff);
+  background:#fff;
 }
 
 .priority-notice span,
@@ -932,8 +924,8 @@ onUnmounted(() => {
 .priority-notice span {
   color: #ea580c;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0;
 }
 
 .priority-notice.primary span {
@@ -959,7 +951,7 @@ onUnmounted(() => {
   gap: 16px;
   padding: 13px 16px;
   border: 1px solid #dbeafe;
-  border-radius: 18px;
+  border-radius:12px;
   background: #f8fbff;
 }
 
@@ -972,8 +964,8 @@ onUnmounted(() => {
 .dashboard-refresh span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0;
 }
 
 .dashboard-refresh strong {
@@ -999,9 +991,9 @@ onUnmounted(() => {
   gap: 14px;
   padding: 18px 20px;
   border: 1px solid #dbeafe;
-  border-radius: 22px;
+  border-radius:12px;
   background: #ffffff;
-  box-shadow: 0 14px 36px rgba(15, 39, 71, 0.07);
+  box-shadow:none;
 }
 
 .dashboard-cashier-head {
@@ -1023,8 +1015,8 @@ onUnmounted(() => {
 .dashboard-cashier-head span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0;
 }
 
 .dashboard-cashier-head strong {
@@ -1050,7 +1042,7 @@ onUnmounted(() => {
   padding: 14px;
   text-align: left;
   border: 1px solid #e2e8f0;
-  border-radius: 16px;
+  border-radius:12px;
   background: #f8fafc;
   cursor: pointer;
   transition: 0.2s ease;
@@ -1058,7 +1050,7 @@ onUnmounted(() => {
 
 .cashier-step:hover {
   transform: translateY(-1px);
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08);
+  box-shadow:none;
 }
 
 .cashier-step span {
@@ -1111,11 +1103,9 @@ onUnmounted(() => {
   gap: 16px;
   padding: 18px 20px;
   border: 1px solid #bfdbfe;
-  border-radius: 24px;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(14, 165, 233, 0.16), transparent 34%),
-    linear-gradient(135deg, #eff6ff, #ffffff);
-  box-shadow: 0 16px 40px rgba(15, 39, 71, 0.08);
+  border-radius:12px;
+  background:#fff;
+  box-shadow:none;
 }
 
 .today-brief span,
@@ -1127,8 +1117,8 @@ onUnmounted(() => {
 .today-brief span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0;
 }
 
 .today-brief strong {
@@ -1146,9 +1136,9 @@ onUnmounted(() => {
 .fulfillment-board {
   padding: 18px 20px;
   border: 1px solid #dbeafe;
-  border-radius: 22px;
+  border-radius:12px;
   background: #ffffff;
-  box-shadow: 0 14px 36px rgba(15, 39, 71, 0.07);
+  box-shadow:none;
 }
 
 .fulfillment-head {
@@ -1168,8 +1158,8 @@ onUnmounted(() => {
 .fulfillment-head span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0;
 }
 
 .fulfillment-head strong {
@@ -1195,7 +1185,7 @@ onUnmounted(() => {
   padding: 13px;
   text-align: left;
   border: 1px solid #e2e8f0;
-  border-radius: 16px;
+  border-radius:12px;
   background: #f8fafc;
   cursor: pointer;
   transition: 0.2s ease;
@@ -1203,7 +1193,7 @@ onUnmounted(() => {
 
 .fulfillment-card:hover {
   transform: translateY(-1px);
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08);
+  box-shadow:none;
 }
 
 .fulfillment-card span,
@@ -1271,7 +1261,7 @@ onUnmounted(() => {
 .daily-more {
   margin-top: 10px;
   border: 1px solid #e2e8f0;
-  border-radius: 14px;
+  border-radius:12px;
   overflow: hidden;
 }
 
@@ -1279,8 +1269,8 @@ onUnmounted(() => {
   min-height: 92px;
   padding: 14px;
   border: 1px solid #dbeafe;
-  border-radius: 18px;
-  background: linear-gradient(135deg, #f8fbff, #ffffff);
+  border-radius:12px;
+  background:#fff;
 }
 
 .daily-item.compact {
@@ -1319,10 +1309,8 @@ onUnmounted(() => {
   line-height: 1.75;
   white-space: pre-line;
   border: 1px solid #bfdbfe;
-  border-radius: 18px;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(14, 165, 233, 0.12), transparent 34%),
-    #eff6ff;
+  border-radius:12px;
+  background:#fff;
 }
 
 .shortcut-grid {
@@ -1348,9 +1336,9 @@ onUnmounted(() => {
   padding: 15px 16px;
   text-align: left;
   border: 1px solid #dbeafe;
-  border-radius: 18px;
+  border-radius:12px;
   background: #f8fbff;
-  box-shadow: 0 12px 32px rgba(15, 39, 71, 0.06);
+  box-shadow:none;
   cursor: pointer;
   transition: 0.2s ease;
 }
@@ -1358,13 +1346,11 @@ onUnmounted(() => {
 .shortcut-card:hover {
   transform: translateY(-2px);
   border-color: #93c5fd;
-  box-shadow: 0 18px 38px rgba(15, 39, 71, 0.1);
+  box-shadow:none;
 }
 
 .shortcut-card.urgent {
-  background:
-    radial-gradient(circle at 100% 0%, rgba(37, 99, 235, 0.13), transparent 36%),
-    #eff6ff;
+  background:#fff;
 }
 
 .shortcut-card.warning {
@@ -1408,9 +1394,9 @@ onUnmounted(() => {
 
 .customer-grid div {
   padding: 14px;
-  border-radius: 16px;
+  border-radius:12px;
   border: 1px solid #e5edf9;
-  background: linear-gradient(135deg, #f8fbff, #ffffff);
+  background:#fff;
 }
 
 .customer-grid span {
@@ -1432,7 +1418,7 @@ onUnmounted(() => {
   color: #0f766e;
   line-height: 1.65;
   border: 1px solid #bbf7d0;
-  border-radius: 16px;
+  border-radius:12px;
   background: #ecfdf5;
 }
 
@@ -1476,5 +1462,5 @@ onUnmounted(() => {
     grid-template-columns: 1fr;
   }
 }
-.basic-diagnostic{margin:18px 0;padding:18px;border:1px solid #bfdbfe;border-radius:16px;background:#eff6ff}.basic-diagnostic-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.basic-diagnostic-head span{color:#2563eb;font-size:11px;font-weight:800;letter-spacing:.12em}.basic-diagnostic-head strong{display:block;margin:4px 0;font-size:20px}.basic-diagnostic-head p{margin:0;color:#475569;line-height:1.6}.basic-diagnostic-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}.basic-diagnostic-grid div{padding:14px;border-radius:12px;background:#fff}.basic-diagnostic-grid span{color:#64748b;font-size:12px}.basic-diagnostic-grid strong{display:block;margin:6px 0;font-size:22px}.basic-diagnostic-grid small{color:#64748b;line-height:1.5}@media(max-width:900px){.basic-diagnostic-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.basic-diagnostic-head{display:grid}}
+.basic-diagnostic{margin:18px 0;padding:18px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff}.basic-diagnostic-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.basic-diagnostic-head span{color:#2563eb;font-size:11px;font-weight:800;letter-spacing:.12em}.basic-diagnostic-head strong{display:block;margin:4px 0;font-size:20px}.basic-diagnostic-head p{margin:0;color:#475569;line-height:1.6}.basic-diagnostic-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}.basic-diagnostic-grid div{padding:14px;border-radius:12px;background:#fff}.basic-diagnostic-grid span{color:#64748b;font-size:12px}.basic-diagnostic-grid strong{display:block;margin:6px 0;font-size:22px}.basic-diagnostic-grid small{color:#64748b;line-height:1.5}@media(max-width:900px){.basic-diagnostic-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.basic-diagnostic-head{display:grid}}
 </style>

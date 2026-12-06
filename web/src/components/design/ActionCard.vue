@@ -30,7 +30,7 @@ defineProps({
   align-items: center;
   gap: 12px;
   border: 1px solid #dce8f5;
-  border-radius: 16px;
+  border-radius:12px;
   padding: 14px;
 }
 
@@ -55,11 +55,11 @@ defineProps({
   width: 40px;
   height: 40px;
   place-items: center;
-  border-radius: 14px;
+  border-radius:12px;
   color: #fff;
-  background: linear-gradient(135deg, #2563eb, #06b6d4);
-  font-size: 22px;
-  font-weight: 900;
+  background:var(--brand);
+  font-size: 17px;
+  font-weight: 600;
 }
 
 span {

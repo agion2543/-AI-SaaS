@@ -21,17 +21,16 @@ test('dashboard has exactly the seven spec sections, verified against the file',
   assert.equal((view.match(/<DataPanel/g) || []).length, 7)
 })
 
-test('dashboard first screen keeps daily report, priority actions and 4 metric cards; the rest folds', () => {
+test('dashboard first screen keeps daily report, priority actions and one overview strip; the rest folds', () => {
   const foldAt = view.indexOf('class="dashboard-more"')
   assert.ok(foldAt > -1, 'missing dashboard-more fold')
   const firstScreen = view.slice(0, foldAt)
   const folded = view.slice(foldAt)
   assert.ok(firstScreen.includes('title="今日经营日报"'))
   assert.ok(firstScreen.includes('title="今日优先动作"'))
-  assert.ok(firstScreen.includes('label="今日订单"'))
-  assert.ok(firstScreen.includes('label="今日应收"'))
-  assert.ok(firstScreen.includes('label="待确认收款"'))
-  assert.ok(firstScreen.includes('label="今日净实收"'))
+  assert.ok(firstScreen.includes('class="overview-strip"'))
+  for (const label of ['今日订单', '今日应收', '待确认收款', '今日净实收']) assert.ok(firstScreen.includes(label))
+  assert.doesNotMatch(firstScreen, /PageHero|MetricCard|库存/)
   for (const title of ['顾客经营资产', '热销商品', '低动销商品', '最近订单', '最近线索']) {
     assert.ok(!firstScreen.includes(`title="${title}"`), `${title} should be folded`)
     assert.ok(folded.includes(`title="${title}"`), `${title} should be inside the fold`)

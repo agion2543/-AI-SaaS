@@ -26,9 +26,9 @@ defineProps({
 .ds-data-panel {
   padding: 18px;
   border: 1px solid #dce8f5;
-  border-radius: 20px;
+  border-radius:12px;
   background: rgba(255, 255, 255, 0.94);
-  box-shadow: 0 18px 46px rgba(15, 39, 71, 0.07);
+  box-shadow:none;
 }
 
 .ds-panel-head {
@@ -41,15 +41,15 @@ defineProps({
 .ds-eyebrow {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.16em;
+  font-weight: 600;
+  letter-spacing: 0;
   text-transform: uppercase;
 }
 
 h2 {
   margin: 4px 0 6px;
   color: #0f172a;
-  font-size: 22px;
+  font-size: 17px;
   letter-spacing: -0.03em;
 }
 

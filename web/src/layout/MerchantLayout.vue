@@ -3,7 +3,7 @@
     <button v-if="mobileMenuOpen" type="button" class="mobile-menu-backdrop" aria-label="关闭菜单" @click="mobileMenuOpen = false"></button>
     <aside class="merchant-sidebar">
       <div class="merchant-brand">
-        <div class="merchant-brand-title">Merchant</div>
+        <div class="merchant-brand-title">商擎</div>
         <div class="merchant-brand-subtitle">{{ text.subtitle }}</div>
       </div>
       <div class="brand-mark" aria-hidden="true">商</div>
@@ -51,6 +51,11 @@
         <el-menu-item v-if="!isStaff" index="/merchant/subscription"><el-icon class="menu-icon"><Coin /></el-icon><span>{{ text.subscription }}</span></el-menu-item>
       </el-menu>
 
+      <div class="sidebar-settings" :data-order-alert-total="orderAlertTotal" :data-order-alert-sound-count="orderAlertSoundPlayCount">
+        <button type="button" class="settings-entry" aria-label="打开设置" title="设置" @click="settingsOpen = true">
+          <el-icon><Setting /></el-icon><span class="settings-entry-label">设置</span>
+        </button>
+      </div>
       <div v-if="navigationLocked" class="subscription-lock">
         {{ isPendingOnboarding ? text.pendingLockTip : text.lockTip }}
       </div>
@@ -70,14 +75,6 @@
         <div class="header-text">
           <div class="merchant-title">{{ text.title }}</div>
           <div class="merchant-subtitle">{{ text.description }}</div>
-        </div>
-        <div class="order-alert-sound" :data-order-alert-total="orderAlertTotal" :data-order-alert-sound-count="orderAlertSoundPlayCount">
-          <span>订单提示音</span>
-          <el-switch
-            :model-value="orderAlertSoundEnabled"
-            aria-label="商家全局订单提示音开关"
-            @change="setOrderAlertSoundEnabled"
-          />
         </div>
         <el-button type="primary" plain @click="logout">{{ text.logout }}</el-button>
       </header>
@@ -133,6 +130,31 @@
         <router-view v-else :key="routeViewKey" />
       </section>
     </main>
+    <el-drawer v-model="settingsOpen" title="设置" direction="rtl" size="360px" class="merchant-settings-drawer">
+      <section class="settings-group">
+        <h3>订单提醒</h3>
+        <div class="settings-row">
+          <div><strong>订单提示音</strong><p>页面打开时，新待处理订单播放提示音；非系统推送</p></div>
+          <el-switch :model-value="orderAlertSoundEnabled" aria-label="商家全局订单提示音开关" @change="setOrderAlertSoundEnabled" />
+        </div>
+        <div class="settings-row">
+          <div><strong>浏览器通知</strong><p>{{ notificationLabel }}</p></div>
+          <el-button plain size="small" @click="enableBrowserNotification">开启</el-button>
+        </div>
+      </section>
+      <section v-if="!isStaff" class="settings-group">
+        <h3>店铺与收款</h3>
+        <button type="button" class="settings-link" @click="goSettings('/merchant/payment-settings')">收款设置<span>›</span></button>
+        <button type="button" class="settings-link" @click="goSettings('/merchant/profile')">商家信息<span>›</span></button>
+        <button type="button" class="settings-link" @click="goSettings('/merchant/quick-onboarding')">快速开通<span>›</span></button>
+      </section>
+      <section v-if="!isStaff" class="settings-group">
+        <h3>服务</h3>
+        <button type="button" class="settings-link" @click="goSettings('/merchant/announcements')">平台公告<span>›</span></button>
+        <button type="button" class="settings-link" @click="goSettings('/merchant/tickets')">我的工单<span>›</span></button>
+        <button type="button" class="settings-link" @click="goSettings('/merchant/subscription')">订阅状态 / 升级<span>›</span></button>
+      </section>
+    </el-drawer>
   </div>
 </template>
 
@@ -152,6 +174,7 @@ import {
   Odometer,
   Promotion,
   Service,
+  Setting,
   Share,
   Shop,
   Tools,
@@ -167,7 +190,7 @@ import { useMerchantOrderAlerts } from '../utils/useMerchantOrderAlerts'
 import { isMerchantStaff } from '../utils/merchantStaff'
 
 const text = {
-  subtitle: '商家工作台',
+  subtitle: '商家经营工作台',
   sectionOrders: '订单',
   sectionStores: '门店与商品',
   sectionActivity: '活动与效果报告',
@@ -245,6 +268,11 @@ const maintenanceNoticeDescription = computed(() => {
   return `维护窗口（北京时间）：${notice.window_start.replace('T', ' ')} 至 ${notice.window_end.replace('T', ' ')}。可能影响：${notice.expected_impact} 商家准备事项：${notice.preparation}`
 })
 const mobileMenuOpen = ref(false)
+const settingsOpen = ref(false)
+const notificationPermission = ref(typeof Notification === 'undefined' ? 'unsupported' : Notification.permission)
+const notificationLabel = computed(() => notificationPermission.value === 'granted' ? '已开启，页面打开时提醒新订单' : notificationPermission.value === 'denied' ? '已被浏览器阻止，请在浏览器站点设置中允许' : notificationPermission.value === 'unsupported' ? '当前浏览器不支持通知' : '未开启，开启后页面打开时提醒新订单')
+const enableBrowserNotification = async () => { if (typeof Notification === 'undefined') return; notificationPermission.value = await Notification.requestPermission() }
+const goSettings = (path) => { settingsOpen.value = false; mobileMenuOpen.value = false; router.push(path) }
 /* 外壳收起：组件内状态，不持久化；窄屏（≤960px）下侧栏变顶栏，收起不生效。
    图标只放顶级菜单项与二级菜单标题：收起态子项进弹出层显示全文，展开态
    沿用原缩进排版；announcements/tickets 两项保持原样（测试钉住其写法）。 */
@@ -314,12 +342,14 @@ onBeforeUnmount(() => {
 }
 
 .merchant-sidebar {
+  display: flex;
+  flex-direction: column;
   flex: none;
   width: 256px;
   height: 100vh;
   overflow-x: hidden;
-  overflow-y: auto;
-  padding: 24px 12px 16px;
+  overflow: hidden;
+  padding: 20px 12px 12px;
   background: #0f2747;
   color: #fff;
   border-right: 1px solid rgba(148, 163, 184, 0.12);
@@ -369,17 +399,16 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
-.merchant-menu {
-  border: none;
-}
+.merchant-menu{border:none;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}
+.sidebar-settings{flex:none;margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,.18)}.settings-entry{display:flex;align-items:center;gap:12px;width:100%;height:44px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#cfe4ef;font-size:14px;cursor:pointer}.settings-entry:hover{background:rgba(37,99,235,.18);color:#fff}.settings-entry .el-icon{font-size:18px}.merchant-layout--collapsed .settings-entry{justify-content:center;padding:0}.merchant-layout--collapsed .settings-entry-label{display:none}.settings-group{padding:4px 0 18px}.settings-group h3{margin:0 0 8px;font-size:13px;color:#64748b}.settings-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid #eef2f7}.settings-row strong{font-size:14px}.settings-row p{margin:4px 0 0;color:#64748b;font-size:12px;line-height:1.5}.settings-link{display:flex;justify-content:space-between;width:100%;padding:13px 0;border:0;border-bottom:1px solid #eef2f7;background:#fff;color:#0f172a;font-size:14px;text-align:left;cursor:pointer}.settings-link span{color:#94a3b8}
 
 .merchant-menu :deep(.el-menu-item),
 .merchant-menu :deep(.el-sub-menu__title) {
-  height: 48px;
+  height: 44px;
   margin: 4px 0;
   border-radius: 8px;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
   gap: 12px;
 }
 
@@ -482,7 +511,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 48px;
+  height: 44px;
   padding: 0 16px;
   background: #fff;
   border-bottom: 1px solid var(--border);
