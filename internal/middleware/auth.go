@@ -31,6 +31,7 @@ var basicFreeMerchantRoutes = map[string]struct{}{
 	"PUT /stores/:id":                       {},
 	"DELETE /stores/:id":                    {},
 	"GET /stores/:storeId/products":         {},
+	"POST /stores/:storeId/products/import": {},
 	"POST /products/upload-image":           {},
 	"POST /products":                        {},
 	"PUT /products/:id":                     {},

@@ -2,6 +2,7 @@ package controller
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -884,6 +885,49 @@ func (ctl *MerchantController) StoreProducts(c *gin.Context) {
 	}
 
 	utils.Success(c, gin.H{"list": list, "total": total})
+}
+
+func (ctl *MerchantController) ImportStoreProducts(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	storeID := uint(atoi(c.Param("storeId")))
+	file, err := c.FormFile("file")
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, "请选择要导入的 Excel 或 CSV 文件")
+		return
+	}
+	if file.Size <= 0 || file.Size > 2*1024*1024 {
+		utils.Error(c, http.StatusBadRequest, "导入文件不能为空且不能超过 2MB")
+		return
+	}
+	uploaded, err := file.Open()
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, "导入文件读取失败")
+		return
+	}
+	defer uploaded.Close()
+	content, err := io.ReadAll(io.LimitReader(uploaded, 2*1024*1024+1))
+	if err != nil || len(content) > 2*1024*1024 {
+		utils.Error(c, http.StatusBadRequest, "导入文件读取失败或超过 2MB")
+		return
+	}
+	dryRun := c.PostForm("dry_run") == "1" || strings.EqualFold(c.PostForm("dry_run"), "true")
+	result, err := ctl.merchant.ImportStoreProducts(merchantID, storeID, file.Filename, content, dryRun, service.AuditEvent{
+		Actor: service.AuditActorFromContext(c),
+		Input: service.AuditRecordInput{Action: "merchant_product_import"},
+	})
+	if errors.Is(err, service.ErrProductImportInvalid) {
+		c.JSON(http.StatusUnprocessableEntity, dto.APIResponse{Code: http.StatusUnprocessableEntity, Message: err.Error(), Data: result})
+		return
+	}
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, result)
 }
 
 func (ctl *MerchantController) CreateStoreProduct(c *gin.Context) {

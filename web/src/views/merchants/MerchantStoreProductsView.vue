@@ -5,6 +5,7 @@
         <el-button plain @click="router.push('/merchant/stores')">返回门店</el-button>
         <el-button plain @click="openCustomerPreview">预览顾客端</el-button>
         <el-button v-if="canWrite" plain @click="openProductAI">{{ isBasicFree ? '商品体检 · 增长版' : '商品体检' }}</el-button>
+        <el-button v-if="canWrite" plain @click="openProductImport">批量导入</el-button>
         <el-button v-if="canWrite" type="primary" @click="openCreate">新增商品</el-button>
       </template>
     </PageHeader>
@@ -371,6 +372,43 @@
       </template>
     </el-dialog>
 
+    <el-dialog v-model="importVisible" title="批量导入商品" width="min(860px, calc(100vw - 32px))">
+      <div class="product-import">
+        <p>支持 .xlsx、.csv、.tsv，单次最多 500 行、2MB。必填列：商品名称、价格（元）；可选：分类、描述、状态、排序、销售单位、规格、最低购买量、图片URL。先预览校验，有错误时整批不导入。</p>
+        <div class="import-actions">
+          <el-button plain @click="downloadImportTemplate">下载 CSV 模板</el-button>
+          <el-upload :auto-upload="false" :show-file-list="false" accept=".xlsx,.csv,.tsv" :on-change="chooseImportFile">
+            <el-button plain>选择文件</el-button>
+          </el-upload>
+          <span>{{ importFile?.name || '未选择文件' }}</span>
+          <el-button type="primary" plain :disabled="!importFile" :loading="importing" @click="previewProductImport">预览校验</el-button>
+        </div>
+        <el-alert
+          v-if="importResult"
+          :type="importResult.error_rows ? 'warning' : 'success'"
+          :closable="false"
+          :title="`共 ${importResult.total_rows} 行，可导入 ${importResult.valid_rows} 行，错误 ${importResult.error_rows} 行${importResult.imported ? `，已导入 ${importResult.imported_count} 行` : ''}`"
+        />
+        <el-table v-if="importResult?.rows?.length" :data="importResult.rows" max-height="360" class="import-preview-table">
+          <el-table-column prop="row_number" label="行" width="56" />
+          <el-table-column prop="name" label="商品名称" min-width="140" />
+          <el-table-column prop="category" label="分类" width="100" />
+          <el-table-column label="价格" width="90"><template #default="{ row }">¥{{ row.price_yuan || '-' }}</template></el-table-column>
+          <el-table-column label="状态" width="80"><template #default="{ row }">{{ row.status === 'active' ? '上架' : '下架' }}</template></el-table-column>
+          <el-table-column label="校验结果" min-width="220">
+            <template #default="{ row }">
+              <span v-if="!row.errors?.length" class="import-ok">可导入</span>
+              <span v-else class="import-error">{{ row.errors.join('；') }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+      <template #footer>
+        <el-button @click="importVisible = false">关闭</el-button>
+        <el-button type="primary" :disabled="!importResult || importResult.error_rows > 0 || importResult.imported" :loading="importing" @click="confirmProductImport">确认导入</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="batchCategoryVisible" title="批量修改商品分类" width="min(520px, calc(100vw - 32px))">
       <div class="batch-category-dialog">
         <p>已选择 {{ selectedProducts.length }} 个商品，修改后会同步影响顾客扫码页的分类展示。</p>
@@ -410,11 +448,13 @@ import {
   createMerchantStoreProduct,
   deleteMerchantStoreProduct,
   fetchMerchantStoreProducts,
+  importMerchantStoreProducts,
   updateMerchantStoreProduct,
   uploadMerchantProductImage
 } from '../../api/modules'
 import DataPanel from '../../components/design/DataPanel.vue'
 import PageHeader from '../../components/design/PageHeader.vue'
+import { productImportTemplateCsv, validateProductImportFile } from '../../utils/productImport'
 
 const route = useRoute()
 const router = useRouter()
@@ -433,6 +473,10 @@ const uploading = ref(false)
 const dialogVisible = ref(false)
 const advancedSettingsExpanded = ref(false)
 const batchCategoryVisible = ref(false)
+const importVisible = ref(false)
+const importFile = ref(null)
+const importResult = ref(null)
+const importing = ref(false)
 const dialogMode = ref('create')
 const editingId = ref(null)
 const selectedProducts = ref([])
@@ -693,6 +737,61 @@ const resetForm = () => {
   advancedSettingsExpanded.value = false
   editingId.value = null
   aiDraftNote.value = ''
+}
+
+const openProductImport = () => {
+  importFile.value = null
+  importResult.value = null
+  importVisible.value = true
+}
+const downloadImportTemplate = () => {
+  const blob = new Blob(['\ufeff' + productImportTemplateCsv()], { type: 'text/csv;charset=utf-8' })
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(blob)
+  link.download = '商擎商品导入模板.csv'
+  link.click()
+  URL.revokeObjectURL(link.href)
+}
+const chooseImportFile = (uploadFile) => {
+  const file = uploadFile.raw
+  const message = validateProductImportFile(file)
+  if (message) {
+    ElMessage.warning(message)
+    importFile.value = null
+    return
+  }
+  importFile.value = file
+  importResult.value = null
+}
+const previewProductImport = async () => {
+  if (!importFile.value) return
+  importing.value = true
+  try {
+    const res = await importMerchantStoreProducts(storeId, importFile.value, true)
+    importResult.value = res.data
+    if (res.data.error_rows) ElMessage.warning('预览发现错误，修正后重新选择文件')
+    else ElMessage.success('预览校验通过，可确认导入')
+  } catch (err) {
+    importResult.value = err.response?.data?.data || null
+    ElMessage.error(err.response?.data?.message || '导入预览失败')
+  } finally {
+    importing.value = false
+  }
+}
+const confirmProductImport = async () => {
+  if (!importFile.value || !importResult.value || importResult.value.error_rows) return
+  importing.value = true
+  try {
+    const res = await importMerchantStoreProducts(storeId, importFile.value, false)
+    importResult.value = res.data
+    ElMessage.success(`已导入 ${res.data.imported_count} 个商品`)
+    await load()
+  } catch (err) {
+    importResult.value = err.response?.data?.data || importResult.value
+    ElMessage.error(err.response?.data?.message || '商品导入失败，未导入任何商品')
+  } finally {
+    importing.value = false
+  }
 }
 
 const openCreate = () => {
@@ -1007,6 +1106,13 @@ onMounted(load)
   display: grid;
   gap: 16px;
 }
+.product-import { display: grid; gap: 14px; }
+.product-import p { margin: 0; color: #64748b; line-height: 1.6; }
+.import-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.import-actions span { color: #64748b; }
+.import-preview-table { width: 100%; }
+.import-ok { color: #15803d; }
+.import-error { color: #dc2626; }
 
 .metric-grid {
   display: grid;

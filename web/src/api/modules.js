@@ -93,6 +93,14 @@ export const fetchMerchantStoreProducts = (storeId, params) => http.get(`/mercha
 export const uploadMerchantProductImage = (formData) => http.post('/merchant/products/upload-image', formData, {
   headers: { 'Content-Type': 'multipart/form-data' }
 })
+export const importMerchantStoreProducts = (storeId, file, dryRun) => {
+  const data = new FormData()
+  data.append('file', file)
+  data.append('dry_run', dryRun ? '1' : '0')
+  return http.post(`/merchant/stores/${storeId}/products/import`, data, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  })
+}
 export const createMerchantStoreProduct = (payload) => http.post('/merchant/products', payload)
 export const updateMerchantStoreProduct = (id, payload) => http.put(`/merchant/products/${id}`, payload)
 export const deleteMerchantStoreProduct = (id) => http.delete(`/merchant/products/${id}`)
