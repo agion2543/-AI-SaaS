@@ -1,6 +1,8 @@
 .subscription-revenue-page {
   display: grid;
-  gap: 20px;
+  gap: 16px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .scope-alert,
@@ -26,7 +28,7 @@
   margin: 16px 0 20px;
   padding: 16px;
   border: 1px solid #fed7aa;
-  border-radius: 8px;
+  border-radius: 12px;
   background: #fff7ed;
 }
 
@@ -54,7 +56,7 @@
 .manual-draft-preview {
   padding: 12px 16px;
   border: 1px solid #bfdbfe;
-  border-radius: 8px;
+  border-radius: 12px;
   background: #eff6ff;
   color: #1e3a8a;
 }
@@ -67,7 +69,7 @@
   margin-top: 16px;
   padding: 16px 16px;
   border: 1px solid #fbbf24;
-  border-radius: 8px;
+  border-radius: 12px;
   background: #fffbeb;
   color: #78350f;
 }
@@ -91,7 +93,7 @@
 .scope-alert,
 .confirm-result {
   align-items: center;
-  border-radius: 8px;
+  border-radius: 12px;
 }
 
 .scope-alert {
@@ -161,7 +163,7 @@
   list-style: none;
   background: #ffffff;
   border: 1px solid #dce8f5;
-  border-radius: 16px;
+  border-radius: 12px;
 }
 
 .steps-strip li {
@@ -191,4 +193,29 @@
   color: #64748b;
   line-height: 1.55;
   font-size: 13px;
+}
+
+/* UI V1：汇总带、面板与筛选统一 12px 无阴影，宽表自身横向滚动。 */
+.subscription-revenue-page > * { min-width: 0; }
+.subscription-revenue-page .summary-strip,
+.subscription-revenue-page .ds-data-panel,
+.subscription-revenue-page .filter-collapse.el-collapse {
+  border-radius: 12px;
+  box-shadow: none;
+}
+.subscription-revenue-page .summary-strip__item { padding: 12px 16px; }
+.subscription-revenue-page .summary-strip__value { margin-top: 4px; font-size: 24px; overflow-wrap: anywhere; }
+.subscription-revenue-page .summary-strip__item--hero .summary-strip__value { font-size: 28px; }
+.subscription-revenue-page .summary-strip__hint { margin-top: 4px; }
+.subscription-revenue-page .filter-bar { gap: 8px; }
+.subscription-revenue-page .filter-bar .el-input,
+.subscription-revenue-page .filter-bar .el-select { flex: 0 1 200px; width: 200px; max-width: 100%; }
+.subscription-revenue-page .filter-bar .el-date-editor { flex: 1 1 300px; min-width: 0; max-width: 100%; }
+.table-scroll { max-width: 100%; overflow-x: auto; }
+.table-scroll :deep(.el-table) { min-width: 900px; }
+.scope-alert, .confirm-result, .steps-strip { box-shadow: none; }
+.manual-draft-order strong, .confirm-result strong { overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .manual-draft-order { grid-template-columns: 1fr; }
+  .steps-strip li { padding: 12px 16px; }
 }

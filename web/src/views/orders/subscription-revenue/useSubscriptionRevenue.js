@@ -358,15 +358,21 @@ export function useSubscriptionRevenue() {
   const dateValue = (value) => value ? new Date(value).getTime() || 0 : 0
   const formatMoney = (value) => `¥${(Number(value || 0) / 100).toFixed(2)}`
   const formatTime = (value) => value ? String(value).replace('T', ' ').slice(0, 19) : '-'
-  const statusLabel = (status) => ({ pending: '待确认收款', paid: '已确认收入', manually_verified: '人工核验（外部凭证）', failed: '支付失败', closed: '已关闭' }[status] || status || '-')
+  const statusLabel = (status) => ({ pending: '待确认收款', paid: '已确认收入', manually_verified: '人工核验（外部凭证）', failed: '支付失败', closed: '已关闭', cancelled: '已取消', refunded: '已退款' }[status] || (status ? '其他状态' : '-'))
+  const subscriptionStateLabel = (status) => ({ active: '订阅中', paused: '已暂停', expired: '已过期', free: '基础免费版', inactive: '未生效', none: '未订阅' }[status] || (status ? '其他状态' : '—'))
+  const actorRoleLabel = (role) => ({ super_admin: '超级管理员', admin: '平台管理员', platform_admin: '平台管理员', merchant: '商家', merchant_staff: '店员' }[role] || (role ? '其他操作者' : '—'))
   const statusType = (status) => ({ pending: 'warning', paid: 'success', manually_verified: 'warning', failed: 'danger', closed: 'info' }[status] || 'info')
   const paymentChannelLabel = (channel) => ({
     platform_qr: '平台收款码',
     alipay: '支付宝',
     mock_wechat: '微信/模拟',
     merchant_qr: '商家收款码',
-    admin_manual_verified: '管理员人工核验（非渠道自动确认）'
-  }[channel] || channel || '-')
+    admin_manual_verified: '管理员人工核验（非渠道自动确认）',
+    wechat: '微信支付',
+    wechat_pay: '微信支付',
+    manual: '人工确认',
+    demo_seed: '演示数据'
+  }[channel] || (channel ? '其他渠道' : '-'))
 
 
     keyword.value = route.query.keyword || ''
@@ -390,6 +396,6 @@ export function useSubscriptionRevenue() {
       planName, expectedExpireText, merchantSubscriptionLabel,
       merchantSubscriptionType, subscriptionPaymentMarked, matchDate,
       isSubscriptionActive, dateValue, formatMoney, formatTime, statusLabel,
-      statusType, paymentChannelLabel
+      statusType, paymentChannelLabel, subscriptionStateLabel, actorRoleLabel
     }
 }

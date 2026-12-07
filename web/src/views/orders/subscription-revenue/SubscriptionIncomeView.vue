@@ -56,6 +56,7 @@
     </el-collapse>
 
 <DataPanel title="已确认订阅收入" description="用于核对平台 SaaS 订阅营收。">
+        <div class="table-scroll">
         <el-table :data="paidOrders" empty-text="暂无已确认订阅收入">
           <el-table-column prop="order_no" label="订单号" min-width="180" />
           <el-table-column label="商家" min-width="150">
@@ -82,9 +83,11 @@
             <template #default>平台 SaaS 订阅收入</template>
           </el-table-column>
         </el-table>
+      </div>
       </DataPanel>
 
 <DataPanel title="订阅订单明细" description="当前筛选范围内的所有商家订阅订单。">
+      <div class="table-scroll">
       <el-table :data="filteredSubscriptionOrders" empty-text="暂无订阅订单">
         <el-table-column prop="order_no" label="订单号" min-width="190" />
         <el-table-column label="商家" min-width="160">
@@ -119,6 +122,7 @@
           <template #default="{ row }">{{ formatTime(row.created_at) }}</template>
         </el-table-column>
       </el-table>
+      </div>
     </DataPanel>
     </template>
   </div>

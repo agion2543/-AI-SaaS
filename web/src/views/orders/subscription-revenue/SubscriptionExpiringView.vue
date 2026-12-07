@@ -22,6 +22,7 @@
     </section>
 
 <DataPanel title="即将到期商家" description="7 天内到期的订阅商家，适合提前提醒续费。">
+        <div class="table-scroll">
         <el-table :data="expiringMerchants" empty-text="暂无即将到期商家">
           <el-table-column prop="name" label="商家" min-width="150" />
           <el-table-column label="套餐" width="120">
@@ -34,6 +35,7 @@
             <template #default>提前联系续费，避免商家端功能中断。</template>
           </el-table-column>
         </el-table>
+      </div>
       </DataPanel>
     </template>
   </div>

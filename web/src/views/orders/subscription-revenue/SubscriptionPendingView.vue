@@ -29,7 +29,7 @@
 
     <section class="scope-alert">
       <strong>本页只处理平台 SaaS 订阅费</strong>
-      <span>确认到账后会把订阅订单改为已确认收入，并同步开通或续期商家工作台。顾客扫码点单流水只在订单财务和商家财务中审查，不在这里确认到账。</span>
+      <span>确认到账后会把订阅订单改为已确认收入，并同步开通或续期商家工作台。顾客扫码点单流水只在订单财务和商家财务中审查，不在这里确认到账。套餐价格为系统配置，尚未经真实商家付费验证。</span>
     </section>
 
     <section v-if="lastConfirmed" class="confirm-result">
@@ -93,6 +93,7 @@
         :title="`${pendingSnapshotReviewCount} 笔待确认订单缺少有效下单快照，不能按当前套餐推断；请人工核对原始付款记录。`"
         description="无快照订单的普通确认已禁用。独立核验流程要求管理员确认已核对原始证据、且历史外部付款确已发生，并按所填原始条款更新订阅；它不会调用支付渠道或伪造渠道支付记录。"
       />
+      <div class="table-scroll">
       <el-table :data="pendingOrders" empty-text="暂无待确认订阅收款">
         <el-table-column prop="order_no" label="订阅订单号" min-width="190" />
         <el-table-column label="商家" min-width="160">
@@ -151,6 +152,7 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
     </DataPanel>
 
 <DataPanel title="已过期未付款订阅订单（平台静态码）" description="10 分钟内未确认付款的静态码订单已关闭；只有管理员核对平台收款账户确认实际到账后，才能在此人工对账并开通权益。">
@@ -161,6 +163,7 @@
         title="这些订单仍是未付款状态"
         description="平台静态二维码不会自动验证付款；页面回跳或商家自报付款均不会确认到账或开通订阅。请先核对平台收款账户的实际流水，再执行人工确认。"
       />
+      <div class="table-scroll">
       <el-table :data="expiredUnpaidOrders" empty-text="暂无已过期未付款订阅订单">
         <el-table-column prop="order_no" label="订阅订单号" min-width="190" />
         <el-table-column label="商家" min-width="160">
@@ -206,9 +209,11 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
     </DataPanel>
 
 <DataPanel title="人工核验（外部凭证）" description="本区独立展示管理员核验记录与权益变更审计；该状态不计入已确认支付收入。">
+      <div class="table-scroll">
       <el-table :data="manualReviewedOrders" empty-text="暂无已保存的历史订阅人工复核">
         <el-table-column prop="order_no" label="订单号" min-width="175" />
         <el-table-column label="商家 / 原计划" min-width="185">
@@ -218,18 +223,19 @@
           <template #default="{ row }">{{ formatMoney(row.manual_review.amount_cents) }}</template>
         </el-table-column>
         <el-table-column label="复核结果" min-width="160">
-          <template #default="{ row }"><el-tag type="warning">人工核验（外部凭证）</el-tag><small>非渠道确认 · {{ row.status }}</small></template>
+          <template #default="{ row }"><el-tag type="warning">人工核验（外部凭证）</el-tag><small>非渠道确认 · {{ statusLabel(row.status) }}</small></template>
         </el-table-column>
         <el-table-column label="证据引用 / 操作者" min-width="210">
-          <template #default="{ row }">{{ row.manual_review_audit.evidence_reference || row.manual_review.evidence_reference || '—' }}<small>{{ row.manual_review_audit.actor_role || row.manual_review.actor_role || '—' }} #{{ row.manual_review_audit.actor_id || row.manual_review.actor_id || '—' }}</small></template>
+          <template #default="{ row }">{{ row.manual_review_audit.evidence_reference || row.manual_review.evidence_reference || '—' }}<small>{{ actorRoleLabel(row.manual_review_audit.actor_role || row.manual_review.actor_role) }} #{{ row.manual_review_audit.actor_id || row.manual_review.actor_id || '—' }}</small></template>
         </el-table-column>
         <el-table-column label="理由 / 前后状态" min-width="260">
-          <template #default="{ row }">{{ row.manual_review_audit.reason || row.manual_review.reason || '—' }}<small>订单：{{ row.manual_review_audit.order_status_before || '—' }} → {{ row.manual_review_audit.order_status_after || row.status }}；订阅：{{ row.manual_review_audit.subscription_status_before || '—' }} → {{ row.manual_review_audit.subscription_status_after || '—' }}</small></template>
+          <template #default="{ row }">{{ row.manual_review_audit.reason || row.manual_review.reason || '—' }}<small>订单：{{ statusLabel(row.manual_review_audit.order_status_before) }} → {{ statusLabel(row.manual_review_audit.order_status_after || row.status) }}；订阅：{{ subscriptionStateLabel(row.manual_review_audit.subscription_status_before) }} → {{ subscriptionStateLabel(row.manual_review_audit.subscription_status_after) }}</small></template>
         </el-table-column>
         <el-table-column label="到期时间 / 复核时间" min-width="180">
           <template #default="{ row }">{{ formatTime(row.subscription_end_at) }}<small>复核：{{ formatTime(row.manual_review_audit.reviewed_at || row.manual_review.created_at) }}</small></template>
         </el-table-column>
       </el-table>
+      </div>
       <el-alert class="saved-review-note" type="info" :closable="false" show-icon>该标签记录的是管理员对外部凭证的核验声明；系统没有访问或验证外部凭证，也不代表支付渠道回调、自动收款或渠道确认。此区与已确认收入分开，金额不进入渠道确认收入合计。</el-alert>
     </DataPanel>
 
@@ -238,7 +244,7 @@
     <el-dialog
       v-model="manualReviewDraftVisible"
       title="历史订阅单人工复核"
-      width="min(720px, 94vw)"
+      width="min(720px,calc(100vw-32px))"
       destroy-on-close
       @closed="clearManualReviewDraft"
     >
@@ -288,16 +294,16 @@
         <strong>本地草稿预览（尚未保存）</strong>
         <p>{{ manualReviewDraftPreview.plan_name }} · {{ manualReviewDraftPreview.duration_days }} 天 · {{ formatMoney(manualReviewDraftPreview.amount_cents) }}</p>
         <p>凭证引用：{{ manualReviewDraftPreview.evidence_reference }}</p>
-        <p>提交后订单状态会变为 manually_verified；管理员声明历史外部付款已发生，但系统仍不生成渠道付款流水，且订阅到期按当前有效期与所填期限计算。</p>
+        <p>提交后订单状态会变为人工核验（外部凭证）；管理员声明历史外部付款已发生，但系统仍不生成渠道付款流水，且订阅到期按当前有效期与所填期限计算。</p>
       </section>
       <section v-if="manualReviewSavedResult" class="manual-review-saved">
-        <div class="saved-review-heading"><strong>已保存人工核验与审计记录</strong><el-tag type="warning">manually_verified · 非渠道自动确认</el-tag></div>
+        <div class="saved-review-heading"><strong>已保存人工核验与审计记录</strong><el-tag type="warning">人工核验（外部凭证） · 非渠道自动确认</el-tag></div>
         <p><b>原始条款：</b>{{ manualReviewSavedResult.manual_review?.plan_name }} · {{ manualReviewSavedResult.manual_review?.duration_days }} 天 · {{ formatMoney(manualReviewSavedResult.manual_review?.amount_cents) }}</p>
         <p><b>付款断言：</b>{{ manualReviewSavedResult.manual_review?.payment_occurred_attested ? '管理员确认历史外部付款已实际发生' : '未声明' }}</p>
         <p><b>证据 / 理由：</b>{{ manualReviewSavedResult.manual_review?.evidence_reference }} · {{ manualReviewSavedResult.manual_review?.reason }}</p>
-        <p><b>操作者：</b>{{ manualReviewSavedResult.manual_review?.actor_role }} #{{ manualReviewSavedResult.manual_review?.actor_id }} · {{ formatTime(manualReviewSavedResult.audit?.reviewed_at) }}</p>
-        <p><b>订单状态：</b>{{ manualReviewSavedResult.audit?.order_status_before }} → {{ manualReviewSavedResult.audit?.order_status_after }}；PaidAt 保持空值。</p>
-        <p><b>订阅：</b>{{ manualReviewSavedResult.audit?.subscription_status_before }} → {{ manualReviewSavedResult.audit?.subscription_status_after }}；到期 {{ formatTime(manualReviewSavedResult.audit?.subscription_expire_at_before) }} → {{ formatTime(manualReviewSavedResult.audit?.subscription_expire_at_after) }}</p>
+        <p><b>操作者：</b>{{ actorRoleLabel(manualReviewSavedResult.manual_review?.actor_role) }} #{{ manualReviewSavedResult.manual_review?.actor_id }} · {{ formatTime(manualReviewSavedResult.audit?.reviewed_at) }}</p>
+        <p><b>订单状态：</b>{{ statusLabel(manualReviewSavedResult.audit?.order_status_before) }} → {{ statusLabel(manualReviewSavedResult.audit?.order_status_after) }}；渠道付款时间保持空值。</p>
+        <p><b>订阅：</b>{{ subscriptionStateLabel(manualReviewSavedResult.audit?.subscription_status_before) }} → {{ subscriptionStateLabel(manualReviewSavedResult.audit?.subscription_status_after) }}；到期 {{ formatTime(manualReviewSavedResult.audit?.subscription_expire_at_before) }} → {{ formatTime(manualReviewSavedResult.audit?.subscription_expire_at_after) }}</p>
         <p>管理员承担所填证据核验与付款发生声明；系统没有验证外部凭证，也未生成渠道交易号、PaidAt 或 provider PaymentRecord。</p>
       </section>
       <template #footer>
@@ -330,7 +336,7 @@ const {
   canConfirmSubscription, canOpenManualReviewDraft, openManualReviewDraft,
   clearManualReviewDraft, prepareManualReviewDraft, submitManualReview,
   planName, expectedExpireText, subscriptionPaymentMarked, formatMoney,
-  formatTime, statusLabel, paymentChannelLabel, workflowCards
+  formatTime, statusLabel, paymentChannelLabel, subscriptionStateLabel, actorRoleLabel, workflowCards
 } = useSubscriptionRevenue()
 
 onMounted(() => {
