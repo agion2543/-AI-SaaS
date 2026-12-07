@@ -84,7 +84,7 @@ var expiredMerchantReadOnlyRoutes = map[string]struct{}{
 }
 
 var merchantStaffRoutes = map[string]struct{}{
-	"GET /info": {}, "GET /maintenance-notice": {}, "GET /announcements": {}, "GET /maintenance-status": {},
+	"GET /info": {}, "GET /maintenance-notice": {}, "GET /announcements": {}, "GET /notifications": {}, "GET /maintenance-status": {},
 	"PUT /password": {}, "GET /stores": {}, "GET /store-tables/:storeId": {},
 	"GET /store-tables/:storeId/board": {}, "POST /store-tables/:storeId/:tableNo/actions": {},
 	"GET /orders": {}, "GET /order-alerts/summary": {}, "GET /orders/:id": {},

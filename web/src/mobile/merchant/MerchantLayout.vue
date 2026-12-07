@@ -34,7 +34,7 @@
       <van-tabbar-item v-else to="/m/merchant/table-board" icon="wap-home-o">
         桌台
       </van-tabbar-item>
-      <van-tabbar-item to="/m/merchant/mine" icon="manager-o">
+      <van-tabbar-item to="/m/merchant/mine" icon="manager-o" :badge="notificationBadge || undefined">
         我的
       </van-tabbar-item>
     </van-tabbar>
@@ -44,13 +44,14 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { fetchMerchantMaintenanceNotice } from '../../api/modules'
+import { fetchMerchantMaintenanceNotice, fetchMerchantNotifications } from '../../api/modules'
 import { getMerchantMobileActiveTab } from '../../utils/navigation'
 import { expiredMerchantReadOnlyNotice } from '../../utils/merchantSubscriptionState'
 import { cachedMobileMerchantSubscriptionState } from '../../utils/mobileMerchantSubscription'
 import { shouldPollMerchantOrderAlerts } from '../../utils/merchantOrderAlerts'
 import { useMerchantOrderAlerts } from '../../utils/useMerchantOrderAlerts'
 import { isMerchantStaff } from '../../utils/merchantStaff'
+import { merchantNotificationBadge, unreadMerchantNotificationCount } from '../../utils/merchantNotifications'
 
 const route = useRoute()
 const isStaff = isMerchantStaff(window.localStorage)
@@ -103,6 +104,8 @@ const openLatestOrderAlert = () => {
   else router.push('/m/merchant/orders')
 }
 const maintenanceNotice = ref(null)
+const notificationUnread = ref(0)
+const notificationBadge = computed(() => merchantNotificationBadge(notificationUnread.value))
 provide('merchantLayoutNotices', { maintenanceNotice, subscriptionExpired })
 let maintenanceNoticeTimer
 
@@ -115,8 +118,10 @@ const refreshMaintenanceNotice = async () => {
   }
 }
 
+const refreshNotifications = async () => { try { const res = await fetchMerchantNotifications(); notificationUnread.value = route.path === '/m/merchant/notifications' ? 0 : unreadMerchantNotificationCount(res.data?.items || [], window.localStorage) } catch {} }
 onMounted(() => {
   refreshMaintenanceNotice()
+  refreshNotifications()
   maintenanceNoticeTimer = window.setInterval(refreshMaintenanceNotice, 5 * 60 * 1000)
 })
 

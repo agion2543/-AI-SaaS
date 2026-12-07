@@ -26,6 +26,20 @@ func (ctl *MerchantController) ListVisibleAnnouncements(c *gin.Context) {
 	utils.Success(c, gin.H{"rows": rows})
 }
 
+func (ctl *MerchantController) Notifications(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	center, err := ctl.merchant.MerchantNotifications(merchantID, c.GetString("role") == "merchant_staff")
+	if err != nil {
+		utils.Error(c, http.StatusInternalServerError, "通知暂不可用")
+		return
+	}
+	utils.Success(c, center)
+}
+
 // MerchantMaintenanceStatus returns the currently active maintenance plan,
 // if any, so the merchant console can show it.
 func (ctl *MerchantController) MerchantMaintenanceStatus(c *gin.Context) {

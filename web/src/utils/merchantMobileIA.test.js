@@ -29,7 +29,7 @@ test('mine is a function center and free hides growth entries', () => {
   const growth = merchantMobileMineGroups('active')
   assert.deepEqual(growth.map((group) => group.key), ['daily', 'growth', 'settings'])
   assert.deepEqual(growth[1].items.map((item) => item.key), ['coupons', 'customers', 'group-buy', 'finance', 'ai'])
-  assert.deepEqual(growth[2].items.map((item) => item.key), ['account-settings', 'subscription', 'tickets'])
+  assert.deepEqual(growth[2].items.map((item) => item.key), ['account-settings', 'subscription', 'notifications', 'tickets'])
 })
 
 test('global order alert panel and sound switch are not rendered by layout', () => {

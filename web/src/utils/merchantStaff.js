@@ -15,14 +15,16 @@ export const merchantStaffMobileAllowed = (path) => (
   path === '/m/merchant/table-board' ||
   path === '/m/merchant/coupons' ||
   path === '/m/merchant/mine' ||
-  path === '/m/merchant/settings'
+  path === '/m/merchant/settings' ||
+  path === '/m/merchant/notifications'
 )
 
 export const merchantStaffPCAllowed = (path) => (
   path === '/merchant/orders' ||
   path.startsWith('/merchant/orders/') ||
   path === '/merchant/table-board' ||
-  path === '/merchant/coupons'
+  path === '/merchant/coupons' ||
+  path === '/merchant/notifications'
 )
 
 const staffSubscriptionPlanText = (merchant) => {

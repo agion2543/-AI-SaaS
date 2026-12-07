@@ -39,6 +39,7 @@ const PlatformCostMrrView = () => import('../views/system/platform-cost/Platform
 const AnnouncementsView = () => import('../views/system/AnnouncementsView.vue')
 const MaintenancePlansView = () => import('../views/system/MaintenancePlansView.vue')
 const MerchantAnnouncementsView = () => import('../views/merchants/MerchantAnnouncementsView.vue')
+const MerchantNotificationsView = () => import('../views/merchants/MerchantNotificationsView.vue')
 const AuditLogsView = () => import('../views/system/AuditLogsView.vue')
 const FollowUpTodosView = () => import('../views/system/FollowUpTodosView.vue')
 const AdminAccessView = () => import('../views/system/AdminAccessView.vue')
@@ -144,6 +145,7 @@ const routes = [
           { path: 'ai', component: MerchantAIView, meta: { requiresMerchantAuth: true, title: 'AI 经营分析' } },
           { path: 'ops-dashboard', component: MerchantOpsDashboardView, meta: { requiresMerchantAuth: true, title: '经营分析' } },
           { path: 'customers', component: MerchantCustomersView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, title: '顾客运营' } },
+          { path: 'notifications', component: MerchantNotificationsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true, allowNoSubscription: true, title: '站内通知' } },
           { path: 'announcements', component: MerchantAnnouncementsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
           { path: 'tickets', component: MerchantTicketsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
           { path: 'share', redirect: '/merchant/share/overview', meta: { requiresMerchantAuth: true } },
@@ -222,7 +224,7 @@ router.beforeEach(async (to) => {
       // announcements and tickets are reachable. New registrations are
       // basic-free and do not enter this state.
       if (merchant.status === 'pending') {
-        const pendingAllowed = ['/merchant/profile', '/merchant/subscription', '/merchant/announcements', '/merchant/tickets']
+        const pendingAllowed = ['/merchant/profile', '/merchant/subscription', '/merchant/announcements', '/merchant/tickets', '/merchant/notifications']
         if (pendingAllowed.includes(to.path)) return
         return { path: '/merchant/profile', query: { redirect: to.fullPath } }
       }

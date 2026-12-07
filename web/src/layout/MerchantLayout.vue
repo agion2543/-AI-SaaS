@@ -76,6 +76,7 @@
           <div class="merchant-title">{{ text.title }}</div>
           <div class="merchant-subtitle">{{ text.description }}</div>
         </div>
+        <button type="button" class="notification-entry" aria-label="站内通知" @click="router.push('/merchant/notifications')"><el-icon><Bell /></el-icon><span v-if="notificationBadge" class="notification-badge">{{ notificationBadge }}</span></button>
         <el-button type="primary" plain @click="logout">{{ text.logout }}</el-button>
       </header>
 
@@ -197,16 +198,18 @@ import {
   Shop,
   Tools,
   User,
-  Wallet
+  Wallet,
+  Bell
 } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { fetchMerchantInfo, fetchMerchantMaintenanceNotice, fetchMerchantStaff, createMerchantStaff, updateMerchantStaffStatus, resetMerchantStaffPassword } from '../api/modules'
+import { fetchMerchantInfo, fetchMerchantMaintenanceNotice, fetchMerchantNotifications, fetchMerchantStaff, createMerchantStaff, updateMerchantStaffStatus, resetMerchantStaffPassword } from '../api/modules'
 import { useMerchantAuthStore } from '../stores/merchantAuth'
 import { expiredMerchantReadOnlyNotice, merchantSubscriptionAccessState } from '../utils/merchantSubscriptionState'
 import { getMerchantPcActivePath } from '../utils/navigation'
 import { shouldPollMerchantOrderAlerts } from '../utils/merchantOrderAlerts'
 import { useMerchantOrderAlerts } from '../utils/useMerchantOrderAlerts'
 import { isMerchantStaff } from '../utils/merchantStaff'
+import { merchantNotificationBadge, unreadMerchantNotificationCount } from '../utils/merchantNotifications'
 
 const text = {
   subtitle: '商家经营工作台',
@@ -248,6 +251,8 @@ const authStore = useMerchantAuthStore()
 const isStaff = isMerchantStaff(window.localStorage)
 const merchant = ref({})
 const maintenanceNotice = ref(null)
+const notificationUnread = ref(0)
+const notificationBadge = computed(() => merchantNotificationBadge(notificationUnread.value))
 let maintenanceNoticeTimer
 const subscriptionState = computed(() => merchantSubscriptionAccessState(merchant.value))
 const subscriptionExpired = computed(() => subscriptionState.value === 'expired')
@@ -368,12 +373,14 @@ const logout = () => {
   router.push('/merchant/login')
 }
 
-watch(() => route.fullPath, refreshSubscriptionState)
+const refreshNotifications = async () => { try { const res = await fetchMerchantNotifications(); notificationUnread.value = route.path === '/merchant/notifications' ? 0 : unreadMerchantNotificationCount(res.data?.items || [], window.localStorage) } catch {} }
+watch(() => route.fullPath, () => { refreshSubscriptionState(); refreshNotifications() })
 onMounted(() => {
   updateNavigationMode()
   window.addEventListener('resize', updateNavigationMode, { passive: true })
   refreshSubscriptionState()
   refreshMaintenanceNotice()
+  refreshNotifications()
   maintenanceNoticeTimer = window.setInterval(refreshMaintenanceNotice, 5 * 60 * 1000)
 })
 onBeforeUnmount(() => {
@@ -668,3 +675,5 @@ onBeforeUnmount(() => {
 }
 .growth-badge{margin-left:auto;padding:1px 6px;border:1px solid rgba(147,197,253,.65);border-radius:999px;color:#bfdbfe;font-size:11px;line-height:18px;white-space:nowrap}
 </style>
+
+<style scoped>.notification-entry{position:relative;display:grid;place-items:center;width:36px;height:36px;margin-left:auto;border:1px solid #dbeafe;border-radius:10px;background:#fff;color:#2563eb;cursor:pointer}.notification-badge{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:#dc2626;color:#fff;font-size:11px;line-height:18px;text-align:center}</style>

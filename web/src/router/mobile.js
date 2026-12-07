@@ -22,6 +22,7 @@ const MerchantAI = () => import('../mobile/merchant/MerchantAI.vue')
 const MerchantGroupBuy = () => import('../mobile/merchant/MerchantGroupBuy.vue')
 const MerchantMine = () => import('../mobile/merchant/MerchantMine.vue')
 const MerchantTickets = () => import('../mobile/merchant/MerchantTickets.vue')
+const MerchantNotifications = () => import('../mobile/merchant/MerchantNotifications.vue')
 const MerchantSettings = () => import('../mobile/merchant/MerchantSettings.vue')
 const MerchantSubscription = () => import('../mobile/merchant/MerchantSubscription.vue')
 
@@ -60,6 +61,7 @@ const routes = [
       { path: 'customers', component: MerchantCustomers, name: 'MerchantCustomers', meta: { allowExpiredReadOnly: true } },
       { path: 'ai', component: MerchantAI, name: 'MerchantAI' },
       { path: 'settings', component: MerchantSettings, name: 'MerchantSettings', meta: { allowBasicFree: true } },
+      { path: 'notifications', component: MerchantNotifications, name: 'MerchantNotifications', meta: { allowBasicFree: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
       { path: 'tickets', component: MerchantTickets, name: 'MerchantTickets', meta: { allowBasicFree: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
       { path: 'subscription', component: MerchantSubscription, name: 'MerchantSubscription', meta: { allowSubscriptionLanding: true } },
     ]
@@ -107,7 +109,7 @@ router.beforeEach(async (to) => {
       // Historical rejected/pending accounts: only home, mine, subscription
       // and tickets are reachable. New registrations are basic-free.
       if (merchant?.status === 'pending') {
-        const pendingAllowed = ['/m/merchant/home', '/m/merchant/mine', '/m/merchant/subscription', '/m/merchant/tickets']
+        const pendingAllowed = ['/m/merchant/home', '/m/merchant/mine', '/m/merchant/subscription', '/m/merchant/tickets', '/m/merchant/notifications']
         if (pendingAllowed.includes(to.path)) return true
         return { path: '/m/merchant/mine', query: { redirect: to.fullPath } }
       }

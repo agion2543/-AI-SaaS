@@ -270,6 +270,7 @@ export const updateAdminSuggestionExecution = (id, payload) => http.put(`/admin/
 export const fetchAdminManualRedemptions = (params) => http.get('/admin/group-buy-manual-redemptions', { params })
 export const createAdminManualRedemption = (merchantId, payload) => http.post('/admin/group-buy-manual-redemptions', payload, { params: { merchant_id: merchantId } })
 export const fetchMerchantAnnouncements = () => http.get('/merchant/announcements')
+export const fetchMerchantNotifications = () => http.get('/merchant/notifications')
 export const fetchMerchantMaintenanceStatus = () => http.get('/merchant/maintenance-status')
 export const fetchMerchantCampaignTargets = (params) => http.get('/merchant/campaign-targets', { params })
 export const createMerchantCampaignTarget = (payload) => http.post('/merchant/campaign-targets', payload)

@@ -28,6 +28,7 @@ export const merchantMobileMineGroups = (state) => {
       items: [
         ...(!expiredReadOnly ? [{ key: 'account-settings', title: '账户与设置', icon: 'setting-o', to: '/m/merchant/settings' }] : []),
         { key: 'subscription', title: '订阅状态', icon: 'gem-o', to: '/m/merchant/subscription' },
+        { key: 'notifications', title: '站内通知', icon: 'bell', to: '/m/merchant/notifications' },
         { key: 'tickets', title: '我的工单', icon: 'service-o', to: '/m/merchant/tickets' }
       ]
     }

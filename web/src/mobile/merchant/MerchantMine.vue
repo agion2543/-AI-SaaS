@@ -53,7 +53,7 @@ const groups = computed(() => isStaff ? [
     { key: 'tables', title: '桌台', icon: 'wap-home-o', to: '/m/merchant/table-board' },
     { key: 'coupons', title: '优惠券核销', icon: 'coupon-o', to: '/m/merchant/coupons' }
   ] },
-  { key: 'settings', title: '设置', items: [{ key: 'account-settings', title: '账户与设置', icon: 'setting-o', to: '/m/merchant/settings' }] }
+  { key: 'settings', title: '设置', items: [{ key: 'notifications', title: '站内通知', icon: 'bell', to: '/m/merchant/notifications' }, { key: 'account-settings', title: '账户与设置', icon: 'setting-o', to: '/m/merchant/settings' }] }
 ] : merchantMobileMineGroups(state.value))
 const accountSummary = computed(() => {
   if (isStaff) return merchantStaffSubscriptionSummary(merchant.value).summaryText
