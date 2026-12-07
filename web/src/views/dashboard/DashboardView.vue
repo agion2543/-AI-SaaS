@@ -17,22 +17,20 @@
     </PageHeader>
 
     <el-skeleton v-if="loading && !Object.keys(dashboard).length" :rows="6" animated class="page-skeleton" />
+    <el-alert v-else-if="loadError" type="error" :closable="false" show-icon title="运营总览加载失败" description="未取得真实接口数据，因此不展示估算数字。">
+      <template #default><el-button size="small" plain @click="load">重试</el-button></template>
+    </el-alert>
     <template v-else>
-    <section class="kpi-grid">
-      <article class="kpi-card kpi-card--hero motion-stagger-item" style="--stagger-delay: 0ms">
-        <div class="kpi-card__label">时间段净额</div>
-        <strong class="kpi-card__value">{{ formatMoney(heroNetDisplay) }}</strong>
-        <p class="kpi-card__hint">当前筛选时间段收入净额 · {{ rangeText }}</p>
+    <section class="summary-strip admin-summary-strip" aria-label="平台运营汇总">
+      <article class="summary-strip__item summary-strip__item--hero">
+        <div class="summary-strip__label">时间段净额</div>
+        <strong class="summary-strip__value">{{ formatMoney(heroNetDisplay) }}</strong>
+        <p class="summary-strip__hint">当前筛选时间段收入净额 · {{ rangeText }}</p>
       </article>
-      <article
-        v-for="(item, index) in cards"
-        :key="item.label"
-        class="kpi-card motion-stagger-item"
-        :style="{ '--stagger-delay': `${Math.min((index + 1) * 50, 200)}ms` }"
-      >
-        <div class="kpi-card__label">{{ item.label }}</div>
-        <strong class="kpi-card__value">{{ item.value }}</strong>
-        <p class="kpi-card__hint">{{ item.hint }}</p>
+      <article v-for="item in cards" :key="item.label" class="summary-strip__item">
+        <div class="summary-strip__label">{{ item.label }}</div>
+        <strong class="summary-strip__value">{{ item.value }}</strong>
+        <p class="summary-strip__hint">{{ item.hint }}</p>
       </article>
     </section>
 
@@ -52,6 +50,7 @@
         <el-table-column label="看页→下单" width="110"><template #default="{ row }">{{ Number(row.view_to_order_rate || 0).toFixed(1) }}%</template></el-table-column>
       </el-table>
       <p v-if="hookSources.length" class="funnel-note">曝光与订阅页按商家/来源/日去重；无数据来源显示 0，不估算。</p>
+      <p v-else-if="funnelStages.length" class="funnel-note">暂无钩子来源数据，不估算曝光或转化。</p>
     </DataPanel>
 
     <section class="action-strip">
@@ -93,6 +92,7 @@
             </div>
           </div>
           <div class="legend-list">
+            <p v-if="!revenueMixRows.length" class="empty-note">暂无收入结构数据</p>
             <div v-for="item in revenueMixRows" :key="item.type" class="legend-item">
               <i :style="{ background: item.color }"></i>
               <span>{{ item.label }}</span>
@@ -305,6 +305,7 @@ const router = useRouter()
 const now = new Date()
 const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 const loading = ref(false)
+const loadError = ref(false)
 const moreMetricsOpen = ref([])
 const dateRange = ref([today, today])
 const dashboard = ref({})
@@ -325,12 +326,15 @@ const animateHeroNet = () => {
 
 const load = async () => {
   loading.value = true
+  loadError.value = false
   try {
     const [start, end] = dateRange.value?.length === 2 ? dateRange.value : [today, today]
     const res = await fetchDashboard({ start_date: start, end_date: end })
     dashboard.value = res.data || {}
     try { const funnel = (await fetchAdminConversionFunnel()).data || {}; funnelStages.value = funnel.stages || []; hookSources.value = funnel.hook_sources || [] } catch { funnelStages.value = []; hookSources.value = [] }
     animateHeroNet()
+  } catch {
+    loadError.value = true
   } finally {
     loading.value = false
   }
@@ -368,7 +372,7 @@ const cards = computed(() => [
 
 const actionCards = computed(() => [
   {
-    kicker: 'SETTLEMENT',
+    kicker: '结算',
     title: '待人工结算金额',
     value: `${dashboard.value.pending_settlement_count || 0} 笔 / ${formatMoney(dashboard.value.pending_settlement_amount)}`,
     buttonText: '去商家管理',
@@ -377,7 +381,7 @@ const actionCards = computed(() => [
     action: () => router.push('/admin/merchants')
   },
   {
-    kicker: 'REFUND',
+    kicker: '退款',
     title: '当前时间段退款记录',
     value: `${dashboard.value.range_refund_count || 0} 笔 / ${formatMoney(dashboard.value.range_refund_amount)}`,
     buttonText: '去订单财务',
@@ -386,7 +390,7 @@ const actionCards = computed(() => [
     action: () => router.push('/admin/orders')
   },
   {
-    kicker: 'AUDIT',
+    kicker: '审计',
     title: '最近关键操作留痕',
     value: `${(dashboard.value.recent_audit_logs || []).length} 条`,
     buttonText: '查看审计',
@@ -507,28 +511,28 @@ const riskSummaryCards = computed(() => {
   const refundRiskCount = merchantOpsRows.value.filter((row) => row.refund_rate > 0.2).length
   return [
     {
-      kicker: 'HIGH RISK',
+      kicker: '高风险',
       label: '高风险商家',
       value: `${highRiskCount} 家`,
       hint: '冻结、退款过高、取消过高或净额异常',
       tone: highRiskCount ? 'danger' : 'safe'
     },
     {
-      kicker: 'REFUND',
+      kicker: '退款',
       label: '退款率偏高商家',
       value: `${refundRiskCount} 家`,
       hint: '退款率超过 20%，建议核对售后原因',
       tone: refundRiskCount ? 'warning' : 'safe'
     },
     {
-      kicker: 'ORDER',
+      kicker: '订单',
       label: '支付/履约待处理',
       value: `${pendingOrders + failedOrders + receivedOrders} 单`,
       hint: `待支付 ${pendingOrders}，支付失败 ${failedOrders}，待接单 ${receivedOrders}`,
       tone: pendingOrders + failedOrders + receivedOrders ? 'warning' : 'safe'
     },
     {
-      kicker: 'SETTLEMENT',
+      kicker: '结算',
       label: '待结算巡检',
       value: `${pendingSettlements.length} 笔`,
       hint: `待结算金额 ${formatMoney(dashboard.value.pending_settlement_amount)}`,
@@ -562,7 +566,7 @@ onMounted(load)
 
 .more-metrics {
   border: 1px solid #dce8f5;
-  border-radius: 18px;
+  border-radius: 12px;
   background: #fff;
   overflow: hidden;
 }
@@ -580,7 +584,7 @@ onMounted(load)
 
 .more-metrics-body {
   display: grid;
-  gap: 20px;
+  gap: 14px;
 }
 
 .more-metrics-title {
@@ -599,7 +603,7 @@ onMounted(load)
 .action-strip {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
+  gap: 14px;
 }
 
 .risk-overview {
@@ -614,9 +618,9 @@ onMounted(load)
   min-height: 132px;
   padding: 18px;
   border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  border-radius: 12px;
   background: #fff;
-  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.06);
+  box-shadow: none;
 }
 
 .risk-summary-card span {
@@ -645,22 +649,22 @@ onMounted(load)
 
 .risk-summary-card--danger {
   border-color: #fecaca;
-  background: #fff7f7;
+  background: #fff;
 }
 
 .risk-summary-card--warning {
   border-color: #fed7aa;
-  background: #fffaf3;
+  background: #fff;
 }
 
 .risk-summary-card--primary {
   border-color: #bfdbfe;
-  background: #f8fbff;
+  background: #fff;
 }
 
 .risk-summary-card--safe {
   border-color: #bbf7d0;
-  background: #f8fff9;
+  background: #fff;
 }
 
 .risk-tags {
@@ -696,7 +700,7 @@ onMounted(load)
   align-content: center;
   border-radius: 50%;
   background: #fff;
-  box-shadow: inset 0 0 0 1px #e2e8f0;
+  border: 1px solid #e2e8f0;
 }
 
 .donut-hole strong {
@@ -796,4 +800,15 @@ onMounted(load)
   }
 }
 .funnel-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}.funnel-grid article{padding:14px;border:1px solid #e5e7eb;border-radius:12px;display:grid;gap:4px}.funnel-grid strong{font-size:24px}.funnel-grid span,.funnel-grid small{color:#64748b}.funnel-note{margin:8px 0 0;color:#64748b;font-size:12px}
+</style>
+
+<style scoped>
+.admin-summary-strip{border-radius:12px;box-shadow:none}
+.admin-summary-strip .summary-strip__item{flex-basis:150px;padding:16px}
+.admin-summary-strip .summary-strip__value{font-size:24px;overflow-wrap:anywhere}
+.admin-summary-strip .summary-strip__item--hero .summary-strip__value{font-size:30px;color:#2563eb}
+.dashboard-page :deep(.el-date-editor){max-width:min(340px,100%)}
+.dashboard-page :deep(.el-table){width:100%}
+.empty-note{margin:0;color:#64748b;font-size:13px}
+@media(max-width:860px){.admin-summary-strip .summary-strip__item{flex-basis:42%}.admin-summary-strip .summary-strip__item--hero{flex-basis:100%}}
 </style>
