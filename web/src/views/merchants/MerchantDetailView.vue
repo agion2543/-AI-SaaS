@@ -194,6 +194,7 @@
             title="结算口径：只归集已确认实收且可结算订单，净结算 = 订单实付 - 已记录退款。"
           />
 
+          <div class="table-scroll">
           <el-table :data="settlements" empty-text="暂无结算记录">
             <el-table-column prop="id" label="结算ID" width="90" />
             <el-table-column label="周期" min-width="220">
@@ -224,12 +225,14 @@
             </el-table-column>
           </el-table>
           </div>
+          </div>
 
         <div v-if="canFinance" v-show="activeTab === 'orders'">
           <div class="store-order-contact-actions">
             <span>顾客手机号默认脱敏；查看完整号码会记录审计。</span>
             <el-button v-if="canViewCustomerContact" size="small" plain :loading="storeOrderLoading" @click="toggleStoreOrderContacts">{{ showStoreOrderContacts ? '隐藏完整手机号' : '查看完整手机号' }}</el-button>
           </div>
+          <div class="table-scroll">
           <el-table :data="storeOrders" empty-text="暂无门店订单">
             <el-table-column prop="order_no" label="订单号" min-width="180" />
             <el-table-column label="门店" min-width="130"><template #default="{ row }">{{ row.store?.name || '-' }}</template></el-table-column>
@@ -249,8 +252,10 @@
             <el-table-column label="创建时间" min-width="170"><template #default="{ row }">{{ formatTime(row.created_at) }}</template></el-table-column>
           </el-table>
           </div>
+          </div>
 
         <div v-if="canFinance" v-show="activeTab === 'refunds'">
+          <div class="table-scroll">
           <el-table :data="merchantRefunds" empty-text="暂无退款记录">
             <el-table-column prop="refund_no" label="退款号" min-width="160" />
             <el-table-column label="关联订单" min-width="180"><template #default="{ row }">{{ row.order?.order_no || '-' }}</template></el-table-column>
@@ -262,8 +267,10 @@
             <el-table-column label="时间" min-width="170"><template #default="{ row }">{{ formatTime(row.created_at) }}</template></el-table-column>
           </el-table>
           </div>
+          </div>
 
         <div v-if="canFinance" v-show="activeTab === 'subscriptionOrders'">
+          <div class="table-scroll">
           <el-table :data="subscriptionOrders" empty-text="暂无订阅记录">
             <el-table-column prop="order_no" label="订单号" min-width="180" />
             <el-table-column label="套餐" min-width="120"><template #default="{ row }">{{ merchantPlanName(row.merchant_plan || row.merchantPlan || {}) }}</template></el-table-column>
@@ -274,8 +281,10 @@
             <el-table-column label="创建时间" min-width="170"><template #default="{ row }">{{ formatTime(row.created_at) }}</template></el-table-column>
           </el-table>
           </div>
+          </div>
 
         <div v-if="canSystem" v-show="activeTab === 'audit'">
+          <div class="table-scroll">
           <el-table :data="auditLogs" empty-text="暂无审计记录">
             <el-table-column prop="actor_name" label="操作人" width="130" />
             <el-table-column label="动作" min-width="150"><template #default="{ row }">{{ auditActionLabel(row.action) }}</template></el-table-column>
@@ -294,6 +303,7 @@
             <el-table-column label="时间" min-width="170"><template #default="{ row }">{{ formatTime(row.created_at) }}</template></el-table-column>
           </el-table>
           </div>
+          </div>
 
         <div v-show="activeTab === 'followUps'">
           <div class="toolbar settlement-toolbar">
@@ -303,6 +313,7 @@
             </div>
             <el-button v-if="canOperate" type="primary" @click="openFollowUpDialog()">新增跟进</el-button>
           </div>
+          <div class="table-scroll">
           <el-table :data="followUps" empty-text="暂无跟进记录">
             <el-table-column label="类型" width="110">
               <template #default="{ row }">{{ followUpTypeLabel(row.type) }}</template>
@@ -332,12 +343,13 @@
             </el-table-column>
           </el-table>
           </div>
+          </div>
         </div>
       </div>
     </section>
     </template>
 
-    <el-dialog v-if="canFinance" v-model="settlementDialogVisible" title="发起人工结算" width="760px">
+    <el-dialog v-if="canFinance" v-model="settlementDialogVisible" title="发起人工结算" width="min(760px,calc(100vw-32px))">
       <section class="settlement-stats compact">
         <div><span>订单数</span><strong>{{ settlementPrepare.order_count || 0 }}</strong></div>
         <div><span>订单实付</span><strong>{{ formatMoney(settlementPrepare.total_amount_cents) }}</strong></div>
@@ -366,7 +378,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-if="canFinance" v-model="subscriptionDialogVisible" title="开通 / 调整订阅" width="520px">
+    <el-dialog v-if="canFinance" v-model="subscriptionDialogVisible" title="开通 / 调整订阅" width="min(520px,calc(100vw-32px))">
       <el-form label-width="100px">
         <el-form-item label="套餐">
           <el-select v-model="subscriptionForm.plan">
@@ -387,7 +399,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-if="canOperate" v-model="followUpDialogVisible" title="新增跟进记录" width="560px">
+    <el-dialog v-if="canOperate" v-model="followUpDialogVisible" title="新增跟进记录" width="min(560px,calc(100vw-32px))">
       <el-form label-width="92px">
         <el-form-item label="类型">
           <el-select v-model="followUpForm.type">
@@ -948,13 +960,13 @@ onMounted(load)
 <style scoped>
 .detail-stack {
   display: grid;
-  gap: 20px;
+  gap: 16px;
 }
 
 .detail-layout {
   display: grid;
   grid-template-columns: 216px minmax(0, 1fr);
-  gap: 20px;
+  gap: 16px;
   align-items: start;
 }
 
@@ -964,7 +976,7 @@ onMounted(load)
   top: 20px;
   padding: 12px;
   border: none;
-  border-radius: 16px;
+  border-radius: 12px;
   background: #0f2747;
 }
 
@@ -1046,7 +1058,7 @@ onMounted(load)
 .settlement-stats div {
   padding: 16px;
   border: 1px solid #e5edf9;
-  border-radius: 14px;
+  border-radius: 12px;
   background: #f8fbff;
 }
 
@@ -1063,6 +1075,11 @@ onMounted(load)
   font-size: 13px;
 }
 
+.summary-strip__item {
+  min-width: 0;
+}
+
+.summary-strip__value,
 .info-list strong,
 .payment-grid strong,
 .settlement-stats strong {
@@ -1161,7 +1178,7 @@ onMounted(load)
   gap: 16px;
   padding: 20px;
   border: 1px solid #e5edf9;
-  border-radius: 14px;
+  border-radius: 12px;
   background: #ffffff;
 }
 
@@ -1265,7 +1282,7 @@ onMounted(load)
 .audit-item {
   padding: 12px;
   border: 1px solid #e2e8f0;
-  border-radius: 10px;
+  border-radius: 12px;
   background: #fff;
 }
 
@@ -1298,6 +1315,58 @@ onMounted(load)
 
 .compact {
   margin-bottom: 16px;
+}
+
+.detail-body {
+  border-radius: 12px;
+  box-shadow: none;
+  padding: 16px;
+}
+
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.detail-stack :deep(.el-dialog) {
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.inner-card,
+.risk-desk,
+.risk-panel,
+.task-item,
+.audit-item {
+  box-shadow: none;
+}
+
+.info-list div,
+.payment-grid div,
+.settlement-stats div,
+.risk-metrics div,
+.payment-qr-review article {
+  min-width: 0;
+}
+
+.info-list strong,
+.payment-grid strong,
+.settlement-stats strong,
+.risk-metrics strong,
+.toolbar p,
+.risk-desk p,
+.task-item p,
+.audit-item p,
+.subscription-audit-detail span,
+.payment-qr-review small {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+@media (max-width: 1100px) {
+  .grid-2 {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 768px) {
