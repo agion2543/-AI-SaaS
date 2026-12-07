@@ -177,3 +177,14 @@ type UpdateMerchantStaffStatusRequest struct {
 type ResetMerchantStaffPasswordRequest struct {
 	Password string `json:"password" binding:"required,min=6,max=72"`
 }
+
+type MerchantLegalReconsentRequest struct {
+	AgreedTerms      bool   `json:"agreed_terms"`
+	AgreementVersion string `json:"agreement_version" binding:"max=64"`
+}
+
+type MerchantDataExitRequest struct {
+	RequestType string `json:"request_type" binding:"required,max=40"`
+	ConfirmText string `json:"confirm_text" binding:"required,max=40"`
+	Reason      string `json:"reason" binding:"max=2000"`
+}

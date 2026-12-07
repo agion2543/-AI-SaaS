@@ -248,6 +248,7 @@ func buildAdminRouteAccess() map[string]RouteAccess {
 	// review, or read/change the review threshold. The review page is
 	// already super-admin gated in the UI; this closes the API side too.
 	setSuper(
+		"POST /admin/compliance/retention-cleanup/execute",
 		"GET /admin/refunds/pending-review",
 		"POST /admin/refunds/:id/review",
 		"GET /admin/refunds/review-threshold",
@@ -260,6 +261,7 @@ func buildAdminRouteAccess() map[string]RouteAccess {
 		"GET /admin/security-check",
 		"GET /admin/runtime-status",
 		"GET /admin/data-quality",
+		"GET /admin/compliance/retention-cleanup",
 		"GET /admin/ai-config/status",
 		"POST /admin/ai-config/policy",
 		"GET /admin/ai-usage/overview",

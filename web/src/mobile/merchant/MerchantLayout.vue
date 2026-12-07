@@ -13,6 +13,7 @@
       <span>{{ isStaff ? '订阅已到期，当前为只读模式，请联系老板续费。' : expiredMerchantReadOnlyNotice }}</span>
       <van-button v-if="!isStaff" size="small" type="warning" plain @click="router.push('/m/merchant/subscription')">查看续费</van-button>
     </section>
+    <LegalReconsentGate v-if="!isStaff" />
     <router-view />
 
     <!-- 底部导航栏 -->
@@ -52,6 +53,7 @@ import { shouldPollMerchantOrderAlerts } from '../../utils/merchantOrderAlerts'
 import { useMerchantOrderAlerts } from '../../utils/useMerchantOrderAlerts'
 import { isMerchantStaff } from '../../utils/merchantStaff'
 import { merchantNotificationBadge, unreadMerchantNotificationCount } from '../../utils/merchantNotifications'
+import LegalReconsentGate from '../../components/LegalReconsentGate.vue'
 
 const route = useRoute()
 const isStaff = isMerchantStaff(window.localStorage)

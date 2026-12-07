@@ -114,6 +114,8 @@
       </van-cell-group>
     </div>
 
+    <div v-if="!isStaff" class="section"><DataExitRequestPanel /></div>
+
     <!-- 退出登录 -->
     <div class="logout-section">
       <van-button
@@ -235,6 +237,7 @@ import { fetchMerchantInfo, updateMerchantInfo, changeMerchantPassword, fetchMer
 import { isMerchantStaff } from '@/utils/merchantStaff'
 import { merchantAvatarDataUri } from '@/utils/merchantIdentity'
 import { readMerchantOrderAlertSoundPreference, writeMerchantOrderAlertSoundPreference } from '@/utils/merchantOrderAlerts'
+import DataExitRequestPanel from '@/components/DataExitRequestPanel.vue'
 
 const router = useRouter()
 const isStaff = isMerchantStaff(window.localStorage)

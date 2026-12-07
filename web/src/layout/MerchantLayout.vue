@@ -131,6 +131,7 @@
         <router-view v-else :key="routeViewKey" />
       </section>
     </main>
+    <LegalReconsentGate v-if="!isStaff" />
     <el-drawer v-model="settingsOpen" title="设置" direction="rtl" size="360px" class="merchant-settings-drawer">
       <section class="settings-group">
         <h3>订单提醒</h3>
@@ -210,6 +211,7 @@ import { shouldPollMerchantOrderAlerts } from '../utils/merchantOrderAlerts'
 import { useMerchantOrderAlerts } from '../utils/useMerchantOrderAlerts'
 import { isMerchantStaff } from '../utils/merchantStaff'
 import { merchantNotificationBadge, unreadMerchantNotificationCount } from '../utils/merchantNotifications'
+import LegalReconsentGate from '../components/LegalReconsentGate.vue'
 
 const text = {
   subtitle: '商家经营工作台',

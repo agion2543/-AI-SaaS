@@ -197,6 +197,8 @@ var auditDetailNumericKeys = map[string]bool{
 	"package_id": true, "reviewer_id": true, "order_id": true,
 	"coupon_id": true, "merchant_id": true, "store_id": true,
 	"target_id": true, "quantity": true,
+	"sms_otp_deleted": true, "email_otp_deleted": true,
+	"sensitive_audits_deleted": true, "general_audits_deleted": true,
 }
 
 var auditDetailBoolKeys = map[string]bool{
@@ -210,7 +212,7 @@ var auditDetailStatusKeys = map[string]bool{
 	"refund_status": true, "payment_status": true, "review_status": true,
 	"result": true, "member_level": true, "subscription_plan": true,
 	"reviewer_role": true, "operator_role": true, "owner_type": true,
-	"channel": true, "payment_channel": true,
+	"channel": true, "payment_channel": true, "request_type": true,
 }
 
 // auditStatusValuePattern accepts only short enum-like tokens starting with
@@ -310,6 +312,12 @@ func auditPurposeForAction(action string) string {
 		return "调整普通管理员账号状态或角色"
 	case "merchant_terms_agreed":
 		return "商家注册同意服务协议、隐私政策与订阅规则"
+	case "merchant_terms_reagreed":
+		return "商家重新同意重大变更后的服务协议、隐私政策与订阅规则"
+	case "merchant_data_exit_requested":
+		return "商家提交注销或数据退出申请"
+	case "data_retention_cleanup_executed":
+		return "执行过期数据清理删除作业"
 	case "merchant_staff_created":
 		return "商家创建店员账号"
 	case "merchant_staff_status_updated":

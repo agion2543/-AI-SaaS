@@ -80,6 +80,7 @@
       </el-form>
     </div>
     </div>
+    <DataExitRequestPanel />
   </div>
 </template>
 
@@ -92,6 +93,7 @@ import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
 import { isMerchantOnboardingRejected } from '../../utils/merchantOnboarding'
 import { isValidMerchantPhone, sanitizeMerchantPhone } from '../../utils/phone'
 import PageHeader from '../../components/design/PageHeader.vue'
+import DataExitRequestPanel from '../../components/DataExitRequestPanel.vue'
 
 const text = {
   title: '\u6211\u7684\u5546\u5bb6',
