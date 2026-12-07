@@ -46,6 +46,10 @@
           <span>共 {{ products.length }} 件商品</span>
         </p>
       </header>
+      <section v-if="promotions.length" class="promotion-banner">
+        <strong>{{ promotionDisplayName(promotionState.promotion || promotionState.nextPromotion || promotions[0]) }}</strong>
+        <span>{{ promotionRuleText(promotionState.promotion || promotionState.nextPromotion || promotions[0]) }}<template v-if="promotionState.promotionDiscount > 0"> · 已减 ¥{{ formatPrice(promotionState.promotionDiscount) }}</template><template v-else-if="promotionState.nextGap > 0"> · 还差 ¥{{ formatPrice(promotionState.nextGap) }}</template></span>
+      </section>
       <button v-if="storeInfo.coupon_enabled !== false" type="button" class="coupon-entry" @click="showCouponPanel = true">
         <span><strong>本店优惠券</strong><small>分享领券后，用领取手机号查券并在结算时抵扣</small></span>
         <span>查券 ›</span>
@@ -239,6 +243,7 @@ import { rememberTableAccess, tableSessionCustomerState } from '@/utils/tableCus
 import { positiveBadgeValue } from '@/utils/visibleDisplay'
 import CustomerCouponPanel from './CustomerCouponPanel.vue'
 import { readSavedCustomerPhone } from '@/utils/customerCoupons'
+import { promotionBreakdown, promotionDisplayName, promotionRuleText } from '@/utils/promotionDiscount'
 
 const route = useRoute()
 const router = useRouter()
@@ -272,6 +277,7 @@ const showCartPopup = ref(false)
 const showCouponPanel = ref(false)
 const couponPhone = ref(readSavedCustomerPhone(window.sessionStorage, storeId.value))
 const couponSelection = ref(null)
+const promotions = ref([])
 
 const defaultProductImg = DEFAULT_PRODUCT_IMAGE
 
@@ -297,6 +303,7 @@ const totalPrice = computed(() => {
   }, 0)
 })
 
+const promotionState = computed(() => promotionBreakdown(promotions.value, totalPrice.value, couponSelection.value?.value || 0))
 const cartItems = computed(() => {
   return products.value
     .filter(p => cart.value[p.id] > 0)
@@ -444,6 +451,7 @@ async function loadStoreData() {
     if (requestSeq !== storeRequestSeq || requestedStoreId !== storeId.value) return
 
     storeInfo.value = storeRes.data?.store || storeRes.data || {}
+    promotions.value = storeRes.data?.promotions || []
 
     // 处理商品数据，添加分类信息
     const prods = customerResponseList(productsRes)
@@ -493,6 +501,7 @@ onUnmounted(() => { if (tablePollTimer) window.clearInterval(tablePollTimer) })
   gap: 16px;
 }
 
+.promotion-banner{display:flex;justify-content:space-between;gap:10px;margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#fff7ed;color:#9a3412;font-size:13px}.promotion-banner span{text-align:right}
 .store-hero {
   padding: 14px 14px 10px;
   background: #fff;

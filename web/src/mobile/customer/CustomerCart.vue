@@ -70,8 +70,12 @@
         <van-cell title="商品金额">
           <span>¥{{ formatPrice(originalPrice) }}</span>
         </van-cell>
-        <van-cell title="优惠">
-          <span class="discount-price">-¥{{ formatPrice(discountAmount) }}</span>
+        <van-cell v-if="discountBreakdown.promotionDiscount > 0" :title="promotionDisplayName(discountBreakdown.promotion)" :label="promotionRuleText(discountBreakdown.promotion)">
+          <span class="discount-price">-¥{{ formatPrice(discountBreakdown.promotionDiscount) }}</span>
+        </van-cell>
+        <van-cell v-else-if="discountBreakdown.nextPromotion" :title="promotionDisplayName(discountBreakdown.nextPromotion)" :label="`${promotionRuleText(discountBreakdown.nextPromotion)} · 还差 ¥${formatPrice(discountBreakdown.nextGap)}`"><span>未满足</span></van-cell>
+        <van-cell v-if="discountBreakdown.couponDiscount > 0" title="优惠券" :label="selectedCoupon?.title || '本店优惠券'">
+          <span class="discount-price">-¥{{ formatPrice(discountBreakdown.couponDiscount) }}</span>
         </van-cell>
         <van-cell title="实付金额">
           <span class="final-price">¥{{ formatPrice(finalPrice) }}</span>
@@ -111,7 +115,7 @@ import { describeProductPricing, getMinimumOrderQuantity, getProductUnitPrice } 
 import { loadCustomerCart, saveCustomerCart } from '@/utils/customerCart'
 import { readSavedCustomerPhone } from '@/utils/customerCoupons'
 import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
-import { combinedDiscount } from '@/utils/promotionDiscount'
+import { promotionBreakdown, promotionDisplayName, promotionRuleText } from '@/utils/promotionDiscount'
 
 const route = useRoute()
 const router = useRouter()
@@ -157,7 +161,8 @@ const minimumOrderIssue = computed(() => {
   return `${invalid.name} 最低起订量为 ${minimum}${invalid.sales_unit || '件'}`
 })
 
-const discountAmount = computed(() => combinedDiscount(promotions.value, originalPrice.value, selectedCoupon.value?.value || 0))
+const discountBreakdown = computed(() => promotionBreakdown(promotions.value, originalPrice.value, selectedCoupon.value?.value || 0))
+const discountAmount = computed(() => discountBreakdown.value.totalDiscount)
 
 const finalPrice = computed(() => {
   return Math.max(0, originalPrice.value - discountAmount.value)

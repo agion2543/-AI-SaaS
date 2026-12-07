@@ -325,11 +325,11 @@
                 <strong>{{ yuan(totalAmount) }}</strong>
               </div>
               <div v-if="estimatedDiscount > 0">
-                <span>活动优惠</span>
+                <span>{{ bestPromotion?.title || bestPromotion?.name || '满减活动' }}（{{ bestPromotionText }}）</span>
                 <strong>-{{ yuan(estimatedDiscount) }}</strong>
               </div>
               <div v-if="selectedCouponDiscount > 0">
-                <span>奖励券抵扣</span>
+                <span>优惠券：{{ selectedCoupon?.title || '本店优惠券' }}</span>
                 <strong>-{{ yuan(selectedCouponDiscount) }}</strong>
               </div>
               <div class="payable">

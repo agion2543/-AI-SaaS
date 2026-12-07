@@ -167,6 +167,8 @@
             </el-collapse-item>
           </el-collapse>
 
+          <section v-if="canCancelOrder" class="panel cancel-order-row"><span>暂不付款可取消，优惠券和桌台占用会释放。</span><el-button plain type="danger" :loading="cancelling" @click="cancelOrder">取消订单</el-button></section>
+          <p v-else-if="status === 'payment_confirming'" class="cancel-hint">已标记付款，不能直接取消；如需取消请联系商家核对。</p>
           <div class="bottom-action-bar">
             <el-button plain @click="secondaryAction">{{ secondaryLabel }}</el-button>
             <el-button
@@ -196,6 +198,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
+  cancelCustomerOrder,
   createCustomerOrderShare,
   fetchCustomerOrder,
   markCustomerOrderPaid,
@@ -217,6 +220,7 @@ const loading = ref(false)
 const accessError = ref('')
 const retrying = ref(false)
 const markingPaid = ref(false)
+const cancelling = ref(false)
 const sharing = ref(false)
 const order = ref({})
 const paymentConfig = ref({})
@@ -277,6 +281,7 @@ const showMerchantQrMissing = computed(() => {
   return status.value === 'pending' && order.value.payment_channel === 'merchant_qr' && merchantPayOptions.value.length === 0
 })
 const canRetry = computed(() => isUnpaidCheckout.value && !checkoutDeadlineReached.value && !isTableOrder.value)
+const canCancelOrder = computed(() => ['pending','failed'].includes(status.value) && !order.value.paid_at && !checkoutDeadlineReached.value)
 const tableAccess = computed(() => isTableOrder.value ? readTableAccess(window.sessionStorage, storeId.value, order.value.table_no) : null)
 const canContinueAddDishes = computed(() => isTableOrder.value && status.value === 'completed' && Boolean(tableAccess.value))
 const canAppendItems = computed(() => !isTableOrder.value && ['submitted', 'preparing'].includes(status.value) && !order.value.paid_at && Boolean(storeId.value))
@@ -494,6 +499,14 @@ const retryPay = async () => {
     retrying.value = false
   }
 }
+const cancelOrder = async () => {
+  if (!canCancelOrder.value || cancelling.value) return
+  try { await ElMessageBox.confirm('仅未付款订单可取消。取消后锁定优惠券和桌台占用会释放。', '取消订单？', { confirmButtonText: '确认取消', cancelButtonText: '暂不取消', type: 'warning' }) } catch { return }
+  cancelling.value = true
+  try { const res = await cancelCustomerOrder(orderNo.value); order.value = res.data.order || order.value; clearPaymentReturnArm(); stopPolling(); ElMessage.success('订单已取消') }
+  catch (err) { ElMessage.error(err.response?.data?.message || '取消失败，请联系商家'); await load() }
+  finally { cancelling.value = false }
+}
 const ensureShareCampaign = async () => {
   if (!canRequestShare.value || !orderNo.value || shareCampaign.value.share_code || sharing.value) return
   sharing.value = true
@@ -639,6 +652,7 @@ onBeforeUnmount(() => {
 .status-side strong { font-size: 24px; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .status-side small { color: #b45309; font-weight: 700; }
 .panel { padding: 14px 16px; }
+.cancel-order-row{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#64748b;font-size:13px}.cancel-hint{margin:0;color:#b45309;font-size:13px}
 .access-error { padding: 8px; }
 .merchant-pay-panel { padding-bottom: 12px; }
 .pay-head, .section-head, .compact-warning, .compact-pay-panel { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }

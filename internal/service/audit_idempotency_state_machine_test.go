@@ -417,3 +417,55 @@ func TestUserCancelOrderLogsAndRejectsRepeat(t *testing.T) {
 		t.Fatalf("cancelled order state/log mismatch: status=%q logs=%s", saved.Status, saved.OperationLogs)
 	}
 }
+
+func TestCancelCustomerStoreOrderReleasesCouponAndTable(t *testing.T) {
+	db := newOrderBoundaryTestDB(t)
+	if err := db.AutoMigrate(&model.ReferralCoupon{}, &model.TableSession{}, &model.TableCartItem{}, &model.TableOrderDetail{}); err != nil {
+		t.Fatal(err)
+	}
+	merchant, store, _, order := createSyntheticStoreOrder(t, db, "SYNTHETIC-CUSTOMER-CANCEL-001", "pending", 6200, nil)
+	token, hash, err := newCustomerOrderAccessToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	coupon := model.ReferralCoupon{MerchantID: merchant.ID, StoreID: store.ID, CouponNo: "SYNTHETIC-CANCEL-COUPON", OwnerPhone: "13800000601", Amount: 300, Status: "locked", LockedOrderID: &order.ID}
+	if err := db.Create(&coupon).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&order).Updates(map[string]interface{}{"customer_access_token_hash": hash, "referral_coupon_id": coupon.ID}).Error; err != nil {
+		t.Fatal(err)
+	}
+	session := model.TableSession{StoreID: store.ID, TableNo: 1, Status: tableSessionLocked, CheckoutOrderID: &order.ID, CycleNo: 1}
+	if err := db.Create(&session).Error; err != nil {
+		t.Fatal(err)
+	}
+	svc := NewOrderService(db)
+	if _, err := svc.CancelCustomerStoreOrder(order.OrderNo, "wrong"); err == nil {
+		t.Fatal("wrong token cancel succeeded")
+	}
+	cancelled, err := svc.CancelCustomerStoreOrder(order.OrderNo, token)
+	if err != nil || cancelled.Status != "closed" {
+		t.Fatalf("cancel=%+v err=%v", cancelled, err)
+	}
+	var gotCoupon model.ReferralCoupon
+	if err := db.First(&gotCoupon, coupon.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	var gotSession model.TableSession
+	if err := db.First(&gotSession, session.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if gotCoupon.Status != "unused" || gotCoupon.LockedOrderID != nil || gotSession.Status != tableSessionOpen || gotSession.CheckoutOrderID != nil {
+		t.Fatalf("coupon=%+v session=%+v", gotCoupon, gotSession)
+	}
+	if _, err := svc.CancelCustomerStoreOrder(order.OrderNo, token); err == nil || !strings.Contains(err.Error(), "已取消") {
+		t.Fatalf("repeat err=%v", err)
+	}
+	// Marked-paid orders must contact merchant.
+	_, _, _, confirming := createSyntheticStoreOrder(t, db, "SYNTHETIC-CUSTOMER-CANCEL-002", "payment_confirming", 1000, nil)
+	token2, hash2, _ := newCustomerOrderAccessToken()
+	db.Model(&confirming).Update("customer_access_token_hash", hash2)
+	if _, err := svc.CancelCustomerStoreOrder(confirming.OrderNo, token2); err == nil || !strings.Contains(err.Error(), "联系商家") {
+		t.Fatalf("confirming err=%v", err)
+	}
+}

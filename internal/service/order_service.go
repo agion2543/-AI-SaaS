@@ -506,6 +506,58 @@ func (s *OrderService) MarkCustomerStoreOrderPaid(orderNo, accessToken string) (
 	return updated, nil
 }
 
+func (s *OrderService) CancelCustomerStoreOrder(orderNo, accessToken string) (*model.Order, error) {
+	order, err := s.PublicOrderDetail(orderNo, accessToken)
+	if err != nil {
+		return nil, err
+	}
+	if order.PaidAt != nil || order.Status == "payment_confirming" {
+		return nil, errors.New("订单已标记付款或已确认收款，不能直接取消，请联系商家处理")
+	}
+	if order.Status != "pending" && order.Status != "failed" {
+		if order.Status == "closed" || order.Status == "cancelled" {
+			return nil, errors.New("订单已取消，不能重复取消")
+		}
+		return nil, errors.New("当前订单不能直接取消，请联系商家处理")
+	}
+	logs := s.appendOrderLog(order.OperationLogs, "closed", "顾客已取消未付款订单")
+	err = s.db.Transaction(func(tx *gorm.DB) error {
+		result := tx.Model(&model.Order{}).Where("id = ? AND status IN ? AND paid_at IS NULL", order.ID, []string{"pending", "failed"}).Updates(map[string]interface{}{"status": "closed", "operation_logs": logs})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return errors.New("订单状态已变化，不能直接取消，请刷新后联系商家")
+		}
+		if err := NewShareService(tx).ReleaseCouponForOrder(order); err != nil {
+			return err
+		}
+		var session model.TableSession
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("checkout_order_id = ?", order.ID).First(&session).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		cycleOrders, err := loadTableCycleOrders(tx, &session)
+		if err != nil {
+			return err
+		}
+		if completed := latestCompletedTableOrder(cycleOrders, order.ID); completed != nil {
+			return tx.Model(&session).Updates(map[string]interface{}{"status": tableSessionDining, "checkout_order_id": completed.ID, "cart_version": session.CartVersion + 1, "updated_at": time.Now()}).Error
+		}
+		if err := tx.Where("session_id = ?", session.ID).Delete(&model.TableCartItem{}).Error; err != nil {
+			return err
+		}
+		return tx.Model(&session).Updates(map[string]interface{}{"status": tableSessionOpen, "checkout_order_id": nil, "locked_at": nil, "cart_version": session.CartVersion + 1, "updated_at": time.Now()}).Error
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.findCustomerOrderWithAccess(orderNo, accessToken)
+}
+
 func (s *OrderService) appendCustomerStoreOrderItemsLocked(orderNo, accessToken string, req dto.AppendCustomerOrderItemsRequest) (*model.Order, error) {
 	order, err := s.findCustomerOrderWithAccess(orderNo, accessToken)
 	if err != nil || order.StoreID == nil {

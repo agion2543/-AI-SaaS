@@ -19,3 +19,11 @@ test('多活动取最优，优惠券按活动后剩余封顶', () => {
   ]
   assert.equal(combinedDiscount(promotions, 4000, 9999), 4000)
 })
+
+import { promotionBreakdown, promotionRuleText } from './promotionDiscount.js'
+test('优惠来源拆分满减与优惠券并提示还差多少', () => {
+  const promo={title:'演示：满 50 减 5',type:'amount',threshold:5000,discount:500}
+  assert.deepEqual(promotionBreakdown([promo],6200,300),{promotion:promo,promotionDiscount:500,couponDiscount:300,totalDiscount:800,nextPromotion:null,nextGap:0})
+  assert.equal(promotionBreakdown([promo],4200).nextGap,800)
+  assert.equal(promotionRuleText(promo),'满¥50减¥5')
+})

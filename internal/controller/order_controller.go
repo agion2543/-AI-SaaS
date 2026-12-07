@@ -182,6 +182,15 @@ func (ctl *OrderController) MarkCustomerOrderPaid(c *gin.Context) {
 	utils.Success(c, gin.H{"order": serializePublicCustomerOrder(order), "payment_config": serializePublicPaymentConfig(paymentConfig), "marked": true})
 }
 
+func (ctl *OrderController) CancelCustomerOrder(c *gin.Context) {
+	order, err := ctl.service.CancelCustomerStoreOrder(c.Param("orderNo"), c.GetHeader("X-Order-Access-Token"))
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"order": serializePublicCustomerOrder(order), "cancelled": true})
+}
+
 func (ctl *OrderController) AppendCustomerOrderItems(c *gin.Context) {
 	var req dto.AppendCustomerOrderItemsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {

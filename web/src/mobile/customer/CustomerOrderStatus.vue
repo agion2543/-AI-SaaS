@@ -111,6 +111,8 @@
       <van-button size="small" type="primary" plain @click="goBack">返回</van-button>
     </van-empty>
 
+    <section v-if="canCancelOrder" class="cancel-order-row"><span>暂不付款可取消，优惠券和桌台占用会释放。</span><van-button size="small" plain type="danger" :loading="cancelling" @click="cancelOrder">取消订单</van-button></section>
+    <p v-else-if="order?.status === 'payment_confirming'" class="cancel-hint">已标记付款，不能直接取消；如需取消请联系商家核对。</p>
     <footer v-if="order" class="bottom-actions">
       <van-button v-if="secondaryAction" plain @click="runSecondaryAction">{{ secondaryAction.label }}</van-button>
       <van-button
@@ -127,7 +129,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast, showConfirmDialog } from 'vant'
-import { fetchCustomerOrder, markCustomerOrderPaid, retryCustomerOrderPayment } from '@/api/modules'
+import { cancelCustomerOrder, fetchCustomerOrder, markCustomerOrderPaid, retryCustomerOrderPayment } from '@/api/modules'
 import { captureCustomerOrderAccessToken, getCustomerOrderAccessToken, mobileCustomerOrderAccessPath } from '@/utils/customerOrderAccess'
 import { isCustomerOrderPaid } from '@/utils/mobileCustomerOrder'
 import { customerOrderPollIntervalMs, isCustomerOrderStatusPollable } from '@/utils/customerOrderPolling'
@@ -143,6 +145,7 @@ const isSyntheticPreview = computed(() => import.meta.env.DEV && route.query.syn
 const loading = ref(true)
 const order = ref(null)
 const paying = ref(false)
+const cancelling = ref(false)
 const paymentConfig = ref({})
 const checkoutExpiredLocally = ref(false)
 const expandedSections = ref([])
@@ -182,6 +185,7 @@ const showMerchantQrMissing = computed(() => {
   return order.value?.status === 'pending' && order.value?.payment_channel === 'merchant_qr'
 })
 const canInitiatePayment = computed(() => isUnpaidCheckout.value && !checkoutDeadlineReached.value && !isTableOrder.value)
+const canCancelOrder = computed(() => ['pending','failed'].includes(order.value?.status) && !order.value?.paid_at && !checkoutDeadlineReached.value)
 
 const statusClass = computed(() => {
   if (checkoutDeadlineReached.value || order.value?.expired_unpaid) return 'is-closed'
@@ -416,6 +420,14 @@ async function markPaid({ skipConfirm = false } = {}) {
   } finally { paying.value = false }
 }
 
+async function cancelOrder() {
+  if (!canCancelOrder.value || cancelling.value) return
+  try { await showConfirmDialog({ title: '取消订单？', message: '仅未付款订单可取消。取消后锁定优惠券和桌台占用会释放。', confirmButtonText: '确认取消', cancelButtonText: '暂不取消' }) } catch { return }
+  cancelling.value = true
+  try { const res = await cancelCustomerOrder(orderNo.value); order.value = res.data.order || order.value; clearPaymentReturnPrompt(); stopPolling(); showSuccessToast('订单已取消') }
+  catch (e) { showFailToast(e.response?.data?.message || '取消失败，请联系商家'); await loadOrderData({ silent: true }) }
+  finally { cancelling.value = false }
+}
 function continueAddDishes() {
   if (!tableAccess.value) return viewStore()
   router.push({ path: `/m/store/${tableAccess.value.storeId}`, query: { table_no: tableAccess.value.tableNo, table_code: tableAccess.value.tableCode } })
@@ -470,6 +482,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.cancel-order-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;padding:10px 12px;border-radius:12px;background:#fff;color:#64748b;font-size:13px}.cancel-hint{margin:10px 2px 0;color:#b45309;font-size:13px}
 .customer-order-status { min-height: 100vh; background: #f5f6f8; padding: 10px 12px calc(76px + env(safe-area-inset-bottom)); color: #1f2937; }
 .loading-container { display: flex; align-items: center; justify-content: center; min-height: 50vh; }
 .compact-status-bar { padding: 12px 14px; border-radius: 12px; color: #fff; background: #2563eb; }
