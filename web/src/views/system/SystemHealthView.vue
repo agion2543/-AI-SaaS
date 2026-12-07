@@ -95,7 +95,7 @@
         <template #default><el-button size="small" type="primary" plain @click="loadDataQuality">重试</el-button></template>
       </el-alert>
       <el-empty v-else-if="dataQuality && qualityFilter === 'anomalies' && !summary.anomalousChecks.length" :image-size="72" description="21 项检查当前均无异常。" />
-      <div v-else-if="dataQuality" class="quality-table-wrap">
+      <div v-else-if="dataQuality" class="quality-table-wrap table-scroll">
         <el-table :data="visibleChecks" style="width: 100%">
           <el-table-column label="检查项" min-width="260">
             <template #default="{ row }"><strong>{{ row.title }}</strong><p class="check-desc">{{ row.description }}</p></template>
@@ -190,7 +190,7 @@ onMounted(loadAll)
 .route-row code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .note{margin-top:12px;font-size:12px}
 .quality-tools{display:grid;gap:8px;justify-items:end}
-.quality-table-wrap{overflow-x:auto}
+.table-scroll{max-width:100%;overflow-x:auto}.table-scroll .el-table{min-width:720px}
 .check-desc{margin:4px 0 0;color:#64748b;font-size:12px;line-height:1.55}
 .danger{color:#dc2626}
 @media(max-width:1180px){.health-strip{grid-template-columns:1fr}.strip-main{border-right:0;border-bottom:1px solid var(--border,#e2e8f0)}.strip-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.strip-metrics>div:nth-child(odd){border-left:0}.strip-metrics>div:nth-child(n+3){border-top:1px solid #eef2f7}}

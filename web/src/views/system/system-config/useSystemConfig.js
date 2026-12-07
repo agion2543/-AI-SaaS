@@ -377,7 +377,7 @@ export function useSystemConfig() {
   }
 
   const statusType = (status) => ({ pass: 'success', warning: 'warning', danger: 'danger' }[status] || 'info')
-  const statusLabel = (status) => ({ pass: '通过', warning: '警告', danger: '危险' }[status] || '未知')
+  const statusLabel = (status) => ({ pass: '通过', warning: '警告', danger: '危险' }[status] || '其他状态')
   const statusScore = (status) => ({ danger: 3, warning: 2, pass: 1 }[status] || 0)
   const groupLabel = (key) => ({
     transaction: '交易闭环',
@@ -386,7 +386,7 @@ export function useSystemConfig() {
     merchant_ops: '商家运营',
     product_readiness: '顾客下单',
     deployment: '上线配置'
-  }[key] || '运行风险')
+  }[key] || '其他板块')
   const laneTitle = (section, fallback) => {
     if (!section) return fallback
     if (section.status === 'danger') return '有高优先级风险'

@@ -7,27 +7,27 @@
       </template>
     </PageHeader>
 
-    <section class="health-summary">
-      <article :class="['health-overall', report.overall_status]">
-        <span>当前系统状态</span>
-        <strong>{{ overallLabel }}</strong>
-        <p>{{ overallDescription }}</p>
-      </article>
-      <article>
-        <span>风险板块</span>
-        <strong>{{ healthSections.length }}</strong>
-        <p>覆盖交易、结算、商家、商品和部署。</p>
-      </article>
-      <article>
-        <span>需优先处理</span>
-        <strong>{{ dangerSectionCount }}</strong>
-        <p>存在危险状态的运行风险板块。</p>
-      </article>
-      <article>
-        <span>配置检查</span>
-        <strong>{{ checks.length }}</strong>
-        <p>保留上线与生产配置检查。</p>
-      </article>
+    <section class="summary-strip" aria-label="巡检汇总">
+      <div class="summary-strip__item summary-strip__item--hero">
+        <div class="summary-strip__label">当前系统状态</div>
+        <strong class="summary-strip__value">{{ overallLabel }}</strong>
+        <p class="summary-strip__hint">{{ overallDescription }}</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">风险板块</div>
+        <strong class="summary-strip__value">{{ healthSections.length }}</strong>
+        <p class="summary-strip__hint">覆盖交易、结算、商家、商品和部署</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">需优先处理</div>
+        <strong class="summary-strip__value">{{ dangerSectionCount }}</strong>
+        <p class="summary-strip__hint">存在危险状态的运行风险板块</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">配置检查</div>
+        <strong class="summary-strip__value">{{ checks.length }}</strong>
+        <p class="summary-strip__hint">保留上线与生产配置检查</p>
+      </div>
     </section>
 
     <section class="patrol-lanes">
@@ -147,7 +147,7 @@
           <ol class="guide-steps">
             <li v-for="step in guideFor(item.key).steps" :key="step">{{ step }}</li>
           </ol>
-          <div v-if="guideFor(item.key).commands?.length" class="command-list">
+          <div v-if="guideFor(item.key).commands?.length" class="command-list table-scroll">
             <code v-for="command in guideFor(item.key).commands" :key="command">{{ command }}</code>
           </div>
         </el-collapse-item>
@@ -157,7 +157,7 @@
     <DataPanel title="数据库备份脚本入口" description="当前系统没有采集计划任务、备份成功、文件校验或恢复演练记录；这里展示脚本文件不代表已配置、已执行或可恢复。请在实际部署环境独立核实。">
       <div class="script-grid">
         <ActionCard
-          label="Runbook"
+          label="上线手册"
           title="生产上线手册"
           description="把首次部署、升级发布、数据库迁移、回滚和每日巡检放在同一份手册里，适合个人开发低成本执行。"
           tone="slate"
@@ -165,7 +165,7 @@
           <template #actions><code>docs/production-runbook.md</code></template>
         </ActionCard>
         <ActionCard
-          label="Windows"
+          label="视窗脚本"
           title="PowerShell 备份"
           description="仓库中的 PowerShell 脚本文件。系统不会检查计划任务是否已配置，也不会记录脚本是否成功执行。"
           tone="blue"
@@ -173,7 +173,7 @@
           <template #actions><code>scripts/backup-mysql.ps1</code></template>
         </ActionCard>
         <ActionCard
-          label="Linux"
+          label="服务器脚本"
           title="Shell 备份"
           description="仓库中的 Shell 脚本文件。系统不会检查 cron 是否已配置，也不会记录备份产物、保留策略或恢复结果。"
           tone="green"
@@ -183,12 +183,12 @@
       </div>
     </DataPanel>
 
-    <el-dialog v-model="guideDialogVisible" :title="activeGuide?.title || '处理步骤'" width="680px">
+    <el-dialog v-model="guideDialogVisible" :title="activeGuide?.title || '处理步骤'" width="min(680px,calc(100vw-32px))">
       <p class="dialog-desc">{{ activeGuide?.description }}</p>
       <ol class="guide-steps">
         <li v-for="step in activeGuide?.steps || []" :key="step">{{ step }}</li>
       </ol>
-      <div v-if="activeGuide?.commands?.length" class="command-list">
+      <div v-if="activeGuide?.commands?.length" class="command-list table-scroll">
         <code v-for="command in activeGuide.commands" :key="command">{{ command }}</code>
       </div>
     </el-dialog>

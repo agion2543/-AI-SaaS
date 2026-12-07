@@ -2,11 +2,34 @@
   <div class="system-page">
     <PageHeader description="站点名称、收款策略说明、备案信息、平台收款码和公告设置，以及商家维护公告。" />
 
+    <section class="summary-strip" aria-label="系统配置汇总">
+      <div class="summary-strip__item summary-strip__item--hero">
+        <div class="summary-strip__label">订阅收款</div>
+        <strong class="summary-strip__value">{{ platformQrReady ? '已配置' : '待配置' }}</strong>
+        <p class="summary-strip__hint">平台确认到账后开通或续期订阅</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">平台收款码</div>
+        <strong class="summary-strip__value">{{ [form.platform_alipay_qr_code, form.platform_wechat_qr_code].filter(Boolean).length }} 个</strong>
+        <p class="summary-strip__hint">支付宝与微信，内容默认脱敏展示</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">维护公告</div>
+        <strong class="summary-strip__value">{{ maintenanceNoticeForm.published ? '商家可见' : '未发布' }}</strong>
+        <p class="summary-strip__hint">{{ maintenanceNoticeForm.title || '尚未填写公告标题' }}</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">站点公告</div>
+        <strong class="summary-strip__value">{{ form.notice ? '已填写' : '未填写' }}</strong>
+        <p class="summary-strip__hint">保存配置后按现有规则生效</p>
+      </div>
+    </section>
+
     <DataPanel title="系统配置" description="站点名称、收款策略说明、备案信息和公告设置。">
       <template #actions>
         <el-button type="primary" @click="save">保存配置</el-button>
       </template>
-      <el-form :model="form" label-width="120px" class="config-form">
+      <el-form :model="form" label-width="140px" class="config-form">
         <el-form-item label="站点名称">
           <el-input v-model="form.site_name" />
         </el-form-item>
@@ -30,7 +53,7 @@
         </el-form-item>
         <el-form-item label="平台支付宝收款码">
           <div class="config-qr-line">
-            <el-input v-model="form.platform_alipay_qr_code" placeholder="用于商家订阅付费页展示，支持图片链接或支付链接" />
+            <el-input v-model="form.platform_alipay_qr_code" type="password" show-password autocomplete="off" placeholder="用于商家订阅付费页展示，支持图片链接或支付链接" />
             <el-upload :show-file-list="false" :http-request="(options) => uploadPlatformQr(options, 'alipay')" accept="image/*">
               <el-button :loading="uploadingQr === 'alipay'">上传收款码</el-button>
             </el-upload>
@@ -39,7 +62,7 @@
         </el-form-item>
         <el-form-item label="平台微信收款码">
           <div class="config-qr-line">
-            <el-input v-model="form.platform_wechat_qr_code" placeholder="用于商家订阅付费页展示，支持图片链接或支付链接" />
+            <el-input v-model="form.platform_wechat_qr_code" type="password" show-password autocomplete="off" placeholder="用于商家订阅付费页展示，支持图片链接或支付链接" />
             <el-upload :show-file-list="false" :http-request="(options) => uploadPlatformQr(options, 'wechat')" accept="image/*">
               <el-button :loading="uploadingQr === 'wechat'">上传收款码</el-button>
             </el-upload>
