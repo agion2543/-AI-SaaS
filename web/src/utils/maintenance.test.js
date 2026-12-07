@@ -69,7 +69,8 @@ test('maintenance blocking matches the backend rule', () => {
 
 test('maintenance module labels and block text stay honest', () => {
   assert.equal(maintenanceModulesLabel('all'), '全部模块')
-  assert.equal(maintenanceModulesLabel('ordering,payment'), 'ordering、payment')
+  assert.equal(maintenanceModulesLabel('ordering,payment'), '下单、支付')
+  assert.equal(maintenanceModulesLabel('unknown_module'), '其他模块')
   assert.equal(maintenanceModulesLabel(''), '未注明')
   const text = maintenanceBlockText({
     window_end: '2026-11-28T12:00:00+08:00',

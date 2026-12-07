@@ -1,32 +1,46 @@
 <template>
   <div class="maintenance-page">
-    <section class="page-card hero">
-      <div>
-        <div class="eyebrow">MAINTENANCE</div>
-        <h1>维护计划</h1>
-        <p>维护窗口与在途订单安全联动：进行中的维护只拦截新下单，已下单的订单、支付与退款继续完成；窗口结束且未显式完成时不再拦截。</p>
+    <PageHeader
+      title="维护计划"
+      description="维护窗口与在途订单安全联动：进行中的维护只拦截新下单，已下单的订单、支付与退款继续完成；窗口结束且未显式完成时不再拦截。"
+    >
+      <template #actions>
+        <el-button type="primary" @click="openCreate">新建维护计划</el-button>
+      </template>
+    </PageHeader>
+
+    <section class="summary-strip" aria-label="维护计划汇总">
+      <div
+        v-for="(item, index) in summaryCards"
+        :key="item.label"
+        class="summary-strip__item"
+        :class="{ 'summary-strip__item--hero': index === 0 }"
+      >
+        <div class="summary-strip__label">{{ item.label }}</div>
+        <strong class="summary-strip__value">{{ item.value }}</strong>
+        <p class="summary-strip__hint">{{ item.hint }}</p>
       </div>
-      <el-button type="primary" @click="openCreate">新建维护计划</el-button>
     </section>
 
-    <section v-if="activePlan" class="page-card active-banner">
+    <section v-if="activePlan" class="panel active-banner">
       <strong>维护进行中：{{ activePlan.title }}</strong>
-      <span>窗口 {{ activePlan.window_start }} ~ {{ activePlan.window_end }} · 影响：{{ maintenanceModulesLabel(activePlan.affected_modules) }}</span>
+      <span>窗口 {{ formatDateTime(activePlan.window_start) }} ~ {{ formatDateTime(activePlan.window_end) }} · 影响：{{ maintenanceModulesLabel(activePlan.affected_modules) }}</span>
       <el-button size="small" type="success" @click="setStatus(activePlan, 'completed')">完成维护</el-button>
     </section>
 
-    <section class="page-card filters">
+    <section class="panel filters">
       <el-select v-model="filters.status" clearable placeholder="全部状态" @change="loadPlans">
         <el-option v-for="item in MAINTENANCE_STATUSES" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
       <el-button type="primary" @click="loadAll">刷新列表</el-button>
     </section>
 
-    <section class="page-card">
+    <section class="panel">
+      <div class="table-scroll">
       <el-table v-loading="loading" :data="rows" stripe>
         <el-table-column prop="title" label="标题" min-width="180" />
         <el-table-column label="窗口" width="340">
-          <template #default="{ row }">{{ row.window_start }}<br />~ {{ row.window_end }}</template>
+          <template #default="{ row }">{{ formatDateTime(row.window_start) }}<br />~ {{ formatDateTime(row.window_end) }}</template>
         </el-table-column>
         <el-table-column label="影响模块" width="140">
           <template #default="{ row }">{{ maintenanceModulesLabel(row.affected_modules) }}</template>
@@ -45,10 +59,11 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
       <p v-if="!loading && !rows.length" class="empty-hint">暂无维护计划。</p>
     </section>
 
-    <el-dialog v-model="dialogVisible" title="新建维护计划" width="560px">
+    <el-dialog v-model="dialogVisible" title="新建维护计划" width="min(560px,calc(100vw - 32px))">
       <el-form :model="form" label-width="110px">
         <el-form-item label="标题">
           <el-input v-model="form.title" maxlength="200" show-word-limit />
@@ -75,8 +90,9 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import PageHeader from '../../components/design/PageHeader.vue'
 import {
   createAdminMaintenancePlan,
   fetchAdminMaintenancePlans,
@@ -96,6 +112,29 @@ const saving = ref(false)
 const dialogVisible = ref(false)
 const filters = ref({ status: '' })
 const form = ref({ title: '', window_start: '', window_end: '', affected_modules: '', announcement_id: '' })
+
+const summaryCards = computed(() => [
+  { label: '当前计划', value: rows.value.length, hint: '当前筛选结果' },
+  { label: '已排期', value: rows.value.filter((row) => row.status === 'scheduled').length, hint: '等待开始维护' },
+  { label: '进行中', value: rows.value.filter((row) => row.status === 'active').length, hint: '只拦截新下单' },
+  { label: '已完成', value: rows.value.filter((row) => row.status === 'completed').length, hint: '维护已结束' },
+])
+
+const formatDateTime = (value) => {
+  if (!value) return '—'
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return '—'
+  return new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(parsed).replaceAll('/', '-')
+}
 
 const loadPlans = async () => {
   loading.value = true
@@ -172,15 +211,14 @@ onMounted(loadAll)
 </script>
 
 <style scoped>
-.maintenance-page{display:grid;gap:18px}
-.page-card{padding:20px;border:1px solid #dce8f5;border-radius:18px;background:#fff}
-.hero{display:flex;justify-content:space-between;align-items:center;gap:16px}
-.eyebrow{color:#2563eb;font-size:12px;font-weight:900;letter-spacing:.14em}
-.hero h1{margin:6px 0;font-size:24px}
-.hero p{margin:0;color:#64748b;font-size:13px;line-height:1.6}
-.active-banner{display:flex;align-items:center;gap:14px;border-color:#fca5a5;background:#fef2f2}
-.active-banner span{flex:1;color:#7f1d1d;font-size:13px}
-.filters{display:flex;gap:12px;align-items:center}
+.maintenance-page{display:grid;gap:16px;color:#172b4d}
+.maintenance-page .summary-strip{border-radius:12px;box-shadow:none}
+.panel{padding:16px;min-width:0;border:1px solid #e2eaf4;border-radius:12px;background:#fff;box-shadow:none}
+.active-banner{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-color:#fca5a5;background:#fef2f2}
+.active-banner span{flex:1;min-width:220px;color:#7f1d1d;font-size:13px;overflow-wrap:anywhere}
+.filters{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .filters .el-select{width:180px}
+.table-scroll{overflow-x:auto}
 .empty-hint{margin:14px 0 0;color:#94a3b8;font-size:13px;text-align:center}
+@media(max-width:650px){.panel{padding:12px}.filters .el-select{flex:1 1 180px;width:auto}.panel :deep(.el-table){font-size:12px}.panel :deep(.el-table .cell){padding-left:5px;padding-right:5px}}
 </style>

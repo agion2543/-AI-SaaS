@@ -44,7 +44,8 @@ export function maintenanceModulesLabel(modules) {
     .filter(Boolean)
   if (list.includes('all')) return '全部模块'
   if (!list.length) return '未注明'
-  return list.join('、')
+  const labels = { ordering: '下单', payment: '支付' }
+  return list.map((item) => labels[item] || '其他模块').join('、')
 }
 
 function parseTime(value) {
