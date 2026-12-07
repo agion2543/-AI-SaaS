@@ -25,15 +25,15 @@ export const MAINTENANCE_STATUSES = [
 ]
 
 export function announcementTypeLabel(type) {
-  return ANNOUNCEMENT_TYPES.find((item) => item.value === type)?.label || type || '未注明'
+  return ANNOUNCEMENT_TYPES.find((item) => item.value === type)?.label || '其他类型'
 }
 
 export function announcementStatusLabel(status) {
-  return ANNOUNCEMENT_STATUSES.find((item) => item.value === status)?.label || status || '未注明'
+  return ANNOUNCEMENT_STATUSES.find((item) => item.value === status)?.label || '其他状态'
 }
 
 export function maintenanceStatusLabel(status) {
-  return MAINTENANCE_STATUSES.find((item) => item.value === status)?.label || status || '未注明'
+  return MAINTENANCE_STATUSES.find((item) => item.value === status)?.label || '其他状态'
 }
 
 // 受影响模块是逗号分隔列表，"all" 表示全部模块。

@@ -31,7 +31,9 @@ test('announcement type and status labels cover the backend enums', () => {
     ['draft', 'scheduled', 'active', 'completed', 'cancelled'],
   )
   assert.equal(maintenanceStatusLabel('active'), '进行中')
-  assert.equal(maintenanceStatusLabel('unknown'), 'unknown')
+  assert.equal(announcementTypeLabel('unknown'), '其他类型')
+  assert.equal(announcementStatusLabel('unknown'), '其他状态')
+  assert.equal(maintenanceStatusLabel('unknown'), '其他状态')
 })
 
 test('announcement visibility matches the backend rule', () => {

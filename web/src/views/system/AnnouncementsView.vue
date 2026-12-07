@@ -1,22 +1,36 @@
 <template>
   <div class="announcements-page">
-    <section class="page-card hero">
-      <div>
-        <div class="eyebrow">ANNOUNCEMENTS</div>
-        <h1>平台公告</h1>
-        <p>真正的可发布公告：系统更新、活动促销、价格变动。草稿可改，已发布内容不可静默改写，错了请归档后重新发布。</p>
+    <PageHeader
+      title="平台公告"
+      description="可发布公告：系统更新、活动促销、价格变动。草稿可改，已发布内容不可静默改写，错了请归档后重新发布。"
+    >
+      <template #actions>
+        <el-button type="primary" @click="openCreate">新建公告</el-button>
+      </template>
+    </PageHeader>
+
+    <section class="summary-strip" aria-label="公告汇总">
+      <div
+        v-for="(item, index) in summaryCards"
+        :key="item.label"
+        class="summary-strip__item"
+        :class="{ 'summary-strip__item--hero': index === 0 }"
+      >
+        <div class="summary-strip__label">{{ item.label }}</div>
+        <strong class="summary-strip__value">{{ item.value }}</strong>
+        <p class="summary-strip__hint">{{ item.hint }}</p>
       </div>
-      <el-button type="primary" @click="openCreate">新建公告</el-button>
     </section>
 
-    <section class="page-card filters">
+    <section class="panel filters">
       <el-select v-model="filters.status" clearable placeholder="全部状态" @change="loadAnnouncements">
         <el-option v-for="item in ANNOUNCEMENT_STATUSES" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
       <el-button type="primary" @click="loadAnnouncements">刷新列表</el-button>
     </section>
 
-    <section class="page-card">
+    <section class="panel">
+      <div class="table-scroll">
       <el-table v-loading="loading" :data="rows" stripe>
         <el-table-column prop="title" label="标题" min-width="200" />
         <el-table-column label="类型" width="110">
@@ -28,7 +42,7 @@
           </template>
         </el-table-column>
         <el-table-column label="发布时间" width="180">
-          <template #default="{ row }">{{ row.publish_at || row.published_at || '—' }}</template>
+          <template #default="{ row }">{{ formatDateTime(row.publish_at || row.published_at) }}</template>
         </el-table-column>
         <el-table-column label="生效期" width="320">
           <template #default="{ row }">{{ effectiveRange(row) }}</template>
@@ -41,10 +55,11 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
       <p v-if="!loading && !rows.length" class="empty-hint">暂无公告，先新建一条草稿。</p>
     </section>
 
-    <el-dialog v-model="dialogVisible" :title="editingId ? '编辑草稿公告' : '新建公告'" width="560px">
+    <el-dialog v-model="dialogVisible" :title="editingId ? '编辑草稿公告' : '新建公告'" width="min(560px,calc(100vw - 32px))">
       <el-form :model="form" label-width="110px">
         <el-form-item label="类型">
           <el-select v-model="form.type">
@@ -76,8 +91,9 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import PageHeader from '../../components/design/PageHeader.vue'
 import {
   archiveAdminAnnouncement,
   createAdminAnnouncement,
@@ -100,9 +116,32 @@ const editingId = ref(null)
 const filters = ref({ status: '' })
 const form = ref({ type: 'system_update', title: '', body: '', publish_at: '', effective_from: '', effective_to: '' })
 
+const summaryCards = computed(() => [
+  { label: '当前公告', value: rows.value.length, hint: '当前筛选结果' },
+  { label: '草稿', value: rows.value.filter((row) => row.status === 'draft').length, hint: '发布后商家可见' },
+  { label: '已发布', value: rows.value.filter((row) => row.status === 'published').length, hint: '商家可查看' },
+  { label: '已归档', value: rows.value.filter((row) => row.status === 'archived').length, hint: '商家不再看到' },
+])
+
+const formatDateTime = (value) => {
+  if (!value) return '—'
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return '—'
+  return new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(parsed).replaceAll('/', '-')
+}
+
 const effectiveRange = (row) => {
-  const from = row.effective_from || '不限'
-  const to = row.effective_to || '不限'
+  const from = row.effective_from ? formatDateTime(row.effective_from) : '不限'
+  const to = row.effective_to ? formatDateTime(row.effective_to) : '不限'
   if (from === '不限' && to === '不限') return '长期有效'
   return `${from} ~ ${to}`
 }
@@ -187,13 +226,12 @@ onMounted(loadAnnouncements)
 </script>
 
 <style scoped>
-.announcements-page{display:grid;gap:18px}
-.page-card{padding:20px;border:1px solid #dce8f5;border-radius:18px;background:#fff}
-.hero{display:flex;justify-content:space-between;align-items:center;gap:16px}
-.eyebrow{color:#2563eb;font-size:12px;font-weight:900;letter-spacing:.14em}
-.hero h1{margin:6px 0;font-size:24px}
-.hero p{margin:0;color:#64748b;font-size:13px;line-height:1.6}
-.filters{display:flex;gap:12px;align-items:center}
+.announcements-page{display:grid;gap:16px;color:#172b4d}
+.announcements-page .summary-strip{border-radius:12px;box-shadow:none}
+.panel{padding:16px;min-width:0;border:1px solid #e2eaf4;border-radius:12px;background:#fff;box-shadow:none}
+.filters{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .filters .el-select{width:180px}
+.table-scroll{overflow-x:auto}
 .empty-hint{margin:14px 0 0;color:#94a3b8;font-size:13px;text-align:center}
+@media(max-width:650px){.panel{padding:12px}.filters .el-select{flex:1 1 180px;width:auto}.panel :deep(.el-table){font-size:12px}.panel :deep(.el-table .cell){padding-left:5px;padding-right:5px}}
 </style>
