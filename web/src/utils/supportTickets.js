@@ -12,14 +12,14 @@ export const supportTicketCategoryLabel = (value) => ({
   store: '门店商品',
   account: '账号',
   other: '其他'
-}[value] || value || '-')
+}[value] || '其他分类')
 
 export const supportTicketStatusLabel = (value) => ({
   open: '待处理',
   in_progress: '处理中',
   resolved: '已解决',
   closed: '已关闭'
-}[value] || value || '-')
+}[value] || '其他状态')
 
 export const supportTicketStatusType = (value) => ({
   open: 'warning',

@@ -1,16 +1,13 @@
 <template>
   <div class="page-wrap">
-    <header class="page-heading">
-      <div>
-        <p class="eyebrow">PLATFORM · SUPPORT TICKETS</p>
-        <h1>服务工单</h1>
-        <p class="intro">商家提交的服务请求按提交时间从早到晚处理；每次只保留最新一条超管回复，商家追问请开新单。商家提交后无推送，超管在此页查看未处理数。</p>
-      </div>
-      <div class="heading-actions">
-        <el-tag effect="light" type="warning">仅超管可见</el-tag>
+    <PageHeader
+      title="服务工单"
+      description="商家提交的服务请求按提交时间从早到晚处理；每次只保留最新一条超管回复，商家追问请开新单。商家提交后无推送，超管在此页查看未处理数。仅超管可见。"
+    >
+      <template #actions>
         <el-button type="primary" :loading="loading" @click="loadAll">刷新队列</el-button>
-      </div>
-    </header>
+      </template>
+    </PageHeader>
 
     <el-alert
       v-if="!isSuperAdmin"
@@ -22,11 +19,17 @@
       description="当前账号不是超管，无权查看或处理服务工单。"
     />
     <template v-else>
-      <section class="summary-grid">
-        <article class="summary-card warning"><span>未处理</span><strong>{{ statusCounts.open }} 条</strong></article>
-        <article class="summary-card"><span>处理中</span><strong>{{ statusCounts.in_progress }} 条</strong></article>
-        <article class="summary-card"><span>已解决</span><strong>{{ statusCounts.resolved }} 条</strong></article>
-        <article class="summary-card"><span>全部工单</span><strong>{{ statusCounts.total }} 条</strong></article>
+      <section class="summary-strip" aria-label="工单汇总">
+        <div
+          v-for="(item, index) in summaryCards"
+          :key="item.label"
+          class="summary-strip__item"
+          :class="{ 'summary-strip__item--hero': index === 0 }"
+        >
+          <div class="summary-strip__label">{{ item.label }}</div>
+          <strong class="summary-strip__value">{{ item.value }}</strong>
+          <p class="summary-strip__hint">{{ item.hint }}</p>
+        </div>
       </section>
 
       <section class="quick-strip">
@@ -59,6 +62,7 @@
           </el-select>
           <el-button @click="resetFilters">重置</el-button>
         </div>
+        <div class="table-scroll">
         <el-table v-loading="loading" :data="rows" row-key="id" @row-click="openDetail">
           <el-table-column label="工单号" width="100">
             <template #default="{ row }"><strong>#{{ row.id }}</strong></template>
@@ -91,6 +95,7 @@
           </el-table-column>
           <template #empty><el-empty description="当前没有符合条件的工单" /></template>
         </el-table>
+        </div>
         <el-pagination
           v-if="total > pageSize"
           class="table-pagination"
@@ -102,7 +107,7 @@
         />
       </section>
 
-      <el-drawer v-model="drawer" title="工单详情" size="min(680px, 100%)" destroy-on-close>
+      <el-drawer v-model="drawer" title="工单详情" size="min(520px,100vw)" destroy-on-close>
         <div v-if="detail" class="detail-content">
           <el-descriptions :column="1" border>
             <el-descriptions-item label="工单号">#{{ detail.id }}</el-descriptions-item>
@@ -133,7 +138,7 @@
         </div>
       </el-drawer>
 
-      <el-dialog v-model="replyDialog" title="回复工单" width="min(520px, 92vw)" destroy-on-close>
+      <el-dialog v-model="replyDialog" title="回复工单" width="min(520px,calc(100vw - 32px))" destroy-on-close>
         <el-form ref="replyFormRef" :model="replyForm" :rules="replyRules" label-position="top" @submit.prevent>
           <el-form-item label="回复内容（必填，1000 字以内）" prop="reply">
             <el-input v-model="replyForm.reply" type="textarea" :rows="4" maxlength="1000" show-word-limit placeholder="例如：已核查订单收款记录，收款已确认，订单状态已更新" />
@@ -160,6 +165,7 @@ import {
   updateAdminSupportTicketStatus
 } from '../../api/modules'
 import { useAuthStore } from '../../stores/auth'
+import PageHeader from '../../components/design/PageHeader.vue'
 import {
   isSupportTicketReplyValid,
   supportTicketCategories,
@@ -194,6 +200,14 @@ const replyRules = {
     { max: 1000, message: '回复内容不能超过 1000 字', trigger: 'blur' }
   ]
 }
+
+const summaryCards = computed(() => [
+  { label: '全部工单', value: `${statusCounts.value.total} 条`, hint: '四种状态合计' },
+  { label: '未处理', value: `${statusCounts.value.open} 条`, hint: '等待超管处理' },
+  { label: '处理中', value: `${statusCounts.value.in_progress} 条`, hint: '已开始处理' },
+  { label: '已解决', value: `${statusCounts.value.resolved} 条`, hint: '处理完成' },
+  { label: '已关闭', value: `${statusCounts.value.closed} 条`, hint: '不再处理' }
+])
 
 const quickFilters = computed(() => [
   { label: '全部工单', value: '', count: statusCounts.value.total },
@@ -329,5 +343,29 @@ onMounted(loadAll)
 </script>
 
 <style scoped>
-.page-wrap{display:grid;gap:16px;color:#172b4d}.page-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}.heading-actions{display:flex;align-items:center;gap:10px}.eyebrow{margin:0 0 6px;color:#2563eb;font-size:11px;font-weight:800;letter-spacing:.13em}.page-heading h1{margin:0;font-size:27px}.intro{margin:7px 0 0;color:#64748b}.demo-alert{border-radius:13px}.summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.summary-card,.panel{background:#fff;border:1px solid #e2eaf4;border-radius:15px;box-shadow:0 5px 18px rgba(15,23,42,.035)}.summary-card{padding:14px 16px;display:grid;gap:7px;align-content:start}.summary-card span{font-size:12px;color:#64748b}.summary-card strong{font-size:22px;color:#17365d}.summary-card.warning strong{color:#b45309}.quick-strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}.quick-strip button{display:grid;gap:6px;min-height:84px;padding:14px;text-align:left;border:1px solid #e2e8f0;border-radius:8px;background:#fff;cursor:pointer}.quick-strip button.active{border-color:#2563eb;background:#eff6ff;box-shadow:0 10px 26px rgba(37,99,235,.12)}.quick-strip span{color:#64748b;font-size:13px;font-weight:900}.quick-strip strong{color:#0f172a;font-size:24px}.table-panel{padding:8px 12px 14px}.table-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 6px 13px}.table-heading div{display:grid;gap:5px}.table-heading strong{font-size:15px}.table-heading span{color:#7b8798;font-size:12px}.filters-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}.filters-row :deep(.el-select){width:180px}.table-panel :deep(.el-table){cursor:pointer}.table-panel :deep(.el-table td){padding:11px 0}.table-panel small{display:block;margin-top:5px;color:#8491a4;font-size:11px;line-height:1.5}.table-pagination{justify-content:flex-end;margin-top:12px}.detail-content{display:grid;gap:14px;padding-bottom:28px}.detail-content .pre-wrap{white-space:pre-wrap}.outcome-buttons{display:flex;flex-wrap:wrap;gap:8px}.dialog-hint{margin:0;color:#64748b;font-size:12px;line-height:1.6}@media(max-width:960px){.summary-grid,.quick-strip{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:760px){.page-heading{display:grid}.page-heading h1{font-size:23px}.summary-grid,.quick-strip{grid-template-columns:1fr}.table-panel{overflow:hidden;padding:6px}.table-panel :deep(.el-table){font-size:12px}.table-heading{align-items:flex-start}.outcome-buttons{display:grid}.outcome-buttons .el-button{margin:0}.detail-content :deep(.el-descriptions__label){width:110px}}
+.page-wrap{display:grid;gap:16px;color:#172b4d}
+.page-wrap .summary-strip{border-radius:12px;box-shadow:none}
+.demo-alert{border-radius:12px}
+.panel{background:#fff;border:1px solid #e2eaf4;border-radius:12px;box-shadow:none}
+.quick-strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.quick-strip button{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px;text-align:left;border:1px solid #e2e8f0;border-radius:12px;background:#fff;box-shadow:none;cursor:pointer}
+.quick-strip button.active{border-color:#2563eb;background:#eff6ff}
+.quick-strip span{color:#64748b;font-size:13px;font-weight:700}
+.quick-strip strong{color:#0f172a;font-size:18px}
+.table-panel{padding:8px 12px 14px;min-width:0}
+.table-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 6px 13px}
+.table-heading div{display:grid;gap:5px}
+.table-heading strong{font-size:15px}
+.table-heading span{color:#7b8798;font-size:12px}
+.filters-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.filters-row :deep(.el-select){width:180px}
+.table-scroll{overflow-x:auto}
+.table-panel :deep(.el-table){cursor:pointer}
+.table-pagination{justify-content:flex-end;margin-top:12px}
+.detail-content{display:grid;gap:14px;padding-bottom:28px}
+.detail-content .pre-wrap{white-space:pre-wrap}
+.outcome-buttons{display:flex;flex-wrap:wrap;gap:8px}
+.dialog-hint{margin:0;color:#64748b;font-size:12px;line-height:1.6}
+@media(max-width:960px){.quick-strip{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){.quick-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.table-panel{padding:6px}.table-panel :deep(.el-table){font-size:12px}.table-heading{align-items:flex-start}.outcome-buttons{display:grid}.outcome-buttons .el-button{margin:0}.detail-content :deep(.el-descriptions__label){width:110px}.filters-row :deep(.el-select){flex:1 1 140px;width:auto}}
 </style>
