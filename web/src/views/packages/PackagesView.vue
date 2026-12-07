@@ -1,38 +1,38 @@
 <template>
   <div class="plans-stack">
-    <section class="page-card hero-card">
-      <div>
-        <div class="eyebrow">SAAS PLANS</div>
-        <h2 class="page-title">平台套餐</h2>
-        <p class="muted">这里配置平台卖给商家的 SaaS 订阅服务。当前套餐开放相同的已上线工作台功能；尚未接入的模块不作为可用权益，后续再做权益限制。</p>
+    <PageHeader
+      title="平台套餐"
+      description="配置平台卖给商家的 SaaS 订阅服务。套餐价格为系统配置，尚未经真实商家付费验证；尚未接入的模块不作为可用权益。"
+    >
+      <template #actions>
+        <el-button type="primary" @click="openDialog()">新增平台套餐</el-button>
+      </template>
+    </PageHeader>
+
+    <section class="summary-strip">
+      <div class="summary-strip__item summary-strip__item--hero">
+        <div class="summary-strip__label">套餐数量</div>
+        <strong class="summary-strip__value">{{ plans.length }}</strong>
+        <p class="summary-strip__hint">商家订阅页会按排序展示</p>
       </div>
-      <el-button type="primary" @click="openDialog()">新增平台套餐</el-button>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">推荐套餐</div>
+        <strong class="summary-strip__value">{{ recommendedPlan ? displayPlanName(recommendedPlan) : '-' }}</strong>
+        <p class="summary-strip__hint">{{ recommendedPlan ? `配置价格 ¥${formatYuan(recommendedPlan.price_cents)}，未经付费验证` : '建议配置一个年付服务版' }}</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">最低月成本</div>
+        <strong class="summary-strip__value">{{ minMonthlyCost }}</strong>
+        <p class="summary-strip__hint">按配置价格折算，未经付费验证</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">当前策略</div>
+        <strong class="summary-strip__value">已上线功能</strong>
+        <p class="summary-strip__hint">月付与年付开放相同的已上线功能</p>
+      </div>
     </section>
 
-    <section class="metric-grid">
-      <article>
-        <span>套餐数量</span>
-        <strong>{{ plans.length }}</strong>
-        <p>商家订阅页会按排序展示。</p>
-      </article>
-      <article>
-        <span>推荐套餐</span>
-        <strong>{{ recommendedPlan?.name || '-' }}</strong>
-        <p>{{ recommendedPlan ? `年化价格 ${formatYuan(recommendedPlan.price_cents)} 元` : '建议配置一个年付服务版。' }}</p>
-      </article>
-      <article>
-        <span>最低月成本</span>
-        <strong>{{ minMonthlyCost }}</strong>
-        <p>方便商家快速判断试用门槛。</p>
-      </article>
-      <article>
-        <span>当前策略</span>
-        <strong>已上线功能</strong>
-        <p>月付与年付开放相同的已上线功能；AI 等未接入模块当前不可用。</p>
-      </article>
-    </section>
-
-    <section class="plan-preview-grid">
+    <section v-if="sortedPlans.length" class="plan-preview-grid">
       <article v-for="plan in sortedPlans" :key="plan.id" class="plan-preview-card" :class="{ recommended: isRecommended(plan) }">
         <div class="plan-preview-head">
           <div>
@@ -50,6 +50,10 @@
       </article>
     </section>
 
+    <section v-else class="page-card empty-card">
+      <el-empty description="暂无平台套餐" />
+    </section>
+
     <section class="page-card module-note">
       <div><strong>现阶段策略</strong><span>月付和年付都开放相同的已上线功能；未接入模块不作为可用权益。</span></div>
       <div><strong>销售表达</strong><span>月付适合试用，年付适合稳定门店，技术支持版可用于人工部署、培训或定制服务。</span></div>
@@ -60,10 +64,11 @@
       <div class="card-heading">
         <div>
           <h3>套餐配置表</h3>
-          <p class="muted">这里仍是最终配置入口，修改价格和周期会影响商家订阅付款金额。</p>
+          <p class="muted">这里仍是最终配置入口，修改价格和周期会影响商家订阅付款金额；价格为系统配置，尚未经真实商家付费验证。</p>
         </div>
       </div>
-      <el-table :data="plans">
+      <div class="table-scroll">
+      <el-table :data="plans" empty-text="暂无平台套餐">
         <el-table-column label="套餐名称" min-width="180">
           <template #default="{ row }">
             <strong>{{ displayPlanName(row) }}</strong>
@@ -83,27 +88,30 @@
           <template #default="{ row }">{{ planPitch(row) }}</template>
         </el-table-column>
         <el-table-column prop="sort" label="排序" width="100" />
-        <el-table-column prop="created_at" label="创建时间" min-width="170" />
+        <el-table-column label="创建时间" min-width="170">
+          <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
+        </el-table-column>
         <el-table-column label="操作" width="120" fixed="right">
           <template #default="{ row }">
             <el-button size="small" @click="openDialog(row)">编辑</el-button>
           </template>
         </el-table-column>
       </el-table>
+      </div>
     </section>
 
-    <el-dialog v-model="dialogVisible" :title="form.id ? '编辑平台套餐' : '新增平台套餐'" width="520px">
+    <el-dialog v-model="dialogVisible" :title="form.id ? '编辑平台套餐' : '新增平台套餐'" width="min(520px,calc(100vw-32px))">
       <el-form label-position="top">
         <el-form-item label="套餐名称">
           <el-input v-model="form.name" placeholder="例如：月付、年付、技术支持版" />
         </el-form-item>
         <el-row :gutter="14">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="价格（元）">
               <el-input-number v-model="form.price_yuan" :min="0" :precision="2" class="full-input" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="服务周期（天）">
               <el-input-number v-model="form.duration_days" :min="1" :max="3650" class="full-input" />
             </el-form-item>
@@ -117,7 +125,7 @@
           show-icon
           :closable="false"
           title="当前套餐只控制价格和服务周期"
-          description="功能权益暂时默认完整可用。后续如果要做基础版/高级版，需要再增加套餐权益字段和权限控制。"
+          description="功能权益暂时默认完整可用；价格为系统配置，尚未经真实商家付费验证。后续如果要做基础版/高级版，需要再增加套餐权益字段和权限控制。"
         />
       </el-form>
       <template #footer>
@@ -132,6 +140,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { createMerchantPlan, fetchMerchantPlans, updateMerchantPlan } from '../../api/modules'
+import PageHeader from '../../components/design/PageHeader.vue'
 
 const plans = ref([])
 const dialogVisible = ref(false)
@@ -159,6 +168,12 @@ const minMonthlyCost = computed(() => {
   return `¥${formatYuan(Math.min(...costs))}`
 })
 const formatYuan = (value) => (Number(value || 0) / 100).toFixed(2)
+const formatDate = (value) => {
+  if (!value) return '-'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return String(value)
+  return date.toLocaleString('zh-CN', { hour12: false })
+}
 const yuanToFen = (value) => Math.round(Number(value || 0) * 100)
 const isRecommended = (plan) => recommendedPlan.value?.id === plan.id
 const displayPlanName = (plan) => {
@@ -221,91 +236,53 @@ onMounted(load)
 <style scoped>
 .plans-stack {
   display: grid;
-  gap: 18px;
+  gap: 16px;
+  min-width: 0;
 }
 
-.hero-card {
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  align-items: flex-start;
-  padding: 24px;
+.plans-stack > * {
+  min-width: 0;
 }
 
-.eyebrow {
-  color: #2563eb;
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.16em;
+.summary-strip,
+.page-card,
+.plan-preview-card {
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.summary-strip__value {
+  overflow-wrap: anywhere;
 }
 
 .muted {
   color: #64748b;
   margin: 0;
-  line-height: 1.7;
+  line-height: 1.6;
 }
 
-.metric-grid,
 .plan-preview-grid,
 .module-note {
   display: grid;
-  gap: 14px;
-}
-
-.metric-grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.metric-grid article {
-  min-height: 112px;
-  padding: 16px;
-  border: 1px solid #dbeafe;
-  border-radius: 8px;
-  background: #ffffff;
-}
-
-.metric-grid span,
-.metric-grid strong,
-.metric-grid p {
-  display: block;
-}
-
-.metric-grid span {
-  color: #64748b;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.metric-grid strong {
-  margin-top: 8px;
-  color: #0f172a;
-  font-size: 24px;
-}
-
-.metric-grid p {
-  margin: 8px 0 0;
-  color: #64748b;
-  line-height: 1.5;
+  gap: 12px;
 }
 
 .plan-preview-grid {
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
 }
 
 .plan-preview-card {
   display: grid;
-  gap: 14px;
-  min-height: 360px;
-  padding: 20px;
-  border: 1px solid #dbeafe;
-  border-radius: 8px;
+  gap: 12px;
+  min-height: 320px;
+  padding: 16px;
+  border: 1px solid var(--border);
   background: #ffffff;
 }
 
 .plan-preview-card.recommended {
-  border-color: #86efac;
-  background: linear-gradient(135deg, #f0fdf4, #ffffff);
-  box-shadow: 0 16px 36px rgba(22, 163, 74, 0.12);
+  border-color: #93c5fd;
+  background: #f8fbff;
 }
 
 .plan-preview-head {
@@ -318,31 +295,33 @@ onMounted(load)
 .plan-preview-head span,
 .plan-preview-head strong {
   display: block;
+  overflow-wrap: anywhere;
 }
 
 .plan-preview-head span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  font-weight: 600;
 }
 
 .plan-preview-head strong {
   margin-top: 6px;
-  color: #0f2747;
-  font-size: 22px;
+  color: #0f172a;
+  font-size: 20px;
 }
 
 .preview-price {
-  color: #16a34a;
-  font-size: 36px;
-  font-weight: 900;
+  color: #2563eb;
+  font-size: 32px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .plan-preview-card p {
   margin: 0;
   color: #64748b;
-  line-height: 1.65;
+  line-height: 1.6;
 }
 
 .feature-list {
@@ -350,71 +329,85 @@ onMounted(load)
   flex-wrap: wrap;
   gap: 8px;
   align-content: flex-start;
-  min-height: 78px;
+  min-height: 72px;
 }
 
 .feature-list span {
   padding: 6px 10px;
   color: #334155;
-  border: 1px solid #dbeafe;
+  border: 1px solid var(--border);
   border-radius: 999px;
-  background: #f8fbff;
+  background: #ffffff;
   font-size: 12px;
-  font-weight: 700;
 }
 
 .module-note {
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  padding: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  padding: 16px;
 }
 
 .module-note div {
-  padding: 14px;
-  border-radius: 8px;
+  padding: 12px;
+  border-radius: 12px;
   background: #f8fbff;
-  border: 1px solid #e5edf9;
+  border: 1px solid var(--border);
 }
 
 .module-note strong,
 .module-note span {
   display: block;
+  overflow-wrap: anywhere;
 }
 
 .module-note span {
   margin-top: 6px;
   color: var(--muted);
   font-size: 13px;
+  line-height: 1.6;
 }
 
-.table-card {
-  padding: 18px;
+.table-card,
+.empty-card {
+  padding: 16px;
 }
 
 .card-heading {
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 
 .card-heading h3 {
   margin: 0 0 4px;
 }
 
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.table-scroll :deep(.el-table) {
+  min-width: 1080px;
+  border-radius: 12px;
+  box-shadow: none;
+}
+
 .table-sub {
   margin-top: 4px;
   color: #64748b;
   font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .full-input {
   width: 100%;
 }
 
-@media (max-width: 960px) {
-  .hero-card {
-    flex-direction: column;
+@media (max-width: 720px) {
+  .plan-preview-card {
+    min-height: 0;
   }
 
-  .metric-grid {
-    grid-template-columns: 1fr;
+  .feature-list {
+    min-height: 0;
   }
 }
 </style>
