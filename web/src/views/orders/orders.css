@@ -98,3 +98,14 @@
 .refund-alert {
   margin-bottom: 12px;
 }
+
+/* UI V1 异常中心：快捷筛选与面板统一 12px 无阴影。 */
+.finance-page .chip-strip button {
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.finance-page .ds-data-panel {
+  border-radius: 12px;
+  box-shadow: none;
+}

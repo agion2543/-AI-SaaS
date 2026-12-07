@@ -332,7 +332,7 @@ export function useOrders() {
     user_membership: '用户会员',
     merchant_subscription: '商家订阅',
     store_order: '扫码点单'
-  }[type] || type || '-')
+  }[type] || (type ? '其他类型' : '-'))
   const statusLabel = (status) => ({
     pending: '待支付',
     paid: '已支付',
@@ -340,8 +340,10 @@ export function useOrders() {
     accepted: '已接单',
     completed: '已完成',
     closed: '已关闭',
-    failed: '支付失败'
-  }[status] || status || '-')
+    failed: '支付失败',
+    payment_confirming: '付款确认中',
+    cancelled: '已取消'
+  }[status] || (status ? '其他状态' : '-'))
   const statusType = (status) => ({
     pending: 'warning',
     paid: 'success',
@@ -356,8 +358,10 @@ export function useOrders() {
     duplicate_success: '重复收款异常（待人工对账）',
     late_success_exception: '已付款·迟到异常（待人工核对）',
     paid_review_required: '已付款·待人工核对',
-    failed: '支付失败'
-  }[status] || status || '-')
+    failed: '支付失败',
+    payment_confirming: '付款确认中',
+    cancelled: '已取消'
+  }[status] || (status ? '其他状态' : '-'))
   const paymentStatusType = (status) => ({ success: 'success', duplicate_success: 'danger', late_success_exception: 'warning', paid_review_required: 'warning', failed: 'info' }[status] || 'info')
   const paymentChannelLabel = (channel) => ({
     platform_qr: '平台收款码',
@@ -366,8 +370,9 @@ export function useOrders() {
     mock_wechat: '微信/模拟',
     merchant_qr: '商家收款码',
     admin_manual_verified: '平台人工核对',
-    demo_seed: '演示数据'
-  }[channel] || channel || '-')
+    demo_seed: '演示数据',
+    synthetic: '测试数据'
+  }[channel] || (channel ? '其他渠道' : '-'))
   const refundLabel = (status) => ({ none: '未退款', partial: '部分退款', full: '全额退款', processing: '退款待核查' }[status] || '未退款')
   const refundType = (status) => ({ partial: 'warning', full: 'success', processing: 'danger' }[status] || 'info')
 

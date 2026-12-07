@@ -9,6 +9,34 @@
 
     <el-skeleton v-if="loading && !exceptionOrders.length" :rows="6" animated class="page-skeleton" />
     <template v-else>
+    <section class="summary-strip" aria-label="异常订单汇总">
+      <div class="summary-strip__item summary-strip__item--hero">
+        <div class="summary-strip__label">全部异常</div>
+        <strong class="summary-strip__value">{{ allExceptionOrders.length }}</strong>
+        <p class="summary-strip__hint">按风险优先展示。</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">高风险</div>
+        <strong class="summary-strip__value">{{ exceptionSummary.high }}</strong>
+        <p class="summary-strip__hint">优先核对处理。</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">需处理</div>
+        <strong class="summary-strip__value">{{ exceptionSummary.action }}</strong>
+        <p class="summary-strip__hint">跟进或售后核查。</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">观察</div>
+        <strong class="summary-strip__value">{{ exceptionSummary.watch }}</strong>
+        <p class="summary-strip__hint">待支付或待结算。</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">当前筛选</div>
+        <strong class="summary-strip__value">{{ exceptionOrders.length }}</strong>
+        <p class="summary-strip__hint">当前列表订单数。</p>
+      </div>
+    </section>
+
     <section class="chip-strip">
       <button
         v-for="item in exceptionQuickFilters"
@@ -68,6 +96,7 @@
     </el-collapse>
 
     <DataPanel title="异常订单" description="按风险优先展示；筛选条件与订单财务页共用同一份订单数据。">
+      <div class="table-scroll">
       <el-table :data="exceptionOrders" empty-text="暂无异常订单">
                   <el-table-column label="风险" width="120">
                     <template #default="{ row }">
@@ -77,6 +106,9 @@
                   <el-table-column prop="order_no" label="订单号" min-width="190" />
                   <el-table-column label="商家 / 门店" min-width="190">
                     <template #default="{ row }">{{ row.merchant?.name || '-' }} / {{ row.store?.name || '-' }}</template>
+                  </el-table-column>
+                  <el-table-column label="订单类型" width="120">
+                    <template #default="{ row }">{{ orderTypeLabel(row.order_type) }}</template>
                   </el-table-column>
                   <el-table-column label="异常原因" min-width="220">
                     <template #default="{ row }">
@@ -91,6 +123,14 @@
                   <el-table-column label="状态" width="110">
                     <template #default="{ row }">
                       <el-tag :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="支付方式" width="130">
+                    <template #default="{ row }">{{ paymentChannelLabel(row.payment_channel) }}</template>
+                  </el-table-column>
+                  <el-table-column label="退款状态" width="120">
+                    <template #default="{ row }">
+                      <el-tag :type="refundType(row.refund_status)">{{ refundLabel(row.refund_status) }}</el-tag>
                     </template>
                   </el-table-column>
                   <el-table-column label="处理建议" min-width="240">
@@ -108,10 +148,11 @@
                     </template>
                   </el-table-column>
                 </el-table>
+      </div>
     </DataPanel>
     </template>
 
-    <el-dialog v-model="refundDialogVisible" title="订单售后退款" width="520px">
+    <el-dialog v-model="refundDialogVisible" title="订单售后退款" width="min(520px,calc(100vw-32px))">
       <el-alert
         class="refund-alert"
         type="warning"
@@ -148,18 +189,26 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useOrders } from './useOrders.js'
 import DataPanel from '../../components/design/DataPanel.vue'
 import PageHeader from '../../components/design/PageHeader.vue'
 
 const {
   loading, refundDialogVisible, refundSaving, refundOrder, refundableAmount,
-  refundForm, filters, exceptionOrders, exceptionQuickFilters, load,
+  refundForm, filters, allExceptionOrders, exceptionOrders, exceptionQuickFilters, load,
   resetFilters, exceptionLevel, exceptionTags, tagType, exceptionAdvice,
   merchantID, createExceptionFollowUp, canRefund, openRefund, submitRefund,
-  goSubscriptionRevenue, formatMoney, formatTime, statusLabel, statusType
+  goSubscriptionRevenue, formatMoney, formatTime, orderTypeLabel, statusLabel,
+  statusType, paymentChannelLabel, refundLabel, refundType
 } = useOrders()
+
+// 汇总带仅聚合既有异常分级结果，不改变异常判定与处理逻辑。
+const exceptionSummary = computed(() => ({
+  high: allExceptionOrders.value.filter((row) => exceptionLevel(row).label === '高风险').length,
+  action: allExceptionOrders.value.filter((row) => exceptionLevel(row).label === '需处理').length,
+  watch: allExceptionOrders.value.filter((row) => exceptionLevel(row).label === '观察').length
+}))
 
 // 筛选栏默认展开，可折叠（共用 .filter-collapse）。
 const filtersOpen = ref(['filters'])
