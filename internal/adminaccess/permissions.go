@@ -197,6 +197,7 @@ func buildAdminRouteAccess() map[string]RouteAccess {
 	setSuper(
 		"PUT /admin/users/:id/status",
 		"PUT /admin/users/:id/phone",
+		"PUT /admin/payment-channels/:channel",
 	)
 
 	set(PermissionFinance,
@@ -204,6 +205,8 @@ func buildAdminRouteAccess() map[string]RouteAccess {
 		"POST /admin/merchant-plans",
 		"PUT /admin/merchant-plans/:id",
 		"GET /admin/merchants/:id/payment-config",
+		"GET /admin/payment-channels/:channel",
+		"GET /admin/payment-reconciliation/:channel",
 		"PUT /admin/merchants/:id/payment-config",
 		"POST /admin/merchants/:id/subscription/open",
 		"POST /admin/merchants/:id/subscription/pause",
