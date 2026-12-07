@@ -1,0 +1,3 @@
+<view class="card"><view>{{store.name||'门店'}}</view><view class="muted">商品、价格与售后由门店负责，平台仅提供点餐工具。</view><view wx:if="{{error}}" class="muted">{{error}}</view></view>
+<view wx:for="{{products}}" wx:key="id" class="card"><view>{{item.name}}</view><view class="muted">{{item.category||item.category_name||''}}</view><view class="price">¥{{item.price}}</view><button size="mini" data-id="{{item.id}}" data-d="-1" bindtap="change">-</button><text> {{cart[item.id]||0}} </text><button size="mini" data-id="{{item.id}}" data-d="1" bindtap="change">+</button></view>
+<view class="card"><button class="btn" bindtap="goCart">购物车（{{count}}）</button><button bindtap="goCoupons">本店优惠券</button></view>

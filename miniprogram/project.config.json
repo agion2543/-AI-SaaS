@@ -1,0 +1,12 @@
+{
+  "description": "商擎顾客小程序骨架（无正式AppID，游客模式）",
+  "appid": "touristappid",
+  "projectname": "shangqing-customer",
+  "compileType": "miniprogram",
+  "libVersion": "3.0.0",
+  "setting": {
+    "es6": true,
+    "minified": false
+  },
+  "condition": {}
+}

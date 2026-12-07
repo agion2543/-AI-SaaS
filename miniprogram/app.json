@@ -1,0 +1,14 @@
+{
+  "pages": [
+    "pages/store/store",
+    "pages/cart/cart",
+    "pages/confirm/confirm",
+    "pages/order-status/order-status",
+    "pages/coupons/coupons"
+  ],
+  "window": {
+    "navigationBarTitleText": "商擎点单",
+    "navigationBarBackgroundColor": "#2563eb",
+    "navigationBarTextStyle": "white"
+  }
+}

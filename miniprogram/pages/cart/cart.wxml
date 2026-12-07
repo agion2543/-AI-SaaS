@@ -1,0 +1,1 @@
+<view class="card"><view>购物车</view><view wx:if="{{error}}" class="muted">{{error}}</view><view wx:for="{{items}}" wx:key="id">{{item.name}} × {{item.quantity}} <text class="price">¥{{item.price}}</text></view><view>合计 ¥{{total}}</view><button class="btn" bindtap="goConfirm">去确认订单</button></view>

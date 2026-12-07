@@ -1,0 +1,1 @@
+<view class="card"><view>本店优惠券</view><view class="muted">仅查券不会新建顾客档案。</view><input placeholder="手机号" maxlength="11" bindinput="onPhone"/><button class="btn" bindtap="query">查询</button><view wx:if="{{error}}" class="muted">{{error}}</view><view wx:for="{{coupons}}" wx:key="coupon_no">{{item.title||item.coupon_no}} {{item.status||''}}</view></view>
