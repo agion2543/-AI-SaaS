@@ -188,3 +188,24 @@ type MerchantDataExitRequest struct {
 	ConfirmText string `json:"confirm_text" binding:"required,max=40"`
 	Reason      string `json:"reason" binding:"max=2000"`
 }
+
+type CustomerPrivacyRequest struct {
+	StoreID     uint   `json:"store_id" binding:"required"`
+	RequestType string `json:"request_type" binding:"required,max=40"`
+	Phone       string `json:"phone" binding:"required,len=11,numeric"`
+	Description string `json:"description" binding:"max=2000"`
+}
+
+type MerchantContractConfirmRequest struct {
+	OrderNo          string `json:"order_no" binding:"required,max=50"`
+	AgreedTerms      bool   `json:"agreed_terms"`
+	AgreementVersion string `json:"agreement_version" binding:"max=64"`
+}
+
+type MerchantInvoiceRequest struct {
+	OrderNo      string `json:"order_no" binding:"required,max=50"`
+	InvoiceTitle string `json:"invoice_title" binding:"required,max=120"`
+	TaxNo        string `json:"tax_no" binding:"max=40"`
+	Email        string `json:"email" binding:"max=120"`
+	Note         string `json:"note" binding:"max=500"`
+}

@@ -134,6 +134,8 @@
         </article>
       </div>
     </section>
+
+    <ContractInvoicePanel />
   </div>
 </template>
 
@@ -159,6 +161,7 @@ import { subscriptionSourceCopy } from '../../utils/growthHook'
 import { resolveQrDisplayUrl } from '../../utils/qrImage.js'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import PageHeader from '../../components/design/PageHeader.vue'
+import ContractInvoicePanel from '../../components/ContractInvoicePanel.vue'
 
 const route = useRoute()
 const sourceCopy = computed(() => subscriptionSourceCopy(route.query.source))

@@ -199,6 +199,7 @@ var auditDetailNumericKeys = map[string]bool{
 	"target_id": true, "quantity": true,
 	"sms_otp_deleted": true, "email_otp_deleted": true,
 	"sensitive_audits_deleted": true, "general_audits_deleted": true,
+	"orders_pii_anonymized": true, "customer_profiles_deleted": true,
 }
 
 var auditDetailBoolKeys = map[string]bool{
@@ -316,6 +317,12 @@ func auditPurposeForAction(action string) string {
 		return "商家重新同意重大变更后的服务协议、隐私政策与订阅规则"
 	case "merchant_data_exit_requested":
 		return "商家提交注销或数据退出申请"
+	case "merchant_subscription_contract_confirmed":
+		return "商家确认订阅合同"
+	case "merchant_invoice_requested":
+		return "商家提交发票申请"
+	case "customer_privacy_requested":
+		return "顾客提交个人信息权利申请"
 	case "data_retention_cleanup_executed":
 		return "执行过期数据清理删除作业"
 	case "merchant_staff_created":

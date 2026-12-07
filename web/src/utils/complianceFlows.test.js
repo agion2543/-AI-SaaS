@@ -24,3 +24,20 @@ test('data exit panel requires exact confirm text and lists requests', () => {
   assert.ok(read('../views/merchants/MerchantProfileView.vue').includes('DataExitRequestPanel'))
   assert.ok(read('../mobile/merchant/MerchantSettings.vue').includes('DataExitRequestPanel'))
 })
+
+test('contract invoice panel requires checkbox and lists records', () => {
+  const panel = read('../components/ContractInvoicePanel.vue')
+  assert.ok(panel.includes('confirmSubscriptionContract'))
+  assert.ok(panel.includes('createMerchantInvoiceRequest'))
+  assert.ok(panel.includes('type="checkbox"'))
+  assert.ok(panel.includes('主体信息待营业执照落地后填写'))
+  assert.ok(read('../views/merchants/MerchantSubscriptionView.vue').includes('ContractInvoicePanel'))
+})
+
+test('customer privacy panel is customer-service flow not self-service deletion', () => {
+  const panel = read('../components/CustomerPrivacyPanel.vue')
+  assert.ok(panel.includes('createCustomerPrivacyRequest'))
+  assert.ok(panel.includes('不是自助删除'))
+  assert.ok(panel.includes('核验身份'))
+  assert.ok(read('../mobile/customer/CustomerStore.vue').includes('CustomerPrivacyPanel'))
+})

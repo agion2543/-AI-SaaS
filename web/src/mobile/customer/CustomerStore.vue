@@ -51,6 +51,7 @@
         <span>{{ promotionRuleText(promotionState.promotion || promotionState.nextPromotion || promotions[0]) }}<template v-if="promotionState.promotionDiscount > 0"> · 已减 ¥{{ formatPrice(promotionState.promotionDiscount) }}</template><template v-else-if="promotionState.nextGap > 0"> · 还差 ¥{{ formatPrice(promotionState.nextGap) }}</template></span>
       </section>
       <p class="customer-legal-line">商品、价格与售后由门店负责，平台仅提供点餐工具。<router-link to="/m/legal/customer-notice">《顾客服务告知》</router-link><router-link to="/m/legal/privacy">《隐私政策》</router-link></p>
+      <CustomerPrivacyPanel :store-id="storeId" />
       <button v-if="storeInfo.coupon_enabled !== false" type="button" class="coupon-entry" @click="showCouponPanel = true">
         <span><strong>本店优惠券</strong><small>分享领券后，用领取手机号查券并在结算时抵扣</small></span>
         <span>查券 ›</span>
@@ -243,6 +244,7 @@ import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
 import { rememberTableAccess, tableSessionCustomerState } from '@/utils/tableCustomer'
 import { positiveBadgeValue } from '@/utils/visibleDisplay'
 import CustomerCouponPanel from './CustomerCouponPanel.vue'
+import CustomerPrivacyPanel from '@/components/CustomerPrivacyPanel.vue'
 import { readSavedCustomerPhone } from '@/utils/customerCoupons'
 import { promotionBreakdown, promotionDisplayName, promotionRuleText } from '@/utils/promotionDiscount'
 
