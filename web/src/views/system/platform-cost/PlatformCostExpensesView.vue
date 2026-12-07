@@ -149,41 +149,43 @@
           title="本期已登记费用"
           description="按原费用发生日列示；原费用及期间不回写。可分次冲正，但累计金额不超过原费用。"
         >
-          <el-table v-if="selectedPeriod.expense_rows?.length" :data="selectedPeriod.expense_rows" row-key="id" stripe class="expense-table">
-            <el-table-column prop="expense_date" label="日期" min-width="112" />
-            <el-table-column label="类别" min-width="142">
-              <template #default="{ row }">{{ categoryLabel(row.category) }}</template>
-            </el-table-column>
-            <el-table-column label="金额" min-width="132" align="right">
-              <template #default="{ row }">{{ money(row.amount_cents) }}</template>
-            </el-table-column>
-            <el-table-column prop="memo" label="备注" min-width="190" show-overflow-tooltip />
-            <el-table-column label="供应商" min-width="120">
-              <template #default="{ row }">{{ row.vendor || '—' }}</template>
-            </el-table-column>
-            <el-table-column label="属性" min-width="220">
-              <template #default="{ row }">
-                <div class="expense-flags">
-                  <el-tag effect="light">{{ expenseCostTypeLabel(row.cost_type) }}</el-tag>
-                  <el-tag effect="light" type="info">{{ expensePaymentStatusLabel(row.payment_status) }}</el-tag>
-                  <el-tag v-if="row.is_recurring" effect="light" type="warning">经常性</el-tag>
-                  <el-tag v-if="row.is_cash_cost" effect="light" type="success">现金</el-tag>
-                  <el-tag v-if="row.is_economic_cost" effect="light">经济</el-tag>
-                </div>
-              </template>
-            </el-table-column>
-            <el-table-column label="冲正余额" min-width="230" align="center">
-              <template #default="{ row }">
-                <div class="reversal-balance">
-                  <span v-if="row.reversal_count">已冲正 {{ money(row.reversed_amount_cents) }} / {{ money(row.amount_cents) }}（{{ row.reversal_count }} 笔）</span>
-                  <span v-else>尚未冲正</span>
-                  <strong v-if="row.remaining_reversible_cents > 0">剩余可冲 {{ money(row.remaining_reversible_cents) }}</strong>
-                  <el-tag v-else type="info" effect="light">已冲清</el-tag>
-                  <el-button v-if="row.remaining_reversible_cents > 0" type="warning" link @click="openReversal(row)">登记冲正</el-button>
-                </div>
-              </template>
-            </el-table-column>
-          </el-table>
+          <div v-if="selectedPeriod.expense_rows?.length" class="table-scroll">
+            <el-table :data="selectedPeriod.expense_rows" row-key="id" stripe class="expense-table">
+              <el-table-column prop="expense_date" label="日期" min-width="112" />
+              <el-table-column label="类别" min-width="142">
+                <template #default="{ row }">{{ categoryLabel(row.category) }}</template>
+              </el-table-column>
+              <el-table-column label="金额" min-width="132" align="right">
+                <template #default="{ row }">{{ money(row.amount_cents) }}</template>
+              </el-table-column>
+              <el-table-column prop="memo" label="备注" min-width="190" show-overflow-tooltip />
+              <el-table-column label="供应商" min-width="120">
+                <template #default="{ row }">{{ row.vendor || '—' }}</template>
+              </el-table-column>
+              <el-table-column label="属性" min-width="220">
+                <template #default="{ row }">
+                  <div class="expense-flags">
+                    <el-tag effect="light">{{ expenseCostTypeLabel(row.cost_type) }}</el-tag>
+                    <el-tag effect="light" type="info">{{ expensePaymentStatusLabel(row.payment_status) }}</el-tag>
+                    <el-tag v-if="row.is_recurring" effect="light" type="warning">经常性</el-tag>
+                    <el-tag v-if="row.is_cash_cost" effect="light" type="success">现金</el-tag>
+                    <el-tag v-if="row.is_economic_cost" effect="light">经济</el-tag>
+                  </div>
+                </template>
+              </el-table-column>
+              <el-table-column label="冲正余额" min-width="230" align="center">
+                <template #default="{ row }">
+                  <div class="reversal-balance">
+                    <span v-if="row.reversal_count">已冲正 {{ money(row.reversed_amount_cents) }} / {{ money(row.amount_cents) }}（{{ row.reversal_count }} 笔）</span>
+                    <span v-else>尚未冲正</span>
+                    <strong v-if="row.remaining_reversible_cents > 0">剩余可冲 {{ money(row.remaining_reversible_cents) }}</strong>
+                    <el-tag v-else type="info" effect="light">已冲清</el-tag>
+                    <el-button v-if="row.remaining_reversible_cents > 0" type="warning" link @click="openReversal(row)">登记冲正</el-button>
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
           <el-empty v-else description="本期暂无已录入成本；这不代表实际成本为零" :image-size="72">
             <el-button type="primary" @click="scrollToId('expense-entry-form')">去登记费用</el-button>
           </el-empty>
@@ -194,17 +196,19 @@
         title="本期费用冲正"
         description="按每笔冲正发生日列示；支持分次部分抵减，累计不超过原费用，不修改原始记录。"
       >
-        <el-table v-if="selectedPeriod.expense_reversal_rows?.length" :data="selectedPeriod.expense_reversal_rows" row-key="id" stripe class="expense-table">
-          <el-table-column prop="reversal_date" label="冲正日期" min-width="112" />
-          <el-table-column label="原费用" min-width="180">
-            <template #default="{ row }">#{{ row.expense_id }} · {{ categoryLabel(row.original_category) }}</template>
-          </el-table-column>
-          <el-table-column prop="original_expense_date" label="原费用日期" min-width="112" />
-          <el-table-column label="抵减金额" min-width="132" align="right">
-            <template #default="{ row }">-{{ money(row.amount_cents) }}</template>
-          </el-table-column>
-          <el-table-column prop="reason" label="冲正原因" min-width="220" show-overflow-tooltip />
-        </el-table>
+        <div v-if="selectedPeriod.expense_reversal_rows?.length" class="table-scroll">
+          <el-table :data="selectedPeriod.expense_reversal_rows" row-key="id" stripe class="expense-table">
+            <el-table-column prop="reversal_date" label="冲正日期" min-width="112" />
+            <el-table-column label="原费用" min-width="180">
+              <template #default="{ row }">#{{ row.expense_id }} · {{ categoryLabel(row.original_category) }}</template>
+            </el-table-column>
+            <el-table-column prop="original_expense_date" label="原费用日期" min-width="112" />
+            <el-table-column label="抵减金额" min-width="132" align="right">
+              <template #default="{ row }">-{{ money(row.amount_cents) }}</template>
+            </el-table-column>
+            <el-table-column prop="reason" label="冲正原因" min-width="220" show-overflow-tooltip />
+          </el-table>
+        </div>
         <el-empty v-else description="本期暂无冲正记录；费用未被冲正时这里为空" :image-size="72">
           <el-button type="primary" @click="scrollToId('expense-records')">查看已登记费用</el-button>
         </el-empty>
@@ -222,25 +226,27 @@
           <el-button type="primary" plain :loading="expenseStatsLoading" @click="loadExpenseStats">查看统计</el-button>
           <span class="currency-hint">最多 12 个月 · 金额单位：人民币 CNY</span>
         </div>
-        <el-table v-if="expenseStats?.rows?.length" :data="expenseStats.rows" :row-key="expenseStatRowKey" stripe class="expense-table">
-          <el-table-column prop="month" label="月份" min-width="100" />
-          <el-table-column label="类别" min-width="150">
-            <template #default="{ row }">{{ categoryLabel(row.category) }}</template>
-          </el-table-column>
-          <el-table-column label="固定 / 变动" min-width="150">
-            <template #default="{ row }">{{ expenseCostTypeLabel(row.cost_type) }}</template>
-          </el-table-column>
-          <el-table-column prop="expense_count" label="笔数" min-width="80" align="right" />
-          <el-table-column label="现金成本" min-width="140" align="right">
-            <template #default="{ row }">{{ money(row.cash_cents) }}</template>
-          </el-table-column>
-          <el-table-column label="经济成本" min-width="140" align="right">
-            <template #default="{ row }">{{ money(row.economic_cents) }}</template>
-          </el-table-column>
-          <el-table-column label="合计" min-width="140" align="right">
-            <template #default="{ row }">{{ money(row.total_cents) }}</template>
-          </el-table-column>
-        </el-table>
+        <div v-if="expenseStats?.rows?.length" class="table-scroll">
+          <el-table :data="expenseStats.rows" :row-key="expenseStatRowKey" stripe class="expense-table">
+            <el-table-column prop="month" label="月份" min-width="100" />
+            <el-table-column label="类别" min-width="150">
+              <template #default="{ row }">{{ categoryLabel(row.category) }}</template>
+            </el-table-column>
+            <el-table-column label="固定 / 变动" min-width="150">
+              <template #default="{ row }">{{ expenseCostTypeLabel(row.cost_type) }}</template>
+            </el-table-column>
+            <el-table-column prop="expense_count" label="笔数" min-width="80" align="right" />
+            <el-table-column label="现金成本" min-width="140" align="right">
+              <template #default="{ row }">{{ money(row.cash_cents) }}</template>
+            </el-table-column>
+            <el-table-column label="经济成本" min-width="140" align="right">
+              <template #default="{ row }">{{ money(row.economic_cents) }}</template>
+            </el-table-column>
+            <el-table-column label="合计" min-width="140" align="right">
+              <template #default="{ row }">{{ money(row.total_cents) }}</template>
+            </el-table-column>
+          </el-table>
+        </div>
         <el-empty v-else-if="!expenseStatsLoading" description="所选期间暂无已登记费用" :image-size="72">
           <el-button type="primary" @click="scrollToId('expense-entry-form')">去登记费用</el-button>
         </el-empty>
@@ -272,7 +278,7 @@
           </article>
         </div>
       </DataPanel>
-<el-dialog v-model="reversalDialogVisible" title="登记费用冲正" width="min(560px, 94vw)" top="3vh" :close-on-click-modal="false">
+<el-dialog v-model="reversalDialogVisible" title="登记费用冲正" width="min(560px,calc(100vw-32px))" top="3vh" :close-on-click-modal="false">
         <template v-if="selectedExpense">
           <div class="reversal-source-card">
             <strong>原费用 #{{ selectedExpense.id }} · {{ categoryLabel(selectedExpense.category) }}</strong>

@@ -95,25 +95,27 @@
               </div>
             </el-form>
             <div class="table-footnote">合计 {{ hoursFromScaled(timeLogList?.total_hours_scaled || 0) }} 小时 · 经济成本 {{ money(timeLogList?.total_amount_cents || 0) }}</div>
-            <el-table v-if="timeLogList?.rows?.length" :data="timeLogList.rows" row-key="id" stripe class="expense-table ai-table-gap">
-              <el-table-column prop="log_date" label="日期" min-width="112" />
-              <el-table-column label="工作类型" min-width="130">
-                <template #default="{ row }">{{ timeLogWorkTypeLabel(row.work_type) }}</template>
-              </el-table-column>
-              <el-table-column prop="content" label="内容" min-width="200" show-overflow-tooltip />
-              <el-table-column label="小时数" min-width="90" align="right">
-                <template #default="{ row }">{{ hoursFromScaled(row.hours_scaled) }}</template>
-              </el-table-column>
-              <el-table-column label="参考小时价值" min-width="140" align="right">
-                <template #default="{ row }">{{ money(row.reference_hourly_value_cents) }} / 小时</template>
-              </el-table-column>
-              <el-table-column label="经济成本" min-width="130" align="right">
-                <template #default="{ row }">{{ money(row.amount_cents) }}</template>
-              </el-table-column>
-              <el-table-column prop="module" label="模块" min-width="120">
-                <template #default="{ row }">{{ row.module || '—' }}</template>
-              </el-table-column>
-            </el-table>
+            <div v-if="timeLogList?.rows?.length" class="table-scroll">
+              <el-table :data="timeLogList.rows" row-key="id" stripe class="expense-table ai-table-gap">
+                <el-table-column prop="log_date" label="日期" min-width="112" />
+                <el-table-column label="工作类型" min-width="130">
+                  <template #default="{ row }">{{ timeLogWorkTypeLabel(row.work_type) }}</template>
+                </el-table-column>
+                <el-table-column prop="content" label="内容" min-width="200" show-overflow-tooltip />
+                <el-table-column label="小时数" min-width="90" align="right">
+                  <template #default="{ row }">{{ hoursFromScaled(row.hours_scaled) }}</template>
+                </el-table-column>
+                <el-table-column label="参考小时价值" min-width="140" align="right">
+                  <template #default="{ row }">{{ money(row.reference_hourly_value_cents) }} / 小时</template>
+                </el-table-column>
+                <el-table-column label="经济成本" min-width="130" align="right">
+                  <template #default="{ row }">{{ money(row.amount_cents) }}</template>
+                </el-table-column>
+                <el-table-column prop="module" label="模块" min-width="120">
+                  <template #default="{ row }">{{ row.module || '—' }}</template>
+                </el-table-column>
+              </el-table>
+            </div>
             <el-empty v-else-if="!timeLogsLoading" description="暂无时间成本记录" :image-size="72">
               <el-button type="primary" @click="scrollToId('time-log-form')">去登记时间成本</el-button>
             </el-empty>

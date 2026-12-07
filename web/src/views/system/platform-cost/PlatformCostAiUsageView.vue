@@ -70,22 +70,24 @@
                 </el-radio-group>
                 <span class="currency-hint">成本列均为估算成本（估算），不是供应商实际账单</span>
               </div>
-              <el-table :data="aiStatsRows" row-key="rowKey" stripe class="expense-table">
-                <el-table-column :label="aiDimensionLabel" min-width="180">
-                  <template #default="{ row }">{{ row.displayName }}</template>
-                </el-table-column>
-                <el-table-column prop="request_count" label="调用次数" min-width="100" align="right" />
-                <el-table-column label="成功 / 失败" min-width="120" align="center">
-                  <template #default="{ row }">{{ row.success_count }} / {{ row.failed_count }}</template>
-                </el-table-column>
-                <el-table-column prop="prompt_tokens" label="输入 Token" min-width="120" align="right" />
-                <el-table-column prop="completion_tokens" label="输出 Token" min-width="120" align="right" />
-                <el-table-column prop="cached_tokens" label="缓存 Token" min-width="120" align="right" />
-                <el-table-column prop="total_tokens" label="Token 总量" min-width="120" align="right" />
-                <el-table-column label="估算成本（估算）" min-width="150" align="right">
-                  <template #default="{ row }">{{ money(row.estimated_cost_cents) }}</template>
-                </el-table-column>
-              </el-table>
+              <div class="table-scroll">
+                <el-table :data="aiStatsRows" row-key="rowKey" stripe class="expense-table">
+                  <el-table-column :label="aiDimensionLabel" min-width="180">
+                    <template #default="{ row }">{{ row.displayName }}</template>
+                  </el-table-column>
+                  <el-table-column prop="request_count" label="调用次数" min-width="100" align="right" />
+                  <el-table-column label="成功 / 失败" min-width="120" align="center">
+                    <template #default="{ row }">{{ row.success_count }} / {{ row.failed_count }}</template>
+                  </el-table-column>
+                  <el-table-column prop="prompt_tokens" label="输入 Token" min-width="120" align="right" />
+                  <el-table-column prop="completion_tokens" label="输出 Token" min-width="120" align="right" />
+                  <el-table-column prop="cached_tokens" label="缓存 Token" min-width="120" align="right" />
+                  <el-table-column prop="total_tokens" label="Token 总量" min-width="120" align="right" />
+                  <el-table-column label="估算成本（估算）" min-width="150" align="right">
+                    <template #default="{ row }">{{ money(row.estimated_cost_cents) }}</template>
+                  </el-table-column>
+                </el-table>
+              </div>
               <el-empty v-if="!aiStatsRows.length" description="本期暂无 AI 调用记录；这不代表成本为零" :image-size="72">
                 <el-button type="primary" @click="scrollToId('ai-usage-period')">调整统计期间</el-button>
               </el-empty>
@@ -140,43 +142,45 @@
                 <el-button type="primary" :loading="submittingPrice" @click="submitModelPrice">保存价格</el-button>
               </div>
             </el-form>
-            <el-table v-if="modelPrices.length" :data="modelPrices" row-key="id" stripe class="expense-table ai-table-gap">
-              <el-table-column prop="model" label="模型" min-width="170" />
-              <el-table-column prop="provider" label="供应商" min-width="110">
-                <template #default="{ row }">{{ row.provider || '—' }}</template>
-              </el-table-column>
-              <el-table-column label="输入单价" min-width="150" align="right">
-                <template #default="{ row }">{{ formatPricePerMillion(row.input_price_cents_per_million) }}</template>
-              </el-table-column>
-              <el-table-column label="输出单价" min-width="150" align="right">
-                <template #default="{ row }">{{ formatPricePerMillion(row.output_price_cents_per_million) }}</template>
-              </el-table-column>
-              <el-table-column label="缓存单价" min-width="150" align="right">
-                <template #default="{ row }">{{ formatPricePerMillion(row.cached_price_cents_per_million) }}</template>
-              </el-table-column>
-              <el-table-column label="生效时间" min-width="180">
-                <template #default="{ row }">{{ formatDateTime(row.effective_from) }}</template>
-              </el-table-column>
-              <el-table-column label="状态" min-width="100" align="center">
-                <template #default="{ row }">
-                  <el-tag :type="row.is_active ? 'success' : 'info'" effect="light">{{ row.is_active ? '在用' : '已停用' }}</el-tag>
-                </template>
-              </el-table-column>
-              <el-table-column label="操作" width="160" align="center">
-                <template #default="{ row }">
-                  <el-popconfirm
-                    :title="row.is_active ? `停用 ${row.model}（${row.provider || '未指定供应商'}）${localDateTimeString(new Date(row.effective_from))} 生效的价格？停用后新调用不再按该价估算。` : `重新启用 ${row.model} 的该条价格？`"
-                    :confirm-button-text="row.is_active ? '确认停用' : '确认启用'"
-                    cancel-button-text="取消"
-                    @confirm="toggleModelPrice(row)"
-                  >
-                    <template #reference>
-                      <el-button type="primary" link>{{ row.is_active ? '停用' : '启用' }}</el-button>
-                    </template>
-                  </el-popconfirm>
-                </template>
-              </el-table-column>
-            </el-table>
+            <div v-if="modelPrices.length" class="table-scroll">
+              <el-table :data="modelPrices" row-key="id" stripe class="expense-table ai-table-gap">
+                <el-table-column prop="model" label="模型" min-width="170" />
+                <el-table-column prop="provider" label="供应商" min-width="110">
+                  <template #default="{ row }">{{ row.provider || '—' }}</template>
+                </el-table-column>
+                <el-table-column label="输入单价" min-width="150" align="right">
+                  <template #default="{ row }">{{ formatPricePerMillion(row.input_price_cents_per_million) }}</template>
+                </el-table-column>
+                <el-table-column label="输出单价" min-width="150" align="right">
+                  <template #default="{ row }">{{ formatPricePerMillion(row.output_price_cents_per_million) }}</template>
+                </el-table-column>
+                <el-table-column label="缓存单价" min-width="150" align="right">
+                  <template #default="{ row }">{{ formatPricePerMillion(row.cached_price_cents_per_million) }}</template>
+                </el-table-column>
+                <el-table-column label="生效时间" min-width="180">
+                  <template #default="{ row }">{{ formatDateTime(row.effective_from) }}</template>
+                </el-table-column>
+                <el-table-column label="状态" min-width="100" align="center">
+                  <template #default="{ row }">
+                    <el-tag :type="row.is_active ? 'success' : 'info'" effect="light">{{ row.is_active ? '在用' : '已停用' }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="160" align="center">
+                  <template #default="{ row }">
+                    <el-popconfirm
+                      :title="row.is_active ? `停用 ${row.model}（${row.provider || '未指定供应商'}）${localDateTimeString(new Date(row.effective_from))} 生效的价格？停用后新调用不再按该价估算。` : `重新启用 ${row.model} 的该条价格？`"
+                      :confirm-button-text="row.is_active ? '确认停用' : '确认启用'"
+                      cancel-button-text="取消"
+                      @confirm="toggleModelPrice(row)"
+                    >
+                      <template #reference>
+                        <el-button type="primary" link>{{ row.is_active ? '停用' : '启用' }}</el-button>
+                      </template>
+                    </el-popconfirm>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
             <el-empty v-else-if="!modelPricesLoading" description="暂无模型价格；无生效价的调用按记录上的估算成本回落" :image-size="72">
               <el-button type="primary" @click="scrollToId('model-price-form')">去添加模型价格</el-button>
             </el-empty>
@@ -246,19 +250,21 @@
                 <el-button type="primary" :loading="submittingBill" @click="submitVendorBill">录入实际账单</el-button>
               </div>
             </el-form>
-            <el-table v-if="vendorBills.length" :data="vendorBills" row-key="id" stripe class="expense-table ai-table-gap">
-              <el-table-column prop="vendor" label="供应商" min-width="150" />
-              <el-table-column label="账单周期" min-width="210">
-                <template #default="{ row }">{{ row.period_start }} 至 {{ row.period_end }}</template>
-              </el-table-column>
-              <el-table-column label="实际账单金额（实际账单）" min-width="170" align="right">
-                <template #default="{ row }">{{ money(row.amount_cents) }}</template>
-              </el-table-column>
-              <el-table-column prop="note" label="备注" min-width="200" show-overflow-tooltip />
-              <el-table-column label="录入时间" min-width="170">
-                <template #default="{ row }">{{ formatDateTime(row.created_at) }}</template>
-              </el-table-column>
-            </el-table>
+            <div v-if="vendorBills.length" class="table-scroll">
+              <el-table :data="vendorBills" row-key="id" stripe class="expense-table ai-table-gap">
+                <el-table-column prop="vendor" label="供应商" min-width="150" />
+                <el-table-column label="账单周期" min-width="210">
+                  <template #default="{ row }">{{ row.period_start }} 至 {{ row.period_end }}</template>
+                </el-table-column>
+                <el-table-column label="实际账单金额（实际账单）" min-width="170" align="right">
+                  <template #default="{ row }">{{ money(row.amount_cents) }}</template>
+                </el-table-column>
+                <el-table-column prop="note" label="备注" min-width="200" show-overflow-tooltip />
+                <el-table-column label="录入时间" min-width="170">
+                  <template #default="{ row }">{{ formatDateTime(row.created_at) }}</template>
+                </el-table-column>
+              </el-table>
+            </div>
             <el-empty v-else-if="!reconciliationLoading" description="本期暂无录入的供应商实际账单；无账单不代表实际成本为零" :image-size="72">
               <el-button type="primary" @click="scrollToId('vendor-bill-form')">去录入供应商账单</el-button>
             </el-empty>

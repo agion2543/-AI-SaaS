@@ -223,7 +223,7 @@ export function usePlatformCost() {
   const manualSummaryCount = (summary) => summary && Number.isFinite(Number(summary.review_count))
     ? summary.review_count
     : '数据不可用'
-  const categoryLabel = (value) => expenseCategories.find((item) => item.value === value)?.label || value || '其他'
+  const categoryLabel = (value) => expenseCategories.find((item) => item.value === value)?.label || '其他类别'
   const formatDateTime = (value) => {
     if (!value) return '—'
     const date = new Date(value)

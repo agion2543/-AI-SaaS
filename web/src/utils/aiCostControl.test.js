@@ -24,13 +24,13 @@ test('over-limit actions cover all four backend strategies', () => {
   assert.equal(overLimitActionLabel('downgrade'), '降级到低成本模型')
   assert.equal(overLimitActionLabel('restrict_expensive'), '限制高成本功能')
   assert.equal(overLimitActionLabel('manual_review'), '人工审核后恢复')
-  assert.equal(overLimitActionLabel('unknown'), 'unknown')
+  assert.equal(overLimitActionLabel('unknown'), '其他策略')
 })
 
 test('period type and scenario labels stay honest about unknown values', () => {
   assert.equal(periodTypeLabel('daily'), '每日')
   assert.equal(periodTypeLabel('monthly'), '每月')
-  assert.equal(periodTypeLabel('weekly'), 'weekly')
+  assert.equal(periodTypeLabel('weekly'), '其他周期')
   assert.equal(scenarioLabel('referral_multi_copy'), '多文案批量生成')
   assert.equal(scenarioLabel('share_campaign_review'), '分享活动复盘')
   assert.equal(scenarioLabel('裂变海报'), '裂变海报')

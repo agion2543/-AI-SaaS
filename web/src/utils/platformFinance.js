@@ -67,11 +67,11 @@ export function incomeStatusLabel(value) {
 
 export function expenseCostTypeLabel(value) {
   if (!value) return '未分类（v14 前记录）'
-  return labelOf(EXPENSE_COST_TYPES, value, value)
+  return labelOf(EXPENSE_COST_TYPES, value, '其他类型')
 }
 
 export function expensePaymentStatusLabel(value) {
-  return labelOf(EXPENSE_PAYMENT_STATUSES, value, value || '—')
+  return labelOf(EXPENSE_PAYMENT_STATUSES, value, value ? '其他状态' : '—')
 }
 
 // 百分小时转展示小时数（只做展示换算，不参与金额计算）。

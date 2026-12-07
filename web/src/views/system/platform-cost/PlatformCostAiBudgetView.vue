@@ -73,29 +73,31 @@
                 <el-button type="primary" :loading="submittingBudget" @click="submitBudget">保存预算</el-button>
               </div>
             </el-form>
-            <el-table v-if="aiBudgets.length" :data="aiBudgets" row-key="id" stripe class="expense-table ai-table-gap">
-              <el-table-column label="商家" min-width="200">
-                <template #default="{ row }">{{ budgetMerchantLabel(row.merchant_id, row.merchant_name) }}</template>
-              </el-table-column>
-              <el-table-column label="每日预算" min-width="130" align="right">
-                <template #default="{ row }">{{ row.daily_budget_cents > 0 ? money(row.daily_budget_cents) : '不限额' }}</template>
-              </el-table-column>
-              <el-table-column label="月度预算" min-width="130" align="right">
-                <template #default="{ row }">{{ row.monthly_budget_cents > 0 ? money(row.monthly_budget_cents) : '不限额' }}</template>
-              </el-table-column>
-              <el-table-column label="超额策略" min-width="150">
-                <template #default="{ row }">{{ overLimitActionLabel(row.over_limit_action) }}</template>
-              </el-table-column>
-              <el-table-column label="更新时间" min-width="170">
-                <template #default="{ row }">{{ formatDateTime(row.updated_at) }}</template>
-              </el-table-column>
-              <el-table-column label="操作" min-width="170" align="center">
-                <template #default="{ row }">
-                  <el-button type="primary" link @click="editBudget(row)">编辑</el-button>
-                  <el-button v-if="row.merchant_id !== 0" type="primary" link @click="loadBudgetStatus(row.merchant_id)">查看状态</el-button>
-                </template>
-              </el-table-column>
-            </el-table>
+            <div v-if="aiBudgets.length" class="table-scroll">
+              <el-table :data="aiBudgets" row-key="id" stripe class="expense-table ai-table-gap">
+                <el-table-column label="商家" min-width="200">
+                  <template #default="{ row }">{{ budgetMerchantLabel(row.merchant_id, row.merchant_name) }}</template>
+                </el-table-column>
+                <el-table-column label="每日预算" min-width="130" align="right">
+                  <template #default="{ row }">{{ row.daily_budget_cents > 0 ? money(row.daily_budget_cents) : '不限额' }}</template>
+                </el-table-column>
+                <el-table-column label="月度预算" min-width="130" align="right">
+                  <template #default="{ row }">{{ row.monthly_budget_cents > 0 ? money(row.monthly_budget_cents) : '不限额' }}</template>
+                </el-table-column>
+                <el-table-column label="超额策略" min-width="150">
+                  <template #default="{ row }">{{ overLimitActionLabel(row.over_limit_action) }}</template>
+                </el-table-column>
+                <el-table-column label="更新时间" min-width="170">
+                  <template #default="{ row }">{{ formatDateTime(row.updated_at) }}</template>
+                </el-table-column>
+                <el-table-column label="操作" min-width="170" align="center">
+                  <template #default="{ row }">
+                    <el-button type="primary" link @click="editBudget(row)">编辑</el-button>
+                    <el-button v-if="row.merchant_id !== 0" type="primary" link @click="loadBudgetStatus(row.merchant_id)">查看状态</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
             <el-empty v-else description="暂无商家预算；未设置预算的商家不限额" :image-size="72">
               <el-button type="primary" @click="scrollToId('budget-form')">去设置预算</el-button>
             </el-empty>
@@ -144,29 +146,31 @@
               <el-button type="primary" plain :loading="alertsLoading" @click="loadBudgetAlerts">刷新预警</el-button>
               <span class="currency-hint">预警在用量首次达到阈值时产生一条，不重复产生</span>
             </div>
-            <el-table v-if="budgetAlerts.length" :data="budgetAlerts" row-key="id" stripe class="expense-table">
-              <el-table-column label="商家" min-width="180">
-                <template #default="{ row }">{{ merchantDisplayName(row.merchant_id, row.merchant_name) }}</template>
-              </el-table-column>
-              <el-table-column label="周期" min-width="90" align="center">
-                <template #default="{ row }">{{ periodTypeLabel(row.period_type) }}</template>
-              </el-table-column>
-              <el-table-column label="周期开始" min-width="120">
-                <template #default="{ row }">{{ row.period_start }}</template>
-              </el-table-column>
-              <el-table-column label="阈值" min-width="100" align="center">
-                <template #default="{ row }">
-                  <el-tag :type="row.threshold >= 100 ? 'danger' : row.threshold >= 90 ? 'warning' : 'info'" effect="light">{{ row.threshold }}%</el-tag>
-                </template>
-              </el-table-column>
-              <el-table-column prop="used_tokens" label="当时用量（Token）" min-width="150" align="right" />
-              <el-table-column label="当时估算成本（估算）" min-width="160" align="right">
-                <template #default="{ row }">{{ money(row.estimated_cost_cents) }}</template>
-              </el-table-column>
-              <el-table-column label="产生时间" min-width="170">
-                <template #default="{ row }">{{ formatDateTime(row.created_at) }}</template>
-              </el-table-column>
-            </el-table>
+            <div v-if="budgetAlerts.length" class="table-scroll">
+              <el-table :data="budgetAlerts" row-key="id" stripe class="expense-table">
+                <el-table-column label="商家" min-width="180">
+                  <template #default="{ row }">{{ merchantDisplayName(row.merchant_id, row.merchant_name) }}</template>
+                </el-table-column>
+                <el-table-column label="周期" min-width="90" align="center">
+                  <template #default="{ row }">{{ periodTypeLabel(row.period_type) }}</template>
+                </el-table-column>
+                <el-table-column label="周期开始" min-width="120">
+                  <template #default="{ row }">{{ row.period_start }}</template>
+                </el-table-column>
+                <el-table-column label="阈值" min-width="100" align="center">
+                  <template #default="{ row }">
+                    <el-tag :type="row.threshold >= 100 ? 'danger' : row.threshold >= 90 ? 'warning' : 'info'" effect="light">{{ row.threshold }}%</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="used_tokens" label="当时用量（Token）" min-width="150" align="right" />
+                <el-table-column label="当时估算成本（估算）" min-width="160" align="right">
+                  <template #default="{ row }">{{ money(row.estimated_cost_cents) }}</template>
+                </el-table-column>
+                <el-table-column label="产生时间" min-width="170">
+                  <template #default="{ row }">{{ formatDateTime(row.created_at) }}</template>
+                </el-table-column>
+              </el-table>
+            </div>
             <el-empty v-else description="所选期间内暂无预算预警；用量未达到任何预警阈值时这里为空" :image-size="72" />
             <div v-if="alertsTotal > 0" class="pager">
               <el-pagination
@@ -215,7 +219,7 @@
               </DataPanel>
     </template>
 
-<el-dialog v-model="emergencyDialogVisible" :title="emergencyTargetDisabled ? '确认紧急关闭 AI' : '确认恢复 AI 调用'" width="min(560px, 94vw)" top="3vh" :close-on-click-modal="false">
+<el-dialog v-model="emergencyDialogVisible" :title="emergencyTargetDisabled ? '确认紧急关闭 AI' : '确认恢复 AI 调用'" width="min(560px,calc(100vw-32px))" top="3vh" :close-on-click-modal="false">
         <el-alert
           v-if="emergencyTargetDisabled"
           type="error"

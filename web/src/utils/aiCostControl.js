@@ -22,22 +22,29 @@ export const BUDGET_ALERT_THRESHOLDS = [70, 90, 100]
 const HIGH_COST_SCENARIO_LABELS = {
   referral_multi_copy: '多文案批量生成',
   share_campaign_review: '分享活动复盘',
+  ops_anomaly_review: '经营异常复盘',
+  ops_campaign_plan: '活动方案生成',
+  ops_content_script: '内容脚本生成',
+  new_dish: '新品上市',
+  promotion: '促销活动',
+  store_story: '门店故事',
+  festival: '节日问候',
 }
 
 export function overLimitActionLabel(action) {
-  return OVER_LIMIT_ACTIONS.find((item) => item.value === action)?.label || action || '未设置'
+  return OVER_LIMIT_ACTIONS.find((item) => item.value === action)?.label || (action ? '其他策略' : '未设置')
 }
 
 export function periodTypeLabel(periodType) {
   if (periodType === 'daily') return '每日'
   if (periodType === 'monthly') return '每月'
-  return periodType || '未注明'
+  return periodType ? '其他周期' : '未注明'
 }
 
 export function scenarioLabel(scenario) {
   const value = String(scenario || '').trim()
   if (!value) return '未注明'
-  return HIGH_COST_SCENARIO_LABELS[value] || value
+  return HIGH_COST_SCENARIO_LABELS[value] || (/^[\x00-\x7F]+$/.test(value) ? '其他功能' : value)
 }
 
 export function merchantDisplayName(merchantId, merchantName) {

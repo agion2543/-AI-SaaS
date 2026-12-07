@@ -141,35 +141,37 @@
                 <el-button type="primary" :loading="submittingIncome" @click="submitIncome">登记收入</el-button>
               </div>
             </el-form>
-            <el-table v-if="incomeList?.rows?.length" :data="incomeList.rows" row-key="id" stripe class="expense-table ai-table-gap">
-              <el-table-column prop="occurred_date" label="发生日期" min-width="112" />
-              <el-table-column label="类型" min-width="120">
-                <template #default="{ row }">{{ incomeTypeLabel(row.income_type) }}</template>
-              </el-table-column>
-              <el-table-column label="金额" min-width="120" align="right">
-                <template #default="{ row }">{{ money(row.amount_cents) }}</template>
-              </el-table-column>
-              <el-table-column label="状态" min-width="110" align="center">
-                <template #default="{ row }">
-                  <el-tag :type="incomeStatusTagType(row.status)" effect="light">{{ incomeStatusLabel(row.status) }}</el-tag>
-                  <el-tag v-if="row.is_cancelled" type="info" effect="light">已取消</el-tag>
-                </template>
-              </el-table-column>
-              <el-table-column label="退款金额" min-width="110" align="right">
-                <template #default="{ row }">{{ row.refund_amount_cents > 0 ? money(row.refund_amount_cents) : '—' }}</template>
-              </el-table-column>
-              <el-table-column prop="received_date" label="收款日期" min-width="112">
-                <template #default="{ row }">{{ row.received_date || '—' }}</template>
-              </el-table-column>
-              <el-table-column prop="note" label="备注" min-width="160" show-overflow-tooltip />
-              <el-table-column label="操作" width="160" align="center">
-                <template #default="{ row }">
-                  <el-button v-if="incomeNextStatuses(row.status).length" type="primary" link @click="openIncomeDialog(row)">流转状态</el-button>
-                  <el-button v-if="incomeCanCancel(row.status) && !row.is_cancelled" type="danger" link @click="cancelIncomeRecord(row)">取消</el-button>
-                  <span v-if="!incomeNextStatuses(row.status).length && !(incomeCanCancel(row.status) && !row.is_cancelled)">—</span>
-                </template>
-              </el-table-column>
-            </el-table>
+            <div v-if="incomeList?.rows?.length" class="table-scroll">
+              <el-table :data="incomeList.rows" row-key="id" stripe class="expense-table ai-table-gap">
+                <el-table-column prop="occurred_date" label="发生日期" min-width="112" />
+                <el-table-column label="类型" min-width="120">
+                  <template #default="{ row }">{{ incomeTypeLabel(row.income_type) }}</template>
+                </el-table-column>
+                <el-table-column label="金额" min-width="120" align="right">
+                  <template #default="{ row }">{{ money(row.amount_cents) }}</template>
+                </el-table-column>
+                <el-table-column label="状态" min-width="110" align="center">
+                  <template #default="{ row }">
+                    <el-tag :type="incomeStatusTagType(row.status)" effect="light">{{ incomeStatusLabel(row.status) }}</el-tag>
+                    <el-tag v-if="row.is_cancelled" type="info" effect="light">已取消</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="退款金额" min-width="110" align="right">
+                  <template #default="{ row }">{{ row.refund_amount_cents > 0 ? money(row.refund_amount_cents) : '—' }}</template>
+                </el-table-column>
+                <el-table-column prop="received_date" label="收款日期" min-width="112">
+                  <template #default="{ row }">{{ row.received_date || '—' }}</template>
+                </el-table-column>
+                <el-table-column prop="note" label="备注" min-width="160" show-overflow-tooltip />
+                <el-table-column label="操作" width="160" align="center">
+                  <template #default="{ row }">
+                    <el-button v-if="incomeNextStatuses(row.status).length" type="primary" link @click="openIncomeDialog(row)">流转状态</el-button>
+                    <el-button v-if="incomeCanCancel(row.status) && !row.is_cancelled" type="danger" link @click="cancelIncomeRecord(row)">取消</el-button>
+                    <span v-if="!incomeNextStatuses(row.status).length && !(incomeCanCancel(row.status) && !row.is_cancelled)">—</span>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
             <el-empty v-else-if="!incomeLoading" description="暂无收入记录" :image-size="72">
               <el-button type="primary" @click="scrollToId('income-form')">去登记收入</el-button>
             </el-empty>
@@ -178,7 +180,7 @@
             </div>
               </DataPanel>
 
-<el-dialog v-model="incomeDialogVisible" title="收入状态流转" width="min(560px, 94vw)" top="3vh" :close-on-click-modal="false">
+<el-dialog v-model="incomeDialogVisible" title="收入状态流转" width="min(560px,calc(100vw-32px))" top="3vh" :close-on-click-modal="false">
         <template v-if="incomeDialogRecord">
           <div class="reversal-source-card">
             <strong>收入 #{{ incomeDialogRecord.id }} · {{ incomeTypeLabel(incomeDialogRecord.income_type) }}</strong>
