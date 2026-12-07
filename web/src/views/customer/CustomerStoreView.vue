@@ -63,7 +63,7 @@
       <section v-if="activeGroupBuyLinks.length" class="group-buy-section" aria-labelledby="group-buy-title">
         <div class="group-buy-heading">
           <div>
-            <span>EXTERNAL PLATFORM</span>
+            <span>外部平台</span>
             <h2 id="group-buy-title">平台团购</h2>
           </div>
           <small>外部平台入口</small>
@@ -111,7 +111,7 @@
       <section v-if="recommendCards.length" class="recommend-section">
         <div class="section-title compact">
           <div>
-            <span>SMART PICK</span>
+            <span>为你推荐</span>
             <h2>先看这些</h2>
           </div>
           <small>{{ bestDealText }}</small>
@@ -154,7 +154,7 @@
       <section class="product-section">
         <div class="section-title">
           <div>
-            <span>SCAN ORDER</span>
+            <span>扫码点单</span>
             <h2>{{ activeCategory || '全部商品' }}</h2>
           </div>
           <small>{{ visibleProducts.length }} 件</small>

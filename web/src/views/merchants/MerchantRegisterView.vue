@@ -1,7 +1,7 @@
 <template>
   <div class="register-shell">
     <section class="page-card register-card">
-      <div class="eyebrow">MERCHANT FREE</div>
+      <div class="eyebrow">免费开通</div>
       <h1>注册商家账号</h1>
       <p>注册成功即免费开通基础版，可立即配置门店、商品、桌台并处理扫码订单；增长功能按需升级。</p>
 

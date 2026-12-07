@@ -1,7 +1,7 @@
 <template>
   <section class="restricted-page">
     <div class="icon">!</div>
-    <p class="eyebrow">ACCESS NOT ASSIGNED</p>
+    <p class="eyebrow">权限未分配</p>
     <h1>当前账号尚未分配后台权限</h1>
     <p>为保护顾客、商家和财务数据，此账号默认不能访问业务模块。请联系平台超管，按岗位需要分配只读、运营、财务或系统管理权限。</p>
     <el-button type="primary" plain @click="logout">退出登录</el-button>

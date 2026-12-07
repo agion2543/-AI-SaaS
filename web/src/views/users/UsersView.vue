@@ -2,7 +2,7 @@
   <div class="customers-stack">
     <section class="page-card hero-card">
       <div>
-        <div class="eyebrow">CUSTOMER DATA</div>
+        <div class="eyebrow">顾客档案</div>
         <h2 class="page-title">顾客数据</h2>
         <p class="muted">沉淀扫码点单顾客，按手机号、商家、门店、消费次数和 AI 标签进行管理。</p>
       </div>

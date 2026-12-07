@@ -1,7 +1,7 @@
 <template>
   <div class="login-shell">
     <div class="login-panel">
-      <div class="eyebrow">ADMIN CONSOLE</div>
+      <div class="eyebrow">平台管理</div>
       <h1>{{ text.title }}</h1>
       <p>{{ text.description }}</p>
       <el-form :model="form" @submit.prevent="submit">
