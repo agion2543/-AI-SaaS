@@ -249,6 +249,8 @@ func buildAdminRouteAccess() map[string]RouteAccess {
 	// already super-admin gated in the UI; this closes the API side too.
 	setSuper(
 		"POST /admin/compliance/retention-cleanup/execute",
+		"GET /admin/compliance/data-exit-requests/:id/execution-preview",
+		"POST /admin/compliance/data-exit-requests/:id/execute",
 		"GET /admin/refunds/pending-review",
 		"POST /admin/refunds/:id/review",
 		"GET /admin/refunds/review-threshold",

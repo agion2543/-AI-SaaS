@@ -1,7 +1,7 @@
 <template>
   <section class="data-exit-panel">
     <h3>注销与数据退出</h3>
-    <p>提交后由平台人工处理，不会立即删除数据。注销或删除前可先申请导出；依法须保留的审计、同意与交易记录会隔离保存并限制使用，处理结果在申请记录中回复。</p>
+    <p>提交后由平台审核处理，不会立即删除数据；实际删除须超管预览确认后执行。注销或删除前可先申请导出；依法须保留的审计、同意与交易记录会隔离保存并限制使用，处理结果在申请记录中回复。</p>
     <label>申请类型
       <select v-model="form.request_type" @change="form.confirm_text = ''">
         <option value="account_cancellation">商家注销</option>
@@ -20,12 +20,14 @@
     <ul v-if="requests.length" class="data-exit-panel__list">
       <li v-for="item in requests" :key="item.id">{{ item.title }} · {{ statusLabel(item.status) }}<span v-if="item.reply"> · {{ item.reply }}</span></li>
     </ul>
+    <AuthorizationPanel />
   </section>
 </template>
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { createMerchantDataExitRequest, fetchMerchantDataExitRequests } from '../api/modules'
+import AuthorizationPanel from './AuthorizationPanel.vue'
 
 const confirmTexts = { account_cancellation: '申请注销', data_export: '申请导出', data_deletion: '申请删除' }
 const form = reactive({ request_type: 'account_cancellation', confirm_text: '', reason: '' })

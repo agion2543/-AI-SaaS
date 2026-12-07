@@ -200,11 +200,14 @@ var auditDetailNumericKeys = map[string]bool{
 	"sms_otp_deleted": true, "email_otp_deleted": true,
 	"sensitive_audits_deleted": true, "general_audits_deleted": true,
 	"orders_pii_anonymized": true, "customer_profiles_deleted": true,
+	"stores": true, "users": true, "customer_profiles": true,
+	"coupons_pii": true, "orders_pii": true, "group_buy_links": true,
+	"disabled_links": true,
 }
 
 var auditDetailBoolKeys = map[string]bool{
 	"full_refund": true, "approve": true, "auto_renew": true,
-	"enabled": true, "is_lifetime": true,
+	"enabled": true, "is_lifetime": true, "connected": true, "sync_stopped": true,
 }
 
 var auditDetailStatusKeys = map[string]bool{
@@ -317,6 +320,10 @@ func auditPurposeForAction(action string) string {
 		return "商家重新同意重大变更后的服务协议、隐私政策与订阅规则"
 	case "merchant_data_exit_requested":
 		return "商家提交注销或数据退出申请"
+	case "merchant_data_exit_executed":
+		return "超管审核后执行商家注销或数据删除"
+	case "merchant_authorization_revoked":
+		return "商家撤销第三方或营销授权"
 	case "merchant_subscription_contract_confirmed":
 		return "商家确认订阅合同"
 	case "merchant_invoice_requested":

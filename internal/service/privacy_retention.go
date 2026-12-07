@@ -24,6 +24,8 @@ var retentionExemptAuditActions = []string{
 	"merchant_terms_agreed",
 	"merchant_terms_reagreed",
 	"merchant_data_exit_requested",
+	"merchant_data_exit_executed",
+	"merchant_authorization_revoked",
 	"data_retention_cleanup_executed",
 	"merchant_subscription_contract_confirmed",
 	"merchant_invoice_requested",

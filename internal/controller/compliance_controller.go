@@ -2,6 +2,7 @@ package controller
 
 import (
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -216,4 +217,86 @@ func (ctl *ComplianceController) ListInvoiceRequests(c *gin.Context) {
 		return
 	}
 	utils.Success(c, gin.H{"list": rows, "total": len(rows)})
+}
+
+// DataExitExecutionPreview is read-only; execution requires super-admin
+// review, explicit confirm text and matching preview counts.
+func (ctl *ComplianceController) DataExitExecutionPreview(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, "申请工单不存在")
+		return
+	}
+	plan, err := ctl.merchant.PreviewDataExitExecution(uint(id))
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"plan": plan, "dry_run": true})
+}
+
+type dataExitExecuteRequest struct {
+	ConfirmText      string `json:"confirm_text"`
+	Stores           int64  `json:"stores"`
+	Users            int64  `json:"users"`
+	CustomerProfiles int64  `json:"customer_profiles"`
+	CouponsPII       int64  `json:"coupons_pii"`
+	OrdersPII        int64  `json:"orders_pii"`
+	GroupBuyLinks    int64  `json:"group_buy_links"`
+}
+
+func (ctl *ComplianceController) DataExitExecutionExecute(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, "申请工单不存在")
+		return
+	}
+	var req dataExitExecuteRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, http.StatusBadRequest, "请完整填写确认文字与预览数量")
+		return
+	}
+	expected := service.DataExitExecutionPlan{
+		Stores: req.Stores, Users: req.Users, CustomerProfiles: req.CustomerProfiles,
+		CouponsPII: req.CouponsPII, OrdersPII: req.OrdersPII, GroupBuyLinks: req.GroupBuyLinks,
+	}
+	plan, err := ctl.merchant.ExecuteDataExit(uint(id), req.ConfirmText, expected, service.AuditEvent{Actor: service.AuditActorFromContext(c)})
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"plan": plan, "executed": true})
+}
+
+func (ctl *ComplianceController) ListAuthorizations(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	rows, err := ctl.merchant.ListAuthorizations(merchantID)
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"list": rows, "total": len(rows)})
+}
+
+func (ctl *ComplianceController) RevokeAuthorization(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	var req dto.MerchantAuthorizationRevokeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, http.StatusBadRequest, "请完整填写授权渠道与确认文字")
+		return
+	}
+	row, err := ctl.merchant.RevokeAuthorization(merchantID, req.Channel, req.ConfirmText, service.AuditEvent{Actor: service.AuditActorFromContext(c)})
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"authorization": row})
 }

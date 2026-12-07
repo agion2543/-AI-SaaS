@@ -41,3 +41,14 @@ test('customer privacy panel is customer-service flow not self-service deletion'
   assert.ok(panel.includes('核验身份'))
   assert.ok(read('../mobile/customer/CustomerStore.vue').includes('CustomerPrivacyPanel'))
 })
+
+test('authorization panel and admin data-exit execution require confirm text', () => {
+  const panel = read('../components/AuthorizationPanel.vue')
+  assert.ok(panel.includes('撤销授权'))
+  assert.ok(panel.includes('未接入'))
+  assert.ok(read('../components/DataExitRequestPanel.vue').includes('AuthorizationPanel'))
+  const tickets = read('../views/platform/SupportTicketsView.vue')
+  assert.ok(tickets.includes('预览删除影响'))
+  assert.ok(tickets.includes('确认执行删除'))
+  assert.ok(tickets.includes('默认不自动删除'))
+})

@@ -123,6 +123,15 @@
               <small v-if="detail.replied_at">（超管 #{{ detail.replied_by }} · {{ formatTime(detail.replied_at) }}）</small>
             </el-descriptions-item>
           </el-descriptions>
+          <div v-if="isDataExitTicket(detail)" class="data-exit-exec">
+            <p class="dialog-hint">注销/删除执行：先预览影响范围，确认文字与预览数量一致才执行；默认不自动删除。</p>
+            <el-button plain :loading="acting" @click="previewDataExit(detail)">预览删除影响</el-button>
+            <template v-if="dataExitPlan">
+              <p class="dialog-hint">门店 {{ dataExitPlan.stores }} · 账号 {{ dataExitPlan.users }} · 顾客档案 {{ dataExitPlan.customer_profiles }} · 优惠券个人信息 {{ dataExitPlan.coupons_pii }} · 订单个人信息 {{ dataExitPlan.orders_pii }} · 团购链接 {{ dataExitPlan.group_buy_links }}。{{ dataExitPlan.retained_note }}</p>
+              <el-input v-model="dataExitConfirm" placeholder="请输入“确认执行删除”" />
+              <el-button type="danger" :loading="acting" :disabled="dataExitConfirm !== '确认执行删除'" @click="executeDataExit(detail)">确认执行删除</el-button>
+            </template>
+          </div>
           <p class="dialog-hint">只保留最新一条回复：再次回复会覆盖上面这条，旧回复被覆盖后不再显示；商家追问须开新单。</p>
           <div class="outcome-buttons">
             <el-button
@@ -159,6 +168,8 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
+  executeAdminDataExit,
+  fetchAdminDataExitExecutionPreview,
   fetchAdminSupportTicket,
   fetchAdminSupportTickets,
   replyAdminSupportTicket,
@@ -194,6 +205,11 @@ const replyDialog = ref(false)
 const replyRow = ref(null)
 const replyFormRef = ref(null)
 const replyForm = reactive({ reply: '' })
+const dataExitPlan = ref(null)
+const dataExitConfirm = ref('')
+const isDataExitTicket = (row) => ['[合规申请] 商家注销申请', '[合规申请] 数据删除申请'].includes(row?.title) && ['open', 'in_progress'].includes(row?.status)
+const previewDataExit = async (row) => { acting.value = true; try { const { data } = await fetchAdminDataExitExecutionPreview(row.id); dataExitPlan.value = data?.plan || null; dataExitConfirm.value = '' } catch (e) { ElMessage.error(e?.response?.data?.message || '预览失败') } finally { acting.value = false } }
+const executeDataExit = async (row) => { acting.value = true; try { await executeAdminDataExit(row.id, { confirm_text: dataExitConfirm.value, ...dataExitPlan.value }); ElMessage.success('已执行删除/匿名化'); dataExitPlan.value = null; drawer.value = false; await loadAll() } catch (e) { ElMessage.error(e?.response?.data?.message || '执行失败') } finally { acting.value = false } }
 const replyRules = {
   reply: [
     { required: true, message: '请填写回复内容', trigger: 'blur' },

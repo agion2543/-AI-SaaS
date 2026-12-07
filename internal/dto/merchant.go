@@ -209,3 +209,8 @@ type MerchantInvoiceRequest struct {
 	Email        string `json:"email" binding:"max=120"`
 	Note         string `json:"note" binding:"max=500"`
 }
+
+type MerchantAuthorizationRevokeRequest struct {
+	Channel     string `json:"channel" binding:"required,max=40"`
+	ConfirmText string `json:"confirm_text" binding:"required,max=40"`
+}
