@@ -11,25 +11,29 @@
 
     <el-skeleton v-if="loading && !filteredOrders.length && !pendingSubscriptionOrders.length" :rows="6" animated class="page-skeleton" />
     <template v-else>
-    <section class="tips-grid">
-      <ActionCard
-        label="资金口径"
-        title="收入分类核算"
-        description="平台订阅收入、顾客交易流水、退款金额和商家净收入分开统计，避免 SaaS 订阅和门店订单混在一起。"
-        tone="blue"
-      />
-      <ActionCard
-        label="顾客交易"
-        title="只统计已支付"
-        description="扫码点单订单以已支付、待接单、已接单、已完成等状态计入交易流水，待支付订单不计入实收。"
-        tone="green"
-      />
-      <ActionCard
-        label="售后记录"
-        title="退款先做留痕"
-        description="当前退款先做财务留痕，真实退款仍需在支付宝、微信或实际收款账户中同步处理。"
-        tone="orange"
-      />
+    <p class="finance-note">资金口径：平台订阅收入、顾客交易流水与退款分开核算；顾客流水只统计已支付订单，待支付不计入实收；退款先做财务留痕，真实退款仍需在实际收款账户同步处理。</p>
+
+    <section class="summary-strip">
+      <div class="summary-strip__item summary-strip__item--hero">
+        <div class="summary-strip__label">平台订阅收入</div>
+        <strong class="summary-strip__value">{{ formatMoney(platformSubscriptionIncome) }}</strong>
+        <p class="summary-strip__hint">商家月付/年付已支付订单。</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">顾客交易流水</div>
+        <strong class="summary-strip__value">{{ formatMoney(customerTradeIncome) }}</strong>
+        <p class="summary-strip__hint">顾客扫码点单已支付金额。</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">售后退款</div>
+        <strong class="summary-strip__value">{{ formatMoney(totalRefunded) }}</strong>
+        <p class="summary-strip__hint">系统记录的退款金额。</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">顾客交易净额</div>
+        <strong class="summary-strip__value">{{ formatMoney(customerTradeNet) }}</strong>
+        <p class="summary-strip__hint">交易流水减退款，用于商家结算参考。</p>
+      </div>
     </section>
 
     <el-collapse v-model="filtersOpen" class="filter-collapse">
@@ -76,29 +80,6 @@
       </el-collapse-item>
     </el-collapse>
 
-    <section class="summary-strip">
-      <div class="summary-strip__item summary-strip__item--hero">
-        <div class="summary-strip__label">平台订阅收入</div>
-        <strong class="summary-strip__value">{{ formatMoney(platformSubscriptionIncome) }}</strong>
-        <p class="summary-strip__hint">商家月付/年付已支付订单。</p>
-      </div>
-      <div class="summary-strip__item">
-        <div class="summary-strip__label">顾客交易流水</div>
-        <strong class="summary-strip__value">{{ formatMoney(customerTradeIncome) }}</strong>
-        <p class="summary-strip__hint">顾客扫码点单已支付金额。</p>
-      </div>
-      <div class="summary-strip__item">
-        <div class="summary-strip__label">售后退款</div>
-        <strong class="summary-strip__value">{{ formatMoney(totalRefunded) }}</strong>
-        <p class="summary-strip__hint">系统记录的退款金额。</p>
-      </div>
-      <div class="summary-strip__item">
-        <div class="summary-strip__label">顾客交易净额</div>
-        <strong class="summary-strip__value">{{ formatMoney(customerTradeNet) }}</strong>
-        <p class="summary-strip__hint">交易流水减退款，用于商家结算参考。</p>
-      </div>
-    </section>
-
     <section class="chip-strip">
       <button
         v-for="item in exceptionQuickFilters"
@@ -116,6 +97,7 @@
     <DataPanel title="财务明细" description="订单列表、支付记录和退款售后集中管理。">
       <el-tabs>
         <el-tab-pane :label="`订阅收款待确认 ${pendingSubscriptionOrders.length}`">
+          <div class="table-scroll">
           <el-table :data="pendingSubscriptionOrders" empty-text="暂无待确认订阅收款">
             <el-table-column prop="order_no" label="订阅订单号" min-width="190" />
             <el-table-column label="商家" min-width="180">
@@ -154,10 +136,12 @@
               </template>
             </el-table-column>
           </el-table>
+            </div>
         </el-tab-pane>
 
         
         <el-tab-pane label="订单列表">
+          <div class="table-scroll">
           <el-table :data="filteredOrders" empty-text="暂无订单">
             <el-table-column prop="order_no" label="订单号" min-width="190" />
             <el-table-column label="订单类型" width="140">
@@ -186,7 +170,9 @@
                 <el-tag v-if="row.payment_review_required" type="warning" class="payment-review-tag">已付款·待人工核对</el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="payment_channel" label="支付方式" width="120" />
+            <el-table-column label="支付方式" width="120">
+              <template #default="{ row }">{{ paymentChannelLabel(row.payment_channel) }}</template>
+            </el-table-column>
             <el-table-column label="支付时间" min-width="170">
               <template #default="{ row }">{{ formatTime(row.paid_at) }}</template>
             </el-table-column>
@@ -207,6 +193,7 @@
               </template>
             </el-table-column>
           </el-table>
+            </div>
         </el-tab-pane>
 
         <el-tab-pane label="支付记录">
@@ -219,6 +206,7 @@
             :title="`${paymentExceptionRows.length} 笔付款异常，待人工对账`"
             :description="paymentExceptionSummary"
           />
+          <div class="table-scroll">
           <el-table :data="filteredPayments" empty-text="暂无支付记录">
             <el-table-column prop="transaction_no" label="交易号" min-width="220" />
             <el-table-column label="关联订单" min-width="180">
@@ -227,7 +215,9 @@
             <el-table-column label="金额" width="120">
               <template #default="{ row }">{{ formatMoney(row.amount) }}</template>
             </el-table-column>
-            <el-table-column prop="payment_channel" label="渠道" width="120" />
+            <el-table-column label="渠道" width="120">
+              <template #default="{ row }">{{ paymentChannelLabel(row.payment_channel) }}</template>
+            </el-table-column>
             <el-table-column label="状态" width="170">
               <template #default="{ row }"><el-tag :type="paymentStatusType(row.status)">{{ paymentStatusLabel(row.status) }}</el-tag></template>
             </el-table-column>
@@ -240,9 +230,11 @@
               </template>
             </el-table-column>
           </el-table>
+            </div>
         </el-tab-pane>
 
         <el-tab-pane label="退款记录">
+          <div class="table-scroll">
           <el-table :data="filteredRefunds" empty-text="暂无退款记录">
             <el-table-column prop="refund_no" label="退款单号" min-width="190" />
             <el-table-column label="关联订单" min-width="190">
@@ -265,12 +257,13 @@
               <template #default="{ row }">{{ formatTime(row.created_at) }}</template>
             </el-table-column>
           </el-table>
+            </div>
         </el-tab-pane>
       </el-tabs>
     </DataPanel>
     </template>
 
-    <el-dialog v-model="refundDialogVisible" title="订单售后退款" width="520px">
+    <el-dialog v-model="refundDialogVisible" title="订单售后退款" width="min(520px,calc(100vw-32px))">
       <el-alert
         class="refund-alert"
         type="warning"
@@ -309,7 +302,6 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { useOrders } from './useOrders.js'
-import ActionCard from '../../components/design/ActionCard.vue'
 import DataPanel from '../../components/design/DataPanel.vue'
 import PageHeader from '../../components/design/PageHeader.vue'
 import { refundRecordStatusLabel, refundRecordStatusType } from '../../utils/refundReview'

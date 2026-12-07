@@ -362,8 +362,11 @@ export function useOrders() {
   const paymentChannelLabel = (channel) => ({
     platform_qr: '平台收款码',
     alipay: '支付宝',
+    wechat: '微信支付',
     mock_wechat: '微信/模拟',
-    merchant_qr: '商家收款码'
+    merchant_qr: '商家收款码',
+    admin_manual_verified: '平台人工核对',
+    demo_seed: '演示数据'
   }[channel] || channel || '-')
   const refundLabel = (status) => ({ none: '未退款', partial: '部分退款', full: '全额退款', processing: '退款待核查' }[status] || '未退款')
   const refundType = (status) => ({ partial: 'warning', full: 'success', processing: 'danger' }[status] || 'info')

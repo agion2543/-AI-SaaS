@@ -1,12 +1,86 @@
 .finance-page {
   display: grid;
-  gap: 20px;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
 }
 
-.tips-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
+.finance-page > * {
+  min-width: 0;
+}
+
+/* 口径说明收敛为一行，保留诚实口径，不再堆三张说明卡。 */
+.finance-note {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* UI V1：汇总带 12px 无阴影、间距收紧。 */
+.finance-page .summary-strip {
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.finance-page .summary-strip__item {
+  padding: 12px 16px;
+}
+
+.finance-page .summary-strip__value {
+  margin-top: 4px;
+  font-size: 24px;
+}
+
+.finance-page .summary-strip__item--hero .summary-strip__value {
+  font-size: 28px;
+}
+
+.finance-page .summary-strip__hint {
+  margin-top: 4px;
+}
+
+/* 筛选收紧：控件更窄、间距更小，窄屏自动换行。 */
+.finance-page .filter-collapse.el-collapse {
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.finance-page .filter-collapse .el-collapse-item__header {
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 15px;
+}
+
+.finance-page .filter-collapse .el-collapse-item__content {
+  padding: 12px 16px 16px;
+}
+
+.finance-page .filter-bar {
+  gap: 8px;
+}
+
+.finance-page .filter-bar .el-input,
+.finance-page .filter-bar .el-select {
+  flex: 0 1 180px;
+  width: 180px;
+  max-width: 100%;
+}
+
+.finance-page .filter-bar .el-date-editor {
+  flex: 1 1 300px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* 宽表在自身容器内横向滚动，不撑破页面。 */
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .exception-tags {
@@ -22,17 +96,5 @@
 }
 
 .refund-alert {
-  margin-bottom: 16px;
-}
-
-@media (max-width: 1180px) {
-  .tips-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 720px) {
-  .tips-grid {
-    grid-template-columns: 1fr;
-  }
+  margin-bottom: 12px;
 }
