@@ -300,3 +300,39 @@ func (ctl *ComplianceController) RevokeAuthorization(c *gin.Context) {
 	}
 	utils.Success(c, gin.H{"authorization": row})
 }
+
+// CreateSubscriptionRefundRequest files a merchant refund application
+// for its own paid subscription order. It does not refund automatically;
+// platform review and the outcome reply happen on the ticket.
+func (ctl *ComplianceController) CreateSubscriptionRefundRequest(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	var req dto.MerchantSubscriptionRefundRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, http.StatusBadRequest, "请完整填写订阅订单号、退款场景与原因")
+		return
+	}
+	ticket, err := ctl.merchant.CreateSubscriptionRefundRequest(merchantID, req, service.AuditEvent{Actor: service.AuditActorFromContext(c)})
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"request": ticket})
+}
+
+func (ctl *ComplianceController) ListSubscriptionRefundRequests(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	rows, err := ctl.merchant.ListSubscriptionRefundRequests(merchantID)
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"list": rows, "total": len(rows)})
+}

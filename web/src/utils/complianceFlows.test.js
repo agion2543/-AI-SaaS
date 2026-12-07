@@ -34,6 +34,19 @@ test('contract invoice panel requires checkbox and lists records', () => {
   assert.ok(read('../views/merchants/MerchantSubscriptionView.vue').includes('ContractInvoicePanel'))
 })
 
+test('subscription refund panel reuses order number and states no automatic refund', () => {
+  const panel = read('../components/ContractInvoicePanel.vue')
+  assert.ok(panel.includes('createMerchantSubscriptionRefundRequest'))
+  assert.ok(panel.includes('fetchMerchantSubscriptionRefundRequests'))
+  assert.ok(panel.includes('提交不自动退款'))
+  assert.ok(panel.includes('原支付路径或双方确认的方式退还'))
+  assert.ok(panel.includes('已消耗服务周期费用一般不予退款'))
+  for (const scenario of ['voluntary_stop', 'system_failure', 'violation_termination_dispute', 'other']) {
+    assert.ok(panel.includes(scenario), scenario)
+  }
+  assert.ok(read('../api/modules.js').includes('/merchant/subscription-refund-requests'))
+})
+
 test('customer privacy panel is customer-service flow not self-service deletion', () => {
   const panel = read('../components/CustomerPrivacyPanel.vue')
   assert.ok(panel.includes('createCustomerPrivacyRequest'))

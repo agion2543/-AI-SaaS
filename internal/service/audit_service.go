@@ -216,7 +216,7 @@ var auditDetailStatusKeys = map[string]bool{
 	"refund_status": true, "payment_status": true, "review_status": true,
 	"result": true, "member_level": true, "subscription_plan": true,
 	"reviewer_role": true, "operator_role": true, "owner_type": true,
-	"channel": true, "payment_channel": true, "request_type": true,
+	"channel": true, "payment_channel": true, "request_type": true, "scenario": true,
 }
 
 // auditStatusValuePattern accepts only short enum-like tokens starting with
@@ -328,6 +328,8 @@ func auditPurposeForAction(action string) string {
 		return "商家确认订阅合同"
 	case "merchant_invoice_requested":
 		return "商家提交发票申请"
+	case "merchant_subscription_refund_requested":
+		return "商家提交订阅退款申请"
 	case "customer_privacy_requested":
 		return "顾客提交个人信息权利申请"
 	case "data_retention_cleanup_executed":

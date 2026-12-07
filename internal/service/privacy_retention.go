@@ -29,6 +29,7 @@ var retentionExemptAuditActions = []string{
 	"data_retention_cleanup_executed",
 	"merchant_subscription_contract_confirmed",
 	"merchant_invoice_requested",
+	"merchant_subscription_refund_requested",
 	"customer_privacy_requested",
 }
 

@@ -210,6 +210,12 @@ type MerchantInvoiceRequest struct {
 	Note         string `json:"note" binding:"max=500"`
 }
 
+type MerchantSubscriptionRefundRequest struct {
+	OrderNo  string `json:"order_no" binding:"required,max=50"`
+	Scenario string `json:"scenario" binding:"required,max=40"`
+	Reason   string `json:"reason" binding:"required,max=2000"`
+}
+
 type MerchantAuthorizationRevokeRequest struct {
 	Channel     string `json:"channel" binding:"required,max=40"`
 	ConfirmText string `json:"confirm_text" binding:"required,max=40"`

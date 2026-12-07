@@ -284,3 +284,91 @@ func (s *MerchantService) ListInvoiceRequests(merchantID uint) ([]model.SupportT
 		Order("created_at desc, id desc").Limit(50).Find(&rows).Error
 	return rows, err
 }
+
+// ---- Subscription refund application records ----
+
+const subscriptionRefundTicketPrefix = "[订阅退款申请] "
+
+var subscriptionRefundScenarios = map[string]string{
+	"voluntary_stop":                "主动停用",
+	"system_failure":                "系统故障",
+	"violation_termination_dispute": "违规终止争议",
+	"other":                         "其他",
+}
+
+// CreateSubscriptionRefundRequest files a refund application for one of
+// the merchant's own paid subscription orders as an audited support
+// ticket. Submitting does NOT refund anything automatically: platform
+// customer service reviews the scenario and, if approved, refunds via
+// the original payment path or another method agreed with the merchant,
+// replying with the outcome on the ticket (per the subscription rules
+// in legalDocs: consumed periods are generally not refunded for
+// voluntary stops, sustained system failures are compensated or
+// refunded by impact, violation terminations follow the agreement and
+// degree of fault). The free-text reason stays on the ticket only; the
+// audit row carries no reason or other sensitive detail.
+func (s *MerchantService) CreateSubscriptionRefundRequest(merchantID uint, req dto.MerchantSubscriptionRefundRequest, audit AuditEvent) (*model.SupportTicket, error) {
+	scenario := strings.TrimSpace(req.Scenario)
+	label, ok := subscriptionRefundScenarios[scenario]
+	if !ok {
+		return nil, errors.New("请选择退款场景（主动停用/系统故障/违规终止争议/其他）")
+	}
+	reason := strings.TrimSpace(req.Reason)
+	if reason == "" || len([]rune(reason)) > 500 {
+		return nil, errors.New("请填写退款原因（500 字以内）")
+	}
+	var ticket *model.SupportTicket
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		var order model.Order
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("order_no = ? AND merchant_id = ? AND order_type = ?", strings.TrimSpace(req.OrderNo), merchantID, "merchant_subscription").
+			First(&order).Error; err != nil {
+			return errors.New("订阅订单不存在")
+		}
+		if order.PaidAt == nil || order.TotalAmount <= 0 {
+			return errors.New("该订阅订单尚未确认付款，付款确认后再申请退款")
+		}
+		ticketTitle := subscriptionRefundTicketPrefix + order.OrderNo
+		var openCount int64
+		if err := tx.Model(&model.SupportTicket{}).
+			Where("merchant_id = ? AND title = ? AND status IN ?", merchantID, ticketTitle, []string{"open", "in_progress"}).
+			Count(&openCount).Error; err != nil {
+			return err
+		}
+		if openCount > 0 {
+			return errors.New("该订单已有退款申请正在处理中，请勿重复提交")
+		}
+		content := "订阅订单：" + order.OrderNo + "\n退款场景：" + label + "（" + scenario + "）\n退款原因：" + reason +
+			"\n处理要求：提交申请不自动退款；平台审核后通过原支付路径或双方确认的方式退还并告知处理结果；" +
+			"商家主动停用的已消耗服务周期费用一般不予退款，未消耗部分可协商处理；" +
+			"因系统持续故障导致约定服务长时间不可用的，按故障影响范围与持续时间补偿服务期或退还对应费用；" +
+			"违规被终止服务的剩余费用按协议约定与过错程度处理；法律另有规定的从其规定。"
+		ticket = &model.SupportTicket{MerchantID: merchantID, Title: ticketTitle, Content: content, Category: "subscription", Status: "open"}
+		if err := tx.Create(ticket).Error; err != nil {
+			return err
+		}
+		event := audit
+		event.Input.Action = "merchant_subscription_refund_requested"
+		event.Input.TargetType = "support_ticket"
+		event.Input.TargetID = ticket.ID
+		event.Input.MerchantID = &merchantID
+		event.Input.Detail = map[string]interface{}{
+			"order_id":     order.ID,
+			"amount_cents": order.TotalAmount,
+			"scenario":     scenario,
+			"status":       "open",
+		}
+		return AppendAuditTx(tx, event)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ticket, nil
+}
+
+func (s *MerchantService) ListSubscriptionRefundRequests(merchantID uint) ([]model.SupportTicket, error) {
+	var rows []model.SupportTicket
+	err := s.db.Where("merchant_id = ? AND title LIKE ?", merchantID, subscriptionRefundTicketPrefix+"%").
+		Order("created_at desc, id desc").Limit(50).Find(&rows).Error
+	return rows, err
+}

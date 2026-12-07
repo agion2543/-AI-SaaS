@@ -176,3 +176,77 @@ func TestCustomerPrivacyContractInvoiceFlows(t *testing.T) {
 		t.Fatalf("invoice list: %d %v", len(invoices), err)
 	}
 }
+
+func TestSubscriptionRefundRequestFlow(t *testing.T) {
+	db := newSupportTicketTestDB(t)
+	if err := db.AutoMigrate(&model.Order{}); err != nil {
+		t.Fatal(err)
+	}
+	merchant := createSupportTicketTestMerchant(t, db, "退款申请商家")
+	other := createSupportTicketTestMerchant(t, db, "退款申请其他商家")
+	svc := NewMerchantService(nil, db)
+	actor := AuditEvent{Actor: AuditActor{ID: 7, Type: "merchant_admin", IP: "127.0.0.1"}}
+
+	paidAt := time.Now()
+	paid := model.Order{OrderNo: "SUB-REFUND-1", OrderType: "merchant_subscription", MerchantID: &merchant.ID, TotalAmount: 19900, Status: "paid", PaidAt: &paidAt}
+	unpaid := model.Order{OrderNo: "SUB-REFUND-UNPAID", OrderType: "merchant_subscription", MerchantID: &merchant.ID, TotalAmount: 19900, Status: "pending"}
+	otherPaid := model.Order{OrderNo: "SUB-REFUND-OTHER", OrderType: "merchant_subscription", MerchantID: &other.ID, TotalAmount: 19900, Status: "paid", PaidAt: &paidAt}
+	for _, order := range []*model.Order{&paid, &unpaid, &otherPaid} {
+		if err := db.Create(order).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := svc.CreateSubscriptionRefundRequest(merchant.ID, dto.MerchantSubscriptionRefundRequest{OrderNo: unpaid.OrderNo, Scenario: "voluntary_stop", Reason: "不再使用"}, actor); err == nil {
+		t.Fatal("refund for unpaid order must fail")
+	}
+	if _, err := svc.CreateSubscriptionRefundRequest(merchant.ID, dto.MerchantSubscriptionRefundRequest{OrderNo: otherPaid.OrderNo, Scenario: "voluntary_stop", Reason: "不再使用"}, actor); err == nil {
+		t.Fatal("refund for another merchant's order must fail")
+	}
+	if _, err := svc.CreateSubscriptionRefundRequest(merchant.ID, dto.MerchantSubscriptionRefundRequest{OrderNo: paid.OrderNo, Scenario: "bogus", Reason: "不再使用"}, actor); err == nil {
+		t.Fatal("refund with invalid scenario must fail")
+	}
+	if _, err := svc.CreateSubscriptionRefundRequest(merchant.ID, dto.MerchantSubscriptionRefundRequest{OrderNo: paid.OrderNo, Scenario: "voluntary_stop", Reason: "  "}, actor); err == nil {
+		t.Fatal("refund without reason must fail")
+	}
+	if _, err := svc.CreateSubscriptionRefundRequest(merchant.ID, dto.MerchantSubscriptionRefundRequest{OrderNo: paid.OrderNo, Scenario: "other", Reason: strings.Repeat("长", 501)}, actor); err == nil {
+		t.Fatal("refund with overlong reason must fail")
+	}
+
+	ticket, err := svc.CreateSubscriptionRefundRequest(merchant.ID, dto.MerchantSubscriptionRefundRequest{OrderNo: paid.OrderNo, Scenario: "system_failure", Reason: "系统持续故障无法使用"}, actor)
+	if err != nil || ticket.Status != "open" || !strings.Contains(ticket.Content, "提交申请不自动退款") || !strings.Contains(ticket.Content, "原支付路径或双方确认的方式退还") {
+		t.Fatalf("refund request failed: %+v %v", ticket, err)
+	}
+	if _, err := svc.CreateSubscriptionRefundRequest(merchant.ID, dto.MerchantSubscriptionRefundRequest{OrderNo: paid.OrderNo, Scenario: "other", Reason: "重复申请"}, actor); err == nil {
+		t.Fatal("duplicate open refund request must fail")
+	}
+	// In-progress also blocks; resolved allows a fresh application.
+	if err := db.Model(&model.SupportTicket{}).Where("id = ?", ticket.ID).Update("status", "in_progress").Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateSubscriptionRefundRequest(merchant.ID, dto.MerchantSubscriptionRefundRequest{OrderNo: paid.OrderNo, Scenario: "other", Reason: "重复申请"}, actor); err == nil {
+		t.Fatal("duplicate in-progress refund request must fail")
+	}
+	if err := db.Model(&model.SupportTicket{}).Where("id = ?", ticket.ID).Update("status", "resolved").Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateSubscriptionRefundRequest(merchant.ID, dto.MerchantSubscriptionRefundRequest{OrderNo: paid.OrderNo, Scenario: "other", Reason: "处理后再次申请"}, actor); err != nil {
+		t.Fatalf("refund after resolved must be allowed: %v", err)
+	}
+
+	rows, err := svc.ListSubscriptionRefundRequests(merchant.ID)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("refund list: %d %v", len(rows), err)
+	}
+	otherRows, err := svc.ListSubscriptionRefundRequests(other.ID)
+	if err != nil || len(otherRows) != 0 {
+		t.Fatalf("refund list must be tenant isolated: %d %v", len(otherRows), err)
+	}
+	var audit model.AuditLog
+	if err := db.Where("action = ?", "merchant_subscription_refund_requested").Order("id asc").First(&audit).Error; err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(audit.Detail, "系统持续故障无法使用") || !strings.Contains(audit.Detail, "system_failure") {
+		t.Fatalf("audit must carry scenario but no free-text reason: %s", audit.Detail)
+	}
+}

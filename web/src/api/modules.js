@@ -217,6 +217,8 @@ export const confirmSubscriptionContract = (payload) => http.post('/merchant/sub
 export const fetchSubscriptionContractRecords = () => http.get('/merchant/subscription-contract/records')
 export const createMerchantInvoiceRequest = (payload) => http.post('/merchant/invoice-requests', payload)
 export const fetchMerchantInvoiceRequests = () => http.get('/merchant/invoice-requests')
+export const createMerchantSubscriptionRefundRequest = (payload) => http.post('/merchant/subscription-refund-requests', payload)
+export const fetchMerchantSubscriptionRefundRequests = () => http.get('/merchant/subscription-refund-requests')
 export const createMerchantSupportTicket = (payload) => http.post('/merchant/support-tickets', payload)
 export const fetchMerchantSupportTickets = (params) => http.get('/merchant/support-tickets', { params })
 export const fetchMerchantSupportTicket = (id) => http.get(`/merchant/support-tickets/${id}`)
