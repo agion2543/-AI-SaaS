@@ -152,6 +152,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
+import { resolveQrDisplayUrl } from '../../utils/qrImage.js'
 import { ElMessage } from 'element-plus'
 import { fetchMerchantPaymentConfig, saveMerchantPaymentConfig, uploadMerchantPaymentQRCode } from '../../api/modules'
 
@@ -390,15 +391,10 @@ const auditLabel = (value) => ({ pending: '待审核', approved: '审核通过',
 const auditType = (value) => ({ pending: 'warning', approved: 'success', rejected: 'danger' }[value] || 'info')
 const statusLabel = (value) => ({ enabled: '已启用', disabled: '未启用' }[value] || '未启用')
 const formatTime = (value) => value ? String(value).replace('T', ' ').slice(0, 19) : '-'
-const buildQrImage = (value) => `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(value)}`
 const qrDisplayUrl = (value, key = '') => {
   const text = String(value || '').trim()
-  if (!text) return ''
   if (text.startsWith('blob:')) return text
-  if (key && brokenQrs.value[key]) return buildQrImage(text)
-  if (text.startsWith('data:image/')) return text
-  if (/\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(text)) return text
-  return buildQrImage(text)
+  return resolveQrDisplayUrl(text, Boolean(key && brokenQrs.value[key]))
 }
 const markQrBroken = (key) => {
   brokenQrs.value = { ...brokenQrs.value, [key]: true }

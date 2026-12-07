@@ -213,6 +213,7 @@ import {
   truncatedOrderNo
 } from '../../utils/customerOrderPayment.js'
 import { readTableAccess } from '../../utils/tableCustomer'
+import { buildQrImage, resolveQrDisplayUrl } from '../../utils/qrImage.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -349,7 +350,7 @@ const storeUrl = computed(() => {
   const code = shareCampaign.value.share_code
   return `${window.location.origin}/customer/store/${storeId.value}${code ? `?share_code=${encodeURIComponent(code)}` : ''}`
 })
-const posterQrUrl = computed(() => buildQrImage(storeUrl.value))
+const posterQrUrl = computed(() => resolveQrDisplayUrl(storeUrl.value))
 const posterCopy = computed(() => shareCampaign.value.poster_copy || `我刚在${storeName.value || '这家本地好店'}下单，扫码看看有没有你的专属优惠。`)
 const friendCouponText = computed(() => Number(order.value.discount_amount || 0) > 0 ? '好友到店优惠' : '到店立减券')
 const couponRewardText = computed(() => shareCampaign.value.reward_text || '返券')
@@ -486,7 +487,7 @@ const retryPay = async () => {
     order.value = res.data.order || order.value
     const payment = res.data.payment
     if (payment?.mode === 'qr' && payment.qr_code) {
-      qrImageUrl.value = buildQrImage(payment.qr_code)
+      qrImageUrl.value = await buildQrImage(payment.qr_code)
       qrDialogVisible.value = true
       startPolling('qr')
       return
@@ -593,15 +594,7 @@ const logTime = (action) => {
   const log = logs.find((item) => item.action === action)
   return log?.time ? formatTime(log.time) : '-'
 }
-const buildQrImage = (value) => `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(value)}`
-const qrDisplayUrl = (value, key = '') => {
-  const text = String(value || '').trim()
-  if (!text) return ''
-  if (key && brokenMerchantQrs.value[key]) return buildQrImage(text)
-  if (text.startsWith('data:image/')) return text
-  if (/\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(text)) return text
-  return buildQrImage(text)
-}
+const qrDisplayUrl = (value, key = '') => resolveQrDisplayUrl(value, Boolean(key && brokenMerchantQrs.value[key]))
 const markMerchantQrBroken = (key) => { brokenMerchantQrs.value = { ...brokenMerchantQrs.value, [key]: true } }
 const yuan = (value) => `¥${(Number(value || 0) / 100).toFixed(2)}`
 const formatTime = (value) => value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '-'

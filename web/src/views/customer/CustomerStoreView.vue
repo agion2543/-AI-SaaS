@@ -397,6 +397,7 @@ import {
 } from '../../api/modules'
 import { customerOrderAccessPath, getCustomerOrderAccessToken, saveCustomerOrderAccessToken } from '../../utils/customerOrderAccess'
 import { rememberTableAccess, tableSessionCustomerState } from '../../utils/tableCustomer'
+import { buildQrImage } from '../../utils/qrImage.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -987,8 +988,6 @@ const openCart = () => {
 const callStore = () => {
   if (contactPhone.value) window.location.href = `tel:${contactPhone.value}`
 }
-
-const buildQrImage = (value) => `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(value)}`
 const stopPolling = () => {
   if (pollTimer) {
     window.clearInterval(pollTimer)
@@ -1356,7 +1355,7 @@ const checkout = async () => {
     }
     if (payment?.mode === 'page' && submitAlipayPage(payment.payment_url || payment.form)) return
     if (payment?.mode === 'qr' && payment?.qr_code) {
-      qrImageUrl.value = buildQrImage(payment.qr_code)
+      qrImageUrl.value = await buildQrImage(payment.qr_code)
       qrDialogVisible.value = true
       startPolling(order.order_no)
       return

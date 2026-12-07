@@ -159,6 +159,7 @@ import {
   merchantSubscriptionExpiry
 } from '../../utils/merchantSubscriptionState'
 import { subscriptionSourceCopy } from '../../utils/growthHook'
+import { resolveQrDisplayUrl } from '../../utils/qrImage.js'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 
 const route = useRoute()
@@ -351,14 +352,7 @@ const planFeatures = (plan) => {
   if (Number(plan.duration_days || 0) >= 365) return [...base, '年度续费更省心']
   return [...base, '按月灵活续费']
 }
-const buildQrImage = (value) => `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(value)}`
-const qrDisplayUrl = (value) => {
-  const text = String(value || '').trim()
-  if (!text) return ''
-  if (text.startsWith('data:image/')) return text
-  if (/\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(text)) return text
-  return buildQrImage(text)
-}
+const qrDisplayUrl = (value) => resolveQrDisplayUrl(value)
 
 onMounted(() => { recordMerchantAnalyticsEvent('subscription_page_view', String(route.query.source || 'direct')); load() })
 onUnmounted(stopPolling)

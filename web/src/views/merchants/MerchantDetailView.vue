@@ -435,6 +435,7 @@ import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '../../stores/auth'
 import PageHeader from '../../components/design/PageHeader.vue'
+import { resolveQrDisplayUrl } from '../../utils/qrImage.js'
 import {
   createAdminMerchantSettlement,
   createAdminMerchantFollowUp,
@@ -888,15 +889,7 @@ const maskAccount = (value) => {
   if (text.length <= 4) return text || '-'
   return `${text.slice(0, 3)}****${text.slice(-4)}`
 }
-const buildQrImage = (value) => `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(value)}`
-const qrDisplayUrl = (value, key = '') => {
-  const text = String(value || '').trim()
-  if (!text) return ''
-  if (key && qrBrokenMap.value[key]) return buildQrImage(text)
-  if (text.startsWith('data:image/')) return text
-  if (/\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(text)) return text
-  return buildQrImage(text)
-}
+const qrDisplayUrl = (value, key = '') => resolveQrDisplayUrl(value, Boolean(key && qrBrokenMap.value[key]))
 const markQrBroken = (key) => {
   qrBrokenMap.value = { ...qrBrokenMap.value, [key]: true }
 }
