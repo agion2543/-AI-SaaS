@@ -1,23 +1,16 @@
 import axios from 'axios'
 import { getCustomerOrderAccessToken } from '../utils/customerOrderAccess'
 
-// 根据当前页面判断是否为移动端
-const isMobile = window.location.pathname.includes('mobile.html') ||
-  window.location.pathname === '/m' ||
-  window.location.pathname.startsWith('/m/')
-
 const currentRoutePath = () => (
   window.location.hash.startsWith('#/m/')
     ? window.location.hash.slice(1).split('?')[0]
     : window.location.pathname
 )
 
-// 移动端使用相对路径（走 Vite 代理，避免 CORS）
-// 桌面端使用绝对路径
+// 默认同源相对路径：生产走 Nginx 反代、开发走 Vite 代理。
+// 不能默认本机地址，否则部署到服务器后用户浏览器会请求自己设备而失败。
 const http = axios.create({
-  baseURL: isMobile
-    ? '/api/v1'
-    : (import.meta.env.VITE_API_BASE || 'http://localhost:8080/api/v1'),
+  baseURL: import.meta.env.VITE_API_BASE || '/api/v1',
   timeout: 10000
 })
 
