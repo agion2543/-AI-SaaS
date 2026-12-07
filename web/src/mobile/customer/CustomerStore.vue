@@ -50,6 +50,7 @@
         <strong>{{ promotionDisplayName(promotionState.promotion || promotionState.nextPromotion || promotions[0]) }}</strong>
         <span>{{ promotionRuleText(promotionState.promotion || promotionState.nextPromotion || promotions[0]) }}<template v-if="promotionState.promotionDiscount > 0"> · 已减 ¥{{ formatPrice(promotionState.promotionDiscount) }}</template><template v-else-if="promotionState.nextGap > 0"> · 还差 ¥{{ formatPrice(promotionState.nextGap) }}</template></span>
       </section>
+      <p class="customer-legal-line">商品、价格与售后由门店负责，平台仅提供点餐工具。<router-link to="/m/legal/customer-notice">《顾客服务告知》</router-link><router-link to="/m/legal/privacy">《隐私政策》</router-link></p>
       <button v-if="storeInfo.coupon_enabled !== false" type="button" class="coupon-entry" @click="showCouponPanel = true">
         <span><strong>本店优惠券</strong><small>分享领券后，用领取手机号查券并在结算时抵扣</small></span>
         <span>查券 ›</span>
@@ -680,4 +681,5 @@ onUnmounted(() => { if (tablePollTimer) window.clearInterval(tablePollTimer) })
 .coupon-popup { padding:14px 0 20px; background:#f7f8fa; }
 .coupon-popup-head { display:flex; justify-content:space-between; padding:0 16px; font-size:16px; }
 .coupon-popup-tip { margin:0 16px; font-size:12px; line-height:1.55; color:#7a8494; }
+.customer-legal-line{margin:8px 16px 0;color:#94a3b8;font-size:11px;line-height:1.6}.customer-legal-line a{color:#2563eb;text-decoration:none;margin-left:6px}
 </style>

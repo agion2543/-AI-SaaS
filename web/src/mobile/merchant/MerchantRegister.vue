@@ -103,6 +103,15 @@
           </van-notice-bar>
         </div>
 
+        <label class="terms-row">
+          <input v-model="agreedTerms" type="checkbox" />
+          <span>我已阅读并同意
+            <router-link to="/m/legal/merchant-agreement">《商家服务协议》</router-link>、
+            <router-link to="/m/legal/privacy">《隐私政策》</router-link>、
+            <router-link to="/m/legal/subscription-rules">《订阅服务规则》</router-link>，
+            知悉本平台仅提供 SaaS 软件工具服务，门店经营责任由我方自行承担。</span>
+        </label>
+
         <div class="form-submit">
           <van-button
             round
@@ -110,17 +119,12 @@
             type="primary"
             native-type="submit"
             :loading="registerLoading"
+            :disabled="!agreedTerms"
           >
             免费开通，立即使用
           </van-button>
         </div>
 
-        <div class="agreement">
-          注册即表示同意
-          <a href="#" @click.prevent="showAgreement">《用户协议》</a>
-          和
-          <a href="#" @click.prevent="showPrivacy">《隐私政策》</a>
-        </div>
 
         <div class="login-link">
           已有账号？
@@ -129,20 +133,6 @@
       </van-form>
     </div>
 
-    <!-- 协议弹窗 -->
-    <van-popup v-model:show="showAgreementPopup" position="bottom" style="height: 60%;">
-      <div class="agreement-content">
-        <h3>用户协议</h3>
-        <p>这里是用户协议内容...</p>
-      </div>
-    </van-popup>
-
-    <van-popup v-model:show="showPrivacyPopup" position="bottom" style="height: 60%;">
-      <div class="agreement-content">
-        <h3>隐私政策</h3>
-        <p>这里是隐私政策内容...</p>
-      </div>
-    </van-popup>
   </div>
 </template>
 
@@ -152,6 +142,7 @@ import { useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast } from 'vant'
 import { merchantRegister, sendMerchantRegisterSMSCode } from '@/api/modules'
 import { isValidMerchantPhone, sanitizeMerchantPhone } from '@/utils/phone'
+import { LEGAL_DOCS_VERSION } from '@/utils/legalDocs'
 
 const router = useRouter()
 
@@ -168,8 +159,7 @@ const form = ref({
 const registerLoading = ref(false)
 const sendingCode = ref(false)
 const codeCountdown = ref(0)
-const showAgreementPopup = ref(false)
-const showPrivacyPopup = ref(false)
+const agreedTerms = ref(false)
 const showPassword = ref(false)
 const showConfirmPassword = ref(false)
 
@@ -208,6 +198,10 @@ async function sendCode() {
 }
 
 async function onSubmit() {
+  if (!agreedTerms.value) {
+    showToast('请先阅读并勾选同意商家服务协议、隐私政策与订阅服务规则')
+    return
+  }
   // 前端二次校验
   form.value.phone = sanitizeMerchantPhone(form.value.phone)
   if (!isValidMerchantPhone(form.value.phone)) {
@@ -234,7 +228,9 @@ async function onSubmit() {
       sms_code: form.value.code,
       name: form.value.name,
       password: form.value.password,
-      confirm_password: form.value.confirmPassword
+      confirm_password: form.value.confirmPassword,
+      agreed_terms: agreedTerms.value,
+      agreement_version: LEGAL_DOCS_VERSION
     })
 
     showSuccessToast('基础免费版已开通，正在进入工作台')
@@ -257,13 +253,6 @@ async function onSubmit() {
   }
 }
 
-function showAgreement() {
-  showAgreementPopup.value = true
-}
-
-function showPrivacy() {
-  showPrivacyPopup.value = true
-}
 </script>
 
 <style scoped>
@@ -310,6 +299,7 @@ function showPrivacy() {
   margin: 12px 16px;
 }
 
+.terms-row{display:flex;gap:8px;align-items:flex-start;margin:16px 16px 0;color:#475569;font-size:12px;line-height:1.6}.terms-row input{margin-top:2px}.terms-row a{color:#2563eb;text-decoration:none}
 .agreement {
   text-align: center;
   font-size: 12px;

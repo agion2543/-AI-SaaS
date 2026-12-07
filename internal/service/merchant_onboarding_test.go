@@ -57,8 +57,17 @@ func TestRegisterCreatesBasicFreeMerchantWithSelfServiceAudit(t *testing.T) {
 	if err := service.SendRegisterCode(dto.SendSMSCodeRequest{Phone: "13800000001"}); err != nil {
 		t.Fatalf("send register code: %v", err)
 	}
+	// Without explicit consent registration is rejected and the SMS code
+	// is not consumed.
+	if _, _, _, err := service.Register(dto.MerchantRegisterRequest{
+		Name: "基础免费注册测试商家", ContactPhone: "13800000001", SMSCode: "123456",
+		Password: "secret123", ConfirmPassword: "secret123",
+	}); err == nil {
+		t.Fatal("register without agreed terms unexpectedly succeeded")
+	}
 	merchant, user, token, err := service.Register(dto.MerchantRegisterRequest{
 		Name: "基础免费注册测试商家", ContactPhone: "13800000001", SMSCode: "123456",
+		AgreedTerms: true, AgreementVersion: LegalDocsVersion,
 		Password: "test123456", ConfirmPassword: "test123456",
 	})
 	if err != nil {
@@ -79,6 +88,13 @@ func TestRegisterCreatesBasicFreeMerchantWithSelfServiceAudit(t *testing.T) {
 	}
 	if audit.TargetType != "merchant" || audit.TargetID != merchant.ID {
 		t.Fatalf("self-service audit target=%s/%d, want merchant/%d", audit.TargetType, audit.TargetID, merchant.ID)
+	}
+	var consent model.AuditLog
+	if err := db.Where("action = ? AND merchant_id = ?", "merchant_terms_agreed", merchant.ID).First(&consent).Error; err != nil {
+		t.Fatalf("terms consent audit row missing: %v", err)
+	}
+	if consent.ActorID != user.ID || !strings.Contains(consent.Detail, LegalDocsVersion) {
+		t.Fatalf("consent audit actor=%d detail=%s, want user %d with version %s", consent.ActorID, consent.Detail, user.ID, LegalDocsVersion)
 	}
 }
 

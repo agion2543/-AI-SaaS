@@ -372,6 +372,7 @@
         </div>
       </el-dialog>
     </section>
+    <p class="customer-legal-line">商品、价格与售后由门店负责，平台仅提供点餐工具。<router-link to="/legal/customer-notice">《顾客服务告知》</router-link><router-link to="/legal/privacy">《隐私政策》</router-link></p>
   </main>
 </template>
 
@@ -2561,4 +2562,5 @@ onBeforeUnmount(() => { stopPolling(); stopTablePolling() })
     align-items: center;
   }
 }
+.customer-legal-line{color:#94a3b8;font-size:12px;text-align:center;padding:12px}.customer-legal-line a{color:#2563eb;text-decoration:none;margin-left:8px}
 </style>

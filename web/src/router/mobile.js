@@ -35,6 +35,7 @@ const CustomerOrderStatus = () => import('../mobile/customer/CustomerOrderStatus
 // 商家登录/注册页面
 const MerchantLogin = () => import('../mobile/merchant/MerchantLogin.vue')
 const MerchantRegister = () => import('../mobile/merchant/MerchantRegister.vue')
+const LegalDocPage = () => import('../views/legal/LegalDocPage.vue')
 
 const routes = [
   // 根路径重定向到商家登录
@@ -68,6 +69,7 @@ const routes = [
   },
   { path: '/m/merchant/login', component: MerchantLogin, name: 'MerchantLogin' },
   { path: '/m/merchant/register', component: MerchantRegister, name: 'MerchantRegister' },
+  { path: '/m/legal/:doc', component: LegalDocPage, name: 'LegalDoc' },
 
   // ===== 顾客端移动端（扫码点单） =====
   { path: '/m/store/:storeId', component: CustomerStore, name: 'CustomerStore' },

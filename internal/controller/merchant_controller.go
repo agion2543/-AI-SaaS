@@ -41,7 +41,7 @@ func (ctl *MerchantController) Register(c *gin.Context) {
 		return
 	}
 
-	merchant, user, token, err := ctl.merchant.Register(req)
+	merchant, user, token, err := ctl.merchant.Register(req, service.AuditEvent{Actor: service.AuditActorFromContext(c)})
 	if err != nil {
 		utils.Error(c, http.StatusBadRequest, err.Error())
 		return

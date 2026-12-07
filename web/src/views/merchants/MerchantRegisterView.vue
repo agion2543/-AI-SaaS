@@ -26,7 +26,15 @@
         <el-form-item label="确认密码">
           <el-input v-model="form.confirm_password" autocomplete="new-password" type="password" show-password placeholder="再次输入密码" />
         </el-form-item>
-        <el-button type="primary" size="large" :loading="submitting" class="full-button" @click="submit">
+        <label class="terms-row">
+          <input v-model="agreedTerms" type="checkbox" />
+          <span>我已阅读并同意
+            <router-link to="/legal/merchant-agreement" target="_blank">《商家服务协议》</router-link>、
+            <router-link to="/legal/privacy" target="_blank">《隐私政策》</router-link>、
+            <router-link to="/legal/subscription-rules" target="_blank">《订阅服务规则》</router-link>，
+            知悉本平台仅提供 SaaS 软件工具服务，门店经营责任由我方自行承担。</span>
+        </label>
+        <el-button type="primary" size="large" :loading="submitting" :disabled="!agreedTerms" class="full-button" @click="submit">
           免费开通，立即使用
         </el-button>
         <el-button text class="full-button login-link" @click="router.push('/merchant/login')">
@@ -43,9 +51,11 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { merchantRegister, sendMerchantRegisterSMSCode } from '../../api/modules'
 import { isValidMerchantPhone, sanitizeMerchantPhone } from '../../utils/phone'
+import { LEGAL_DOCS_VERSION } from '../../utils/legalDocs'
 
 const router = useRouter()
 const submitting = ref(false)
+const agreedTerms = ref(false)
 const sendingCode = ref(false)
 const codeCountdown = ref(0)
 let timer = null
@@ -89,6 +99,10 @@ const sendCode = async () => {
 }
 
 const submit = async () => {
+  if (!agreedTerms.value) {
+    ElMessage.warning('请先阅读并勾选同意商家服务协议、隐私政策与订阅服务规则')
+    return
+  }
   if (!form.name.trim()) {
     ElMessage.warning('请输入商家名称')
     return
@@ -117,7 +131,9 @@ const submit = async () => {
       contact_phone: form.contact_phone.trim(),
       sms_code: form.sms_code.trim(),
       password: form.password,
-      confirm_password: form.confirm_password
+      confirm_password: form.confirm_password,
+      agreed_terms: agreedTerms.value,
+      agreement_version: LEGAL_DOCS_VERSION
     })
     await ElMessageBox.alert('注册成功，基础免费版已开通，可立即登录使用', '注册成功', {
       confirmButtonText: '去登录',
@@ -183,6 +199,7 @@ p {
   width: 100%;
 }
 
+.terms-row{display:flex;gap:8px;align-items:flex-start;margin:4px 0 14px;color:#475569;font-size:13px;line-height:1.6}.terms-row input{margin-top:3px}.terms-row a{color:#2563eb;text-decoration:none}
 .login-link {
   margin-top: 10px;
 }

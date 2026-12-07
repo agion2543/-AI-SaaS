@@ -218,6 +218,15 @@ var auditDetailStatusKeys = map[string]bool{
 // a status value.
 var auditStatusValuePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,39}$`)
 
+// auditDetailVersionKeys carry compliance-document versions for consent
+// evidence; values must look like document versions, never free text.
+var auditDetailVersionKeys = map[string]bool{
+	"agreement_version": true, "privacy_version": true,
+	"subscription_rules_version": true,
+}
+
+var auditVersionValuePattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+[A-Za-z0-9._-]{0,40}$`)
+
 // sanitizeAuditDetail builds the persisted Detail: the server-generated
 // purpose for the action (a caller-supplied purpose is ignored) plus the
 // whitelisted summary fields above, type-checked one by one.
@@ -235,6 +244,10 @@ func sanitizeAuditDetail(action string, detail map[string]interface{}) map[strin
 			}
 		case auditDetailStatusKeys[key]:
 			if text, ok := value.(string); ok && auditStatusValuePattern.MatchString(strings.TrimSpace(text)) {
+				sanitized[key] = strings.TrimSpace(text)
+			}
+		case auditDetailVersionKeys[key]:
+			if text, ok := value.(string); ok && auditVersionValuePattern.MatchString(strings.TrimSpace(text)) {
 				sanitized[key] = strings.TrimSpace(text)
 			}
 		}
@@ -295,6 +308,8 @@ func auditPurposeForAction(action string) string {
 		return "创建普通管理员账号"
 	case "admin_account_update":
 		return "调整普通管理员账号状态或角色"
+	case "merchant_terms_agreed":
+		return "商家注册同意服务协议、隐私政策与订阅规则"
 	case "merchant_staff_created":
 		return "商家创建店员账号"
 	case "merchant_staff_status_updated":

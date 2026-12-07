@@ -1,6 +1,7 @@
 <template>
   <div class="merchant-ai">
     <van-nav-bar title="AI运营助手" left-arrow fixed placeholder @click-left="router.back()" />
+    <AiFirstNotice />
     <DiagnosisDisclaimer class="disclaimer-spacing" />
     <section class="intro campaign">
       <div class="campaign-head"><strong>AI运营活动方案</strong><small>方法模板，非真实商家案例</small></div>
@@ -86,6 +87,7 @@ import { formatCents } from '@/utils/aiCostControl'
 import { opsExplanationLabel } from '@/utils/opsDashboard'
 import { campaignPlanAudience, campaignPlanMetrics, campaignPlanSteps } from '@/utils/campaignPlanPresentation'
 import DiagnosisDisclaimer from '@/components/design/DiagnosisDisclaimer.vue'
+import AiFirstNotice from '@/components/AiFirstNotice.vue'
 
 const router = useRouter()
 const review = ref(null)

@@ -1,11 +1,13 @@
 package dto
 
 type MerchantRegisterRequest struct {
-	Name            string `json:"name" binding:"required,max=72"`
-	ContactPhone    string `json:"contact_phone" binding:"required,len=11,numeric"`
-	SMSCode         string `json:"sms_code" binding:"required,len=6,numeric"`
-	Password        string `json:"password" binding:"required,min=6,max=72"`
-	ConfirmPassword string `json:"confirm_password" binding:"required,min=6,max=72"`
+	Name             string `json:"name" binding:"required,max=72"`
+	ContactPhone     string `json:"contact_phone" binding:"required,len=11,numeric"`
+	SMSCode          string `json:"sms_code" binding:"required,len=6,numeric"`
+	Password         string `json:"password" binding:"required,min=6,max=72"`
+	ConfirmPassword  string `json:"confirm_password" binding:"required,min=6,max=72"`
+	AgreedTerms      bool   `json:"agreed_terms"`
+	AgreementVersion string `json:"agreement_version" binding:"max=64"`
 }
 
 type MerchantLoginRequest struct {

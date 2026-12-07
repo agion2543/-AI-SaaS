@@ -77,6 +77,7 @@ const MerchantSubscriptionView = () => import('../views/merchants/MerchantSubscr
 const MerchantRegisterView = () => import('../views/merchants/MerchantRegisterView.vue')
 const CustomerStoreView = () => import('../views/customer/CustomerStoreView.vue')
 const CustomerOrderSuccessView = () => import('../views/customer/CustomerOrderSuccessView.vue')
+const LegalDocPage = () => import('../views/legal/LegalDocPage.vue')
 
 const routes = [
   { path: '/', redirect: '/admin/dashboard' },
@@ -168,6 +169,7 @@ const routes = [
     ]
   },
   { path: '/m/:pathMatch(.*)*', component: LoginView },
+  { path: '/legal/:doc', component: LegalDocPage },
   { path: '/customer/store/:storeId', component: CustomerStoreView },
   { path: '/customer/order-success', component: CustomerOrderSuccessView },
   { path: '/customer/orders/:orderNo', component: CustomerOrderSuccessView },

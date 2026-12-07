@@ -79,7 +79,7 @@ func (s *MerchantService) SendRegisterCode(req dto.SendSMSCodeRequest) error {
 	return s.issueMerchantVerificationCode(phone, "merchant_register", nil)
 }
 
-func (s *MerchantService) Register(req dto.MerchantRegisterRequest) (*model.Merchant, *model.User, string, error) {
+func (s *MerchantService) Register(req dto.MerchantRegisterRequest, audit ...AuditEvent) (*model.Merchant, *model.User, string, error) {
 	req.Name = strings.TrimSpace(req.Name)
 	req.ContactPhone = normalizePhone(req.ContactPhone)
 	req.SMSCode = strings.TrimSpace(req.SMSCode)
@@ -95,6 +95,11 @@ func (s *MerchantService) Register(req dto.MerchantRegisterRequest) (*model.Merc
 	}
 	if req.Password != req.ConfirmPassword {
 		return nil, nil, "", errors.New("\u4e24\u6b21\u8f93\u5165\u7684\u5bc6\u7801\u4e0d\u4e00\u81f4")
+	}
+	// Consent must be explicit and for the current document version; check
+	// before consuming the SMS code so a rejected attempt keeps the code.
+	if !req.AgreedTerms || strings.TrimSpace(req.AgreementVersion) != LegalDocsVersion {
+		return nil, nil, "", errors.New("请先阅读并勾选同意《商家服务协议》《隐私政策》《订阅服务规则》")
 	}
 	if err := s.consumeMerchantVerificationCode(req.ContactPhone, "merchant_register", req.SMSCode, nil); err != nil {
 		return nil, nil, "", err
@@ -153,6 +158,27 @@ func (s *MerchantService) Register(req dto.MerchantRegisterRequest) (*model.Merc
 		// Registration self-activates the basic-free entitlement in the same
 		// transaction as the merchant/user rows; no per-merchant review queue.
 		merchantID := merchant.ID
+		consentActor := AuditActor{ID: user.ID, Type: "merchant_admin"}
+		if len(audit) > 0 {
+			consentActor.IP = audit[0].Actor.IP
+			consentActor.UserAgent = audit[0].Actor.UserAgent
+		}
+		if err := AppendAuditTx(tx, AuditEvent{
+			Actor: consentActor,
+			Input: AuditRecordInput{
+				Action:     "merchant_terms_agreed",
+				TargetType: "merchant",
+				TargetID:   merchant.ID,
+				MerchantID: &merchantID,
+				Detail: map[string]interface{}{
+					"agreement_version":          LegalDocsVersion,
+					"privacy_version":            LegalDocsVersion,
+					"subscription_rules_version": LegalDocsVersion,
+				},
+			},
+		}); err != nil {
+			return err
+		}
 		if err := AppendAuditTx(tx, AuditEvent{
 			Actor: AuditActor{ID: user.ID, Type: "merchant_admin"},
 			Input: AuditRecordInput{
