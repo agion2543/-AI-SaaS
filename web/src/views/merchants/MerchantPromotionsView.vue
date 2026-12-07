@@ -1,23 +1,57 @@
 <template>
   <div class="promotion-page">
-    <PageHero
-      eyebrow="MARKETING CENTER"
+    <PageHeader
       title="优惠活动"
       :description="canWrite ? '创建优惠活动并查看真实带单效果。AI 经营建议与自动复盘尚未接入；发布后的活动会进入顾客扫码页并影响实付金额。' : '订阅到期后仅可查看已有优惠活动和带单效果，新增、编辑、发布、停用和删除需续费后恢复。'"
-      tone="brand"
     >
       <template #actions>
         <el-button plain @click="loadPromotions">刷新活动</el-button>
         <el-button v-if="canWrite" plain @click="exportPromotionEffects">导出效果 XLSX</el-button>
-        <el-button v-if="canWrite" type="primary" size="large" @click="openCreate">新增活动</el-button>
+        <el-button v-if="canWrite" type="primary" @click="openCreate">新增活动</el-button>
       </template>
-    </PageHero>
+    </PageHeader>
 
-    <section class="metric-grid">
-      <MetricCard label="活动总数" :value="total" hint="当前商家已创建的营销活动。" tone="blue" />
-      <MetricCard label="发布中" :value="publishedCount" hint="顾客扫码页可见且可用。" tone="green" />
-      <MetricCard label="草稿" :value="draftCount" hint="待完善后发布。" tone="orange" />
-      <MetricCard label="停用" :value="inactiveCount" hint="已暂停展示或过期活动。" tone="slate" />
+    <section class="summary-strip promotion-summary">
+      <div class="summary-strip__item">
+        <span class="summary-strip__label">活动总数</span>
+        <strong class="summary-strip__value">{{ total }}</strong>
+        <small class="summary-strip__hint">当前商家已创建的营销活动</small>
+      </div>
+      <div class="summary-strip__item">
+        <span class="summary-strip__label">发布中</span>
+        <strong class="summary-strip__value">{{ publishedCount }}</strong>
+        <small class="summary-strip__hint">顾客扫码页可见且可用</small>
+      </div>
+      <div class="summary-strip__item">
+        <span class="summary-strip__label">草稿</span>
+        <strong class="summary-strip__value">{{ draftCount }}</strong>
+        <small class="summary-strip__hint">待完善后发布</small>
+      </div>
+      <div class="summary-strip__item">
+        <span class="summary-strip__label">停用</span>
+        <strong class="summary-strip__value">{{ inactiveCount }}</strong>
+        <small class="summary-strip__hint">已暂停展示或过期活动</small>
+      </div>
+      <div class="summary-strip__item">
+        <span class="summary-strip__label">活动带单</span>
+        <strong class="summary-strip__value">{{ promotionSummary.order_count }}</strong>
+        <small class="summary-strip__hint">已关联优惠活动的扫码订单</small>
+      </div>
+      <div class="summary-strip__item">
+        <span class="summary-strip__label">有效支付</span>
+        <strong class="summary-strip__value">{{ promotionSummary.paid_count }}</strong>
+        <small class="summary-strip__hint">已支付 / 已接单 / 已完成</small>
+      </div>
+      <div class="summary-strip__item">
+        <span class="summary-strip__label">优惠金额</span>
+        <strong class="summary-strip__value">{{ formatCurrency(promotionSummary.discount_amount) }}</strong>
+        <small class="summary-strip__hint">活动实际让利金额</small>
+      </div>
+      <div class="summary-strip__item">
+        <span class="summary-strip__label">活动实收</span>
+        <strong class="summary-strip__value">{{ formatCurrency(promotionSummary.revenue_amount) }}</strong>
+        <small class="summary-strip__hint">扣除优惠后的订单实收</small>
+      </div>
     </section>
 
     <section v-if="canWrite && showAiDraftTip" class="ai-draft-tip">
@@ -29,32 +63,9 @@
       <el-button type="primary" plain @click="openLatestDraft">编辑最新草稿</el-button>
     </section>
 
-    <section class="effect-summary">
-      <div>
-        <span>活动带单</span>
-        <strong>{{ promotionSummary.order_count }}</strong>
-        <small>已关联优惠活动的扫码订单</small>
-      </div>
-      <div>
-        <span>有效支付</span>
-        <strong>{{ promotionSummary.paid_count }}</strong>
-        <small>已支付 / 已接单 / 已完成</small>
-      </div>
-      <div>
-        <span>优惠金额</span>
-        <strong>{{ formatCurrency(promotionSummary.discount_amount) }}</strong>
-        <small>活动实际让利金额</small>
-      </div>
-      <div>
-        <span>活动实收</span>
-        <strong>{{ formatCurrency(promotionSummary.revenue_amount) }}</strong>
-        <small>扣除优惠后的订单实收</small>
-      </div>
-    </section>
-
     <section class="marketing-dashboard" :class="marketingTone">
       <div class="dashboard-main">
-        <span>MARKETING ROI</span>
+        <span>活动判断</span>
         <strong>{{ marketingBrief.title }}</strong>
         <p>{{ marketingBrief.text }}</p>
       </div>
@@ -83,8 +94,9 @@
 
     <DataPanel
       title="活动列表"
-      subtitle="支持满减活动和自定义折扣活动。过期或测试活动可以删除，避免商家端堆积无效活动。"
+      description="支持满减活动和自定义折扣活动。过期或测试活动可以删除，避免商家端堆积无效活动。"
     >
+      <div class="table-scroll">
       <el-table
         v-loading="loading"
         :data="promotions"
@@ -94,8 +106,8 @@
         <el-table-column prop="title" label="活动名称" min-width="180" />
         <el-table-column label="活动类型" width="110">
           <template #default="{ row }">
-            <el-tag :type="row.type === 'discount' ? 'warning' : 'success'">
-              {{ row.type === 'discount' ? '折扣' : '满减' }}
+            <el-tag :type="promotionTypeTag(row.type)">
+              {{ promotionTypeLabel(row.type) }}
             </el-tag>
           </template>
         </el-table-column>
@@ -149,6 +161,7 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
 
       <div class="pager">
         <el-pagination
@@ -162,7 +175,7 @@
       </div>
     </DataPanel>
 
-    <el-dialog v-model="dialogVisible" :title="editingId ? '编辑优惠活动' : '新增优惠活动'" width="680px">
+    <el-dialog v-model="dialogVisible" :title="editingId ? '编辑优惠活动' : '新增优惠活动'" width="min(680px, calc(100vw - 32px))">
       <el-form label-position="top">
         <div v-if="aiPrefillNote" class="ai-review-note">
           <div>
@@ -289,8 +302,7 @@ import {
   updateMerchantPromotion
 } from '../../api/modules'
 import DataPanel from '../../components/design/DataPanel.vue'
-import MetricCard from '../../components/design/MetricCard.vue'
-import PageHero from '../../components/design/PageHero.vue'
+import PageHeader from '../../components/design/PageHeader.vue'
 import { exportRowsToXlsx } from '../../utils/xlsx'
 import { buildMerchantPromotionExportRows } from '../../utils/merchantExportRows'
 import { emptyMerchantPromotionEffect, promotionEffectMap } from '../../utils/merchantAggregation'
@@ -490,7 +502,7 @@ const exportPromotionEffects = () => {
         type: '活动明细',
         name: item.title || '-',
         status: statusLabel(item.status),
-        activityType: item.type === 'discount' ? '折扣' : '满减',
+        activityType: promotionTypeLabel(item.type),
         discount: formatDiscount(item),
         orderCount: effect.order_count,
         paidCount: effect.paid_count,
@@ -512,7 +524,18 @@ const formatRate = (value) => {
   return `${rate / 10} 折`
 }
 
+const promotionTypeLabel = (type) => ({
+  amount: '满减',
+  discount: '折扣'
+}[type] || '未知类型')
+
+const promotionTypeTag = (type) => ({
+  amount: 'success',
+  discount: 'warning'
+}[type] || 'info')
+
 const formatDiscount = (row) => {
+  if (row.type !== 'amount' && row.type !== 'discount') return '优惠规则待确认'
   if (row.type === 'discount') {
     const threshold = row.threshold ? `满 ${formatMoney(row.threshold)} 元` : '无门槛'
     return `${threshold} 享 ${formatRate(row.discount_rate)}`
@@ -537,7 +560,7 @@ const statusLabel = (status) => ({
   draft: '草稿',
   published: '发布中',
   inactive: '已停用'
-}[status] || status)
+}[status] || '未知状态')
 
 const statusType = (status) => ({
   draft: 'info',
@@ -824,85 +847,49 @@ onMounted(() => {
 <style scoped>
 .promotion-page {
   display: grid;
-  gap: 20px;
+  gap: 16px;
 }
 
-.metric-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 18px;
+.promotion-page > * {
+  min-width: 0;
 }
 
-.effect-summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+.promotion-summary {
+  border-radius: 12px;
 }
 
-.effect-summary > div {
-  padding: 18px;
-  border: 1px solid rgba(37, 99, 235, 0.12);
-  border-radius: 20px;
-  background:
-    radial-gradient(circle at top right, rgba(37, 99, 235, 0.1), transparent 35%),
-    #fff;
-  box-shadow: 0 14px 34px rgba(15, 39, 71, 0.06);
+.promotion-summary .summary-strip__item {
+  flex-basis: 150px;
+  padding: 14px 16px;
 }
 
-.effect-summary span,
-.effect-summary strong,
-.effect-summary small {
-  display: block;
-}
-
-.effect-summary span {
-  color: #64748b;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.effect-summary strong {
-  margin-top: 8px;
-  color: #0f2747;
-  font-size: 24px;
-}
-
-.effect-summary small {
-  margin-top: 6px;
-  color: #64748b;
+.promotion-summary .summary-strip__value {
+  font-size: 22px;
+  overflow-wrap: anywhere;
 }
 
 .marketing-dashboard {
   display: grid;
   grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.6fr);
-  gap: 14px;
+  gap: 16px;
   padding: 18px 20px;
   border: 1px solid #dbeafe;
-  border-radius: 22px;
+  border-radius: 12px;
   background: #ffffff;
-  box-shadow: 0 14px 36px rgba(15, 39, 71, 0.07);
 }
 
 .marketing-dashboard.good {
   border-color: #bbf7d0;
-  background: linear-gradient(135deg, #ecfdf5, #ffffff);
+  background: #f0fdf4;
 }
 
 .marketing-dashboard.warning {
   border-color: #fed7aa;
-  background: linear-gradient(135deg, #fff7ed, #ffffff);
+  background: #fff7ed;
 }
 
 .marketing-dashboard.quiet {
-  background: linear-gradient(135deg, #f8fbff, #ffffff);
-}
-
-.dashboard-main,
-.dashboard-grid > div {
-  padding: 14px;
-  border: 1px solid rgba(203, 213, 225, 0.82);
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.78);
+  background: #f8fbff;
 }
 
 .dashboard-main span,
@@ -918,14 +905,13 @@ onMounted(() => {
 .dashboard-grid span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  font-weight: 600;
 }
 
 .dashboard-main strong {
   margin-top: 6px;
   color: #0f2747;
-  font-size: 22px;
+  font-size: 20px;
   line-height: 1.25;
 }
 
@@ -938,14 +924,23 @@ onMounted(() => {
 .dashboard-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
+}
+
+.dashboard-grid > div {
+  min-width: 0;
+  padding: 2px 14px;
+}
+
+.dashboard-grid > div + div {
+  border-left: 1px solid rgba(203, 213, 225, 0.82);
 }
 
 .dashboard-grid strong {
   margin-top: 7px;
   color: #0f2747;
-  font-size: 19px;
+  font-size: 18px;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .dashboard-grid small {
@@ -954,38 +949,33 @@ onMounted(() => {
   line-height: 1.45;
 }
 
-.dashboard-grid .good {
-  border-color: #bbf7d0;
-  background: #ecfdf5;
+.dashboard-grid .good strong {
+  color: #15803d;
 }
 
-.dashboard-grid .risk {
-  border-color: #fed7aa;
-  background: #fff7ed;
+.dashboard-grid .risk strong {
+  color: #b45309;
 }
 
 .action-board {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  gap: 12px;
 }
 
 .action-card-lite {
-  min-height: 108px;
+  min-height: 96px;
   padding: 15px;
   text-align: left;
   border: 1px solid #dbeafe;
-  border-radius: 18px;
+  border-radius: 12px;
   background: #ffffff;
-  box-shadow: 0 12px 30px rgba(15, 39, 71, 0.06);
   cursor: pointer;
-  transition: 0.2s ease;
+  transition: border-color 0.2s ease;
 }
 
 .action-card-lite:hover {
-  transform: translateY(-2px);
   border-color: #93c5fd;
-  box-shadow: 0 18px 38px rgba(15, 39, 71, 0.1);
 }
 
 .action-card-lite span,
@@ -997,13 +987,13 @@ onMounted(() => {
 .action-card-lite span {
   color: #64748b;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .action-card-lite strong {
   margin: 7px 0 5px;
   color: #0f2747;
-  font-size: 18px;
+  font-size: 16px;
   line-height: 1.25;
 }
 
@@ -1014,7 +1004,7 @@ onMounted(() => {
 
 .action-card-lite.success {
   border-color: #bbf7d0;
-  background: #ecfdf5;
+  background: #f0fdf4;
 }
 
 .action-card-lite.warning {
@@ -1027,13 +1017,10 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  padding: 18px 20px;
+  padding: 16px 18px;
   border: 1px solid rgba(37, 99, 235, 0.18);
-  border-radius: 22px;
-  background:
-    radial-gradient(circle at top left, rgba(37, 99, 235, 0.14), transparent 32%),
-    linear-gradient(135deg, #f8fbff 0%, #eef7ff 100%);
-  box-shadow: 0 18px 45px rgba(15, 39, 71, 0.08);
+  border-radius: 12px;
+  background: #f8fbff;
 }
 
 .ai-draft-tip span,
@@ -1045,15 +1032,13 @@ onMounted(() => {
 .ai-draft-tip span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 600;
 }
 
 .ai-draft-tip strong {
   margin-top: 6px;
   color: #0f2747;
-  font-size: 18px;
+  font-size: 16px;
 }
 
 .ai-draft-tip p {
@@ -1067,10 +1052,8 @@ onMounted(() => {
   margin-bottom: 16px;
   padding: 14px;
   border: 1px solid rgba(37, 99, 235, 0.18);
-  border-radius: 16px;
-  background:
-    radial-gradient(circle at top left, rgba(37, 99, 235, 0.12), transparent 35%),
-    #f8fbff;
+  border-radius: 12px;
+  background: #f8fbff;
 }
 
 .ai-review-note span,
@@ -1081,8 +1064,7 @@ onMounted(() => {
 .ai-review-note span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  font-weight: 600;
 }
 
 .ai-review-note strong {
@@ -1107,8 +1089,13 @@ onMounted(() => {
   --el-table-tr-bg-color: #eff6ff;
 }
 
-:deep(.ai-draft-row td:first-child) {
-  box-shadow: inset 4px 0 0 #2563eb;
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.table-scroll :deep(.el-table) {
+  min-width: 1500px;
 }
 
 .action-row {
@@ -1129,7 +1116,7 @@ onMounted(() => {
 .effect-cell span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .effect-cell small {
@@ -1156,6 +1143,7 @@ onMounted(() => {
   display: flex;
   justify-content: flex-end;
   margin-top: 16px;
+  overflow-x: auto;
 }
 
 .type-switch {
@@ -1166,17 +1154,15 @@ onMounted(() => {
   margin-bottom: 18px;
   padding: 16px 14px 6px;
   border: 1px solid #bfdbfe;
-  border-radius: 16px;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(37, 99, 235, 0.1), transparent 32%),
-    #f8fbff;
+  border-radius: 12px;
+  background: #f8fbff;
 }
 
 .publish-check {
   margin-top: 4px;
   padding: 14px;
   border: 1px solid rgba(37, 99, 235, 0.14);
-  border-radius: 16px;
+  border-radius: 12px;
   background: #f8fbff;
 }
 
@@ -1191,8 +1177,7 @@ onMounted(() => {
 .check-head span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  font-weight: 600;
 }
 
 .check-head strong {
@@ -1217,7 +1202,7 @@ onMounted(() => {
   padding: 2px 7px;
   border-radius: 999px;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .check-item p {
@@ -1255,14 +1240,24 @@ onMounted(() => {
   line-height: 1.5;
 }
 
+@media (max-width: 900px) {
+  .dashboard-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 14px;
+  }
+
+  .dashboard-grid > div:nth-child(4) {
+    border-left: none;
+    padding-left: 0;
+  }
+}
+
 @media (max-width: 760px) {
   .marketing-dashboard {
     grid-template-columns: 1fr;
   }
 
-  .dashboard-grid,
-  .action-board,
-  .effect-summary {
+  .action-board {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -1274,9 +1269,13 @@ onMounted(() => {
 
 @media (max-width: 520px) {
   .dashboard-grid,
-  .action-board,
-  .effect-summary {
+  .action-board {
     grid-template-columns: 1fr;
+  }
+
+  .dashboard-grid > div {
+    border-left: none;
+    padding-left: 0;
   }
 }
 </style>

@@ -1,19 +1,19 @@
 <template>
   <div class="coupon-page">
-    <section class="coupon-hero page-card">
-      <div>
-        <p class="eyebrow">COUPON WALLET</p>
-        <h2>券包 / 核销管理</h2>
-        <p>集中查看 AI 裂变海报、好友下单和复购奖励产生的券，{{ canWrite ? '支持按手机号查询、手动核销、作废和追溯来源订单。' : '订阅到期后仅可查询券包和追溯来源订单，核销与作废需续费后恢复。' }}</p>
-      </div>
-      <el-button type="primary" @click="loadCoupons">刷新券包</el-button>
-    </section>
+    <PageHeader
+      title="券包 / 核销管理"
+      :description="`集中查看 AI 裂变海报、好友下单和复购奖励产生的券，${canWrite ? '支持按手机号查询、手动核销、作废和追溯来源订单。' : '订阅到期后仅可查询券包和追溯来源订单，核销与作废需续费后恢复。'}`"
+    >
+      <template #actions>
+        <el-button type="primary" @click="loadCoupons">刷新券包</el-button>
+      </template>
+    </PageHeader>
 
-    <section class="stats-grid">
-      <div v-for="item in statCards" :key="item.label" class="stat-card page-card">
-        <span>{{ item.label }}</span>
-        <strong>{{ item.value }}</strong>
-        <small>{{ item.hint }}</small>
+    <section class="summary-strip coupon-summary">
+      <div v-for="item in statCards" :key="item.label" class="summary-strip__item">
+        <span class="summary-strip__label">{{ item.label }}</span>
+        <strong class="summary-strip__value">{{ item.value }}</strong>
+        <small class="summary-strip__hint">{{ item.hint }}</small>
       </div>
     </section>
 
@@ -48,6 +48,7 @@
     </section>
 
     <section class="page-card table-card">
+      <div class="table-scroll">
       <el-table v-loading="loading" :data="coupons" empty-text="暂无奖励券">
         <el-table-column label="券信息" min-width="220">
           <template #default="{ row }">
@@ -117,6 +118,7 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
 
       <div class="pagination-row">
         <el-pagination
@@ -139,6 +141,7 @@ import { useRouter } from 'vue-router'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import PageHeader from '../../components/design/PageHeader.vue'
 import {
   fetchMerchantCoupons,
   fetchMerchantStores,
@@ -254,7 +257,7 @@ const statusLabel = (status) => ({
   used: '已核销',
   expired: '已过期',
   voided: '已作废'
-}[status] || status || '-')
+}[status] || '未知状态')
 const statusType = (status) => ({
   unused: 'success',
   locked: 'warning',
@@ -276,64 +279,22 @@ onMounted(() => {
 <style scoped>
 .coupon-page {
   display: grid;
-  gap: 18px;
+  gap: 16px;
 }
 
-.coupon-hero {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 28px;
-  background:
-    radial-gradient(circle at 92% 12%, rgba(34, 197, 94, 0.18), transparent 30%),
-    linear-gradient(135deg, #ffffff 0%, #f5fbff 100%);
+.coupon-page .page-card,
+.coupon-summary {
+  border-radius: 12px;
+  box-shadow: none;
 }
 
-.coupon-hero h2 {
-  margin: 6px 0 10px;
-  font-size: 28px;
-  color: #0f172a;
+.coupon-summary .summary-strip__value {
+  font-size: 24px;
 }
 
-.coupon-hero p {
-  margin: 0;
-  color: #64748b;
-}
-
-.eyebrow {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 800;
-  color: #0ea5e9;
-  letter-spacing: 0.18em;
-}
-
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.stat-card {
-  padding: 18px;
-}
-
-.stat-card span,
 .muted {
   color: #64748b;
   font-size: 13px;
-}
-
-.stat-card strong {
-  display: block;
-  margin: 8px 0 4px;
-  font-size: 26px;
-  color: #0f172a;
-}
-
-.stat-card small {
-  color: #94a3b8;
 }
 
 .filter-card {
@@ -345,18 +306,29 @@ onMounted(() => {
 
 .filter-input {
   width: 240px;
+  max-width: 100%;
 }
 
 .filter-select {
   width: 160px;
+  max-width: 100%;
 }
 
 .table-card {
   padding: 18px;
 }
 
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.table-scroll :deep(.el-table) {
+  min-width: 1280px;
+}
+
 .coupon-title {
-  font-weight: 800;
+  font-weight: 600;
   color: #0f172a;
 }
 
@@ -372,17 +344,10 @@ onMounted(() => {
   display: flex;
   justify-content: flex-end;
   margin-top: 18px;
+  overflow-x: auto;
 }
 
 @media (max-width: 900px) {
-  .coupon-hero {
-    flex-direction: column;
-  }
-
-  .stats-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .filter-input,
   .filter-select {
     width: 100%;

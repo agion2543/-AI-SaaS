@@ -1,16 +1,14 @@
 <template>
   <div class="group-buy-page">
-    <section class="group-buy-hero">
-      <div>
-        <div class="eyebrow">外部渠道导流 · 第一阶段</div>
-        <h1>团购渠道</h1>
-        <p>{{ canWrite ? '给门店配置抖音生活服务或美团团购链接，生成专属跳转码，并了解入口被打开的次数。' : '订阅到期后仅可查看已有团购链接、跳转码和点击次数，修改配置需续费后恢复。' }}</p>
-      </div>
-      <div class="hero-tags">
+    <PageHeader
+      title="团购渠道"
+      :description="canWrite ? '给门店配置抖音生活服务或美团团购链接，生成专属跳转码，并了解入口被打开的次数。' : '订阅到期后仅可查看已有团购链接、跳转码和点击次数，修改配置需续费后恢复。'"
+    >
+      <template #actions>
         <el-tag type="warning" effect="dark">仅统计跳转点击</el-tag>
         <el-tag effect="plain">不读取平台订单</el-tag>
-      </div>
-    </section>
+      </template>
+    </PageHeader>
 
     <el-alert class="scope-alert" type="info" :closable="false" show-icon>
       <template #title>这不是支付或订单对接</template>
@@ -24,27 +22,27 @@
         <label for="group-buy-store">当前门店</label>
         <p>{{ canWrite ? '每家门店、每个平台分别配置，点击统计互不混用。' : '按门店查看已有配置，点击统计互不混用。' }}</p>
       </div>
-      <el-select id="group-buy-store" v-model="selectedStoreId" placeholder="选择门店" filterable style="width: 320px" :loading="storesLoading" :disabled="Boolean(savingChannel)" @change="loadLinks">
+      <el-select id="group-buy-store" v-model="selectedStoreId" placeholder="选择门店" filterable class="store-select" :loading="storesLoading" :disabled="Boolean(savingChannel)" @change="loadLinks">
         <el-option v-for="store in stores" :key="store.id" :label="store.name" :value="store.id" />
       </el-select>
     </section>
 
-    <section v-if="selectedStore" class="summary-grid">
-      <article class="summary-card summary-primary">
-        <span>当前门店</span>
-        <strong>{{ selectedStore.name }}</strong>
-        <small>{{ canWrite ? '配置按门店独立保存' : '已有配置按门店独立展示' }}</small>
-      </article>
-      <article class="summary-card">
-        <span>已配置渠道</span>
-        <strong>{{ configuredCount }}<em> / 2</em></strong>
-        <small>抖音生活服务、美团</small>
-      </article>
-      <article class="summary-card">
-        <span>累计跳转次数</span>
-        <strong>{{ totalClicks.toLocaleString('zh-CN') }}</strong>
-        <small>含重复打开，不等于独立顾客数或成交</small>
-      </article>
+    <section v-if="selectedStore" class="summary-strip group-buy-summary">
+      <div class="summary-strip__item summary-strip__item--hero">
+        <span class="summary-strip__label">当前门店</span>
+        <strong class="summary-strip__value summary-store-name">{{ selectedStore.name }}</strong>
+        <small class="summary-strip__hint">{{ canWrite ? '配置按门店独立保存' : '已有配置按门店独立展示' }}</small>
+      </div>
+      <div class="summary-strip__item">
+        <span class="summary-strip__label">已配置渠道</span>
+        <strong class="summary-strip__value">{{ configuredCount }}<em> / 2</em></strong>
+        <small class="summary-strip__hint">抖音生活服务、美团</small>
+      </div>
+      <div class="summary-strip__item">
+        <span class="summary-strip__label">累计跳转次数</span>
+        <strong class="summary-strip__value">{{ totalClicks.toLocaleString('zh-CN') }}</strong>
+        <small class="summary-strip__hint">含重复打开，不等于独立顾客数或成交</small>
+      </div>
     </section>
 
     <section v-if="!storesLoading && stores.length === 0" class="empty-stores">
@@ -133,6 +131,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
 import { ElMessage } from 'element-plus'
+import PageHeader from '../../components/design/PageHeader.vue'
 import QRCode from 'qrcode'
 import { fetchMerchantGroupBuyLinks, fetchMerchantStores, saveMerchantGroupBuyLink } from '../../api/modules'
 
@@ -294,33 +293,25 @@ onMounted(loadStores)
 </script>
 
 <style scoped>
-.group-buy-page { display: grid; gap: 18px; color: #102338; }
-.group-buy-hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 22px; padding: 28px 30px; border-radius: 22px; background: linear-gradient(115deg, #0e2944 0%, #174b63 57%, #1b7181 100%); color: #fff; box-shadow: 0 18px 40px rgba(15, 43, 67, .14); }
-.eyebrow { color: #a5e7e2; font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
-.group-buy-hero h1 { margin: 8px 0 7px; font-size: 30px; line-height: 1.2; }
-.group-buy-hero p { margin: 0; max-width: 700px; color: #d2e6ee; line-height: 1.7; }
-.hero-tags { display: flex; flex-wrap: wrap; gap: 9px; justify-content: flex-end; }
-.scope-alert { border-radius: 15px; }
+.group-buy-page { display: grid; gap: 16px; color: #102338; }
+.scope-alert { border-radius: 12px; }
 .scope-alert :deep(.el-alert__title) { font-weight: 800; }
 .scope-alert :deep(.el-alert__description) { line-height: 1.75; }
 .review-alert { margin-top: 14px; border-radius: 12px; }
-.store-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 18px 22px; background: #fff; border: 1px solid #e4edf2; border-radius: 16px; }
+.store-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 18px 22px; background: #fff; border: 1px solid #e4edf2; border-radius: 12px; }
+.store-select { width: min(320px, 100%); }
 .store-toolbar label { font-size: 15px; font-weight: 800; }
 .store-toolbar p { margin: 5px 0 0; color: #6b7d8d; font-size: 13px; }
-.summary-grid { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 14px; }
-.summary-card { display: grid; gap: 6px; min-height: 104px; padding: 17px 19px; border: 1px solid #e3edf2; border-radius: 16px; background: #fff; }
-.summary-card span { color: #718393; font-size: 12px; font-weight: 700; }
-.summary-card strong { font-size: 25px; line-height: 1.15; }
-.summary-card strong em { color: #8997a3; font-size: 15px; font-style: normal; }
-.summary-card small { color: #82909b; font-size: 11px; }
-.summary-primary { background: #edf8f8; border-color: #cce9e8; }
-.summary-primary strong { font-size: 21px; }
+.group-buy-summary { border-radius: 12px; }
+.group-buy-summary .summary-strip__value { font-size: 25px; }
+.group-buy-summary .summary-strip__value em { color: #8997a3; font-size: 15px; font-style: normal; }
+.group-buy-summary .summary-store-name { font-size: 21px; }
 .channel-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.channel-card { min-width: 0; padding: 21px; border: 1px solid #e2ebf0; border-radius: 18px; background: #fff; box-shadow: 0 8px 22px rgba(20, 47, 67, .035); }
+.channel-card { min-width: 0; padding: 21px; border: 1px solid #e2ebf0; border-radius: 12px; background: #fff; }
 .channel-heading { display: flex; align-items: center; gap: 12px; }
-.channel-logo { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 13px; font-size: 20px; font-weight: 900; }
-.channel-logo.douyin { color: #fff; background: linear-gradient(135deg, #102634, #405260); }
-.channel-logo.meituan { color: #fff; background: linear-gradient(135deg, #f29b38, #f2722e); }
+.channel-logo { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; font-size: 20px; font-weight: 600; }
+.channel-logo.douyin { color: #fff; background: #102634; }
+.channel-logo.meituan { color: #fff; background: #f2722e; }
 .channel-title { flex: 1; min-width: 0; }
 .channel-title h2 { margin: 0; font-size: 17px; }
 .channel-title p { margin: 4px 0 0; color: #7c8995; font-size: 12px; }
@@ -328,7 +319,7 @@ onMounted(loadStores)
 .link-input-area label { font-size: 13px; font-weight: 800; }
 .link-input-area small { color: #82909b; line-height: 1.55; }
 .channel-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 17px; }
-.qr-result { display: flex; align-items: center; gap: 17px; margin-top: 19px; padding: 14px; border-radius: 14px; background: #f6fafb; border: 1px solid #e8f0f2; }
+.qr-result { display: flex; align-items: center; gap: 17px; margin-top: 19px; padding: 14px; border-radius: 12px; background: #f6fafb; border: 1px solid #e8f0f2; }
 .qr-frame { flex: 0 0 132px; display: grid; place-items: center; width: 132px; height: 132px; padding: 7px; border-radius: 12px; background: #fff; border: 1px solid #e2ebee; }
 .qr-frame img { width: 100%; height: 100%; object-fit: contain; }
 .qr-placeholder { color: #8a98a2; font-size: 11px; text-align: center; }
@@ -338,13 +329,13 @@ onMounted(loadStores)
 .qr-info small { color: #7b8b96; font-size: 11px; }
 .qr-info .qr-url { overflow-wrap: anywhere; color: #35707e; }
 .qr-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-.qr-empty { display: flex; align-items: center; gap: 10px; margin-top: 19px; padding: 16px; border: 1px dashed #cfdee4; border-radius: 13px; color: #7b8b96; font-size: 12px; }
+.qr-empty { display: flex; align-items: center; gap: 10px; margin-top: 19px; padding: 16px; border: 1px dashed #cfdee4; border-radius: 12px; color: #7b8b96; font-size: 12px; }
 .empty-qr-mark { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; color: #257582; background: #e7f5f3; font-size: 19px; font-weight: 900; }
-.empty-stores { display: grid; justify-items: start; gap: 10px; padding: 36px; border-radius: 18px; background: #fff; }
+.empty-stores { display: grid; justify-items: start; gap: 10px; padding: 36px; border: 1px solid #e2ebf0; border-radius: 12px; background: #fff; }
 .empty-stores h2, .empty-stores p { margin: 0; }
 .empty-stores p { color: #718393; }
-.phase-note { display: flex; gap: 12px; padding: 14px 17px; border-radius: 13px; background: #f1f6fa; color: #617585; font-size: 12px; line-height: 1.7; }
+.phase-note { display: flex; gap: 12px; padding: 14px 17px; border-radius: 12px; background: #f1f6fa; color: #617585; font-size: 12px; line-height: 1.7; }
 .phase-note strong { flex: 0 0 auto; color: #23445a; }
 @media (max-width: 1100px) { .channel-grid { grid-template-columns: 1fr; } }
-@media (max-width: 700px) { .group-buy-hero, .store-toolbar { flex-direction: column; align-items: stretch; } .hero-tags { justify-content: flex-start; } .summary-grid { grid-template-columns: 1fr; } .qr-result { align-items: flex-start; flex-direction: column; } .qr-frame { align-self: center; } .phase-note { flex-direction: column; gap: 4px; } }
+@media (max-width: 700px) { .store-toolbar { flex-direction: column; align-items: stretch; } .qr-result { align-items: flex-start; flex-direction: column; } .qr-frame { align-self: center; } .phase-note { flex-direction: column; gap: 4px; } }
 </style>

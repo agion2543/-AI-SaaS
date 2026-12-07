@@ -1,13 +1,10 @@
 <template>
   <div class="merchant-tickets">
-    <section class="page-card hero">
-      <div>
-        <div class="eyebrow">SUPPORT</div>
-        <h1>我的工单</h1>
-        <p>遇到订单、支付、订阅、门店或账号问题，在这里提交给平台处理；处理结果以最新一条超管回复为准。如问题未解决，请再开一单并在标题注明“跟进 #N 单”。</p>
-      </div>
-      <el-button type="primary" :loading="loading" @click="loadList">刷新</el-button>
-    </section>
+    <PageHeader title="我的工单" description="遇到订单、支付、订阅、门店或账号问题，在这里提交给平台处理；处理结果以最新一条超管回复为准。如问题未解决，请再开一单并在标题注明“跟进 #N 单”。">
+      <template #actions>
+        <el-button type="primary" :loading="loading" @click="loadList">刷新</el-button>
+      </template>
+    </PageHeader>
 
     <section class="page-card">
       <div class="section-heading"><strong>提交新工单</strong><span>提交后请在下方列表查看处理进度与超管回复。</span></div>
@@ -29,6 +26,7 @@
 
     <section class="page-card">
       <div class="section-heading"><strong>我的工单</strong><el-tag type="info" effect="light">{{ total }} 单</el-tag></div>
+      <div class="table-scroll">
       <el-table v-loading="loading" :data="rows" row-key="id" @row-click="openDetail">
         <el-table-column label="工单号" width="100">
           <template #default="{ row }"><strong>#{{ row.id }}</strong></template>
@@ -46,6 +44,7 @@
         <el-table-column label="提交时间" min-width="165"><template #default="{ row }">{{ formatTime(row.created_at) }}</template></el-table-column>
         <template #empty><el-empty description="还没有提交过工单" /></template>
       </el-table>
+      </div>
       <el-pagination
         v-if="total > pageSize"
         class="table-pagination"
@@ -93,6 +92,7 @@ import {
   supportTicketStatusLabel,
   supportTicketStatusType
 } from '../../utils/supportTickets'
+import PageHeader from '../../components/design/PageHeader.vue'
 
 const rows = ref([])
 const total = ref(0)
@@ -174,5 +174,5 @@ onMounted(loadList)
 </script>
 
 <style scoped>
-.merchant-tickets{display:grid;gap:18px}.page-card{padding:20px;border:1px solid #dce8f5;border-radius:18px;background:#fff}.hero{display:flex;justify-content:space-between;align-items:center;gap:16px}.eyebrow{color:#2563eb;font-size:12px;font-weight:900;letter-spacing:.14em}.hero h1{margin:6px 0;font-size:24px}.hero p{margin:0;color:#64748b;font-size:13px;line-height:1.6}.section-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}.section-heading strong{font-size:15px}.section-heading span{color:#7b8798;font-size:12px}.merchant-tickets :deep(.el-table){cursor:pointer}.table-pagination{justify-content:flex-end;margin-top:12px}.detail-content{display:grid;gap:14px;padding-bottom:28px}.detail-content .pre-wrap{white-space:pre-wrap}.dialog-hint{margin:0;color:#64748b;font-size:12px;line-height:1.6}.detail-content :deep(.el-descriptions__label){width:110px}
+.merchant-tickets{display:grid;gap:16px}.merchant-tickets>*{min-width:0}.page-card{padding:20px;border:1px solid #dce8f5;border-radius:12px;background:#fff;box-shadow:none}.section-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}.section-heading strong{font-size:15px}.section-heading span{color:#7b8798;font-size:12px}.merchant-tickets :deep(.el-select){width:100%}.merchant-tickets :deep(.el-table){cursor:pointer}.table-scroll{overflow-x:auto}.table-pagination{justify-content:flex-end;flex-wrap:wrap;margin-top:12px}.detail-content{display:grid;gap:14px;padding-bottom:28px}.detail-content .pre-wrap{white-space:pre-wrap;overflow-wrap:anywhere}.dialog-hint{margin:0;color:#64748b;font-size:12px;line-height:1.6}.detail-content :deep(.el-descriptions__label){width:110px}@media(max-width:640px){.detail-content :deep(.el-descriptions__label){width:84px}.table-pagination{justify-content:flex-start}}
 </style>

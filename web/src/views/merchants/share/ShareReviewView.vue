@@ -87,7 +87,7 @@
         </template>
         <div class="action-list">
           <article v-for="(action, index) in displayActionCards" :key="action.title" class="action-card motion-stagger-item" :style="{ '--stagger-delay': Math.min(index, 4) * 50 + 'ms' }">
-            <span>{{ action.type }}</span>
+            <span>{{ action.type || '营销动作' }}</span>
             <h3>{{ action.title }}</h3>
             <p>{{ action.text }}</p>
             <div class="action-buttons">
@@ -122,3 +122,8 @@ const {
 </script>
 
 <style scoped src="./share.css"></style>
+<style scoped>
+/* UI V1 收尾覆盖：面板 12px 无阴影（share.css 不在本批编辑范围） */
+.share-page :deep(.panel-card){border-radius:12px;box-shadow:none}
+.share-page .review-decision strong{overflow-wrap:anywhere}
+</style>

@@ -1,36 +1,54 @@
 <template>
-  <div class="merchant-profile-grid">
-    <div class="page-card">
-      <h2 class="page-title">{{ text.title }}</h2>
-      <el-alert
-        v-if="isRejected"
-        type="error"
-        :closable="false"
-        class="status-alert"
-        title="审核未通过"
-        :description="`拒绝原因：${merchant.review_reason || '—'}${merchant.reviewed_at ? `（${formatTime(merchant.reviewed_at)}）` : ''}`"
-      />
-      <el-alert
-        v-else-if="merchant.status === 'pending'"
-        :title="text.pendingNotice"
-        type="warning"
-        :closable="false"
-        class="status-alert"
-      />
-      <div v-if="isRejected" class="resubmit-row">
-        <el-button type="primary" :loading="resubmitting" @click="resubmit">重新提交审核</el-button>
-        <span class="muted">修改上方资料后，点重新提交可再次进入历史待处理队列。</span>
-      </div>
+  <div class="profile-page">
+    <PageHeader
+      :title="text.title"
+      description="查看商家状态与联系方式，维护商家信息，并可修改登录密码。"
+    />
 
-      <div class="detail-row"><span>{{ text.name }}</span><strong>{{ merchant.name || '-' }}</strong></div>
-      <div class="detail-row"><span>{{ text.phone }}</span><strong>{{ merchant.contact_phone || '-' }}</strong></div>
-      <div class="detail-row"><span>{{ text.email }}</span><strong>{{ merchant.contact_email || '-' }}</strong></div>
-      <div class="detail-row"><span>{{ text.status }}</span><strong>{{ statusLabel(merchant.status) }}</strong></div>
-      <div class="detail-row"><span>{{ text.createdAt }}</span><strong>{{ formatTime(merchant.created_at) }}</strong></div>
+    <el-alert
+      v-if="isRejected"
+      type="error"
+      :closable="false"
+      title="审核未通过"
+      :description="`拒绝原因：${merchant.review_reason || '—'}${merchant.reviewed_at ? `（${formatTime(merchant.reviewed_at)}）` : ''}`"
+    />
+    <el-alert
+      v-else-if="merchant.status === 'pending'"
+      :title="text.pendingNotice"
+      type="warning"
+      :closable="false"
+    />
+    <div v-if="isRejected" class="resubmit-row">
+      <el-button type="primary" :loading="resubmitting" @click="resubmit">重新提交审核</el-button>
+      <span class="muted">修改下方资料后，点重新提交可再次进入历史待处理队列。</span>
     </div>
 
+    <section class="summary-strip profile-strip" aria-label="商家信息汇总">
+      <div class="summary-strip__item summary-strip__item--hero">
+        <span class="summary-strip__label">{{ text.name }}</span>
+        <strong class="summary-strip__value">{{ merchant.name || '-' }}</strong>
+        <p class="summary-strip__hint">{{ text.status }}：{{ statusLabel(merchant.status) }}</p>
+      </div>
+      <div class="summary-strip__item">
+        <span class="summary-strip__label">{{ text.phone }}</span>
+        <strong class="summary-strip__value profile-strip__value">{{ merchant.contact_phone || '-' }}</strong>
+        <p class="summary-strip__hint">商家联系电话</p>
+      </div>
+      <div class="summary-strip__item">
+        <span class="summary-strip__label">{{ text.email }}</span>
+        <strong class="summary-strip__value profile-strip__value">{{ merchant.contact_email || '-' }}</strong>
+        <p class="summary-strip__hint">商家联系邮箱</p>
+      </div>
+      <div class="summary-strip__item">
+        <span class="summary-strip__label">{{ text.createdAt }}</span>
+        <strong class="summary-strip__value profile-strip__value">{{ formatTime(merchant.created_at) }}</strong>
+        <p class="summary-strip__hint">商家账号创建时间</p>
+      </div>
+    </section>
+
+    <div class="merchant-profile-grid">
     <div class="page-card">
-      <h2 class="page-title">{{ canEditProfile ? text.editTitle : '商家信息（只读）' }}</h2>
+      <h2 class="panel-title">{{ canEditProfile ? text.editTitle : '商家信息（只读）' }}</h2>
       <el-form :model="form" label-position="top" :disabled="!canEditProfile">
         <el-form-item :label="text.name">
           <el-input v-model="form.name" :placeholder="text.namePlaceholder" />
@@ -46,7 +64,7 @@
     </div>
 
     <div class="page-card">
-      <h2 class="page-title">修改登录密码</h2>
+      <h2 class="panel-title">修改登录密码</h2>
       <p class="muted">建议定期修改密码。忘记密码时，可在商家登录页通过手机号验证码重置。</p>
       <el-form :model="passwordForm" label-position="top">
         <el-form-item label="原密码">
@@ -61,6 +79,7 @@
         <el-button type="primary" @click="submitPassword">保存新密码</el-button>
       </el-form>
     </div>
+    </div>
   </div>
 </template>
 
@@ -72,6 +91,7 @@ import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
 import { isMerchantOnboardingRejected } from '../../utils/merchantOnboarding'
 import { isValidMerchantPhone, sanitizeMerchantPhone } from '../../utils/phone'
+import PageHeader from '../../components/design/PageHeader.vue'
 
 const text = {
   title: '\u6211\u7684\u5546\u5bb6',
@@ -115,7 +135,7 @@ const statusLabel = (status) => ({
   pending: text.pending,
   active: text.active,
   suspended: text.suspended
-}[status] || status || '-')
+}[status] || (status ? '未知状态' : '-'))
 
 const syncForm = (data) => {
   merchant.value = data
@@ -187,39 +207,90 @@ onMounted(load)
 </script>
 
 <style scoped>
+.profile-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.profile-page > * {
+  min-width: 0;
+}
+
+.profile-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-radius: 12px;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.profile-strip .summary-strip__item {
+  padding: 16px 18px;
+}
+
+.profile-strip .summary-strip__item + .summary-strip__item {
+  border-left: 1px solid var(--border, #e2e8f0);
+}
+
+.profile-strip .summary-strip__value {
+  font-size: 22px;
+  overflow-wrap: anywhere;
+}
+
+.profile-strip .profile-strip__value {
+  font-size: 16px;
+  line-height: 1.4;
+}
+
 .merchant-profile-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
+  gap: 16px;
+  align-items: start;
 }
 
-.status-alert {
-  margin-bottom: 16px;
+.merchant-profile-grid .page-card {
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.panel-title {
+  margin: 0 0 16px;
+  color: #0f172a;
+  font-size: 17px;
+  font-weight: 600;
 }
 
 .resubmit-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
-  margin-bottom: 16px;
 }
 
 .resubmit-row .muted {
   margin: 0;
 }
 
-.detail-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid #eef2f7;
-}
-
 .muted {
   color: #64748b;
   line-height: 1.7;
   margin: 0 0 16px;
+}
+
+@media (max-width: 1000px) {
+  .profile-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .profile-strip .summary-strip__item:nth-child(odd) {
+    border-left: 0;
+  }
+
+  .profile-strip .summary-strip__item:nth-child(n+3) {
+    border-top: 1px solid var(--border, #e2e8f0);
+  }
 }
 
 @media (max-width: 960px) {

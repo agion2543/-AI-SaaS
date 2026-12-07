@@ -1,8 +1,8 @@
 <template>
   <nav class="share-subnav">
-    <button type="button" :class="{ active: active === 'overview' }" @click="router.push('/merchant/share/overview')">看数</button>
-    <button type="button" :class="{ active: active === 'settings' }" @click="router.push('/merchant/share/settings')">设置</button>
-    <button type="button" :class="{ active: active === 'review' }" @click="router.push('/merchant/share/review')">复盘</button>
+    <button type="button" :class="{ active: active === 'overview' }" :aria-current="active === 'overview' ? 'page' : undefined" @click="router.push('/merchant/share/overview')">看数</button>
+    <button type="button" :class="{ active: active === 'settings' }" :aria-current="active === 'settings' ? 'page' : undefined" @click="router.push('/merchant/share/settings')">设置</button>
+    <button type="button" :class="{ active: active === 'review' }" :aria-current="active === 'review' ? 'page' : undefined" @click="router.push('/merchant/share/review')">复盘</button>
   </nav>
 </template>
 
@@ -17,17 +17,21 @@ const router = useRouter()
 .share-subnav {
   --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
   display: flex;
-  gap: 8px;
+  gap: 4px;
   padding: 4px;
   border: 1px solid #dce8f5;
-  border-radius: 999px;
+  border-radius: 12px;
   background: #fff;
+  box-shadow: none;
   width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .share-subnav button {
+  flex: none;
   border: none;
-  border-radius: 999px;
+  border-radius: 8px;
   padding: 8px 20px;
   background: transparent;
   color: #475569;

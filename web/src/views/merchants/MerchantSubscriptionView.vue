@@ -1,18 +1,16 @@
 <template>
     <div class="subscription-page">
-      <section class="subscription-hero">
-        <div>
-          <div class="eyebrow">SAAS SUBSCRIPTION</div>
-          <h1>{{ isActive ? '订阅续费与升级' : isBasicFree ? '基础免费版已开通，可升级增长版' : '开通商家工作台' }}</h1>
-          <p>{{ sourceCopy }}</p><p>基础版无到期日；增长版到期后按只读规则保留已开放数据。价格仍待真实商家验证，不是市场定价结论。</p>
-        </div>
-        <div class="hero-actions">
+      <PageHeader
+        :title="isActive ? '订阅续费与升级' : isBasicFree ? '基础免费版已开通，可升级增长版' : '开通商家工作台'"
+        :description="`${sourceCopy}基础版无到期日；增长版到期后按只读规则保留已开放数据。价格仍待真实商家验证，不是市场定价结论。`"
+      >
+        <template #actions>
           <el-tag size="large" :type="isActive || isBasicFree ? 'success' : isPaused ? 'warning' : 'danger'">
             {{ isActive ? '增长版有效' : isBasicFree ? '基础免费版' : isPaused ? '订阅已暂停' : '订阅未开通或已过期' }}
-        </el-tag>
-        <el-button v-if="isActive || isBasicFree" type="success" @click="enterWorkspace">进入工作台</el-button>
-      </div>
-    </section>
+          </el-tag>
+          <el-button v-if="isActive || isBasicFree" type="success" @click="enterWorkspace">进入工作台</el-button>
+        </template>
+      </PageHeader>
 
     <el-alert
       v-if="isPaused"
@@ -57,19 +55,18 @@
           <p class="muted">这里展示当前商家服务状态，也可以使用平台发放的卡密直接兑换订阅时长。</p>
         </div>
       </div>
-      <div class="current-grid">
-        <div><span>商家名称</span><strong>{{ merchant.name || '-' }}</strong></div>
-        <div><span>当前套餐</span><strong>{{ currentPlanName }}</strong></div>
-        <div><span>服务状态</span><strong>{{ subscriptionState.title }}</strong><small>{{ subscriptionState.hint }}</small></div>
-        <div><span>剩余时长</span><strong>{{ remainingDaysText }}</strong></div>
-          <div><span>到期时间</span><strong>{{ formatDateTime(merchantExpiry) }}</strong></div>
-        <div><span>商家状态</span><strong>{{ statusLabel(merchant.status) }}</strong></div>
+      <div class="summary-strip current-strip">
+        <div class="summary-strip__item summary-strip__item--hero"><span class="summary-strip__label">商家名称</span><strong class="summary-strip__value">{{ merchant.name || '-' }}</strong></div>
+        <div class="summary-strip__item"><span class="summary-strip__label">当前套餐</span><strong class="summary-strip__value">{{ currentPlanName }}</strong></div>
+        <div class="summary-strip__item"><span class="summary-strip__label">服务状态</span><strong class="summary-strip__value">{{ subscriptionState.title }}</strong><small class="summary-strip__hint">{{ subscriptionState.hint }}</small></div>
+        <div class="summary-strip__item"><span class="summary-strip__label">剩余时长</span><strong class="summary-strip__value">{{ remainingDaysText }}</strong></div>
+        <div class="summary-strip__item"><span class="summary-strip__label">到期时间</span><strong class="summary-strip__value">{{ formatDateTime(merchantExpiry) }}</strong></div>
+        <div class="summary-strip__item"><span class="summary-strip__label">商家状态</span><strong class="summary-strip__value">{{ statusLabel(merchant.status) }}</strong></div>
       </div>
     </section>
 
     <section class="page-card redeem-card">
       <div>
-        <div class="eyebrow blue">REDEEM CODE</div>
         <h2 class="page-title">卡密兑换</h2>
         <p class="muted">输入平台发放的订阅卡密后，会按卡密绑定套餐天数自动延长商家订阅。</p>
       </div>
@@ -89,6 +86,7 @@
           </div>
         </div>
         <div class="price">¥{{ formatMoney(plan.price_cents) }}</div>
+        <p class="price-note">套餐价格为系统配置，尚未经真实商家付费验证。</p>
         <p class="plan-desc">{{ planPitch(plan) }}</p>
         <p class="plan-scope">增长版开放顾客名单/沉睡唤醒、优惠活动、AI/经营看板、裂变、团购、深度财务与多门店；真实短信、真实支付接口与微信手机号授权尚未接入。</p>
         <ul class="feature-list">
@@ -103,7 +101,6 @@
     <section v-if="payment" class="page-card payment-card">
       <div class="payment-head">
         <div>
-          <div class="eyebrow blue">PLATFORM QR PAYMENT</div>
           <h3>平台收款码订阅</h3>
           <p class="muted">订单 {{ currentOrderNo }} 已创建，请用平台收款码付款。平台确认到账后会自动开通或续期。</p>
         </div>
@@ -161,6 +158,7 @@ import {
 import { subscriptionSourceCopy } from '../../utils/growthHook'
 import { resolveQrDisplayUrl } from '../../utils/qrImage.js'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
+import PageHeader from '../../components/design/PageHeader.vue'
 
 const route = useRoute()
 const sourceCopy = computed(() => subscriptionSourceCopy(route.query.source))
@@ -218,9 +216,9 @@ const payFlowSteps = [
   { label: '04', title: '进入工作台', text: '商家可继续使用扫码下单、订单管理、财务对账和经营工具。' }
 ]
 const valueCards = [
-  { label: 'ORDER', title: '扫码下单与订单处理', text: '顾客扫码选商品，商家端集中处理待付款、待确认收款、接单和完成。' },
-  { label: 'FINANCE', title: '经营看板与财务对账', text: '区分应收、待确认、实收、退款和净收入，每天收店前更容易核账。' },
-  { label: 'GROWTH', title: '优惠活动与经营复盘', text: '从商品和活动入手，帮助小商家低成本试运营；AI 经营建议暂未开放。' }
+  { label: '下单', title: '扫码下单与订单处理', text: '顾客扫码选商品，商家端集中处理待付款、待确认收款、接单和完成。' },
+  { label: '财务', title: '经营看板与财务对账', text: '区分应收、待确认、实收、退款和净收入，每天收店前更容易核账。' },
+  { label: '增长', title: '优惠活动与经营复盘', text: '从商品和活动入手，帮助小商家低成本试运营；AI 经营建议暂未开放。' }
 ]
 const platformQrItems = computed(() => [
   { key: 'alipay', label: '支付宝收款码', value: platformPayment.value.platform_alipay_qr_code || '' },
@@ -342,7 +340,7 @@ const markManualPaid = async () => {
 
 const formatMoney = (value) => (Number(value || 0) / 100).toFixed(2)
 const formatDateTime = (value) => value ? String(value).replace('T', ' ').slice(0, 19) : (isBasicFree.value ? '无到期日' : '未开通')
-const statusLabel = (status) => ({ active: '正常', pending: '历史待处理', suspended: '已禁用' }[status] || status || '-')
+const statusLabel = (status) => ({ active: '正常', pending: '历史待处理', suspended: '已禁用' }[status] || (status ? '其他状态' : '-'))
 const planBadge = (plan) => Number(plan.duration_days || 0) > 0 ? `${plan.duration_days} 天` : '人工服务'
 const planPitch = (plan) => Number(plan.duration_days || 0) >= 365
   ? '适合稳定经营门店，按年开通当前已上线的商家工作台服务，减少续费打扰。'
@@ -359,366 +357,59 @@ onUnmounted(stopPolling)
 </script>
 
 <style scoped>
-.subscription-page {
-  display: grid;
-  gap: 20px;
-}
-
-.subscription-hero {
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  align-items: flex-start;
-  padding: 26px;
-  border-radius: 24px;
-  background:
-    radial-gradient(circle at 84% 18%, rgba(34, 197, 94, 0.26), transparent 28%),
-    linear-gradient(135deg, #052e16, #166534);
-  color: #fff;
-}
-
-.subscription-hero h1 {
-  margin: 8px 0;
-  font-size: 32px;
-}
-
-.subscription-hero p {
-  max-width: 720px;
-  margin: 0;
-  color: #dcfce7;
-  line-height: 1.7;
-}
-
-.eyebrow {
-  color: #86efac;
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.16em;
-}
-
-.eyebrow.blue {
-  color: #2563eb;
-}
-
-.card-toolbar {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.muted {
-  color: #64748b;
-  line-height: 1.7;
-  margin: 0;
-}
-
-.flow-strip {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.flow-strip article {
-  min-height: 118px;
-  padding: 16px;
-  border: 1px solid #dbeafe;
-  border-radius: 16px;
-  background: #ffffff;
-}
-
-.flow-strip span,
-.flow-strip strong,
-.flow-strip p {
-  display: block;
-}
-
-.flow-strip span {
-  color: #2563eb;
-  font-size: 12px;
-  font-weight: 900;
-}
-
-.flow-strip strong {
-  margin-top: 8px;
-  color: #0f2747;
-}
-
-.flow-strip p {
-  margin: 8px 0 0;
-  color: #64748b;
-  line-height: 1.55;
-}
-
-.current-card,
-.payment-card,
-.redeem-card {
-  padding: 22px;
-}
-
-.redeem-card {
-  display: grid;
-  grid-template-columns: 1.2fr 1fr;
-  gap: 18px;
-  align-items: end;
-  border: 1px solid #bfdbfe;
-  background:
-    radial-gradient(circle at top right, rgba(59, 130, 246, 0.12), transparent 28%),
-    #ffffff;
-}
-
-.redeem-form {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 10px;
-}
-
-.value-grid,
-.current-grid,
-.plan-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 16px;
-}
-
-.value-card {
-  min-height: 128px;
-  padding: 18px;
-  border: 1px solid #dbeafe;
-  border-radius: 18px;
-  background: linear-gradient(135deg, #eff6ff, #ffffff);
-}
-
-.value-card span,
-.value-card strong,
-.value-card p {
-  display: block;
-}
-
-.value-card span {
-  color: #2563eb;
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-}
-
-.value-card strong {
-  margin-top: 8px;
-  color: #0f2747;
-  font-size: 18px;
-}
-
-.value-card p {
-  margin: 8px 0 0;
-  color: #64748b;
-  line-height: 1.65;
-}
-
-.current-grid {
-  margin-top: 16px;
-}
-
-.current-grid div,
-.benefit-card {
-  padding: 16px;
-  border-radius: 14px;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
-}
-
-.current-grid span,
-.benefit-card span {
-  display: block;
-  color: #64748b;
-  font-size: 13px;
-}
-
-.current-grid strong,
-.benefit-card strong {
-  display: block;
-  margin-top: 8px;
-}
-
-.current-grid small {
-  display: block;
-  margin-top: 6px;
-  color: #64748b;
-  line-height: 1.5;
-}
-
-.plan-card {
-  padding: 24px;
-  border: 1px solid #dcfce7;
-}
-
-.plan-card.selected {
-  border-color: #2563eb;
-  box-shadow: 0 16px 36px rgba(37, 99, 235, 0.12);
-}
-
-.plan-top {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  align-items: center;
-}
-
-.plan-tags {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-.plan-card h3,
-.payment-card h3 {
-  margin: 0;
-}
-
-.price {
-  margin: 18px 0 8px;
-  color: #16a34a;
-  font-size: 38px;
-  font-weight: 900;
-}
-
-.plan-desc {
-  margin: 0 0 12px;
-  color: #64748b;
-  line-height: 1.6;
-}
-
-.plan-scope {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: #f0fdf4;
-  color: #166534;
-  line-height: 1.55;
-}
-
-.feature-list {
-  display: grid;
-  gap: 8px;
-  min-height: 132px;
-  padding: 0;
-  margin: 14px 0;
-  list-style: none;
-}
-
-.feature-list li {
-  color: #334155;
-}
-
-.feature-list li::before {
-  content: "✓";
-  margin-right: 8px;
-  color: #16a34a;
-  font-weight: 900;
-}
-
-.payment-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  align-items: flex-start;
-}
-
-.platform-pay-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  margin-top: 16px;
-}
-
-.platform-qr-card,
-.pay-summary {
-  min-height: 230px;
-  padding: 16px;
-  border: 1px solid #dbeafe;
-  border-radius: 18px;
-  background: #f8fbff;
-}
-
-.platform-qr-card.empty {
-  border-color: #e5e7eb;
-  background: #f8fafc;
-}
-
-.platform-qr-box {
-  display: grid;
-  place-items: center;
-  min-height: 180px;
-  margin-top: 12px;
-  border: 1px dashed #bfdbfe;
-  border-radius: 14px;
-  background: #ffffff;
-  color: #94a3b8;
-}
-
-.platform-qr-box img {
-  width: 168px;
-  height: 168px;
-  object-fit: contain;
-}
-
-.pay-summary span,
-.pay-summary strong,
-.pay-summary p {
-  display: block;
-}
-
-.pay-summary span {
-  color: #64748b;
-  font-weight: 800;
-}
-
-.pay-summary strong {
-  margin-top: 8px;
-  color: #16a34a;
-  font-size: 34px;
-}
-
-.pay-summary .summary-plan {
-  margin: 8px 0 14px;
-  color: #0f2747;
-  font-size: 20px;
-}
-
-.pay-summary p {
-  color: #64748b;
-  line-height: 1.6;
-}
-
-.hero-actions,
-.pay-actions,
-.payment-actions {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.pay-actions,
-.payment-actions {
-  margin-top: 18px;
-}
-
-.hero-actions {
-  justify-content: flex-end;
-  align-items: center;
-}
-
-@media (max-width: 720px) {
-  .subscription-hero,
-  .card-toolbar,
-  .payment-head {
-    flex-direction: column;
-  }
-
-  .flow-strip,
-  .redeem-card,
-  .redeem-form,
-  .platform-pay-grid {
-    grid-template-columns: 1fr;
-  }
+.subscription-page{display:grid;gap:16px}
+.subscription-page>*{min-width:0}
+.page-card,.summary-strip{border-radius:12px;box-shadow:none}
+.card-toolbar{display:flex;justify-content:space-between;gap:16px}
+.muted{color:#64748b;line-height:1.7;margin:0}
+/* 流程与价值说明各收敛为一条分隔带，不再并排小卡 */
+.flow-strip,.value-grid{display:grid;background:#fff;border:1px solid #dce8f5;border-radius:12px;box-shadow:none;overflow:hidden}
+.flow-strip{grid-template-columns:repeat(4,minmax(0,1fr))}
+.value-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.flow-strip article,.value-card{padding:16px}
+.flow-strip article+article,.value-card+.value-card{border-left:1px solid #e2e8f0}
+.flow-strip span,.flow-strip strong,.flow-strip p,.value-card span,.value-card strong,.value-card p{display:block}
+.flow-strip span,.value-card span{color:#2563eb;font-size:12px;font-weight:600}
+.flow-strip strong{margin-top:8px;color:#0f2747}
+.value-card strong{margin-top:8px;color:#0f2747;font-size:16px}
+.flow-strip p,.value-card p{margin:8px 0 0;color:#64748b;line-height:1.6}
+.current-card,.payment-card,.redeem-card{padding:20px}
+.current-strip{margin-top:16px;background:#f8fafc}
+.current-strip .summary-strip__item{flex-basis:150px;padding:14px 16px}
+.current-strip .summary-strip__value{font-size:18px;overflow-wrap:anywhere}
+.current-strip .summary-strip__item--hero .summary-strip__value{font-size:20px}
+.redeem-card{display:grid;grid-template-columns:1.2fr 1fr;gap:18px;align-items:end}
+.redeem-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.plan-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:16px}
+.plan-card{padding:20px}
+.plan-card.selected{border-color:#2563eb;box-shadow:none}
+.plan-top{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.plan-tags{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.plan-card h3,.payment-card h3{margin:0}
+.price{margin:16px 0 4px;color:#16a34a;font-size:32px;font-weight:600;font-variant-numeric:tabular-nums}
+.price-note{margin:0 0 10px;color:#94a3b8;font-size:12px;line-height:1.5}
+.plan-desc{margin:0 0 12px;color:#64748b;line-height:1.6}
+.plan-scope{margin:0;padding:10px 12px;border-radius:12px;background:#f0fdf4;color:#166534;line-height:1.55}
+.feature-list{display:grid;gap:8px;min-height:132px;padding:0;margin:14px 0;list-style:none}
+.feature-list li{color:#334155}
+.feature-list li::before{content:"✓";margin-right:8px;color:#16a34a;font-weight:600}
+.payment-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.platform-pay-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:16px}
+.platform-qr-card,.pay-summary{min-height:230px;padding:16px;border:1px solid #dbeafe;border-radius:12px;background:#f8fbff;box-shadow:none}
+.platform-qr-card.empty{border-color:#e5e7eb;background:#f8fafc}
+.platform-qr-box{display:grid;place-items:center;min-height:180px;margin-top:12px;border:1px dashed #bfdbfe;border-radius:12px;background:#fff;color:#94a3b8;text-align:center}
+.platform-qr-box img{width:min(168px,100%);height:auto;aspect-ratio:1;object-fit:contain}
+.pay-summary span,.pay-summary strong,.pay-summary p{display:block}
+.pay-summary span{color:#64748b;font-weight:600}
+.pay-summary strong{margin-top:8px;color:#16a34a;font-size:28px;font-weight:600;font-variant-numeric:tabular-nums}
+.pay-summary .summary-plan{margin:8px 0 14px;color:#0f2747;font-size:18px}
+.pay-summary p{color:#64748b;line-height:1.6}
+.pay-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+@media(max-width:900px){.flow-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.flow-strip article:nth-child(3){border-left:0}.flow-strip article:nth-child(n+3){border-top:1px solid #e2e8f0}}
+@media(max-width:720px){
+  .card-toolbar,.payment-head{flex-direction:column}
+  .flow-strip,.value-grid,.redeem-card,.redeem-form,.platform-pay-grid{grid-template-columns:1fr}
+  .flow-strip article+article,.value-card+.value-card{border-left:0;border-top:1px solid #e2e8f0}
+  .feature-list{min-height:0}
 }
 </style>

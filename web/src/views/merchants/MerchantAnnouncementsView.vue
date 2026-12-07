@@ -5,14 +5,11 @@
       <span>{{ maintenanceBlockText(activePlan) }}</span>
     </section>
 
-    <section class="page-card hero">
-      <div>
-        <div class="eyebrow">ANNOUNCEMENTS</div>
-        <h1>平台公告</h1>
-        <p>系统更新、活动促销与价格变动都在这里，发布时间与生效期以平台公告为准。</p>
-      </div>
-      <el-button type="primary" @click="loadAll">刷新</el-button>
-    </section>
+    <PageHeader title="平台公告" description="系统更新、活动促销与价格变动都在这里，发布时间与生效期以平台公告为准。">
+      <template #actions>
+        <el-button type="primary" @click="loadAll">刷新</el-button>
+      </template>
+    </PageHeader>
 
     <section class="page-card">
       <div v-if="loading" class="empty-hint">加载中…</div>
@@ -36,6 +33,7 @@ import { ElMessage } from 'element-plus'
 import { fetchMerchantAnnouncements, fetchMerchantMaintenanceStatus } from '../../api/modules'
 import { announcementTypeLabel, maintenanceBlockText } from '../../utils/maintenance'
 import { formatLocalDateTime } from '../../utils/visibleDisplay'
+import PageHeader from '../../components/design/PageHeader.vue'
 
 const rows = ref([])
 const activePlan = ref(null)
@@ -63,17 +61,14 @@ onMounted(loadAll)
 </script>
 
 <style scoped>
-.merchant-announcements{display:grid;gap:18px}
-.maintenance-banner{display:flex;gap:12px;align-items:center;padding:14px 20px;border:1px solid #fca5a5;border-radius:14px;background:#fef2f2;color:#7f1d1d;font-size:13px}
-.page-card{padding:20px;border:1px solid #dce8f5;border-radius:18px;background:#fff}
-.hero{display:flex;justify-content:space-between;align-items:center;gap:16px}
-.eyebrow{color:#2563eb;font-size:12px;font-weight:900;letter-spacing:.14em}
-.hero h1{margin:6px 0;font-size:24px}
-.hero p{margin:0;color:#64748b;font-size:13px;line-height:1.6}
+.merchant-announcements{display:grid;gap:16px}
+.merchant-announcements>*{min-width:0}
+.maintenance-banner{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 20px;border:1px solid #fca5a5;border-radius:12px;background:#fef2f2;color:#7f1d1d;font-size:13px;box-shadow:none}
+.page-card{padding:20px;border:1px solid #dce8f5;border-radius:12px;background:#fff;box-shadow:none}
 .announcement{padding:16px 0;border-top:1px solid #e2e8f0}
 .announcement:first-child{border-top:0;padding-top:0}
-.announcement header{display:flex;gap:10px;align-items:center}
-.announcement header strong{flex:1;font-size:15px}
+.announcement header{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.announcement header strong{flex:1;min-width:0;font-size:15px;overflow-wrap:anywhere}
 .announcement header time{color:#94a3b8;font-size:12px}
 .announcement p{margin:10px 0 6px;color:#334155;font-size:14px;line-height:1.7;white-space:pre-wrap}
 .announcement small{color:#94a3b8;font-size:12px}

@@ -1,10 +1,8 @@
 <template>
   <div class="promotion-calculator-page">
-    <PageHero
-      eyebrow="PROMOTION PLANNER"
+    <PageHeader
       title="单场活动测算"
       description="用每笔促销的成交价和直接成本，快速估算活动贡献与覆盖一次性费用所需的成交笔数。"
-      tone="brand"
     />
 
     <section class="estimate-notice" aria-label="估算说明">
@@ -152,25 +150,24 @@
           <p>无需提交或保存，输入后会在本页即时计算。</p>
         </div>
         <template v-else-if="result">
-          <div class="result-highlight" :class="resultTone">
-            <span>预计活动贡献（估算）</span>
-            <strong>{{ formatCurrency(result.projectedContributionCents) }}</strong>
-            <small>已扣除单笔直接成本与一次性活动费用；不是净利润。</small>
-          </div>
-
-          <div class="result-metrics">
-            <article :class="result.contributionPerUnitCents >= 0 ? 'positive' : 'negative'">
-              <span>单笔促销贡献</span>
-              <strong>{{ formatCurrency(result.contributionPerUnitCents) }}</strong>
-              <small>成交价减去四项单笔直接成本</small>
-            </article>
-            <article :class="result.breakEvenAchievable ? 'positive' : 'negative'">
-              <span>覆盖一次性费用所需成交</span>
-              <strong v-if="result.breakEvenAchievable">{{ formatQuantity(result.breakEvenQuantity) }}</strong>
-              <strong v-else>当前无法达到</strong>
-              <small v-if="result.breakEvenAchievable">按单笔贡献测算，向上取整</small>
-              <small v-else>单笔贡献为 0 或负数，增加成交笔数也无法覆盖</small>
-            </article>
+          <div class="summary-strip result-summary">
+            <div class="summary-strip__item summary-strip__item--hero" :class="resultTone">
+              <span class="summary-strip__label">预计活动贡献（估算）</span>
+              <strong class="summary-strip__value">{{ formatCurrency(result.projectedContributionCents) }}</strong>
+              <small class="summary-strip__hint">已扣除单笔直接成本与一次性活动费用；不是净利润。</small>
+            </div>
+            <div class="summary-strip__item" :class="result.contributionPerUnitCents >= 0 ? 'positive' : 'negative'">
+              <span class="summary-strip__label">单笔促销贡献</span>
+              <strong class="summary-strip__value">{{ formatCurrency(result.contributionPerUnitCents) }}</strong>
+              <small class="summary-strip__hint">成交价减去四项单笔直接成本</small>
+            </div>
+            <div class="summary-strip__item" :class="result.breakEvenAchievable ? 'positive' : 'negative'">
+              <span class="summary-strip__label">覆盖一次性费用所需成交</span>
+              <strong v-if="result.breakEvenAchievable" class="summary-strip__value">{{ formatQuantity(result.breakEvenQuantity) }}</strong>
+              <strong v-else class="summary-strip__value">当前无法达到</strong>
+              <small v-if="result.breakEvenAchievable" class="summary-strip__hint">按单笔贡献测算，向上取整</small>
+              <small v-else class="summary-strip__hint">单笔贡献为 0 或负数，增加成交笔数也无法覆盖</small>
+            </div>
           </div>
 
           <div class="formula-box">
@@ -189,7 +186,7 @@
 
 <script setup>
 import { computed, reactive } from 'vue'
-import PageHero from '../../components/design/PageHero.vue'
+import PageHeader from '../../components/design/PageHeader.vue'
 import DataPanel from '../../components/design/DataPanel.vue'
 import { calculateMerchantPromotionScenario } from '../../utils/merchantPromotionScenario.js'
 
@@ -245,7 +242,7 @@ function clearForm() {
 <style scoped>
 .promotion-calculator-page {
   display: grid;
-  gap: 18px;
+  gap: 16px;
 }
 .estimate-notice {
   display: grid;
@@ -254,8 +251,8 @@ function clearForm() {
   align-items: start;
   padding: 16px 18px;
   border: 1px solid #bfdbfe;
-  border-radius: 18px;
-  background: linear-gradient(100deg, #eff6ff, #f8fbff 70%);
+  border-radius: 12px;
+  background: #eff6ff;
 }
 .notice-mark {
   display: grid;
@@ -266,7 +263,7 @@ function clearForm() {
   color: #fff;
   background: #2563eb;
   font-size: 14px;
-  font-weight: 900;
+  font-weight: 600;
 }
 .estimate-notice strong {
   display: block;
@@ -282,7 +279,7 @@ function clearForm() {
 .calculator-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.16fr) minmax(340px, 0.84fr);
-  gap: 18px;
+  gap: 16px;
   align-items: start;
 }
 .form-section + .form-section {
@@ -302,11 +299,11 @@ function clearForm() {
   height: 34px;
   place-items: center;
   border: 1px solid #bfdbfe;
-  border-radius: 11px;
+  border-radius: 12px;
   color: #2563eb;
   background: #eff6ff;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 600;
 }
 .section-heading strong,
 .section-heading small {
@@ -349,12 +346,7 @@ function clearForm() {
 }
 .calc-field :deep(.el-input__wrapper) {
   min-height: 42px;
-  border-radius: 11px;
-  box-shadow: 0 0 0 1px #d7e1ed inset;
-}
-.calc-field :deep(.el-input__wrapper:hover),
-.calc-field :deep(.el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 1px #3b82f6 inset;
+  border-radius: 12px;
 }
 .calc-field small {
   min-height: 16px;
@@ -399,7 +391,7 @@ function clearForm() {
   place-items: center;
   margin-bottom: 14px;
   border: 1px dashed #9bb9df;
-  border-radius: 18px;
+  border-radius: 12px;
   color: #2563eb;
   background: #f2f7ff;
   font-size: 26px;
@@ -415,91 +407,30 @@ function clearForm() {
   font-size: 12px;
   line-height: 1.6;
 }
-.result-highlight {
-  padding: 18px;
-  border: 1px solid;
-  border-radius: 17px;
+.result-summary {
+  border-radius: 12px;
 }
-.result-highlight.positive {
-  border-color: #bbf7d0;
-  background: linear-gradient(135deg, #f0fdf4, #f7fff9);
+.result-summary .summary-strip__item {
+  flex-basis: 140px;
+  padding: 14px 16px;
 }
-.result-highlight.negative {
-  border-color: #fecaca;
-  background: linear-gradient(135deg, #fff1f2, #fffafa);
+.result-summary .summary-strip__value {
+  font-size: 20px;
+  overflow-wrap: anywhere;
 }
-.result-highlight span,
-.result-highlight small {
-  display: block;
+.result-summary .summary-strip__item--hero .summary-strip__value {
+  font-size: 24px;
 }
-.result-highlight span {
-  color: #50647d;
-  font-size: 12px;
-  font-weight: 700;
-}
-.result-highlight strong {
-  display: block;
-  margin: 8px 0 6px;
+.result-summary .positive .summary-strip__value {
   color: #166534;
-  font-size: clamp(27px, 3vw, 36px);
-  letter-spacing: -0.05em;
-  line-height: 1.12;
 }
-.result-highlight.negative strong {
+.result-summary .negative .summary-strip__value {
   color: #b42318;
-}
-.result-highlight small {
-  color: #73849a;
-  font-size: 11px;
-  line-height: 1.5;
-}
-.result-metrics {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 11px;
-  margin-top: 12px;
-}
-.result-metrics article {
-  min-width: 0;
-  padding: 14px;
-  border: 1px solid #e2eaf3;
-  border-radius: 15px;
-  background: #fff;
-}
-.result-metrics article.positive {
-  border-color: #d1fae5;
-}
-.result-metrics article.negative {
-  border-color: #fee2e2;
-}
-.result-metrics span,
-.result-metrics strong,
-.result-metrics small {
-  display: block;
-}
-.result-metrics span {
-  color: #74849a;
-  font-size: 11px;
-  line-height: 1.45;
-}
-.result-metrics strong {
-  margin: 8px 0 5px;
-  color: #17643b;
-  font-size: clamp(17px, 1.7vw, 22px);
-  line-height: 1.25;
-}
-.result-metrics .negative strong {
-  color: #b42318;
-}
-.result-metrics small {
-  color: #8795a7;
-  font-size: 10px;
-  line-height: 1.45;
 }
 .formula-box {
   margin-top: 14px;
   padding: 14px;
-  border-radius: 14px;
+  border-radius: 12px;
   background: #f6f8fb;
 }
 .formula-box strong {
@@ -517,7 +448,7 @@ function clearForm() {
 .calculation-error {
   padding: 16px;
   border: 1px solid #fecaca;
-  border-radius: 14px;
+  border-radius: 12px;
   color: #b42318;
   background: #fff7f7;
   font-size: 13px;
@@ -539,8 +470,7 @@ function clearForm() {
   }
 }
 @media (max-width: 650px) {
-  .field-grid,
-  .result-metrics {
+  .field-grid {
     grid-template-columns: minmax(0, 1fr);
   }
   .field-wide {

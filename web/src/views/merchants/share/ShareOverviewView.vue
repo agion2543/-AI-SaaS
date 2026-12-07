@@ -111,6 +111,7 @@
             <small>按已记录关联收款订单数、扫码请求数排序</small>
           </div>
         </template>
+        <div class="table-scroll">
         <el-table v-loading="loading" :data="rankedCampaigns">
           <template #empty>
             <el-empty description="暂无分享活动，开启裂变活动并产生分享后自动统计">
@@ -133,6 +134,7 @@
             <template #default="{ row }">{{ formatTime(row.created_at) }}</template>
           </el-table-column>
         </el-table>
+        </div>
       </el-card>
 
       <el-card class="panel-card" shadow="never">
@@ -141,6 +143,7 @@
             <h2>最近奖励券</h2>
           </div>
         </template>
+        <div class="table-scroll">
         <el-table :data="coupons">
           <template #empty>
             <el-empty description="暂无奖励券，顾客通过分享领券后出现在这里">
@@ -149,20 +152,21 @@
           </template>
           <el-table-column prop="owner_phone" label="手机号" min-width="120" />
           <el-table-column prop="owner_type" label="类型" width="110">
-            <template #default="{ row }">{{ ownerTypeLabel(row.owner_type) }}</template>
+            <template #default="{ row }">{{ ownerTypeText(row.owner_type) }}</template>
           </el-table-column>
           <el-table-column label="金额" width="100">
             <template #default="{ row }">{{ yuan(row.amount || 0) }}</template>
           </el-table-column>
           <el-table-column prop="status" label="状态" width="100">
             <template #default="{ row }">
-              <el-tag :type="couponStatusType(row.status)" size="small">{{ couponStatusLabel(row.status) }}</el-tag>
+              <el-tag :type="couponStatusType(row.status)" size="small">{{ couponStatusText(row.status) }}</el-tag>
             </template>
           </el-table-column>
           <el-table-column prop="valid_to" label="有效期" min-width="150">
             <template #default="{ row }">{{ formatTime(row.valid_to) }}</template>
           </el-table-column>
         </el-table>
+        </div>
       </el-card>
     </section>
   </div>
@@ -180,6 +184,16 @@ const {
   rankedCampaigns, coupons, loading, firstLoading, formatTime, ownerTypeLabel,
   couponStatusType, couponStatusLabel, router
 } = useMerchantShare()
+
+// 原始码中文兜底：组合函数对未知类型/状态回传原码，展示层统一转中文。
+const ownerTypeText = (value) => {
+  const text = ownerTypeLabel(value)
+  return /^[a-z][a-z0-9_]*$/i.test(text) ? '其他类型' : text
+}
+const couponStatusText = (value) => {
+  const text = couponStatusLabel(value)
+  return /^[a-z][a-z0-9_]*$/i.test(text) ? '其他状态' : text
+}
 
 // 关键数字 Count Up 入场（300ms，复用 utils/countUp.js）；金额仍用 yuan() 统一成 ¥ 格式。
 const animated = reactive({ campaigns: 0, scans: 0, coupons: 0, conversions: 0, amount: 0 })
@@ -205,3 +219,11 @@ watch(stats, (next) => {
 </script>
 
 <style scoped src="./share.css"></style>
+<style scoped>
+/* UI V1 收尾覆盖：面板 12px 无阴影、宽表自身横向滚动（share.css 不在本批编辑范围） */
+.share-page :deep(.panel-card),.share-page .key-strip{border-radius:12px;box-shadow:none}
+.share-page .usage-list div{border-radius:12px}
+.table-scroll{overflow-x:auto}
+.share-page :deep(.el-date-editor){max-width:100%}
+@media(max-width:720px){.share-page :deep(.el-date-editor){width:100%}}
+</style>

@@ -1,22 +1,27 @@
 <template>
-  <div class="page-card">
-    <div class="stores-toolbar">
-      <div>
-        <h2 class="page-title">门店管理</h2>
-        <p class="stores-subtitle">{{ isBasicFree ? '基础免费版支持 1 家启用门店；多门店属于增长版。' : canWrite ? '维护门店信息、营业状态、营业时间和扫码点单入口。' : '订阅到期后仅可查看门店信息和已有商品，门店与桌位设置需续费后恢复。' }}</p>
-      </div>
-      <el-button v-if="canWrite" type="primary" @click="openCreate">新增门店</el-button>
-    </div>
+  <div class="stores-page">
+    <PageHeader
+      title="门店管理"
+      :description="isBasicFree ? '基础免费版支持 1 家启用门店；多门店属于增长版。' : canWrite ? '维护门店信息、营业状态、营业时间和扫码点单入口。' : '订阅到期后仅可查看门店信息和已有商品，门店与桌位设置需续费后恢复。'"
+    >
+      <template #actions>
+        <el-button v-if="canWrite" type="primary" @click="openCreate">新增门店</el-button>
+      </template>
+    </PageHeader>
 
-    <section class="store-health-grid">
-      <article v-for="item in storeHealthCards" :key="item.label" :class="['store-health-card', item.tone]">
-        <span>{{ item.label }}</span>
-        <strong>{{ item.value }}</strong>
-        <small>{{ item.hint }}</small>
-      </article>
+    <section class="summary-strip stores-strip" aria-label="门店汇总">
+      <div
+        v-for="item in storeHealthCards"
+        :key="item.label"
+        :class="['summary-strip__item', { 'summary-strip__item--hero': item.label === '门店总数' }]"
+      >
+        <span class="summary-strip__label">{{ item.label }}</span>
+        <strong class="summary-strip__value">{{ item.value }}</strong>
+        <p class="summary-strip__hint">{{ item.hint }}</p>
+      </div>
     </section>
 
-    <section class="store-mode-guide">
+    <section class="store-mode-guide" aria-label="门店设置说明">
       <article>
         <span>顾客端展示</span>
         <strong>暂停接单仍可浏览菜单</strong>
@@ -34,6 +39,8 @@
       </article>
     </section>
 
+    <section class="page-card stores-table-card">
+    <div class="stores-table-wrap">
     <el-table :data="stores">
       <el-table-column prop="name" label="门店名称" min-width="160" />
       <el-table-column prop="address" label="地址" min-width="200" />
@@ -76,6 +83,7 @@
       </el-table-column>
     </el-table>
 
+    </div>
     <div class="stores-pagination">
       <el-pagination
         background
@@ -86,8 +94,9 @@
         @current-change="changePage"
       />
     </div>
+    </section>
 
-    <el-dialog v-model="tablesDialogVisible" :title="`${tablesStore?.name || '门店'} · 扫码点餐桌位`" width="900px" class="tables-dialog">
+    <el-dialog v-model="tablesDialogVisible" :title="`${tablesStore?.name || '门店'} · 扫码点餐桌位`" width="min(900px, calc(100vw - 32px))" class="tables-dialog">
       <div class="tables-toolbar">
         <div>
           <strong>桌位数量</strong>
@@ -115,7 +124,7 @@
         <el-button @click="tablesDialogVisible = false">关闭</el-button>
       </template>
     </el-dialog>
-    <el-dialog v-model="dialogVisible" :title="dialogMode === 'create' ? '新增门店' : '编辑门店与营业设置'" width="560px">
+    <el-dialog v-model="dialogVisible" :title="dialogMode === 'create' ? '新增门店' : '编辑门店与营业设置'" width="min(560px, calc(100vw - 32px))">
       <el-form :model="form" label-position="top">
         <el-form-item label="门店名称">
           <el-input v-model="form.name" maxlength="120" placeholder="请输入门店名称" />
@@ -179,6 +188,7 @@ import { useRouter } from 'vue-router'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { merchantCanWriteBusiness, merchantSubscriptionAccessState } from '../../utils/merchantSubscriptionState'
 import { sanitizeMerchantPhone } from '../../utils/phone'
+import PageHeader from '../../components/design/PageHeader.vue'
 import QRCode from 'qrcode'
 import { ElMessage } from 'element-plus'
 import { configureMerchantStoreTables, createMerchantStore, deleteMerchantStore, fetchMerchantStoreTables, fetchMerchantStores, recordMerchantAnalyticsEvent, updateMerchantStore } from '../../api/modules'
@@ -448,7 +458,7 @@ onMounted(load)
 const orderModeLabel = (value) => ({
   submit_later: '先提交后结算',
   pay_first: '下单即付款'
-}[value] || '先提交后结算')
+}[value] || (value ? '未知下单流程' : '先提交后结算'))
 
 const storeCustomerImpact = (row) => {
   if (row.status !== 'active') return '顾客端不可访问'
@@ -459,89 +469,56 @@ const storeCustomerImpact = (row) => {
 </script>
 
 <style scoped>
-.stores-toolbar {
-  display: flex;
-  justify-content: space-between;
+.stores-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  align-items: flex-start;
-  margin-bottom: 18px;
 }
 
-.stores-subtitle {
-  margin: 6px 0 0;
-  color: var(--muted);
+.stores-page > * {
+  min-width: 0;
 }
 
-.stores-pagination {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 18px;
-}
-
-.store-health-grid {
+.stores-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 14px;
+  border-radius: 12px;
+  box-shadow: none;
+  overflow: hidden;
 }
 
-.store-health-card {
-  padding: 14px;
-  border: 1px solid #dbeafe;
-  border-radius: 8px;
-  background: #f8fbff;
+.stores-strip .summary-strip__item {
+  padding: 16px 18px;
 }
 
-.store-health-card.success {
-  border-color: #bbf7d0;
-  background: #ecfdf5;
+.stores-strip .summary-strip__item + .summary-strip__item {
+  border-left: 1px solid var(--border, #e2e8f0);
 }
 
-.store-health-card.warning {
-  border-color: #fed7aa;
-  background: #fff7ed;
+.stores-strip .summary-strip__value {
+  font-size: 22px;
 }
 
-.store-health-card.muted {
-  border-color: #e2e8f0;
-  background: #f8fafc;
-}
-
-.store-health-card span,
-.store-health-card strong,
-.store-health-card small {
-  display: block;
-}
-
-.store-health-card span {
-  color: #64748b;
-  font-size: 12px;
-}
-
-.store-health-card strong {
-  margin-top: 5px;
-  color: #0f2747;
-  font-size: 24px;
-}
-
-.store-health-card small {
-  margin-top: 4px;
-  color: #64748b;
-  line-height: 1.45;
+.stores-strip .summary-strip__item--hero .summary-strip__value {
+  font-size: 28px;
 }
 
 .store-mode-guide {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 16px;
+  background: #fff;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 12px;
+  box-shadow: none;
+  overflow: hidden;
 }
 
 .store-mode-guide article {
-  padding: 14px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  background: #ffffff;
+  padding: 14px 16px;
+}
+
+.store-mode-guide article + article {
+  border-left: 1px solid #eef2f7;
 }
 
 .store-mode-guide span,
@@ -553,19 +530,38 @@ const storeCustomerImpact = (row) => {
 .store-mode-guide span {
   color: #2563eb;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .store-mode-guide strong {
   margin-top: 5px;
-  color: #0f2747;
-  font-size: 16px;
+  color: #0f172a;
+  font-size: 15px;
 }
 
 .store-mode-guide small {
   margin-top: 6px;
   color: #64748b;
   line-height: 1.55;
+}
+
+.stores-table-card {
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.stores-table-wrap {
+  overflow-x: auto;
+}
+
+.stores-table-wrap :deep(.el-link) {
+  word-break: break-all;
+}
+
+.stores-pagination {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
 }
 
 .action-row {
@@ -599,7 +595,7 @@ const storeCustomerImpact = (row) => {
 .setting-preview {
   padding: 14px;
   border: 1px solid #dbeafe;
-  border-radius: 8px;
+  border-radius: 12px;
   background: #f8fbff;
 }
 
@@ -649,14 +645,26 @@ const storeCustomerImpact = (row) => {
   line-height: 1.5;
 }
 
-@media (max-width: 720px) {
-  .stores-toolbar {
-    flex-direction: column;
+@media (max-width: 900px) {
+  .stores-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .store-health-grid,
+  .stores-strip .summary-strip__item:nth-child(odd) {
+    border-left: 0;
+  }
+
+  .stores-strip .summary-strip__item:nth-child(n+3) {
+    border-top: 1px solid var(--border, #e2e8f0);
+  }
+
   .store-mode-guide {
     grid-template-columns: 1fr;
+  }
+
+  .store-mode-guide article + article {
+    border-left: 0;
+    border-top: 1px solid #eef2f7;
   }
 }
 .tables-toolbar {
@@ -667,7 +675,7 @@ const storeCustomerImpact = (row) => {
   padding: 14px;
   margin-bottom: 18px;
   border: 1px solid #dbeafe;
-  border-radius: 8px;
+  border-radius: 12px;
   background: #f8fbff;
 }
 .tables-toolbar p {
@@ -683,7 +691,7 @@ const storeCustomerImpact = (row) => {
 }
 .table-qr-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
   gap: 14px;
   max-height: 60vh;
   overflow: auto;
@@ -696,7 +704,7 @@ const storeCustomerImpact = (row) => {
   gap: 8px;
   padding: 14px;
   border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  border-radius: 12px;
 }
 .table-qr-card img {
   width: 180px;

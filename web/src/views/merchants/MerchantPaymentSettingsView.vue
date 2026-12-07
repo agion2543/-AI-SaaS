@@ -1,15 +1,38 @@
 <template>
   <div class="payment-stack">
-    <section class="page-card hero-card">
-      <div>
-        <div class="eyebrow">PAYMENT SETTINGS</div>
-        <h2 class="page-title">收款设置</h2>
-        <p class="muted">{{ canWrite ? '配置商家自己的收款账户。当前阶段用于订单对账、退款追踪和后续直连支付通道切换。' : '订阅到期后仅可查看已有收款配置，修改账户、上传收款码和保存需续费后恢复。' }}</p>
+    <PageHeader
+      title="收款设置"
+      :description="canWrite ? '配置商家自己的收款账户。当前阶段用于订单对账、退款追踪和后续直连支付通道切换。' : '订阅到期后仅可查看已有收款配置，修改账户、上传收款码和保存需续费后恢复。'"
+    >
+      <template #actions>
+        <el-tag size="large" :type="auditType(config.audit_status)">{{ auditLabel(config.audit_status) }}</el-tag>
+      </template>
+    </PageHeader>
+
+    <section class="summary-strip payment-strip" aria-label="收款配置状态">
+      <div class="summary-strip__item summary-strip__item--hero">
+        <span class="summary-strip__label">审核状态</span>
+        <strong class="summary-strip__value">{{ auditLabel(config.audit_status) }}</strong>
+        <p class="summary-strip__hint">{{ config.audit_remark || '暂无审核备注' }}</p>
       </div>
-      <el-tag size="large" :type="auditType(config.audit_status)">{{ auditLabel(config.audit_status) }}</el-tag>
+      <div class="summary-strip__item">
+        <span class="summary-strip__label">启用状态</span>
+        <strong class="summary-strip__value">{{ statusLabel(config.status) }}</strong>
+        <p class="summary-strip__hint">{{ isApprovedAndEnabled ? '顾客端会展示收款码' : '审核通过并启用后顾客端可见' }}</p>
+      </div>
+      <div class="summary-strip__item">
+        <span class="summary-strip__label">收款码</span>
+        <strong class="summary-strip__value">{{ qrPreviewItems.filter((item) => item.value).length }} 个已配置</strong>
+        <p class="summary-strip__hint">支付宝、微信至少配置一个</p>
+      </div>
+      <div class="summary-strip__item">
+        <span class="summary-strip__label">更新时间</span>
+        <strong class="summary-strip__value payment-strip__time">{{ formatTime(config.updated_at) }}</strong>
+        <p class="summary-strip__hint">最近一次保存或审核更新</p>
+      </div>
     </section>
 
-    <section class="page-card tips-grid">
+    <section class="page-card tips-grid" aria-label="收款说明">
       <div>
         <strong>推荐模式</strong>
         <span>前期建议使用“商家收款码模式”，平台只记录订单和退款流水，不代收、不清分资金。</span>
@@ -27,7 +50,6 @@
     <section class="page-card readiness-card" :class="customerPayStatus.tone">
       <div class="readiness-head">
         <div>
-          <span>PAYMENT READINESS</span>
           <strong>{{ customerPayStatus.title }}</strong>
           <p>{{ customerPayStatus.description }}</p>
         </div>
@@ -136,15 +158,6 @@
       </div>
     </section>
 
-    <section class="page-card status-card">
-      <h3>当前审核状态</h3>
-      <div class="status-grid">
-        <div><span>启用状态</span><strong>{{ statusLabel(config.status) }}</strong></div>
-        <div><span>审核状态</span><strong>{{ auditLabel(config.audit_status) }}</strong></div>
-        <div><span>审核备注</span><strong>{{ config.audit_remark || '-' }}</strong></div>
-        <div><span>更新时间</span><strong>{{ formatTime(config.updated_at) }}</strong></div>
-      </div>
-    </section>
   </div>
 </template>
 
@@ -153,6 +166,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
 import { resolveQrDisplayUrl } from '../../utils/qrImage.js'
+import PageHeader from '../../components/design/PageHeader.vue'
 import { ElMessage } from 'element-plus'
 import { fetchMerchantPaymentConfig, saveMerchantPaymentConfig, uploadMerchantPaymentQRCode } from '../../api/modules'
 
@@ -387,9 +401,9 @@ const discardPendingQr = (key) => {
   pendingQr[key] = null
 }
 
-const auditLabel = (value) => ({ pending: '待审核', approved: '审核通过', rejected: '审核驳回' }[value] || '待填写')
+const auditLabel = (value) => ({ pending: '待审核', approved: '审核通过', rejected: '审核驳回' }[value] || (value ? '未知审核状态' : '待填写'))
 const auditType = (value) => ({ pending: 'warning', approved: 'success', rejected: 'danger' }[value] || 'info')
-const statusLabel = (value) => ({ enabled: '已启用', disabled: '未启用' }[value] || '未启用')
+const statusLabel = (value) => ({ enabled: '已启用', disabled: '未启用' }[value] || (value ? '未知状态' : '未启用'))
 const formatTime = (value) => value ? String(value).replace('T', ' ').slice(0, 19) : '-'
 const qrDisplayUrl = (value, key = '') => {
   const text = String(value || '').trim()
@@ -413,56 +427,72 @@ watch(() => [form.alipay_qr_code, form.wechat_qr_code], (current, previous) => {
 <style scoped>
 .payment-stack {
   display: grid;
-  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
 }
 
-.hero-card {
-  display: flex;
-  justify-content: space-between;
-  gap: 18px;
-  align-items: flex-start;
-  padding: 22px;
+.payment-stack > * {
+  min-width: 0;
 }
 
-.eyebrow {
-  color: #0ea5e9;
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.16em;
+.payment-stack .page-card {
+  border-radius: 12px;
+  box-shadow: none;
 }
 
-.muted {
-  color: #64748b;
-  margin: 0;
-  line-height: 1.7;
-}
-
-.tips-grid,
-.status-grid {
+.payment-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-radius: 12px;
+  box-shadow: none;
+  overflow: hidden;
 }
 
-.tips-grid div,
-.status-grid div {
-  padding: 16px;
-  border-radius: 16px;
-  background: #f8fbff;
-  border: 1px solid #e5edf9;
+.payment-strip .summary-strip__item {
+  padding: 16px 18px;
+}
+
+.payment-strip .summary-strip__item + .summary-strip__item {
+  border-left: 1px solid var(--border, #e2e8f0);
+}
+
+.payment-strip .summary-strip__value {
+  font-size: 20px;
+  white-space: nowrap;
+}
+
+.payment-strip .summary-strip__item--hero .summary-strip__value {
+  font-size: 24px;
+}
+
+.payment-strip__time {
+  font-size: 16px !important;
+}
+
+.tips-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 0;
+  overflow: hidden;
+}
+
+.tips-grid div {
+  padding: 16px 18px;
+}
+
+.tips-grid div + div {
+  border-left: 1px solid #eef2f7;
 }
 
 .tips-grid strong,
-.tips-grid span,
-.status-grid span,
-.status-grid strong {
+.tips-grid span {
   display: block;
 }
 
-.tips-grid span,
-.status-grid span {
+.tips-grid span {
   margin-top: 6px;
   color: #64748b;
+  font-size: 13px;
   line-height: 1.6;
 }
 
@@ -470,23 +500,18 @@ watch(() => [form.alipay_qr_code, form.wechat_qr_code], (current, previous) => {
   display: grid;
   gap: 16px;
   padding: 18px;
-  border: 1px solid #dbeafe;
-  background: linear-gradient(135deg, #eff6ff, #ffffff);
 }
 
 .readiness-card.success {
   border-color: #bbf7d0;
-  background: linear-gradient(135deg, #ecfdf5, #ffffff);
 }
 
 .readiness-card.warning {
   border-color: #fed7aa;
-  background: linear-gradient(135deg, #fff7ed, #ffffff);
 }
 
 .readiness-card.danger {
   border-color: #fecaca;
-  background: linear-gradient(135deg, #fef2f2, #ffffff);
 }
 
 .readiness-head {
@@ -496,23 +521,14 @@ watch(() => [form.alipay_qr_code, form.wechat_qr_code], (current, previous) => {
   align-items: flex-start;
 }
 
-.readiness-head span,
 .readiness-head strong,
 .readiness-head p {
   display: block;
 }
 
-.readiness-head span {
-  color: #2563eb;
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.12em;
-}
-
 .readiness-head strong {
-  margin-top: 5px;
-  color: #0f2747;
-  font-size: 20px;
+  color: #0f172a;
+  font-size: 17px;
 }
 
 .readiness-head p {
@@ -524,24 +540,25 @@ watch(() => [form.alipay_qr_code, form.wechat_qr_code], (current, previous) => {
 .readiness-steps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 12px;
+  overflow: hidden;
 }
 
 .readiness-steps div {
-  padding: 13px;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.8);
+  padding: 13px 16px;
 }
 
-.readiness-steps div.done {
-  border-color: #bbf7d0;
-  background: #ecfdf5;
+.readiness-steps div + div {
+  border-left: 1px solid #eef2f7;
 }
 
-.readiness-steps div.active {
-  border-color: #93c5fd;
-  background: #eff6ff;
+.readiness-steps div.done span {
+  color: #16a34a;
+}
+
+.readiness-steps div.active span {
+  color: #2563eb;
 }
 
 .readiness-steps span,
@@ -551,14 +568,14 @@ watch(() => [form.alipay_qr_code, form.wechat_qr_code], (current, previous) => {
 }
 
 .readiness-steps span {
-  color: #2563eb;
+  color: #94a3b8;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 600;
 }
 
 .readiness-steps strong {
   margin-top: 6px;
-  color: #0f2747;
+  color: #0f172a;
 }
 
 .readiness-steps small {
@@ -568,9 +585,8 @@ watch(() => [form.alipay_qr_code, form.wechat_qr_code], (current, previous) => {
 }
 
 .payment-actions { display: flex; gap: 12px; margin-left: 120px; }
-.form-card,
-.status-card {
-  padding: 22px;
+.form-card {
+  padding: 20px;
 }
 
 .mode-alert {
@@ -597,16 +613,16 @@ watch(() => [form.alipay_qr_code, form.wechat_qr_code], (current, previous) => {
 
 .qr-preview-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 14px;
   margin: 0 0 18px 120px;
 }
 
 .qr-preview-card {
   padding: 14px;
-  border: 1px solid #dbeafe;
-  border-radius: 16px;
-  background: linear-gradient(135deg, #eff6ff, #ffffff);
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 12px;
+  background: #ffffff;
 }
 
 .qr-preview-card.empty {
@@ -628,7 +644,7 @@ watch(() => [form.alipay_qr_code, form.wechat_qr_code], (current, previous) => {
   place-items: center;
   padding: 12px;
   border: 1px dashed #bfdbfe;
-  border-radius: 14px;
+  border-radius: 12px;
   background: #ffffff;
   color: #94a3b8;
 }
@@ -652,6 +668,29 @@ watch(() => [form.alipay_qr_code, form.wechat_qr_code], (current, previous) => {
   line-height: 1.6;
 }
 
+@media (max-width: 1000px) {
+  .payment-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .payment-strip .summary-strip__item:nth-child(odd) {
+    border-left: 0;
+  }
+
+  .payment-strip .summary-strip__item:nth-child(n+3) {
+    border-top: 1px solid var(--border, #e2e8f0);
+  }
+
+  .tips-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tips-grid div + div {
+    border-left: 0;
+    border-top: 1px solid #eef2f7;
+  }
+}
+
 @media (max-width: 760px) {
   .readiness-head {
     flex-direction: column;
@@ -659,6 +698,30 @@ watch(() => [form.alipay_qr_code, form.wechat_qr_code], (current, previous) => {
 
   .readiness-steps {
     grid-template-columns: 1fr;
+  }
+
+  .readiness-steps div + div {
+    border-left: 0;
+    border-top: 1px solid #eef2f7;
+  }
+
+  .payment-actions {
+    margin-left: 0;
+    flex-wrap: wrap;
+  }
+
+  .form-card :deep(.el-form-item) {
+    flex-direction: column;
+  }
+
+  .form-card :deep(.el-form-item__label) {
+    justify-content: flex-start;
+    width: auto !important;
+  }
+
+  .form-card :deep(.el-form-item__content) {
+    margin-left: 0 !important;
+    width: 100%;
   }
 
   .qr-input-line {

@@ -119,3 +119,9 @@ const {
 </script>
 
 <style scoped src="./share.css"></style>
+<style scoped>
+/* UI V1 收尾覆盖：面板 12px 无阴影、窄屏表单控件占满（share.css 不在本批编辑范围） */
+.share-page :deep(.panel-card),.share-page .poster-preview,.share-page .coupon-ticket,.share-page .qr-box{border-radius:12px;box-shadow:none}
+.share-page :deep(.el-input-number){width:100%}
+.share-page .ai-prefill-note{flex-wrap:wrap}
+</style>
