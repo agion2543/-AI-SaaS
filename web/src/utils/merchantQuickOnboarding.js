@@ -39,6 +39,27 @@ export const buildMerchantQuickOnboardingView = (payload, { soundEnabled = false
   }
 }
 
+const WIZARD_ORDER = ['store_info', 'products', 'tables', 'payment']
+
+export const buildMerchantOnboardingWizard = (view) => {
+  const byKey = new Map((view?.requiredItems || []).map((item) => [item.key, item]))
+  const steps = WIZARD_ORDER.map((key, index) => {
+    const item = byKey.get(key) || { key, title: key, completed: false, status_text: '未开始' }
+    return { ...item, step: index + 1 }
+  })
+  const currentIndex = steps.findIndex((step) => !step.completed)
+  const withState = steps.map((step, index) => ({
+    ...step,
+    state: step.completed ? 'done' : index === currentIndex ? 'current' : 'upcoming'
+  }))
+  return {
+    steps: withState,
+    currentStep: currentIndex >= 0 ? withState[currentIndex] : null,
+    activeIndex: currentIndex >= 0 ? currentIndex : withState.length,
+    readyToOpen: Boolean(view?.readyToOpen)
+  }
+}
+
 export const merchantQuickOnboardingActionPath = (item, platform = 'pc') => {
   if (!item) return ''
   if (platform === 'mobile') {

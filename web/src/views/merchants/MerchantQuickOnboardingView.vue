@@ -32,6 +32,21 @@
       </div>
     </section>
 
+    <section class="wizard-card" aria-label="入驻初始化向导">
+      <div class="wizard-head">
+        <div>
+          <h2>入驻初始化向导</h2>
+          <p>{{ wizard.currentStep ? `下一步：第 ${wizard.currentStep.step} 步 · ${wizard.currentStep.title}` : '四步已完成，可以开始扫码点单。' }}</p>
+        </div>
+        <el-button v-if="wizard.currentStep" type="primary" @click="openItem(wizard.currentStep)">
+          {{ actionLabel(wizard.currentStep) }}
+        </el-button>
+      </div>
+      <el-steps :active="wizard.activeIndex" finish-status="success" align-center>
+        <el-step v-for="step in wizard.steps" :key="step.key" :title="step.title" :description="step.status_text" />
+      </el-steps>
+    </section>
+
     <section class="checklist-section">
       <div class="section-heading">
         <h2>必须完成</h2>
@@ -99,6 +114,7 @@ import {
   writeMerchantOrderAlertSoundPreference
 } from '../../utils/merchantOrderAlerts'
 import {
+  buildMerchantOnboardingWizard,
   buildMerchantQuickOnboardingView,
   merchantQuickOnboardingActionLabel,
   merchantQuickOnboardingActionPath
@@ -112,6 +128,7 @@ const error = ref('')
 const payload = ref(null)
 const soundEnabled = ref(readMerchantOrderAlertSoundPreference(window.localStorage))
 const view = computed(() => buildMerchantQuickOnboardingView(payload.value, { soundEnabled: soundEnabled.value }))
+const wizard = computed(() => buildMerchantOnboardingWizard(view.value))
 
 const actionLabel = (item) => merchantQuickOnboardingActionLabel(item, { canWrite: canWrite.value })
 const openItem = (item) => {
@@ -147,6 +164,10 @@ onMounted(load)
 .summary-card strong { display: block; margin: 6px 0; font-size: 34px; line-height: 1; }
 .summary-card p { margin: 0; color: var(--muted); line-height: 1.6; }
 .summary-meta { display: grid; gap: 8px; }
+.wizard-card { display: grid; gap: 18px; padding: 20px 22px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+.wizard-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.wizard-head h2 { margin: 0 0 6px; font-size: 18px; }
+.wizard-head p { margin: 0; color: var(--muted); }
 .checklist-section { display: grid; gap: 12px; }
 .section-heading { display: flex; align-items: baseline; gap: 12px; }
 .section-heading h2 { margin: 0; font-size: 18px; }

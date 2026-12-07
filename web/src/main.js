@@ -40,6 +40,8 @@ import {
   ElSegmented,
   ElSelect,
   ElSkeleton,
+  ElStep,
+  ElSteps,
   ElSubMenu,
   ElSwitch,
   ElTabPane,
@@ -94,6 +96,8 @@ import 'element-plus/es/components/row/style/css'
 import 'element-plus/es/components/segmented/style/css'
 import 'element-plus/es/components/select/style/css'
 import 'element-plus/es/components/skeleton/style/css'
+import 'element-plus/es/components/step/style/css'
+import 'element-plus/es/components/steps/style/css'
 import 'element-plus/es/components/sub-menu/style/css'
 import 'element-plus/es/components/switch/style/css'
 import 'element-plus/es/components/tab-pane/style/css'
@@ -147,6 +151,8 @@ const elementComponents = [
   ElSegmented,
   ElSelect,
   ElSkeleton,
+  ElStep,
+  ElSteps,
   ElSubMenu,
   ElSwitch,
   ElTabPane,

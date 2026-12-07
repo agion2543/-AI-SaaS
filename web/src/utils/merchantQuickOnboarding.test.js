@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  buildMerchantOnboardingWizard,
   buildMerchantQuickOnboardingView,
   merchantQuickOnboardingActionLabel,
   merchantQuickOnboardingActionPath
@@ -43,4 +44,12 @@ test('action paths go directly to product configuration and readonly labels do n
   assert.equal(merchantQuickOnboardingActionPath(product, 'mobile'), '/m/merchant/products?storeId=7')
   assert.equal(merchantQuickOnboardingActionLabel({ key: 'payment', action_label: '去设置收款' }, { canWrite: false }), '查看收款配置')
   assert.equal(merchantQuickOnboardingActionLabel({ key: 'order_alert_sound', completed: false }, { canWrite: false }), '开启提示音')
+})
+
+test('onboarding wizard orders store products tables payment and points to first incomplete step', () => {
+  const wizard = buildMerchantOnboardingWizard(buildMerchantQuickOnboardingView(payload))
+  assert.deepEqual(wizard.steps.map((s) => s.key), ['store_info', 'products', 'tables', 'payment'])
+  assert.deepEqual(wizard.steps.map((s) => s.state), ['done', 'current', 'done', 'done'])
+  assert.equal(wizard.currentStep.key, 'products')
+  assert.equal(wizard.activeIndex, 1)
 })

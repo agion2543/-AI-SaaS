@@ -19,6 +19,23 @@
       订阅到期后可只读查看开通状态；修改门店、商品、桌台和收款配置需续费后恢复。
     </van-notice-bar>
 
+    <section class="wizard-card" aria-label="入驻初始化向导">
+      <div class="wizard-head">
+        <div>
+          <h2>入驻初始化向导</h2>
+          <p>{{ wizard.currentStep ? `下一步：第 ${wizard.currentStep.step} 步 · ${wizard.currentStep.title}` : '四步已完成，可以开始扫码点单。' }}</p>
+        </div>
+        <van-button v-if="wizard.currentStep" size="small" type="primary" @click="openItem(wizard.currentStep)">{{ actionLabel(wizard.currentStep) }}</van-button>
+      </div>
+      <ol class="wizard-steps">
+        <li v-for="step in wizard.steps" :key="step.key" :class="step.state">
+          <span>{{ step.completed ? '✓' : step.step }}</span>
+          <strong>{{ step.title }}</strong>
+          <small>{{ step.status_text }}</small>
+        </li>
+      </ol>
+    </section>
+
     <section class="checklist-section">
       <h2>必须完成</h2>
       <article v-for="item in view.requiredItems" :key="item.key" class="check-card" :class="{ done: item.completed }">
@@ -116,6 +133,7 @@ import {
 } from '@/utils/merchantOrderAlerts'
 import { paymentConfigStatus } from '@/utils/growthHook'
 import {
+  buildMerchantOnboardingWizard,
   buildMerchantQuickOnboardingView,
   merchantQuickOnboardingActionLabel,
   merchantQuickOnboardingActionPath
@@ -130,6 +148,7 @@ const payload = ref(null)
 const circleRate = ref(0)
 const soundEnabled = ref(readMerchantOrderAlertSoundPreference(window.localStorage))
 const view = computed(() => buildMerchantQuickOnboardingView(payload.value, { soundEnabled: soundEnabled.value }))
+const wizard = computed(() => buildMerchantOnboardingWizard(view.value))
 
 const stores = ref([])
 const selectedStoreId = ref(null)
@@ -289,6 +308,19 @@ onMounted(async () => {
 .summary-card p { margin: 0; color: #646566; font-size: 13px; line-height: 1.6; }
 .summary-meta { grid-column: 1 / -1; }
 .retry-link { border: 0; background: transparent; color: #2563eb; font: inherit; }
+.wizard-card { display: grid; gap: 14px; margin-top: 14px; padding: 14px; border-radius: 12px; background: #fff; }
+.wizard-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.wizard-head h2 { margin: 0 0 4px; font-size: 17px; }
+.wizard-head p { margin: 0; color: #646566; font-size: 13px; line-height: 1.5; }
+.wizard-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.wizard-steps li { display: grid; justify-items: center; gap: 3px; text-align: center; color: #969799; }
+.wizard-steps li span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #eef2f7; font-size: 13px; }
+.wizard-steps li.done { color: #16a34a; }
+.wizard-steps li.done span { background: #dcfce7; }
+.wizard-steps li.current { color: #2563eb; }
+.wizard-steps li.current span { background: #2563eb; color: #fff; }
+.wizard-steps strong { font-size: 12px; }
+.wizard-steps small { font-size: 11px; }
 .checklist-section { display: grid; gap: 10px; margin-top: 18px; }
 .checklist-section h2, .config-card h2 { margin: 0; font-size: 17px; }
 .check-card, .config-card { display: grid; gap: 10px; padding: 14px; border-radius: 12px; background: #fff; }
