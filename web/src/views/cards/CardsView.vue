@@ -1,63 +1,63 @@
 <template>
   <div class="cards-stack">
-    <section class="page-card cards-hero">
-      <div>
-        <div class="eyebrow">CARD CODES</div>
-        <h2 class="page-title">卡密中心</h2>
-        <p class="muted">卡密适合线下销售、渠道赠送、客服补偿和活动兑换。用户在个人中心输入卡密后，可激活对应套餐和额度。</p>
+    <PageHeader
+      title="卡密中心"
+      description="卡密适合线下销售、渠道赠送、客服补偿和活动兑换。用户在个人中心输入卡密后，可激活对应套餐和额度。列表中的卡密已脱敏展示。"
+    >
+      <template #actions>
+        <el-button type="primary" @click="dialogVisible = true">批量生成卡密</el-button>
+      </template>
+    </PageHeader>
+
+    <section class="summary-strip">
+      <div class="summary-strip__item summary-strip__item--hero">
+        <div class="summary-strip__label">卡密总数</div>
+        <strong class="summary-strip__value">{{ cards.length }}</strong>
+        <p class="summary-strip__hint">当前列表加载的卡密</p>
       </div>
-      <el-button type="primary" @click="dialogVisible = true">批量生成卡密</el-button>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">未兑换</div>
+        <strong class="summary-strip__value">{{ statusCount.unused }}</strong>
+        <p class="summary-strip__hint">可发放给用户兑换</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">已兑换</div>
+        <strong class="summary-strip__value">{{ statusCount.used }}</strong>
+        <p class="summary-strip__hint">套餐权益已激活</p>
+      </div>
+      <div class="summary-strip__item">
+        <div class="summary-strip__label">已失效</div>
+        <strong class="summary-strip__value">{{ statusCount.expired }}</strong>
+        <p class="summary-strip__hint">不可再兑换</p>
+      </div>
     </section>
 
-    <section class="stat-grid">
-      <div class="stat-card">
-        <span>卡密总数</span>
-        <strong>{{ cards.length }}</strong>
-      </div>
-      <div class="stat-card">
-        <span>未兑换</span>
-        <strong>{{ statusCount.unused }}</strong>
-      </div>
-      <div class="stat-card">
-        <span>已兑换</span>
-        <strong>{{ statusCount.used }}</strong>
-      </div>
-      <div class="stat-card">
-        <span>已失效</span>
-        <strong>{{ statusCount.expired }}</strong>
+    <section class="page-card table-card">
+      <p class="muted usage-note">使用说明：先选择一个会员套餐批量生成卡密，再把卡密发给用户。用户兑换后会获得套餐权益，卡密状态变为已兑换。</p>
+      <div class="table-scroll">
+        <el-table :data="cards" empty-text="暂无卡密">
+          <el-table-column prop="batch_no" label="批次号" min-width="150" />
+          <el-table-column prop="code" label="卡密（脱敏）" min-width="240" />
+          <el-table-column label="套餐" min-width="140">
+            <template #default="{ row }">{{ row.package?.name || '-' }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="110">
+            <template #default="{ row }">
+              <el-tag :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="quota" label="额度" width="100" />
+          <el-table-column label="兑换用户" width="120">
+            <template #default="{ row }">{{ row.redeemed_by || '-' }}</template>
+          </el-table-column>
+          <el-table-column label="兑换时间" min-width="170">
+            <template #default="{ row }">{{ formatTime(row.redeemed_at) }}</template>
+          </el-table-column>
+        </el-table>
       </div>
     </section>
 
-    <section class="page-card">
-      <el-alert
-        class="usage-alert"
-        title="使用说明：先选择一个会员套餐批量生成卡密，再把卡密发给用户。用户兑换后会获得套餐权益，卡密状态变为已兑换。"
-        type="info"
-        show-icon
-        :closable="false"
-      />
-      <el-table :data="cards">
-        <el-table-column prop="batch_no" label="批次号" min-width="150" />
-        <el-table-column prop="code" label="卡密" min-width="240" />
-        <el-table-column label="套餐" min-width="140">
-          <template #default="{ row }">{{ row.package?.name || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="110">
-          <template #default="{ row }">
-            <el-tag :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="quota" label="额度" width="100" />
-        <el-table-column label="兑换用户" width="120">
-          <template #default="{ row }">{{ row.redeemed_by || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="兑换时间" min-width="170">
-          <template #default="{ row }">{{ formatTime(row.redeemed_at) }}</template>
-        </el-table-column>
-      </el-table>
-    </section>
-
-    <el-dialog v-model="dialogVisible" title="批量生成卡密" width="520px">
+    <el-dialog v-model="dialogVisible" title="批量生成卡密" width="min(520px,calc(100vw-32px))">
       <el-form label-position="top">
         <el-form-item label="选择套餐">
           <el-select v-model="form.package_id" placeholder="请选择套餐">
@@ -65,12 +65,12 @@
           </el-select>
         </el-form-item>
         <el-row :gutter="14">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="生成数量">
               <el-input-number v-model="form.count" :min="1" :max="500" class="full-input" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="附加额度">
               <el-input-number v-model="form.quota" :min="0" :max="999999" class="full-input" />
             </el-form-item>
@@ -88,6 +88,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import PageHeader from '../../components/design/PageHeader.vue'
 import { batchCards, fetchCards, fetchPackages } from '../../api/modules'
 
 const cards = ref([])
@@ -114,7 +115,7 @@ const statusCount = computed(() => cards.value.reduce((acc, item) => {
 }, { unused: 0, used: 0, expired: 0 }))
 
 const packageLabel = (pkg) => `${pkg.name} / ¥${(Number(pkg.price || 0) / 100).toFixed(2)}`
-const statusLabel = (status) => ({ unused: '未兑换', used: '已兑换', expired: '已失效' }[status] || status || '-')
+const statusLabel = (status) => ({ unused: '未兑换', used: '已兑换', expired: '已失效' }[status] || '其他状态')
 const statusType = (status) => ({ unused: 'success', used: 'info', expired: 'danger' }[status] || 'info')
 const formatTime = (value) => value ? String(value).replace('T', ' ').slice(0, 19) : '-'
 
@@ -135,56 +136,36 @@ onMounted(load)
 <style scoped>
 .cards-stack {
   display: grid;
-  gap: 20px;
+  gap: 16px;
+  min-width: 0;
 }
 
-.cards-hero {
-  display: flex;
-  justify-content: space-between;
-  gap: 18px;
-  align-items: flex-start;
-  padding: 24px;
+.cards-stack > * {
+  min-width: 0;
 }
 
-.eyebrow {
-  color: #2563eb;
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.16em;
+.summary-strip,
+.page-card {
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.summary-strip__value {
+  overflow-wrap: anywhere;
 }
 
 .muted {
   margin: 0;
   color: #64748b;
-  line-height: 1.7;
+  line-height: 1.6;
 }
 
-.stat-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 14px;
+.usage-note {
+  margin-bottom: 12px;
 }
 
-.stat-card {
-  padding: 18px;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  background: #fff;
-}
-
-.stat-card span {
-  display: block;
-  color: #64748b;
-}
-
-.stat-card strong {
-  display: block;
-  margin-top: 8px;
-  font-size: 28px;
-}
-
-.usage-alert {
-  margin-bottom: 16px;
+.table-scroll {
+  overflow-x: auto;
 }
 
 .full-input {
