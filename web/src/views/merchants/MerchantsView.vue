@@ -8,6 +8,19 @@
 
     <el-alert v-if="loadError" class="error-alert" type="error" show-icon :closable="false" :title="loadError" />
 
+    <section class="summary-strip admin-merchants-summary-strip" aria-label="商家运营汇总">
+      <article class="summary-strip__item summary-strip__item--hero">
+        <div class="summary-strip__label">全部商家</div>
+        <strong class="summary-strip__value">{{ merchantStats.total }}</strong>
+        <p class="summary-strip__hint">服务端全量统计 · 按风险优先处理</p>
+      </article>
+      <article v-for="item in summaryItems" :key="item.label" class="summary-strip__item">
+        <div class="summary-strip__label">{{ item.label }}</div>
+        <strong class="summary-strip__value">{{ item.value }}</strong>
+        <p class="summary-strip__hint">{{ item.hint }}</p>
+      </article>
+    </section>
+
     <section class="chip-strip">
       <button
         v-for="(item, index) in riskQuickFilters"
@@ -72,6 +85,7 @@
 
       <el-skeleton v-if="loading && !merchants.length" :rows="6" animated class="page-skeleton" />
       <template v-else>
+      <div class="table-scroll">
       <el-table
         v-loading="loading"
         :data="merchants"
@@ -90,7 +104,9 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="contact_phone" label="联系人手机号" min-width="150" />
+        <el-table-column label="联系人手机号（脱敏）" min-width="150">
+          <template #default="{ row }">{{ maskPhone(row.contact_phone) }}</template>
+        </el-table-column>
         <el-table-column label="风险等级" width="120">
           <template #default="{ row }">
             <el-tag :type="riskLevel(row).type">{{ riskLevel(row).label }}</el-tag>
@@ -167,6 +183,7 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
 
       <div class="pager">
         <el-pagination
@@ -183,7 +200,7 @@
       </template>
     </DataPanel>
 
-    <el-dialog v-model="dialogVisible" title="自定义开通 / 调整订阅" width="520px">
+    <el-dialog v-model="dialogVisible" title="自定义开通 / 调整订阅" width="min(520px, calc(100vw - 32px))">
       <el-form label-width="110px">
         <el-form-item label="商家">
           <el-input :model-value="currentMerchant?.name || '-'" disabled />
@@ -276,6 +293,13 @@ const openFollowUpCount = computed(() => merchantStats.value.open_follow_up_coun
 const pendingSettlementMerchantCount = computed(() => merchantStats.value.pending_settlement_merchant_count)
 const paymentPendingCount = computed(() => merchantStats.value.payment_pending_count)
 const paymentMissingQrCount = computed(() => merchantStats.value.payment_missing_qr_count)
+const summaryItems = computed(() => [
+  { label: '订阅中', value: subscribedCount.value, hint: '当前有效订阅商家' },
+  { label: '未订阅/过期', value: unsubscribedCount.value, hint: '含基础免费版商家' },
+  { label: '高风险', value: highRiskCount.value, hint: '优先联系处理' },
+  { label: '未处理跟进', value: openFollowUpCount.value, hint: '人工事项未关闭' },
+  { label: '收款待审', value: paymentPendingCount.value, hint: '影响顾客端付款入口' }
+])
 const riskQuickFilters = computed(() => [
   { label: '全部商家', value: '', valueText: merchantStats.value.total, hint: '按风险优先排序' },
   { label: '高风险', value: 'high', valueText: highRiskCount.value, hint: '优先联系处理' },
@@ -435,6 +459,12 @@ const riskLevel = (row) => {
   }
   return { label: '正常', type: 'success', score: 0 }
 }
+const maskPhone = (value) => {
+  const phone = String(value || '').trim()
+  if (!phone) return '-'
+  if (phone.includes('*')) return phone
+  return phone.length >= 7 ? `${phone.slice(0, 3)}****${phone.slice(-4)}` : '***'
+}
 const formatMoney = (value) => `¥${(Number(value || 0) / 100).toFixed(2)}`
 const percent = (value) => `${Math.round(Number(value || 0) * 100)}%`
 const formatTime = (value) => value ? String(value).replace('T', ' ').slice(0, 19) : '-'
@@ -468,10 +498,17 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.merchant-page {
-  display: grid;
-  gap: 20px;
-}
+.merchant-page{display:grid;gap:16px;min-width:0}
+.admin-merchants-summary-strip{border-radius:12px;box-shadow:none}
+.admin-merchants-summary-strip .summary-strip__item{flex-basis:150px;padding:16px}
+.admin-merchants-summary-strip .summary-strip__value{font-size:24px;overflow-wrap:anywhere}
+.admin-merchants-summary-strip .summary-strip__item--hero .summary-strip__value{font-size:30px;color:#2563eb}
+.merchant-page :deep(.ds-data-panel){border-radius:12px;box-shadow:none;min-width:0}
+.merchant-page :deep(.filter-collapse.el-collapse){border-radius:12px;box-shadow:none}
+.table-scroll{max-width:100%;overflow-x:auto}
+.table-scroll :deep(.el-table){min-width:1180px}
+.pager{max-width:100%;overflow-x:auto;padding-top:16px}
+@media(max-width:860px){.admin-merchants-summary-strip .summary-strip__item{flex-basis:42%}.admin-merchants-summary-strip .summary-strip__item--hero{flex-basis:100%}}
 
 /* 筛选折叠在 DataPanel 内，与下方表格留间距。 */
 .filter-collapse {
