@@ -108,8 +108,9 @@
           <span>我已阅读并同意
             <router-link to="/m/legal/merchant-agreement">《商家服务协议》</router-link>、
             <router-link to="/m/legal/privacy">《隐私政策》</router-link>、
-            <router-link to="/m/legal/subscription-rules">《订阅服务规则》</router-link>，
-            知悉本平台仅提供 SaaS 软件工具服务，门店经营责任由我方自行承担。</span>
+            <router-link to="/m/legal/subscription-rules">《订阅服务规则》</router-link>、
+            <router-link to="/m/legal/data-processing">《商家数据处理与委托协议》</router-link>，
+            知悉本平台提供 SaaS 软件工具服务，门店经营责任由我方自行承担。</span>
         </label>
 
         <div class="form-submit">
@@ -199,7 +200,7 @@ async function sendCode() {
 
 async function onSubmit() {
   if (!agreedTerms.value) {
-    showToast('请先阅读并勾选同意商家服务协议、隐私政策与订阅服务规则')
+    showToast('请先阅读并勾选同意商家服务协议、隐私政策、订阅服务规则与数据处理协议')
     return
   }
   // 前端二次校验

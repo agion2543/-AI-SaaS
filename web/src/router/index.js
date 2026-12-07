@@ -259,6 +259,11 @@ router.beforeEach(async (to) => {
     return
   }
 
+  // Legal documents must be readable before registration/login.
+  if (to.path.startsWith('/legal/')) {
+    return
+  }
+
   if (to.path !== '/login' && !adminStore.token) {
     return '/login'
   }

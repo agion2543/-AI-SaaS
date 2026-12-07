@@ -99,7 +99,7 @@ func (s *MerchantService) Register(req dto.MerchantRegisterRequest, audit ...Aud
 	// Consent must be explicit and for the current document version; check
 	// before consuming the SMS code so a rejected attempt keeps the code.
 	if !req.AgreedTerms || strings.TrimSpace(req.AgreementVersion) != LegalDocsVersion {
-		return nil, nil, "", errors.New("请先阅读并勾选同意《商家服务协议》《隐私政策》《订阅服务规则》")
+		return nil, nil, "", errors.New("请先阅读并勾选同意《商家服务协议》《隐私政策》《订阅服务规则》《商家数据处理与委托协议》")
 	}
 	if err := s.consumeMerchantVerificationCode(req.ContactPhone, "merchant_register", req.SMSCode, nil); err != nil {
 		return nil, nil, "", err
@@ -174,6 +174,7 @@ func (s *MerchantService) Register(req dto.MerchantRegisterRequest, audit ...Aud
 					"agreement_version":          LegalDocsVersion,
 					"privacy_version":            LegalDocsVersion,
 					"subscription_rules_version": LegalDocsVersion,
+					"data_processing_version":    LegalDocsVersion,
 				},
 			},
 		}); err != nil {

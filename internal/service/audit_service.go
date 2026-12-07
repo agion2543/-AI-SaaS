@@ -222,7 +222,7 @@ var auditStatusValuePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,39}$`
 // evidence; values must look like document versions, never free text.
 var auditDetailVersionKeys = map[string]bool{
 	"agreement_version": true, "privacy_version": true,
-	"subscription_rules_version": true,
+	"subscription_rules_version": true, "data_processing_version": true,
 }
 
 var auditVersionValuePattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+[A-Za-z0-9._-]{0,40}$`)

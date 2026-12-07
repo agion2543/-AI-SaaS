@@ -31,8 +31,9 @@
           <span>我已阅读并同意
             <router-link to="/legal/merchant-agreement" target="_blank">《商家服务协议》</router-link>、
             <router-link to="/legal/privacy" target="_blank">《隐私政策》</router-link>、
-            <router-link to="/legal/subscription-rules" target="_blank">《订阅服务规则》</router-link>，
-            知悉本平台仅提供 SaaS 软件工具服务，门店经营责任由我方自行承担。</span>
+            <router-link to="/legal/subscription-rules" target="_blank">《订阅服务规则》</router-link>、
+            <router-link to="/legal/data-processing" target="_blank">《商家数据处理与委托协议》</router-link>，
+            知悉本平台提供 SaaS 软件工具服务，门店经营责任由我方自行承担。</span>
         </label>
         <el-button type="primary" size="large" :loading="submitting" :disabled="!agreedTerms" class="full-button" @click="submit">
           免费开通，立即使用
@@ -100,7 +101,7 @@ const sendCode = async () => {
 
 const submit = async () => {
   if (!agreedTerms.value) {
-    ElMessage.warning('请先阅读并勾选同意商家服务协议、隐私政策与订阅服务规则')
+    ElMessage.warning('请先阅读并勾选同意商家服务协议、隐私政策、订阅服务规则与数据处理协议')
     return
   }
   if (!form.name.trim()) {
