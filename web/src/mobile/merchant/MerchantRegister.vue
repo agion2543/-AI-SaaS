@@ -263,7 +263,7 @@ async function onSubmit() {
 }
 
 .register-bg {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: #2563eb;
   padding: 50px 20px 40px;
   color: white;
 }
@@ -310,7 +310,7 @@ async function onSubmit() {
 }
 
 .agreement a {
-  color: #667eea;
+  color: #2563eb;
   text-decoration: none;
 }
 
@@ -322,7 +322,7 @@ async function onSubmit() {
 }
 
 .login-link a {
-  color: #667eea;
+  color: #2563eb;
   text-decoration: none;
 }
 

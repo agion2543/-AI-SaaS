@@ -380,15 +380,15 @@ onUnmounted(stopPolling)
 <style scoped>
 .subscription-page { min-height: 100vh; color: #18313c; background: #f4f7f8; }
 .page-content { display: grid; gap: 14px; max-width: 580px; margin: 0 auto; padding: 14px 14px calc(92px + env(safe-area-inset-bottom)); }
-.hero-card { padding: 22px 20px; border-radius: 20px; color: #fff; background: linear-gradient(140deg, #102e43, #145966 58%, #168c88); box-shadow: 0 12px 26px rgba(19, 70, 82, .14); }
-.hero-card.state-expired { background: linear-gradient(140deg, #614315, #8d6828); }
-.hero-card.state-paused, .hero-card.state-error, .hero-card.state-unknown { background: linear-gradient(140deg, #542d34, #93454a); }
+.hero-card { padding: 22px 20px; border-radius: 12px; color: #fff; background: #1d4ed8; }
+.hero-card.state-expired { background: #92400e; }
+.hero-card.state-paused, .hero-card.state-error, .hero-card.state-unknown { background: #991b1b; }
 .eyebrow { color: #b8e7df; font-size: 11px; font-weight: 800; letter-spacing: .12em; }
 .eyebrow.dark { color: #32716b; }
 .hero-card h1 { margin: 9px 0 7px; font-size: 24px; }
 .hero-card p { margin: 0; color: rgba(255,255,255,.86); font-size: 13px; line-height: 1.65; }
 .expiry-line { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.18); font-size: 12px; }
-.state-card, .plan-card, .redeem-card { padding: 16px; border: 1px solid #e2ebec; border-radius: 17px; background: #fff; box-shadow: 0 5px 18px rgba(26,55,67,.035); }
+.state-card, .plan-card, .redeem-card { padding: 16px; border: 1px solid #e2ebec; border-radius: 12px; background: #fff; }
 .state-card { display: grid; gap: 10px; }
 .state-card h2, .redeem-card h2 { margin: 0; font-size: 17px; }
 .state-card p, .redeem-card p, .section-intro { margin: 0; color: #6d8188; font-size: 12px; line-height: 1.65; }

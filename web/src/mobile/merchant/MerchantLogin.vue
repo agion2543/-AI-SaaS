@@ -421,7 +421,7 @@ onUnmounted(() => {
 }
 
 .login-bg {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: #2563eb;
   padding: 60px 20px 40px;
   color: white;
 }
@@ -476,7 +476,7 @@ onUnmounted(() => {
 }
 
 .form-links .link-btn {
-  color: #667eea;
+  color: #2563eb;
   text-decoration: none;
 }
 
