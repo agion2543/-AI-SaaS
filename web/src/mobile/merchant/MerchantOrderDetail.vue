@@ -572,8 +572,23 @@ onMounted(() => {
 <style scoped>
 .merchant-order-detail {
   min-height: 100vh;
-  background: #f7f8fa;
-  padding-bottom: 80px;
+  background: #f5f7fa;
+  color: #0f172a;
+  padding-bottom: 24px;
+}
+
+.merchant-order-detail :deep(.van-cell-group--inset) {
+  margin: 0 10px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.merchant-order-detail :deep(.van-cell-group__title) {
+  padding: 12px 12px 6px;
+}
+
+.merchant-order-detail :deep(.van-cell) {
+  padding: 10px 12px;
 }
 
 .loading-container {
@@ -584,47 +599,65 @@ onMounted(() => {
 }
 
 .order-status {
-  padding: 30px 20px;
-  text-align: center;
-  color: white;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 10px 0;
+  padding: 12px;
+  border: 1px solid #dce8f5;
+  border-radius: 12px;
+  background: #fff;
+  color: #0f172a;
+}
+
+.status-icon {
+  flex: none;
+  line-height: 1;
+}
+
+.status-icon :deep(.van-icon) {
+  font-size: 22px;
 }
 
 .status-pending {
-  background: linear-gradient(135deg, #ff976a 0%, #ed6a0c 100%);
+  border-color: #fed7aa;
+  background: #fff7ed;
+  color: #c2410c;
 }
 
-.status-paid {
-  background: linear-gradient(135deg, #07c160 0%, #06ad56 100%);
-}
-
-.status-preparing {
-  background: linear-gradient(135deg, #1989fa 0%, #096dd9 100%);
-}
-
+.status-paid,
 .status-ready {
-  background: linear-gradient(135deg, #07c160 0%, #06ad56 100%);
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+  color: #15803d;
 }
 
+.status-preparing,
 .status-completed {
-  background: linear-gradient(135deg, #1989fa 0%, #096dd9 100%);
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
 }
 
 .status-cancelled,
 .status-refunded {
-  background: linear-gradient(135deg, #999 0%, #666 100%);
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
 }
 
 .status-text {
-  font-size: 16px;
-  margin-top: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.45;
 }
 
 .payment-confirmation-note {
-  margin: 12px 16px;
-  padding: 12px;
-  border-radius: 8px;
-  background: #fff7e8;
-  color: #8a5a00;
+  margin: 10px 10px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fffbeb;
+  color: #92400e;
   font-size: 13px;
   line-height: 1.6;
 }
@@ -645,13 +678,13 @@ onMounted(() => {
 
 .product-quantity {
   margin-right: 12px;
-  color: #666;
+  color: #64748b;
 }
 
 .product-snapshot {
   display: block;
   margin-top: 4px;
-  color: #806217;
+  color: #92400e;
 }
 
 .product-subtotal { color:#475569; font-variant-numeric:tabular-nums; }
@@ -664,10 +697,10 @@ onMounted(() => {
 .receipt-price { color:#334155; font-weight:600; font-variant-numeric:tabular-nums; }
 
 .action-buttons {
-  padding: 16px;
+  padding: 12px 10px 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 
 .manual-refund-button {
@@ -676,15 +709,15 @@ onMounted(() => {
 
 .manual-refund-note {
   margin: 0;
-  color: #969799;
+  color: #64748b;
   font-size: 12px;
   line-height: 1.6;
 }
 
 .manual-refund-popup {
-  padding: 16px 16px 24px;
+  padding: 14px 12px calc(20px + env(safe-area-inset-bottom));
   display: grid;
-  gap: 12px;
+  gap: 10px;
 }
 
 .manual-refund-title {
@@ -696,9 +729,9 @@ onMounted(() => {
 .manual-refund-warning {
   margin: 0;
   padding: 10px 12px;
-  border-radius: 8px;
-  background: #fff7e8;
-  color: #8a5a00;
+  border-radius: 12px;
+  background: #fffbeb;
+  color: #92400e;
   font-size: 13px;
   line-height: 1.6;
 }
