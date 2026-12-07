@@ -1,20 +1,25 @@
 <template>
   <div class="audit-page">
-    <section class="page-card hero">
-      <div>
-        <div class="eyebrow">AUDIT TRAIL</div>
-        <h1>风险追踪与操作审计</h1>
-        <p>把关键操作翻译成可处理的风险事项：订阅收款、商家冻结、收款审核、退款与结算都能快速追溯。</p>
-      </div>
-      <el-button type="primary" @click="loadLogs">刷新日志</el-button>
-    </section>
+    <PageHeader
+      title="风险追踪与操作审计"
+      description="把关键操作翻译成可处理的风险事项：订阅收款、商家冻结、收款审核、退款与结算都能快速追溯。敏感字段脱敏展示。"
+    >
+      <template #actions>
+        <el-button type="primary" @click="loadLogs">刷新日志</el-button>
+      </template>
+    </PageHeader>
 
-    <section class="summary-grid">
-      <article v-for="item in summaryCards" :key="item.label" :class="item.tone">
-        <span>{{ item.label }}</span>
-        <strong>{{ item.value }}</strong>
-        <p>{{ item.hint }}</p>
-      </article>
+    <section class="summary-strip" aria-label="审计日志汇总">
+      <div
+        v-for="(item, index) in summaryCards"
+        :key="item.label"
+        class="summary-strip__item"
+        :class="{ 'summary-strip__item--hero': index === 0 }"
+      >
+        <div class="summary-strip__label">{{ item.label }}</div>
+        <strong class="summary-strip__value">{{ item.value }}</strong>
+        <p class="summary-strip__hint">{{ item.hint }}</p>
+      </div>
     </section>
 
     <section class="page-card filters">
@@ -62,7 +67,8 @@
       </article>
     </section>
 
-    <section class="page-card">
+    <section class="page-card table-card">
+      <div class="table-scroll">
       <el-table :data="displayLogs" v-loading="loading" stripe>
         <el-table-column label="时间" min-width="170">
           <template #default="{ row }">{{ formatTime(row.created_at) }}</template>
@@ -105,6 +111,7 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
 
       <div class="pager">
         <el-pagination
@@ -118,7 +125,7 @@
       </div>
     </section>
 
-    <el-drawer v-model="detailVisible" title="审计追溯详情" size="520px">
+    <el-drawer v-model="detailVisible" title="审计追溯详情" size="min(520px,100vw)">
       <div v-if="activeLog" class="audit-drawer">
         <el-tag :type="riskMeta(activeLog).type">{{ riskMeta(activeLog).label }}</el-tag>
         <h3>{{ actionLabel(activeLog.action) }}</h3>
@@ -160,6 +167,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { fetchAuditLogs, reviewAuditLog } from '../../api/modules'
+import PageHeader from '../../components/design/PageHeader.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -225,15 +233,15 @@ const actorText = {
 }
 
 const summaryCards = computed(() => [
-  { label: '高风险', value: displayLogs.value.filter((item) => riskMeta(item).type === 'danger').length, hint: '退款、冻结或状态调整类操作', tone: 'danger' },
-  { label: '订阅收款', value: displayLogs.value.filter((item) => item.action === 'merchant_subscription_payment_confirm').length, hint: '平台确认商家订阅款', tone: 'primary' },
-  { label: '商家变更', value: displayLogs.value.filter((item) => String(item.target_type || '').includes('merchant')).length, hint: '商家状态、收款和订阅调整', tone: 'normal' },
-  { label: '当前日志', value: displayLogs.value.length, hint: '当前页筛选结果数量', tone: 'normal' }
+  { label: '当前日志', value: displayLogs.value.length, hint: '当前页筛选结果数量' },
+  { label: '高风险', value: displayLogs.value.filter((item) => riskMeta(item).type === 'danger').length, hint: '退款、冻结或状态调整类操作' },
+  { label: '订阅收款', value: displayLogs.value.filter((item) => item.action === 'merchant_subscription_payment_confirm').length, hint: '平台确认商家订阅款' },
+  { label: '商家变更', value: displayLogs.value.filter((item) => String(item.target_type || '').includes('merchant')).length, hint: '商家状态、收款和订阅调整' }
 ])
 const displayLogs = computed(() => logs.value.filter((item) => !filters.risk || riskMeta(item).type === filters.risk))
 const operationCards = computed(() => [
   {
-    label: 'SUBSCRIPTION',
+    label: '订阅收款',
     title: '订阅收款确认',
     text: '订阅付款确认、开通和续期记录需要和订阅营收页互相校验。',
     button: '去订阅营收',
@@ -241,7 +249,7 @@ const operationCards = computed(() => [
     action: () => router.push('/admin/subscriptions?status=pending')
   },
   {
-    label: 'REFUND',
+    label: '退款售后',
     title: '退款与售后复盘',
     text: '退款动作需要核对真实支付渠道、订单状态和商家后续跟进。',
     button: '看退款订单',
@@ -249,7 +257,7 @@ const operationCards = computed(() => [
     action: () => router.push('/admin/orders?exception=refund')
   },
   {
-    label: 'MERCHANT',
+    label: '商家运营',
     title: '商家状态与收款审核',
     text: '冻结、解冻、收款配置审核会影响商家是否能正常经营。',
     button: '看商家运营',
@@ -294,8 +302,8 @@ const reset = () => {
 }
 
 const formatTime = (value) => value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '-'
-const actionLabel = (value) => actionText[value] || value || '-'
-const targetLabel = (value) => targetText[value] || value || '-'
+const actionLabel = (value) => actionText[value] || (value ? '其他操作' : '-')
+const targetLabel = (value) => targetText[value] || (value ? '其他对象' : '-')
 const configurationKeyText = (keys) => {
   const labels = {
     site_name: '站点名称',
@@ -328,7 +336,7 @@ const targetDisplay = (row) => {
   if (row.target_name && !String(row.target_name).includes('_')) return row.target_name
   return `${targetLabel(row.target_type)} #${row.target_id || '-'}`
 }
-const actorLabel = (value) => actorText[value] || value || '-'
+const actorLabel = (value) => actorText[value] || (value ? '其他操作者' : '-')
 const riskMeta = (row) => {
   if (['admin_order_refund', 'merchant_order_refund', 'merchant_status_update'].includes(row.action)) return { label: '高', type: 'danger' }
   if (['admin_role_update', 'admin_account_update', 'platform_system_config_update', 'ai_config_policy_update', 'merchant_subscription_payment_confirm', 'merchant_payment_config_review', 'merchant_subscription_stop', 'user_phone_update'].includes(row.action)) return { label: '中', type: 'warning' }
@@ -464,34 +472,45 @@ const statusText = (value) => ({
   paid: '已支付',
   approved: '已通过',
   rejected: '已驳回'
-}[value] || value || '-')
+}[value] || (value ? '其他状态' : '-'))
 const auditStatusLabel = (value) => ({
   pending: '待审核',
   approved: '审核通过',
   rejected: '审核驳回'
-}[value] || value || '-')
+}[value] || (value ? '其他状态' : '-'))
 const paymentModeLabel = (value) => ({
   platform_qr: '平台收款码',
   merchant_qr: '商家收款码',
   merchant_direct_mvp: '商家收款码模式',
   admin_manual_confirm: '平台人工确认'
-}[value] || value || '-')
+}[value] || (value ? '其他方式' : '-'))
 const sourceLabel = (value) => ({
   admin_manual_confirm: '平台人工确认',
   order_exception: '订单异常巡检',
   merchant_ops: '商家运营'
-}[value] || value || '-')
+}[value] || (value ? '其他来源' : '-'))
 const resultLabel = (value) => ({
   subscription_opened: '订阅已开通或续期',
   payment_config_approved: '收款配置已启用',
   reviewed: '已复核'
-}[value] || value || '-')
+}[value] || (value ? '其他结果' : '-'))
+
+const maskSensitive = (value) => {
+  if (Array.isArray(value)) return value.map(maskSensitive)
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [
+      key,
+      /phone|password|token|secret|qr_code|api_key/i.test(key) && item ? '已脱敏' : maskSensitive(item)
+    ]))
+  }
+  return value
+}
 
 const stringifyDetail = (value) => {
   if (!value) return '-'
-  if (typeof value === 'object') return JSON.stringify(value, null, 2)
+  if (typeof value === 'object') return JSON.stringify(maskSensitive(value), null, 2)
   try {
-    return JSON.stringify(JSON.parse(value), null, 2)
+    return JSON.stringify(maskSensitive(JSON.parse(value)), null, 2)
   } catch {
     return value
   }
@@ -510,27 +529,13 @@ onMounted(() => {
 <style scoped>
 .audit-page {
   display: grid;
-  gap: 18px;
+  gap: 16px;
 }
 
-.hero {
-  display: flex;
-  justify-content: space-between;
-  gap: 18px;
-  align-items: center;
-  padding: 26px;
-}
-
-.eyebrow {
-  color: #2563eb;
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.18em;
-}
-
-h1 {
-  margin: 6px 0 10px;
-  font-size: 28px;
+.audit-page .page-card,
+.audit-page .summary-strip {
+  border-radius: 12px;
+  box-shadow: none;
 }
 
 p,
@@ -546,46 +551,20 @@ p,
   padding: 16px;
 }
 
-.ops-board,
-.summary-grid {
-  display: grid;
-  gap: 14px;
-}
-
-.summary-grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
 .ops-board {
+  display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.summary-grid article {
-  min-height: 112px;
-  padding: 16px;
-  border: 1px solid #dbeafe;
-  border-radius: 8px;
-  background: #ffffff;
-}
-
-.summary-grid article.danger {
-  border-color: #fecaca;
-  background: #fef2f2;
-}
-
-.summary-grid article.primary {
-  border-color: #bfdbfe;
-  background: #eff6ff;
+  gap: 16px;
 }
 
 .ops-board article {
   display: grid;
   gap: 8px;
-  min-height: 150px;
   padding: 16px;
-  border: 1px solid #dbeafe;
-  border-radius: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
   background: #ffffff;
+  box-shadow: none;
   align-content: start;
 }
 
@@ -599,26 +578,16 @@ p,
   background: #fff7ed;
 }
 
-.summary-grid span,
-.summary-grid strong,
-.summary-grid p,
 .ops-board span,
 .ops-board strong,
 .ops-board p {
   display: block;
 }
 
-.summary-grid span,
 .ops-board span {
   color: #64748b;
   font-size: 12px;
   font-weight: 800;
-}
-
-.summary-grid strong {
-  margin-top: 8px;
-  color: #0f172a;
-  font-size: 26px;
 }
 
 .ops-board strong {
@@ -626,20 +595,35 @@ p,
   font-size: 17px;
 }
 
-.summary-grid p,
 .ops-board p {
-  margin: 8px 0 0;
+  margin: 0;
   color: #64748b;
   line-height: 1.5;
 }
 
+.table-card {
+  min-width: 0;
+  padding: 16px;
+}
+
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.table-scroll .el-table {
+  min-width: 1080px;
+}
+
 .target-name {
   font-weight: 800;
+  overflow-wrap: anywhere;
 }
 
 .detail-summary {
   color: #334155;
   line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
 .audit-drawer h3 {
@@ -660,13 +644,14 @@ p,
 .drawer-grid div {
   padding: 12px;
   border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  border-radius: 12px;
   background: #f8fafc;
 }
 
 .drawer-grid span,
 .drawer-grid strong {
   display: block;
+  overflow-wrap: anywhere;
 }
 
 .drawer-grid span {
@@ -683,7 +668,7 @@ p,
 .detail-fields div {
   padding: 12px;
   border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  border-radius: 12px;
   background: #ffffff;
 }
 
@@ -708,7 +693,7 @@ p,
 .action-advice {
   padding: 14px;
   border: 1px solid #bfdbfe;
-  border-radius: 8px;
+  border-radius: 12px;
   background: #eff6ff;
 }
 
@@ -744,24 +729,23 @@ p,
 
 .drawer-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 16px;
 }
 
 .pager {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   margin-top: 16px;
 }
 
 @media (max-width: 900px) {
-  .hero,
   .filters,
   .ops-board,
-  .summary-grid,
   .drawer-grid {
     grid-template-columns: 1fr;
-    display: grid;
   }
 }
 </style>
