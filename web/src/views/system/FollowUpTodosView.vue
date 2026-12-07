@@ -1,21 +1,16 @@
 <template>
   <div class="todos-page">
-    <PageHero
-      eyebrow="OPS TODO"
-      title="平台待办中心"
-      description="集中处理商家风险、支付异常、退款售后、结算核对和订阅续费跟进，避免事项散落在不同商家详情里。"
-      compact
-    >
+    <PageHeader description="集中处理商家风险、支付异常、退款售后、结算核对和订阅续费跟进，避免事项散落在不同商家详情里。">
       <template #actions>
         <el-button type="primary" :loading="loading" @click="load">刷新待办</el-button>
       </template>
-    </PageHero>
+    </PageHeader>
 
-    <section class="metric-grid">
-      <MetricCard label="未处理" :value="openRows.length" hint="需要平台运营继续跟进的事项。" tone="warning" />
-      <MetricCard label="紧急/较高" :value="priorityRows.length" hint="优先处理 high 和 urgent。" tone="primary" />
-      <MetricCard label="今日到期" :value="dueTodayRows.length" hint="下次复查时间已到或已过。" tone="cyan" />
-      <MetricCard label="已处理" :value="closedRows.length" hint="已关闭的跟进记录。" tone="success" />
+    <section class="summary-strip" aria-label="待办汇总">
+      <div class="summary-strip__item summary-strip__item--hero"><div class="summary-strip__label">未处理</div><strong class="summary-strip__value">{{ openRows.length }}</strong><p class="summary-strip__hint">需要平台运营继续跟进</p></div>
+      <div class="summary-strip__item"><div class="summary-strip__label">紧急/较高</div><strong class="summary-strip__value">{{ priorityRows.length }}</strong><p class="summary-strip__hint">优先处理</p></div>
+      <div class="summary-strip__item"><div class="summary-strip__label">今日到期</div><strong class="summary-strip__value">{{ dueTodayRows.length }}</strong><p class="summary-strip__hint">下次复查时间已到或已过</p></div>
+      <div class="summary-strip__item"><div class="summary-strip__label">已处理</div><strong class="summary-strip__value">{{ closedRows.length }}</strong><p class="summary-strip__hint">已关闭的跟进记录</p></div>
     </section>
 
     <section class="quick-strip">
@@ -56,7 +51,7 @@
         <el-button @click="reset">重置</el-button>
       </div>
 
-      <el-table v-loading="loading" :data="visibleRows" empty-text="暂无待办记录">
+      <div class="table-scroll"><el-table v-loading="loading" :data="visibleRows" empty-text="暂无待办记录">
         <el-table-column label="优先级" width="100">
           <template #default="{ row }">
             <el-tag :type="priorityType(row.priority)">{{ priorityLabel(row.priority) }}</el-tag>
@@ -107,7 +102,7 @@
             </div>
           </template>
         </el-table-column>
-      </el-table>
+      </el-table></div>
     </DataPanel>
   </div>
 </template>
@@ -118,8 +113,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { fetchAdminMerchantFollowUpTodos, updateAdminMerchantFollowUpStatus } from '../../api/modules'
 import DataPanel from '../../components/design/DataPanel.vue'
-import MetricCard from '../../components/design/MetricCard.vue'
-import PageHero from '../../components/design/PageHero.vue'
+import PageHeader from '../../components/design/PageHeader.vue'
 
 const router = useRouter()
 const rows = ref([])
@@ -202,7 +196,7 @@ const score = (item) => {
 const isDue = (item) => Boolean(item.next_follow_at) && String(item.next_follow_at).slice(0, 10) <= today
 const dateValue = (value) => value ? new Date(value).getTime() || 0 : 0
 const formatTime = (value) => value ? String(value).replace('T', ' ').slice(0, 19) : '-'
-const statusLabel = (value) => ({ open: '待处理', closed: '已处理' }[value] || value || '-')
+const statusLabel = (value) => ({ open: '待处理', closed: '已处理' }[value] || '其他状态')
 const typeLabel = (value) => ({
   risk: '风险处理',
   settlement: '结算跟进',
@@ -210,31 +204,34 @@ const typeLabel = (value) => ({
   payment: '支付异常',
   subscription: '订阅续费',
   operation: '运营沟通'
-}[value] || value || '-')
+}[value] || '其他类型')
 const sourceLabel = (value) => ({
   order_exception: '订单异常',
   merchant_detail: '商家详情',
   manual: '人工创建'
-}[value] || (value ? value : '人工创建'))
+}[value] || '其他来源')
 const typeToException = (value) => ({
   payment: 'payment',
   refund: 'refund',
   settlement: 'settlement',
   risk: ''
 }[value] || '')
-const priorityLabel = (value) => ({ low: '较低', normal: '普通', high: '较高', urgent: '紧急' }[value] || value || '-')
+const priorityLabel = (value) => ({ low: '较低', normal: '普通', high: '较高', urgent: '紧急' }[value] || '其他优先级')
 const priorityType = (value) => ({ low: 'info', normal: 'info', high: 'warning', urgent: 'danger' }[value] || 'info')
 
 onMounted(load)
 </script>
 
 <style scoped>
-.todos-page {
-  display: grid;
-  gap: 20px;
-}
-
-.metric-grid,
+.todos-page { display: grid; gap: 16px; min-width: 0; }
+.summary-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; padding: 16px 20px; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; }
+.summary-strip__item { padding: 0 16px; border-left: 1px solid #eef2f7; min-width: 0; }
+.summary-strip__item:first-child { padding-left: 0; border-left: 0; }
+.summary-strip__label { color: #64748b; font-size: 13px; }
+.summary-strip__value { display: block; margin-top: 4px; color: #0f172a; font-size: 24px; }
+.summary-strip__item--hero .summary-strip__value { color: #2563eb; font-size: 30px; }
+.summary-strip__hint { margin: 4px 0 0; color: #94a3b8; font-size: 12px; }
+.table-scroll { overflow-x: auto; }
 .quick-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -253,7 +250,7 @@ onMounted(load)
   padding: 14px;
   text-align: left;
   border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  border-radius: 12px;
   background: #fff;
   cursor: pointer;
 }
@@ -261,7 +258,6 @@ onMounted(load)
 .quick-strip button.active {
   border-color: #2563eb;
   background: #eff6ff;
-  box-shadow: 0 10px 26px rgba(37, 99, 235, 0.12);
 }
 
 .quick-strip span {
@@ -307,16 +303,15 @@ onMounted(load)
 }
 
 @media (max-width: 1180px) {
-  .metric-grid,
+  .summary-strip,
   .quick-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 720px) {
-  .metric-grid,
-  .quick-strip {
-    grid-template-columns: 1fr;
-  }
+  .quick-strip { grid-template-columns: 1fr; }
+  .summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 14px; }
+  .filters-row :deep(.el-input), .filters-row :deep(.el-select) { width: 100%; }
 }
 </style>

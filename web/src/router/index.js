@@ -94,7 +94,7 @@ const routes = [
     children: [
       { path: '', redirect: '/admin/dashboard' },
       { path: 'dashboard', component: DashboardView, meta: { title: '运营总览' } },
-      { path: 'todos', component: FollowUpTodosView },
+      { path: 'todos', component: FollowUpTodosView, meta: { title: '平台待办中心' } },
       { path: 'merchants', component: MerchantsView, meta: { title: '商家运营' } },
       { path: 'group-buy-links', component: GroupBuyLinksView },
       { path: 'merchants/:id', component: MerchantDetailView },
