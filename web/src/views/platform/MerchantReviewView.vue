@@ -1,16 +1,13 @@
 <template>
   <div class="page-wrap">
-    <header class="page-heading">
-      <div>
-        <p class="eyebrow">PLATFORM · MERCHANT REVIEW</p>
-        <h1>历史待处理 / 风险处置</h1>
-        <p class="intro">新注册商家默认直接开通基础免费版，不进入逐个审核队列；这里仅处理历史 pending、已拒绝或风险账号。放行后进入基础免费版，拒绝须留原因。</p>
-      </div>
-      <div class="heading-actions">
-        <el-tag effect="light" type="warning">仅超管可见</el-tag>
+    <PageHeader
+      title="历史待处理 / 风险处置"
+      description="新注册商家默认直接开通基础免费版，不进入逐个审核队列；这里仅处理历史待处理、已拒绝或风险账号。放行后进入基础免费版，拒绝须留原因。仅超管可见。"
+    >
+      <template #actions>
         <el-button type="primary" :loading="loading" @click="loadAll">刷新队列</el-button>
-      </div>
-    </header>
+      </template>
+    </PageHeader>
 
     <el-alert
       v-if="!isSuperAdmin"
@@ -22,10 +19,22 @@
       description="当前账号不是超管，无权查看或处理历史待处理 / 风险处置。"
     />
     <template v-else>
-      <section class="summary-grid">
-        <article class="summary-card warning"><span>历史待处理商家</span><strong>{{ total }} 个</strong></article>
-        <article class="summary-card"><span>商家总数</span><strong>{{ merchantStats.total }} 个</strong></article>
-        <article class="summary-card"><span>处理原则</span><strong class="principle">放行进基础免费 · 拒绝须留原因</strong></article>
+      <section class="summary-strip" aria-label="入驻审核汇总">
+        <div class="summary-strip__item summary-strip__item--hero">
+          <div class="summary-strip__label">历史待处理商家</div>
+          <strong class="summary-strip__value">{{ total }} 个</strong>
+          <p class="summary-strip__hint">放行进基础免费版</p>
+        </div>
+        <div class="summary-strip__item">
+          <div class="summary-strip__label">商家总数</div>
+          <strong class="summary-strip__value">{{ merchantStats.total }} 个</strong>
+          <p class="summary-strip__hint">平台全部商家</p>
+        </div>
+        <div class="summary-strip__item">
+          <div class="summary-strip__label">处理原则</div>
+          <strong class="summary-strip__value">拒绝须留原因</strong>
+          <p class="summary-strip__hint">高风险配置仍单独审核</p>
+        </div>
       </section>
 
       <section class="panel table-panel">
@@ -33,6 +42,7 @@
           <div><strong>历史待处理队列</strong><span>按注册时间从早到晚排列；放行后商家进入基础免费版，收款码、团购链接等高风险配置仍单独审核。</span></div>
           <el-tag type="warning" effect="light">{{ total }} 个待处理</el-tag>
         </div>
+        <div class="table-scroll">
         <el-table v-loading="loading" :data="rows" row-key="id" @row-click="openDetail">
           <el-table-column label="商家名称" min-width="180">
             <template #default="{ row }"><strong>{{ row.name }}</strong><small>商家 #{{ row.id }}</small></template>
@@ -41,7 +51,7 @@
           <el-table-column label="注册时间" min-width="165"><template #default="{ row }">{{ formatTime(row.created_at) }}</template></el-table-column>
           <el-table-column label="状态" width="120">
             <template #default="{ row }">
-              <el-tag type="warning" size="small">待处理</el-tag>
+              <el-tag type="warning" size="small">{{ merchantReviewStatusLabel(row.status) }}</el-tag>
               <el-tag v-if="String(row.review_reason || '').trim() !== ''" type="danger" size="small">已拒绝</el-tag>
             </template>
           </el-table-column>
@@ -54,6 +64,7 @@
           </el-table-column>
           <template #empty><el-empty description="当前没有历史待处理商家" /></template>
         </el-table>
+        </div>
         <el-pagination
           v-if="total > pageSize"
           class="table-pagination"
@@ -65,7 +76,7 @@
         />
       </section>
 
-      <el-dialog v-model="rejectDialog" title="拒绝放行" width="min(520px, 92vw)" destroy-on-close>
+      <el-dialog v-model="rejectDialog" title="拒绝放行" width="min(520px,calc(100vw - 32px))" destroy-on-close>
         <el-form ref="rejectFormRef" :model="rejectForm" :rules="rejectRules" label-position="top" @submit.prevent>
           <el-form-item label="拒绝原因（必填，255 字以内）" prop="reason">
             <el-input v-model="rejectForm.reason" type="textarea" :rows="4" maxlength="255" show-word-limit placeholder="例如：营业执照信息不完整，请补齐后重新提交" />
@@ -88,6 +99,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { fetchMerchants, fetchMerchantStats, reviewMerchantOnboarding } from '../../api/modules'
 import { useAuthStore } from '../../stores/auth'
 import { isRejectReasonValid } from '../../utils/refundReview'
+import PageHeader from '../../components/design/PageHeader.vue'
+import { merchantReviewStatusLabel } from '../../utils/merchantReview'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -204,5 +217,20 @@ onMounted(loadAll)
 </script>
 
 <style scoped>
-.page-wrap{display:grid;gap:16px;color:#172b4d}.page-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}.heading-actions{display:flex;align-items:center;gap:10px}.eyebrow{margin:0 0 6px;color:#2563eb;font-size:11px;font-weight:800;letter-spacing:.13em}.page-heading h1{margin:0;font-size:27px}.intro{margin:7px 0 0;color:#64748b}.demo-alert{border-radius:13px}.summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.summary-card,.panel{background:#fff;border:1px solid #e2eaf4;border-radius:15px;box-shadow:0 5px 18px rgba(15,23,42,.035)}.summary-card{padding:14px 16px;display:grid;gap:7px;align-content:start}.summary-card span{font-size:12px;color:#64748b}.summary-card strong{font-size:22px;color:#17365d}.summary-card.warning strong{color:#b45309}.summary-card .principle{font-size:17px;color:#b45309}.table-panel{padding:8px 12px 14px}.table-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 6px 13px}.table-heading div{display:grid;gap:5px}.table-heading strong{font-size:15px}.table-heading span{color:#7b8798;font-size:12px}.table-panel :deep(.el-table){cursor:pointer}.table-panel :deep(.el-table td){padding:11px 0}.table-panel small{display:block;margin-top:5px;color:#8491a4;font-size:11px;line-height:1.5}.table-pagination{justify-content:flex-end;margin-top:12px}.dialog-hint{margin:0;color:#64748b;font-size:12px;line-height:1.6}@media(max-width:960px){.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:760px){.page-heading{display:grid}.page-heading h1{font-size:23px}.summary-grid{grid-template-columns:1fr}.table-panel{overflow:hidden;padding:6px}.table-panel :deep(.el-table){font-size:12px}.table-heading{align-items:flex-start}}
+.page-wrap{display:grid;gap:16px;color:#172b4d}
+.page-wrap .summary-strip{border-radius:12px;box-shadow:none}
+.demo-alert{border-radius:12px}
+.panel{background:#fff;border:1px solid #e2eaf4;border-radius:12px;box-shadow:none}
+.table-panel{padding:8px 12px 14px;min-width:0}
+.table-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 6px 13px}
+.table-heading div{display:grid;gap:5px}
+.table-heading strong{font-size:15px}
+.table-heading span{color:#7b8798;font-size:12px}
+.table-scroll{overflow-x:auto}
+.table-panel :deep(.el-table){cursor:pointer}
+.table-panel :deep(.el-table td){padding:11px 0}
+.table-panel small{display:block;margin-top:5px;color:#8491a4;font-size:11px;line-height:1.5}
+.table-pagination{justify-content:flex-end;margin-top:12px}
+.dialog-hint{margin:0;color:#64748b;font-size:12px;line-height:1.6}
+@media(max-width:760px){.table-panel{padding:6px}.table-panel :deep(.el-table){font-size:12px}.table-heading{align-items:flex-start}}
 </style>
