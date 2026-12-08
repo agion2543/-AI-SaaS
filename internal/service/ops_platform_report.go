@@ -98,7 +98,7 @@ func (s *AdminService) PlatformOpsReport(period, date string) (*PlatformOpsRepor
 		return nil, err
 	}
 	r := &PlatformOpsReport{Period: period, Label: label, Source: EvidenceSystemRecorded,
-		Note: "平台自身经营口径，与商家经营月报、门店运营总览区分：订阅已付按 paid_at 非空且金额大于 0 计（含人工确认，不等于渠道验收到账）；AI 成本为估算非供应商账单；活跃商家=期内有门店订单或 AI 调用的去重商家；钩子为期内去重商家，点击不等于成交；健康分布为当月规则分。"}
+		Note: "平台自身经营口径，与商家经营月报、门店运营总览区分：订阅已付按 paid_at 非空且金额大于 0 计（含人工确认，不等于渠道验收到账）；AI 成本为估算非供应商账单；活跃商家=期内有门店订单或 AI 调用的去重商家；钩子为期内去重商家，点击不等于成交；门店状态按当月订单、待确认与活动等系统记录划分。"}
 	count := func(modelValue interface{}, where string, args ...interface{}) int64 {
 		var n int64
 		q := s.db.Model(modelValue)

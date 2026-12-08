@@ -690,9 +690,31 @@ h3 {
   }
 }
 
-/* 运营报告页视觉层级（2026-12-09）：月报/日报/门店总览/平台矩阵共用。
-   参考月报式表达：一句话结论深色带 + 指标卡 + 趋势 + 优先动作；
+/* 运营报告页（2026-12-09 重做）：按商擎 UI V1 白底面板语言，
+   与商家经营总览 overview-strip 同构：主数 + 分隔指标行 + 白底区段。
    只动展示层级与密度，不改任何数据口径。 */
+.report-strip { display: grid; grid-template-columns: minmax(220px, .9fr) 2.2fr; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.report-strip__main { padding: 20px 24px; border-right: 1px solid var(--border); }
+.report-strip__main span, .report-strip__metrics span { display: block; color: var(--muted); font-size: 13px; }
+.report-strip__main strong { display: block; margin: 8px 0 6px; font-size: 32px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.report-strip__main small, .report-strip__metrics small { display: block; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.report-strip__metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.report-strip__metrics > div { padding: 20px 24px; }
+.report-strip__metrics > div + div { border-left: 1px solid #eef2f7; }
+.report-strip__metrics strong { display: block; margin: 8px 0 6px; font-size: 22px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.report-rows { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
+.report-rows .ops-list__row { padding: 10px 0; }
+.report-rows .ops-list__row strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 900px) {
+  .report-strip { grid-template-columns: 1fr; }
+  .report-strip__main { border-right: 0; border-bottom: 1px solid var(--border); }
+  .report-strip__metrics { grid-template-columns: 1fr 1fr; }
+  .report-strip__metrics > div { padding: 14px 16px; }
+  .report-strip__metrics > div + div { border-left: 0; }
+  .report-strip__metrics > div:nth-child(even) { border-left: 1px solid #eef2f7; }
+  .report-strip__metrics > div:nth-child(n+3) { border-top: 1px solid #eef2f7; }
+  .report-rows { grid-template-columns: 1fr; }
+}
 .ops-report { display: grid; gap: 14px; max-width: 1240px; }
 .ops-hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(120deg, var(--brand-strong), var(--brand) 60%, var(--brand-cyan)); color: #fff; border-radius: 12px; padding: 16px 20px; }
 .ops-hero__eyebrow { font-size: 11px; letter-spacing: .14em; color: rgba(255,255,255,.75); text-transform: uppercase; }

@@ -248,8 +248,6 @@ type MonthlyTrendPoint struct {
 type MerchantMonthlyReview struct {
 	Month              string              `json:"month"`
 	Conclusion         string              `json:"conclusion"`
-	HealthScore        int                 `json:"health_score"`
-	HealthLabel        string              `json:"health_label"`
 	TradeCents         int64               `json:"trade_cents"`
 	PrevTradeCents     int64               `json:"prev_trade_cents"`
 	TradeChangePercent *float64            `json:"trade_change_percent"`
@@ -259,8 +257,6 @@ type MerchantMonthlyReview struct {
 	Customers          int64               `json:"customers"`
 	DormantCustomers   int64               `json:"dormant_customers"`
 	ActivePromotions   int64               `json:"active_promotions"`
-	RecoverableCents   int64               `json:"recoverable_estimated_cents"`
-	RecoverableNote    string              `json:"recoverable_note"`
 	Trend              []MonthlyTrendPoint `json:"trend"`
 	Daily              []OpsDailyPoint     `json:"daily"`
 	TimeSlots          []OpsTimeSlot       `json:"time_slots"`
@@ -316,10 +312,6 @@ func (s *MerchantService) MonthlyReview(merchantID uint, month string) (*Merchan
 	if orders > 0 {
 		avg = trade / orders
 	}
-	// Recoverable estimate: dormant customers x avg order x 10% conservative
-	// return rate. Labelled estimate, never a promise.
-	recoverable := dormant * avg / 10
-	score, label := healthScore(trade, prevTrade, customers, dormant, pending, promotions, true)
 	row := StoreOpsRow{MonthOrders: orders, MonthTradeCents: trade, DormantCustomers: dormant, ActivePromotions: promotions, PendingConfirmOrders: pending}
 	var pct *float64
 	if prevTrade > 0 {
@@ -328,24 +320,21 @@ func (s *MerchantService) MonthlyReview(merchantID uint, month string) (*Merchan
 		row.TradeChangePercent = pct
 	}
 	actions := storeActions(row)
-	conclusion := fmt.Sprintf("本月有效流水 ¥%.2f、%d 单", float64(trade)/100, orders)
+	conclusion := fmt.Sprintf("本月营业额 ¥%.2f、%d 单", float64(trade)/100, orders)
 	if pct != nil {
 		conclusion += fmt.Sprintf("，环比 %+.1f%%", *pct)
 	}
 	if len(actions) > 0 {
-		conclusion += "；先补这一块：" + actions[0].Title + "。"
+		conclusion += "；本月先处理：" + actions[0].Title + "。"
 	} else {
 		conclusion += "；暂无优先动作，保持当前节奏。"
 	}
 	daily, slots, topProducts, slowProducts, promotionMatches := s.monthlyDetail(merchantID, start, end)
 	return &MerchantMonthlyReview{
 		Month: start.Format("2006-01"), Conclusion: conclusion,
-		HealthScore: score, HealthLabel: label,
 		TradeCents: trade, PrevTradeCents: prevTrade, TradeChangePercent: pct,
 		OrderCount: orders, AvgOrderCents: avg, NewCustomers: newCustomers,
 		Customers: customers, DormantCustomers: dormant, ActivePromotions: promotions,
-		RecoverableCents: recoverable,
-		RecoverableNote:  "估算：沉睡顾客人数 × 本月客单 × 10% 保守回流率，非承诺收益，回看以实际领券/下单/核销为准。",
 		Trend:            trend, Actions: actions, Source: EvidenceSystemRecorded,
 		Daily: daily, TimeSlots: slots, TopProducts: topProducts, SlowProducts: slowProducts,
 		PromotionMatches: promotionMatches,
