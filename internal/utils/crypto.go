@@ -48,6 +48,24 @@ func EncryptString(secret, plaintext string) (string, error) {
 	return encryptedStringV1Prefix + base64.StdEncoding.EncodeToString(payload), nil
 }
 
+// ReEncryptString decrypts with the old secret and re-encrypts with the
+// new one, verifying the rotated ciphertext round-trips before returning.
+func ReEncryptString(oldSecret, newSecret, encoded string) (string, error) {
+	plaintext, err := DecryptString(oldSecret, encoded)
+	if err != nil {
+		return "", err
+	}
+	rotated, err := EncryptString(newSecret, plaintext)
+	if err != nil {
+		return "", err
+	}
+	verified, err := DecryptString(newSecret, rotated)
+	if err != nil || verified != plaintext {
+		return "", errCannotDecryptCiphertext
+	}
+	return rotated, nil
+}
+
 // DecryptString reads both versioned ciphertexts and legacy base64 ciphertexts.
 // Legacy ciphertexts used the first GCM nonce-size bytes of the secret as nonce.
 func DecryptString(secret, encoded string) (string, error) {
