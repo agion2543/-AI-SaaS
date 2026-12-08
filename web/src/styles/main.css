@@ -50,11 +50,11 @@ b {
 }
 
 .page-card {
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 24px;
+  border-radius: 12px;
   padding: 20px;
-  box-shadow: var(--shadow-soft);
+  box-shadow: none;
 }
 
 .page-title {
@@ -90,11 +90,10 @@ h3 {
 
 .stat-card {
   padding: 20px;
-  border-radius: 20px;
-  /* PC 视觉收敛批：去表面渐变，收成纯色卡片底。 */
+  border-radius: 12px;
   background: var(--panel);
   border: 1px solid var(--border);
-  box-shadow: 0 14px 34px rgba(15, 39, 71, 0.06);
+  box-shadow: none;
 }
 
 .stat-label {
@@ -116,7 +115,7 @@ h3 {
 }
 
 .el-table {
-  border-radius: 18px;
+  border-radius: 12px;
   overflow: hidden;
   box-shadow: inset 0 0 0 1px var(--border);
   /* 数字一律等宽：金额、日期、计数同一屏同一格式。 */
@@ -216,7 +215,7 @@ h3 {
   flex-wrap: wrap;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 12px;
 }
 
 .summary-strip__item {
@@ -281,7 +280,7 @@ h3 {
   padding: 16px 20px;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 12px;
 }
 
 .kpi-card--hero {
@@ -397,7 +396,7 @@ h3 {
 /* --- 筛选栏：统一一行、可折叠 --- */
 .filter-collapse.el-collapse {
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--panel);
   overflow: hidden;
 }
