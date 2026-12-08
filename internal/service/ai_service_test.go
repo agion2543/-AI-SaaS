@@ -80,3 +80,33 @@ func TestDisabledAIProviderReturnsExplicitUnavailableError(t *testing.T) {
 		t.Fatalf("disabled provider should return only the unavailable signal, result=%#v err=%v", result, err)
 	}
 }
+
+func TestAIProviderRetriesTransientFailureOnce(t *testing.T) {
+	var requests atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if requests.Add(1) == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"重试成功"}}],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}`))
+	}))
+	defer server.Close()
+	service := NewAIService(&config.Config{AIEnabled: true, AIProvider: "template", AIBaseURL: server.URL, AIAPIKey: "k", AIModel: "qwen3.8-flash", AITimeoutSeconds: 2})
+	result, err := service.Generate(context.Background(), AIRequest{UserPrompt: "synthetic"})
+	if err != nil || result == nil || result.Content != "重试成功" || requests.Load() != 2 {
+		t.Fatalf("transient failure should retry once: result=%#v err=%v requests=%d", result, err, requests.Load())
+	}
+	encoded, _ := json.Marshal(result)
+	for _, leaked := range []string{"provider", "model", "tokens", "estimated_cost", "fallback"} {
+		if strings.Contains(string(encoded), leaked) {
+			t.Fatalf("merchant AI result must not expose %s: %s", leaked, encoded)
+		}
+	}
+}
+
+func TestAIProviderNameDerivesBailianFromDashScope(t *testing.T) {
+	provider := NewOpenAICompatibleAIProvider(&config.Config{AIProvider: "template", AIBaseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1"})
+	if provider.Name() != "aliyun-bailian" {
+		t.Fatalf("provider=%s want aliyun-bailian", provider.Name())
+	}
+}

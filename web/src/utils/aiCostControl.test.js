@@ -31,6 +31,8 @@ test('period type and scenario labels stay honest about unknown values', () => {
   assert.equal(periodTypeLabel('daily'), '每日')
   assert.equal(periodTypeLabel('monthly'), '每月')
   assert.equal(periodTypeLabel('weekly'), '其他周期')
+  assert.equal(scenarioLabel('referral_poster'), '裂变海报文案')
+  assert.equal(scenarioLabel('short_video_script'), '短视频脚本')
   assert.equal(scenarioLabel('referral_multi_copy'), '多文案批量生成')
   assert.equal(scenarioLabel('share_campaign_review'), '分享活动复盘')
   assert.equal(scenarioLabel('裂变海报'), '裂变海报')

@@ -1,6 +1,6 @@
 <template>
   <div class="ai-page">
-    <PageHeader description="生成经营、活动与分析的文字建议，包括裂变海报文案草稿和短视频脚本文案；不直接做图或做视频。经营效果统一在经营看板查看。">
+    <PageHeader description="不聊天：看本店数据，给可执行动作，生成活动草稿待你确认发布，再到经营看板回看扫码、领券、下单与核销。不承诺获客，不直接做图或做视频。">
       <template #actions>
         <el-button plain @click="load">刷新分析</el-button>
         <el-button type="primary" :disabled="!canUseAI" :loading="copyLoading" @click="generateMarketingCopy('referral_poster')">生成海报文案</el-button>
@@ -30,6 +30,7 @@
       </div>
       <div class="ai-error-actions">
         <el-button v-if="!canUseAI" type="primary" @click="router.push('/merchant/subscription')">升级/续费套餐</el-button>
+        <el-button v-else type="primary" :loading="copyLoading || videoLoading" @click="retryLastAI">重新生成</el-button>
         <el-button plain @click="load">刷新用量</el-button>
         <el-button text @click="aiError.visible = false">知道了</el-button>
       </div>
@@ -95,6 +96,11 @@
           <div class="section-head compact">
             <div>
               <h2>生成结果</h2>
+              <p v-if="aiResult.content">草稿待发布：先编辑确认，再填入活动或海报设置。</p>
+            </div>
+            <div v-if="aiResult.content" class="result-head-actions">
+              <el-button type="primary" :loading="generating" @click="createPromotionFromAI">一键生成活动草稿</el-button>
+              <el-button plain @click="prefillShareFromStructured()">填入海报设置</el-button>
             </div>
           </div>
           <div v-if="structuredOutput.length" class="structured-output">
@@ -137,7 +143,7 @@
     <section class="effect-strip">
       <div>
         <strong>经营效果去经营看板看</strong>
-        <p>每日总结、活动复盘、商品体检、沉睡顾客和建议执行都在经营看板，本页只做生成工具，不再另算一份数。</p>
+        <p>发布后到经营看板回看：扫码、领券、下单、核销都按系统记录统计，不把点击说成到店、不承诺获客效果。</p>
       </div>
       <div class="effect-actions">
         <el-button plain @click="router.push('/merchant/ops-dashboard?tab=daily')">每日总结</el-button>
@@ -237,6 +243,7 @@ const videoLoading = ref(false)
 const aiResult = ref({})
 const videoResult = ref({})
 const activeModule = ref('review')
+const lastAIAction = ref('marketing')
 const aiError = reactive({
   visible: false,
   title: 'AI 生成未完成',
@@ -477,6 +484,7 @@ async function createPromotionFromAI() {
 }
 
 async function generateMarketingCopy(scenario) {
+  lastAIAction.value = 'marketing'
   if (!canUseAI.value) {
     showQuotaError()
     return
@@ -497,6 +505,7 @@ async function generateMarketingCopy(scenario) {
 }
 
 async function generateVideoScript() {
+  lastAIAction.value = 'video'
   if (!canUseAI.value) {
     showQuotaError()
     return
@@ -518,6 +527,12 @@ async function generateVideoScript() {
   } finally {
     videoLoading.value = false
   }
+}
+
+async function retryLastAI() {
+  aiError.visible = false
+  if (lastAIAction.value === 'video') await generateVideoScript()
+  else await generateMarketingCopy()
 }
 
 function showQuotaError() {
@@ -742,7 +757,8 @@ watch(() => route.query.scenario, (scenario) => {
 .quota-strip.warning .quota-progress i { background: #f59e0b; }
 .quota-strip.exhausted .quota-progress i { background: #ef4444; }
 .form-actions,
-.inline-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.inline-actions,
+.result-head-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 
 .ai-error-card {
   display: flex;

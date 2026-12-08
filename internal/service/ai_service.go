@@ -74,17 +74,19 @@ type AIRequest struct {
 	Model string `json:"model,omitempty"`
 }
 
+// AIResult 的供应商、模型、Token 与成本只供平台内部记账和超管观测，
+// 不序列化给商家端：商家只看生成内容与可执行动作。
 type AIResult struct {
-	Provider           string            `json:"provider"`
-	Model              string            `json:"model"`
+	Provider           string            `json:"-"`
+	Model              string            `json:"-"`
 	Content            string            `json:"content"`
 	Structured         []AIOutputSection `json:"structured,omitempty"`
-	Fallback           bool              `json:"fallback"`
-	PromptTokens       int               `json:"prompt_tokens"`
-	CompletionTokens   int               `json:"completion_tokens"`
-	CachedTokens       int               `json:"cached_tokens"`
-	TotalTokens        int               `json:"total_tokens"`
-	EstimatedCostCents int64             `json:"estimated_cost_cents"`
+	Fallback           bool              `json:"-"`
+	PromptTokens       int               `json:"-"`
+	CompletionTokens   int               `json:"-"`
+	CachedTokens       int               `json:"-"`
+	TotalTokens        int               `json:"-"`
+	EstimatedCostCents int64             `json:"-"`
 }
 
 type AIOutputSection struct {
@@ -120,10 +122,24 @@ func NewOpenAICompatibleAIProvider(cfg *config.Config) *OpenAICompatibleAIProvid
 }
 
 func (p *OpenAICompatibleAIProvider) Name() string {
-	if p == nil || p.cfg == nil || strings.TrimSpace(p.cfg.AIProvider) == "" {
+	if p == nil || p.cfg == nil {
 		return "openai-compatible"
 	}
-	return strings.TrimSpace(p.cfg.AIProvider)
+	provider := strings.ToLower(strings.TrimSpace(p.cfg.AIProvider))
+	// 历史配置里 AI_PROVIDER 可能残留 template/not_connected；真实调用时
+	// 按接口域名归属供应商，避免超管用量把真实调用误记为模板。
+	if provider != "" && provider != "template" && provider != "not_connected" {
+		return provider
+	}
+	base := strings.ToLower(p.cfg.AIBaseURL)
+	switch {
+	case strings.Contains(base, "dashscope.aliyuncs.com"), strings.Contains(base, "maas.aliyuncs.com"):
+		return "aliyun-bailian"
+	case strings.Contains(base, "api.deepseek.com"):
+		return "deepseek"
+	default:
+		return "openai-compatible"
+	}
 }
 
 func (p *OpenAICompatibleAIProvider) Generate(ctx context.Context, req AIRequest) (*AIResult, error) {
@@ -171,13 +187,32 @@ func (p *OpenAICompatibleAIProvider) Generate(ctx context.Context, req AIRequest
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Authorization", "Bearer "+p.cfg.AIAPIKey)
-	resp, err := p.client.Do(httpReq)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+	// 瞬时限流/网关错误自动重试一次；超时不重试，避免供应商已处理时重复计费。
+	var resp *http.Response
+	var respBody []byte
+	for attempt := 0; attempt < 2; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(600 * time.Millisecond):
+			}
+			httpReq.Body = io.NopCloser(bytes.NewReader(body))
+			httpReq.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
+		}
+		var err error
+		resp, err = p.client.Do(httpReq)
+		if err != nil {
+			return nil, err
+		}
+		respBody, _ = io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		resp.Body.Close()
+		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+			break
+		}
+		if attempt == 0 && (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusBadGateway || resp.StatusCode == http.StatusServiceUnavailable || resp.StatusCode == http.StatusGatewayTimeout) {
+			continue
+		}
 		return nil, fmt.Errorf("ai provider returned %d", resp.StatusCode)
 	}
 	var decoded chatResponse
@@ -277,6 +312,10 @@ func estimateAICostCents(provider, model string, promptTokens, completionTokens 
 	inputRateCentsPerMillion := int64(200)
 	outputRateCentsPerMillion := int64(800)
 	switch {
+	case strings.Contains(model, "qwen3.8-flash"), strings.Contains(model, "qwen-flash"):
+		// 阿里云百炼公开价（2026-12 核对）：输入 0.8 元、输出 2.7 元/百万 Token。
+		inputRateCentsPerMillion = 80
+		outputRateCentsPerMillion = 270
 	case strings.Contains(provider, "qwen") || strings.Contains(model, "qwen-plus"):
 		inputRateCentsPerMillion = 80
 		outputRateCentsPerMillion = 200

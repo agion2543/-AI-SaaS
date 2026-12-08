@@ -20,6 +20,8 @@ export const BUDGET_ALERT_THRESHOLDS = [70, 90, 100]
 
 // 后端对高成本功能的约定（restrict_expensive 策略下被拒绝的场景）。
 const HIGH_COST_SCENARIO_LABELS = {
+  referral_poster: '裂变海报文案',
+  short_video_script: '短视频脚本',
   referral_multi_copy: '多文案批量生成',
   share_campaign_review: '分享活动复盘',
   ops_anomaly_review: '经营异常复盘',

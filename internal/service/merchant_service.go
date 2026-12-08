@@ -1727,12 +1727,6 @@ func (s *MerchantService) AIQuota(merchantID uint) (map[string]interface{}, erro
 		Scan(&usedTokens).Error; err != nil {
 		return nil, err
 	}
-	var estimatedCost int64
-	if err := s.db.Model(&model.MerchantAIUsageLog{}).
-		Where("merchant_id = ? AND used_at >= ? AND used_at < ?", merchantID, start, end).
-		Select("COALESCE(SUM(estimated_cost_cents),0)").Scan(&estimatedCost).Error; err != nil {
-		return nil, err
-	}
 	usedPercent := 0
 	if weeklyBudgetTokens > 0 {
 		usedPercent = int(usedTokens * 100 / weeklyBudgetTokens)
@@ -1757,12 +1751,7 @@ func (s *MerchantService) AIQuota(merchantID uint) (map[string]interface{}, erro
 		"plan_id":                       merchant.SubscriptionPlanID,
 		"ai_enabled":                    s.cfg.AIEnabled,
 		"policy_enabled":                policy.Enabled,
-		"provider":                      firstNonEmpty(s.cfg.AIProvider, policy.Provider),
-		"model":                         firstNonEmpty(s.cfg.AIModel, policy.Model),
-		"estimated_cost_cents":          estimatedCost,
-		"weekly_used_tokens_estimate":   usedTokens,
-		"weekly_budget_tokens_estimate": weeklyBudgetTokens,
-		"estimate_note":                 "内部估算口径：按现有套餐额度换算的周用量百分比，不是供应商真实 token 账单",
+		"estimate_note":                 "按套餐周用量估算，每周一自动刷新",
 	}, nil
 }
 
