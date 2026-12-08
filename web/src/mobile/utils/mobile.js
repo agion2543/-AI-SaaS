@@ -136,7 +136,6 @@ export async function getWechatConfig() {
  */
 export async function initWechatJSSDK() {
   if (!isWechatBrowser()) {
-    console.log('Not in WeChat browser, skip JS-SDK initialization')
     return
   }
 
@@ -157,9 +156,6 @@ export async function initWechatJSSDK() {
       ]
     })
 
-    wx.ready(() => {
-      console.log('WeChat JS-SDK initialized')
-    })
 
     wx.error((res) => {
       console.error('WeChat JS-SDK error:', res)
@@ -189,9 +185,6 @@ export function shareToWechat(shareInfo) {
     desc: shareInfo.desc,
     link: shareInfo.link,
     imgUrl: shareInfo.imgUrl,
-    success: () => {
-      console.log('Share success')
-    }
   })
 
   wx.updateTimelineShareData({

@@ -46,6 +46,16 @@ func (r *VerificationCodeRepository) InvalidateActive(phone, scene string) error
 		Update("consumed_at", now).Error
 }
 
+// InvalidateActiveForPhone retires every active code for the phone across
+// scenes: hosted providers keep one live code per phone, so a newer send
+// must not leave an older scene able to consume the new code.
+func (r *VerificationCodeRepository) InvalidateActiveForPhone(phone string) error {
+	now := time.Now()
+	return r.db.Model(&model.VerificationCode{}).
+		Where("phone = ? AND consumed_at IS NULL AND expires_at > ?", phone, now).
+		Update("consumed_at", now).Error
+}
+
 func (r *VerificationCodeRepository) FindActiveForUpdate(phone, scene string, userID *uint, now time.Time) (*model.VerificationCode, error) {
 	var record model.VerificationCode
 	query := r.db.

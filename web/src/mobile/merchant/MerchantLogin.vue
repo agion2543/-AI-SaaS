@@ -98,7 +98,7 @@
             color="#1989fa"
           >
             <template v-if="loginMode === 'code'">
-              💡 开发模式：验证码固定为 <b>123456</b>，暂未接入真实短信
+              验证码将发送到您的手机，请注意查收
             </template>
             <template v-else>
               💡 开发模式：先注册账号 → 用 手机号+密码 登录即可
@@ -152,7 +152,7 @@
               v-model="resetForm.sms_code"
               name="sms_code"
               label="验证码"
-              placeholder="开发环境可用 123456"
+              placeholder="请输入 6 位验证码"
               maxlength="6"
               type="tel"
               :rules="[
@@ -203,7 +203,7 @@
             </van-button>
           </div>
         </van-form>
-        <p class="forgot-tip">开发/测试环境：验证码固定为 123456，暂未接入真实短信。</p>
+        <p class="forgot-tip">验证码将发送到您的手机，请注意查收。</p>
       </div>
     </van-popup>
   </div>
@@ -220,6 +220,7 @@ import {
   sendMerchantPasswordResetCode
 } from '@/api/modules'
 import { DEFAULT_MERCHANT_LOGO } from '@/utils/merchantIdentity'
+import { smsSentMessage } from '@/utils/smsDelivery'
 import { isValidMerchantPhone, sanitizeMerchantPhone } from '@/utils/phone'
 
 const route = useRoute()
@@ -306,8 +307,8 @@ async function sendLoginCode() {
   }
   sendingLoginCode.value = true
   try {
-    await sendMerchantLoginCode({ phone })
-    showSuccessToast('验证码已发送（开发模式填 123456）')
+    const smsRes = await sendMerchantLoginCode({ phone })
+    showSuccessToast(smsSentMessage(smsRes))
     startCountdown(loginCountdown, (timer) => { loginTimer = timer })
   } catch (e) {
     const errMsg = e.response?.data?.message || '发送失败'
@@ -377,8 +378,8 @@ async function sendResetCode() {
   }
   sendingResetCode.value = true
   try {
-    await sendMerchantPasswordResetCode({ phone })
-    showSuccessToast('验证码已发送（开发模式填 123456）')
+    const smsRes = await sendMerchantPasswordResetCode({ phone })
+    showSuccessToast(smsSentMessage(smsRes))
     startCountdown(resetCountdown, (timer) => { resetTimer = timer })
   } catch (e) {
     showFailToast(e.response?.data?.message || '发送失败')

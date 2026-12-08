@@ -316,3 +316,38 @@ func TestPlaceholderDetectionIsCaseInsensitiveAndTrimsWhitespace(t *testing.T) {
 		t.Fatal("unexpectedly detected an ordinary secret as a placeholder")
 	}
 }
+
+func TestValidateSMSProviderConfig(t *testing.T) {
+	base := func() *Config {
+		return &Config{
+			AppEnv: "development", DevPasswordResetEnabled: true,
+			AESSecret:                      strings.Repeat("a", 32),
+			OTPSendRateLimitPerIPPerMinute: DefaultOTPSendRateLimitPerIPPerMinute,
+		}
+	}
+	if err := base().Validate(); err != nil {
+		t.Fatalf("no SMS provider should stay valid (dev fixed code): %v", err)
+	}
+	partial := base()
+	partial.SMSProvider = "aliyun_pnvs"
+	partial.AliyunPNVSAccessKeyID = "test-id"
+	if err := partial.Validate(); err == nil || !strings.Contains(err.Error(), "ALIYUN_PNVS_ACCESS_KEY_SECRET") {
+		t.Fatalf("partial PNVS config must fail explicitly, got %v", err)
+	}
+	full := base()
+	full.SMSProvider = "aliyun_pnvs"
+	full.AliyunPNVSAccessKeyID = "test-id"
+	full.AliyunPNVSAccessKeySecret = "test-secret"
+	full.AliyunPNVSSignName = "preset-sign"
+	full.AliyunPNVSTemplateCode = "100001"
+	full.AliyunPNVSEndpoint = "dypnsapi.aliyuncs.com"
+	full.SMSTimeoutSeconds = 10
+	if err := full.Validate(); err != nil {
+		t.Fatalf("full PNVS config should validate: %v", err)
+	}
+	unknown := base()
+	unknown.SMSProvider = "carrier-pigeon"
+	if err := unknown.Validate(); err == nil {
+		t.Fatal("unknown SMS provider must be rejected")
+	}
+}

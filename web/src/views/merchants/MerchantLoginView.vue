@@ -22,7 +22,7 @@
               </el-button>
             </div>
           </el-form-item>
-          <div class="dev-note">开发/测试环境：验证码固定为 123456，暂未接入真实短信。</div>
+          <div class="dev-note">验证码将发送到您的手机，请注意查收。</div>
         </template>
         <el-button type="primary" class="full-button" :loading="loginSubmitting" @click="submitLogin">登录商家后台</el-button>
         <div class="auth-links">
@@ -39,7 +39,7 @@
         </el-form-item>
         <el-form-item label="短信验证码">
           <div class="code-row">
-            <el-input v-model="resetForm.sms_code" maxlength="6" placeholder="开发环境可用 123456" />
+            <el-input v-model="resetForm.sms_code" maxlength="6" placeholder="请输入 6 位验证码" />
             <el-button :disabled="countdown > 0 || sendingResetCode" :loading="sendingResetCode" @click="sendResetCode">
               {{ countdown > 0 ? `${countdown}s 后重发` : '发送验证码' }}
             </el-button>
@@ -72,6 +72,7 @@ import {
 } from '../../api/modules'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { isValidMerchantPhone, sanitizeMerchantPhone } from '../../utils/phone'
+import { smsSentMessage } from '../../utils/smsDelivery'
 
 // 与后端 merchant 登录“手机号未注册”文案保持一致，用于引导去注册。
 const UNREGISTERED_MESSAGE = '该手机号未注册，请先注册'
@@ -170,8 +171,8 @@ const sendLoginCode = async () => {
   }
   sendingLoginCode.value = true
   try {
-    await sendMerchantLoginCode({ phone: loginForm.phone })
-    ElMessage.success('验证码已发送，开发/测试环境可直接使用 123456')
+    const smsRes = await sendMerchantLoginCode({ phone: loginForm.phone })
+    ElMessage.success(smsSentMessage(smsRes))
     startCountdown('login', loginCountdown)
   } catch (error) {
     const message = error.response?.data?.message || '验证码发送失败'
@@ -194,8 +195,8 @@ const sendResetCode = async () => {
   }
   sendingResetCode.value = true
   try {
-    await sendMerchantPasswordResetCode({ phone: resetForm.phone })
-    ElMessage.success('验证码已发送，开发环境可直接使用 123456')
+    const smsRes = await sendMerchantPasswordResetCode({ phone: resetForm.phone })
+    ElMessage.success(smsSentMessage(smsRes))
     startCountdown('reset', countdown)
   } catch (error) {
     ElMessage.error(error.response?.data?.message || '验证码发送失败')

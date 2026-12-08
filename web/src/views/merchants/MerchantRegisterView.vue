@@ -14,7 +14,7 @@
         </el-form-item>
         <el-form-item label="短信验证码">
           <div class="code-row">
-            <el-input v-model="form.sms_code" placeholder="开发环境可输入 123456" maxlength="6" />
+            <el-input v-model="form.sms_code" placeholder="请输入 6 位验证码" maxlength="6" />
             <el-button :disabled="codeCountdown > 0 || sendingCode" :loading="sendingCode" @click="sendCode">
               {{ codeCountdown > 0 ? `${codeCountdown}s 后重发` : '发送验证码' }}
             </el-button>
@@ -52,6 +52,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { merchantRegister, sendMerchantRegisterSMSCode } from '../../api/modules'
 import { isValidMerchantPhone, sanitizeMerchantPhone } from '../../utils/phone'
+import { smsSentMessage } from '../../utils/smsDelivery'
 import { LEGAL_DOCS_VERSION } from '../../utils/legalDocs'
 
 const router = useRouter()
@@ -89,8 +90,8 @@ const sendCode = async () => {
   }
   sendingCode.value = true
   try {
-    await sendMerchantRegisterSMSCode({ phone: form.contact_phone.trim() })
-    ElMessage.success('验证码已发送，开发环境固定为 123456')
+    const smsRes = await sendMerchantRegisterSMSCode({ phone: form.contact_phone.trim() })
+    ElMessage.success(smsSentMessage(smsRes))
     startCountdown()
   } catch (err) {
     ElMessage.error(err.response?.data?.message || '验证码发送失败')

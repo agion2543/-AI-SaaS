@@ -268,7 +268,7 @@ func (s *AuthService) BindPhone(userID uint, req dto.BindPhoneRequest) (*model.U
 			}
 		}
 
-		valid, err := consumeSMSVerificationCodeInTransaction(tx, s.cfg.JWTSecret, phone, "bind_phone", req.Code, &userID)
+		valid, err := consumeSMSVerificationCodeInTransactionWithRuntime(tx, smsRuntimeFromConfig(s.cfg), phone, "bind_phone", req.Code, &userID)
 		if err != nil {
 			return err
 		}
@@ -309,7 +309,7 @@ func (s *AuthService) ResetPasswordByPhone(req dto.ResetPasswordByPhoneRequest) 
 			return errors.New("手机号未注册")
 		}
 
-		valid, err := consumeSMSVerificationCodeInTransaction(tx, s.cfg.JWTSecret, phone, "reset_password", req.Code, &user.ID)
+		valid, err := consumeSMSVerificationCodeInTransactionWithRuntime(tx, smsRuntimeFromConfig(s.cfg), phone, "reset_password", req.Code, &user.ID)
 		if err != nil {
 			return err
 		}
@@ -449,6 +449,9 @@ func (s *AuthService) DevResetPassword(req dto.DevResetPasswordRequest) error {
 	}
 }
 
+// SMSDeliveryMode reports sms / dev_fixed / unavailable for honest UI copy.
+func (s *AuthService) SMSDeliveryMode() string { return SMSDeliveryMode(s.cfg) }
+
 // mockOTPAllowed reports whether fixed development verification codes may
 // be issued. It keys off the explicit APP_ENV=development signal, never the
 // defaulted AppEnv value: a deployment that forgets APP_ENV=production must
@@ -458,7 +461,7 @@ func (s *AuthService) mockOTPAllowed() bool {
 }
 
 func (s *AuthService) issueVerificationCode(phone, scene string, userID *uint) error {
-	return issueSMSVerificationCode(s.db, s.mockOTPAllowed(), s.cfg.JWTSecret, phone, scene, userID)
+	return issueSMSVerificationCodeWithRuntime(s.db, smsRuntimeFromConfig(s.cfg), phone, scene, userID)
 }
 
 func (s *AuthService) issueEmailVerificationCode(email, scene string, userID *uint) error {
@@ -466,7 +469,7 @@ func (s *AuthService) issueEmailVerificationCode(email, scene string, userID *ui
 }
 
 func (s *AuthService) consumeVerificationCode(phone, scene, code string, userID *uint) error {
-	return consumeSMSVerificationCode(s.db, s.cfg.JWTSecret, phone, scene, code, userID)
+	return consumeSMSVerificationCodeWithRuntime(s.db, smsRuntimeFromConfig(s.cfg), phone, scene, code, userID)
 }
 
 func (s *AuthService) ensureUserTenantDefaults(user *model.User) {

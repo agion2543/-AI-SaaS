@@ -66,7 +66,7 @@ func (ctl *MerchantController) SendRegisterCode(c *gin.Context) {
 		return
 	}
 
-	utils.Success(c, gin.H{"sent": true, "scene": "merchant_register"})
+	utils.Success(c, gin.H{"sent": true, "scene": "merchant_register", "delivery": ctl.merchant.SMSDeliveryMode()})
 }
 
 func (ctl *MerchantController) Login(c *gin.Context) {
@@ -120,7 +120,7 @@ func (ctl *MerchantController) SendLoginCode(c *gin.Context) {
 		utils.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	utils.Success(c, gin.H{"sent": true, "scene": "merchant_login"})
+	utils.Success(c, gin.H{"sent": true, "scene": "merchant_login", "delivery": ctl.merchant.SMSDeliveryMode()})
 }
 
 func (ctl *MerchantController) SendPasswordResetCode(c *gin.Context) {
@@ -133,7 +133,7 @@ func (ctl *MerchantController) SendPasswordResetCode(c *gin.Context) {
 		utils.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	utils.Success(c, gin.H{"sent": true, "scene": "merchant_reset_password"})
+	utils.Success(c, gin.H{"sent": true, "scene": "merchant_reset_password", "delivery": ctl.merchant.SMSDeliveryMode()})
 }
 
 func (ctl *MerchantController) ResetPassword(c *gin.Context) {

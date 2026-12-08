@@ -99,7 +99,7 @@
             background="#ecf5ff"
             color="#1989fa"
           >
-            开发模式：验证码固定为 <b>123456</b>，可直接使用
+            验证码将发送到您的手机，请注意查收
           </van-notice-bar>
         </div>
 
@@ -143,6 +143,7 @@ import { useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast } from 'vant'
 import { merchantRegister, sendMerchantRegisterSMSCode } from '@/api/modules'
 import { isValidMerchantPhone, sanitizeMerchantPhone } from '@/utils/phone'
+import { smsSentMessage } from '@/utils/smsDelivery'
 import { LEGAL_DOCS_VERSION } from '@/utils/legalDocs'
 
 const router = useRouter()
@@ -181,8 +182,8 @@ async function sendCode() {
 
   sendingCode.value = true
   try {
-    await sendMerchantRegisterSMSCode({ phone })
-    showSuccessToast('验证码已发送（开发模式填 123456）')
+    const smsRes = await sendMerchantRegisterSMSCode({ phone })
+    showSuccessToast(smsSentMessage(smsRes))
 
     codeCountdown.value = 60
     const timer = setInterval(() => {

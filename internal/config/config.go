@@ -49,7 +49,19 @@ type Config struct {
 	AIModel                        string
 	AITimeoutSeconds               int
 	OTPSendRateLimitPerIPPerMinute int
-	TrustedProxies                 []string
+	// SMS provider: "" / "none" keeps the explicit-development fixed code
+	// for acceptance and fails closed elsewhere; "aliyun_pnvs" uses Aliyun
+	// PNVS hosted verification (platform preset signature/template, no
+	// custom signature material). Partial PNVS config is a startup error.
+	SMSProvider               string
+	AliyunPNVSAccessKeyID     string
+	AliyunPNVSAccessKeySecret string
+	AliyunPNVSSignName        string
+	AliyunPNVSTemplateCode    string
+	AliyunPNVSSchemeName      string
+	AliyunPNVSEndpoint        string
+	SMSTimeoutSeconds         int
+	TrustedProxies            []string
 	// Observability: slow-request log threshold and the operator status
 	// files summarized by the admin runtime-status endpoint. Paths only
 	// locate whitelisted status summaries; contents are never returned raw.
@@ -84,6 +96,14 @@ func Load() (*Config, error) {
 		InitialAdminPass:               getEnv("INITIAL_ADMIN_PASSWORD", ""),
 		RateLimitPerMinute:             getEnvAsInt("RATE_LIMIT_PER_MINUTE", 120),
 		OTPSendRateLimitPerIPPerMinute: getEnvAsInt("OTP_SEND_RATE_LIMIT_PER_IP_PER_MINUTE", DefaultOTPSendRateLimitPerIPPerMinute),
+		SMSProvider:                    strings.ToLower(strings.TrimSpace(getEnv("SMS_PROVIDER", ""))),
+		AliyunPNVSAccessKeyID:          strings.TrimSpace(getEnv("ALIYUN_PNVS_ACCESS_KEY_ID", "")),
+		AliyunPNVSAccessKeySecret:      strings.TrimSpace(getEnv("ALIYUN_PNVS_ACCESS_KEY_SECRET", "")),
+		AliyunPNVSSignName:             strings.TrimSpace(getEnv("ALIYUN_PNVS_SIGN_NAME", "")),
+		AliyunPNVSTemplateCode:         strings.TrimSpace(getEnv("ALIYUN_PNVS_TEMPLATE_CODE", "")),
+		AliyunPNVSSchemeName:           strings.TrimSpace(getEnv("ALIYUN_PNVS_SCHEME_NAME", "")),
+		AliyunPNVSEndpoint:             strings.TrimSpace(getEnv("ALIYUN_PNVS_ENDPOINT", "dypnsapi.aliyuncs.com")),
+		SMSTimeoutSeconds:              getEnvAsInt("SMS_TIMEOUT_SECONDS", 10),
 		TrustedProxies:                 parseTrustedProxyList(getEnv("TRUSTED_PROXIES", "")),
 		MySQLDSN:                       getEnv("MYSQL_DSN", "root:123456@tcp(127.0.0.1:3306)/saas_billing?charset=utf8mb4&parseTime=True&loc=Local"),
 		DBAutoMigrate:                  getEnvAsBool("DB_AUTO_MIGRATE", false),
@@ -129,6 +149,9 @@ func (c *Config) Validate() error {
 	}
 	if c.OTPSendRateLimitPerIPPerMinute < 1 {
 		return errors.New("OTP_SEND_RATE_LIMIT_PER_IP_PER_MINUTE must be at least 1")
+	}
+	if err := c.validateSMS(); err != nil {
+		return err
 	}
 	frontendURL, err := url.Parse(strings.TrimSpace(c.FrontendURL))
 	if strings.TrimSpace(c.FrontendURL) != "" && (err != nil || frontendURL.Host == "" || frontendURL.User != nil || frontendURL.RawQuery != "" || frontendURL.Fragment != "" || (frontendURL.Scheme != "http" && frontendURL.Scheme != "https")) {
@@ -177,6 +200,42 @@ func (c *Config) Validate() error {
 	}
 
 	return nil
+}
+
+// validateSMS fails closed on unknown providers and partial PNVS config so
+// a half-configured deployment can never pretend a code was sent.
+func (c *Config) validateSMS() error {
+	switch strings.ToLower(strings.TrimSpace(c.SMSProvider)) {
+	case "", "none", "mock":
+		return nil
+	case "aliyun_pnvs":
+		missing := []string{}
+		if strings.TrimSpace(c.AliyunPNVSAccessKeyID) == "" || isPlaceholderValue(c.AliyunPNVSAccessKeyID) {
+			missing = append(missing, "ALIYUN_PNVS_ACCESS_KEY_ID")
+		}
+		if strings.TrimSpace(c.AliyunPNVSAccessKeySecret) == "" || isPlaceholderValue(c.AliyunPNVSAccessKeySecret) {
+			missing = append(missing, "ALIYUN_PNVS_ACCESS_KEY_SECRET")
+		}
+		if strings.TrimSpace(c.AliyunPNVSSignName) == "" {
+			missing = append(missing, "ALIYUN_PNVS_SIGN_NAME")
+		}
+		if strings.TrimSpace(c.AliyunPNVSTemplateCode) == "" {
+			missing = append(missing, "ALIYUN_PNVS_TEMPLATE_CODE")
+		}
+		if len(missing) > 0 {
+			return fmt.Errorf("SMS_PROVIDER=aliyun_pnvs but missing %s", strings.Join(missing, ", "))
+		}
+		if c.SMSTimeoutSeconds < 1 || c.SMSTimeoutSeconds > 60 {
+			return errors.New("SMS_TIMEOUT_SECONDS must be between 1 and 60")
+		}
+		endpoint := strings.TrimSpace(c.AliyunPNVSEndpoint)
+		if endpoint == "" || strings.Contains(endpoint, "://") || strings.Contains(endpoint, "/") {
+			return errors.New("ALIYUN_PNVS_ENDPOINT must be a bare host name")
+		}
+		return nil
+	default:
+		return fmt.Errorf("unsupported SMS_PROVIDER %q (use none or aliyun_pnvs)", c.SMSProvider)
+	}
 }
 
 func isPlaceholderValue(value string) bool {

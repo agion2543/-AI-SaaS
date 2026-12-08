@@ -319,8 +319,8 @@ func (s *MerchantService) Login(req dto.MerchantLoginRequest) (*model.Merchant, 
 }
 
 // SendLoginCode issues a one-time code for merchant SMS-code login
-// (scene merchant_login). Development only: the code is the fixed 123456
-// while mock OTP is allowed; no real SMS is sent.
+// (scene merchant_login): hosted PNVS when configured, otherwise the
+// explicit-development fixed code, otherwise it fails closed.
 func (s *MerchantService) SendLoginCode(req dto.MerchantSendLoginCodeRequest) error {
 	phone := normalizePhone(req.Phone)
 	if !isValidMainlandPhone(phone) {
@@ -1742,16 +1742,16 @@ func (s *MerchantService) AIQuota(merchantID uint) (map[string]interface{}, erro
 		remainingPercent = 0
 	}
 	return map[string]interface{}{
-		"period":                        "week",
-		"used_percent":                  usedPercent,
-		"remaining_percent":             remainingPercent,
-		"near_limit":                    usedPercent >= 80,
-		"reset_at":                      end,
-		"plan":                          merchant.SubscriptionPlan,
-		"plan_id":                       merchant.SubscriptionPlanID,
-		"ai_enabled":                    s.cfg.AIEnabled,
-		"policy_enabled":                policy.Enabled,
-		"estimate_note":                 "按套餐周用量估算，每周一自动刷新",
+		"period":            "week",
+		"used_percent":      usedPercent,
+		"remaining_percent": remainingPercent,
+		"near_limit":        usedPercent >= 80,
+		"reset_at":          end,
+		"plan":              merchant.SubscriptionPlan,
+		"plan_id":           merchant.SubscriptionPlanID,
+		"ai_enabled":        s.cfg.AIEnabled,
+		"policy_enabled":    policy.Enabled,
+		"estimate_note":     "按套餐周用量估算，每周一自动刷新",
 	}, nil
 }
 
@@ -2794,6 +2794,9 @@ func (s *MerchantService) MerchantBasicDiagnostics(merchantID uint) (map[string]
 	}, nil
 }
 
+// SMSDeliveryMode reports sms / dev_fixed / unavailable for honest UI copy.
+func (s *MerchantService) SMSDeliveryMode() string { return SMSDeliveryMode(s.cfg) }
+
 // mockOTPAllowed mirrors AuthService.mockOTPAllowed: fixed development
 // verification codes require explicit APP_ENV=development (H2).
 func (s *MerchantService) mockOTPAllowed() bool {
@@ -2801,11 +2804,11 @@ func (s *MerchantService) mockOTPAllowed() bool {
 }
 
 func (s *MerchantService) issueMerchantVerificationCode(phone, scene string, userID *uint) error {
-	return issueSMSVerificationCode(s.db, s.mockOTPAllowed(), s.cfg.JWTSecret, phone, scene, userID)
+	return issueSMSVerificationCodeWithRuntime(s.db, smsRuntimeFromConfig(s.cfg), phone, scene, userID)
 }
 
 func (s *MerchantService) consumeMerchantVerificationCode(phone, scene, code string, userID *uint) error {
-	return consumeSMSVerificationCode(s.db, s.cfg.JWTSecret, phone, scene, code, userID)
+	return consumeSMSVerificationCodeWithRuntime(s.db, smsRuntimeFromConfig(s.cfg), phone, scene, code, userID)
 }
 
 func ptrUint(v uint) *uint {
