@@ -71,7 +71,7 @@ func (ctl *UserController) SendBindPhoneCode(c *gin.Context) {
 		return
 	}
 
-	utils.Success(c, gin.H{"sent": true, "scene": "bind_phone"})
+	utils.Success(c, gin.H{"sent": true, "retry_after_seconds": 60, "scene": "bind_phone"})
 }
 
 func (ctl *UserController) BindPhone(c *gin.Context) {
@@ -104,7 +104,7 @@ func (ctl *UserController) SendBindEmailCode(c *gin.Context) {
 		return
 	}
 
-	utils.Success(c, gin.H{"sent": true, "scene": "bind_email"})
+	utils.Success(c, gin.H{"sent": true, "retry_after_seconds": 60, "scene": "bind_email"})
 }
 
 func (ctl *UserController) BindEmail(c *gin.Context) {

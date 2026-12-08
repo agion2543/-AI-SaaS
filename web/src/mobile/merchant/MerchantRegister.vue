@@ -142,6 +142,7 @@ import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast } from 'vant'
 import { merchantRegister, sendMerchantRegisterSMSCode } from '@/api/modules'
+import { SMS_COOLDOWN_SECONDS, smsCooldownFromError } from '@/utils/smsCooldown'
 import { isValidMerchantPhone, sanitizeMerchantPhone } from '@/utils/phone'
 import { smsSentMessage } from '@/utils/smsDelivery'
 import { LEGAL_DOCS_VERSION } from '@/utils/legalDocs'
@@ -185,7 +186,7 @@ async function sendCode() {
     const smsRes = await sendMerchantRegisterSMSCode({ phone })
     showSuccessToast(smsSentMessage(smsRes))
 
-    codeCountdown.value = 60
+    codeCountdown.value = SMS_COOLDOWN_SECONDS
     const timer = setInterval(() => {
       codeCountdown.value--
       if (codeCountdown.value <= 0) {
@@ -193,6 +194,7 @@ async function sendCode() {
       }
     }, 1000)
   } catch (e) {
+    if (smsCooldownFromError(e)) { codeCountdown.value = SMS_COOLDOWN_SECONDS; const t = setInterval(() => { codeCountdown.value--; if (codeCountdown.value <= 0) clearInterval(t) }, 1000) }
     showFailToast(e.response?.data?.message || '发送失败')
   } finally {
     sendingCode.value = false

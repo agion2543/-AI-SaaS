@@ -74,6 +74,7 @@ import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { loginUser, loginUserByPhone, registerUser, sendLoginSMSCode, sendRegisterSMSCode } from '../../api/modules'
+import { SMS_COOLDOWN_SECONDS, smsCooldownFromError } from '../../utils/smsCooldown'
 import { useUserAuthStore } from '../../stores/userAuth'
 
 const text = {
@@ -137,7 +138,7 @@ const registerForm = reactive({
 })
 
 const startCountdown = (target, saveTimer) => {
-  target.value = 60
+  target.value = SMS_COOLDOWN_SECONDS
   const timer = window.setInterval(() => {
     target.value -= 1
     if (target.value <= 0) {
@@ -161,6 +162,7 @@ const sendLoginCode = async () => {
       loginTimer = timer
     })
   } catch (error) {
+    if (smsCooldownFromError(error)) startCountdown(loginCountdown, (timer) => { loginTimer = timer })
     ElMessage.error(error.response?.data?.message || text.sendLoginCode)
   }
 }
@@ -173,6 +175,7 @@ const sendRegisterCode = async () => {
       registerTimer = timer
     })
   } catch (error) {
+    if (smsCooldownFromError(error)) startCountdown(registerCountdown, (timer) => { registerTimer = timer })
     ElMessage.error(error.response?.data?.message || text.sendRegisterCode)
   }
 }

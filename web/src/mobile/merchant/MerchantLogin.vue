@@ -219,6 +219,7 @@ import {
   sendMerchantLoginCode,
   sendMerchantPasswordResetCode
 } from '@/api/modules'
+import { SMS_COOLDOWN_SECONDS, smsCooldownFromError } from '@/utils/smsCooldown'
 import { DEFAULT_MERCHANT_LOGO } from '@/utils/merchantIdentity'
 import { smsSentMessage } from '@/utils/smsDelivery'
 import { isValidMerchantPhone, sanitizeMerchantPhone } from '@/utils/phone'
@@ -273,7 +274,7 @@ const resetCodeText = computed(() => {
 })
 
 function startCountdown(target, setTimer) {
-  target.value = 60
+  target.value = SMS_COOLDOWN_SECONDS
   const timer = setInterval(() => {
     target.value--
     if (target.value <= 0) {
@@ -311,6 +312,7 @@ async function sendLoginCode() {
     showSuccessToast(smsSentMessage(smsRes))
     startCountdown(loginCountdown, (timer) => { loginTimer = timer })
   } catch (e) {
+    if (smsCooldownFromError(e)) startCountdown(loginCountdown, (timer) => { loginTimer = timer })
     const errMsg = e.response?.data?.message || '发送失败'
     if (errMsg === NOT_MERCHANT_MESSAGE) {
       await guideToRegister()
@@ -382,6 +384,7 @@ async function sendResetCode() {
     showSuccessToast(smsSentMessage(smsRes))
     startCountdown(resetCountdown, (timer) => { resetTimer = timer })
   } catch (e) {
+    if (smsCooldownFromError(e)) startCountdown(resetCountdown, (timer) => { resetTimer = timer })
     showFailToast(e.response?.data?.message || '发送失败')
   } finally {
     sendingResetCode.value = false

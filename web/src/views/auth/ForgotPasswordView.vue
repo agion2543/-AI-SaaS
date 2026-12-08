@@ -33,6 +33,7 @@ import { onBeforeUnmount, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { resetPasswordByPhone, sendPasswordResetCode } from '../../api/modules'
+import { SMS_COOLDOWN_SECONDS, smsCooldownFromError } from '../../utils/smsCooldown'
 
 const text = {
   eyebrow: '\u627e\u56de\u5bc6\u7801',
@@ -62,7 +63,7 @@ const countdown = ref(0)
 let timer = null
 
 const startCountdown = () => {
-  countdown.value = 60
+  countdown.value = SMS_COOLDOWN_SECONDS
   timer = window.setInterval(() => {
     countdown.value -= 1
     if (countdown.value <= 0) {
@@ -78,6 +79,7 @@ const sendCode = async () => {
     ElMessage.success(text.codeSent)
     startCountdown()
   } catch (error) {
+    if (smsCooldownFromError(error)) startCountdown()
     ElMessage.error(error.response?.data?.message || text.sendCode)
   }
 }

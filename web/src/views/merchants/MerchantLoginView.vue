@@ -70,6 +70,7 @@ import {
   sendMerchantLoginCode,
   sendMerchantPasswordResetCode
 } from '../../api/modules'
+import { SMS_COOLDOWN_SECONDS, smsCooldownFromError } from '../../utils/smsCooldown'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { isValidMerchantPhone, sanitizeMerchantPhone } from '../../utils/phone'
 import { smsSentMessage } from '../../utils/smsDelivery'
@@ -151,7 +152,7 @@ const submitLogin = async () => {
 }
 
 const startCountdown = (key, target) => {
-  target.value = 60
+  target.value = SMS_COOLDOWN_SECONDS
   window.clearInterval(timers[key])
   timers[key] = window.setInterval(() => {
     target.value -= 1
@@ -175,6 +176,7 @@ const sendLoginCode = async () => {
     ElMessage.success(smsSentMessage(smsRes))
     startCountdown('login', loginCountdown)
   } catch (error) {
+    if (smsCooldownFromError(error)) startCountdown('login', loginCountdown)
     const message = error.response?.data?.message || '验证码发送失败'
     if (message === NOT_MERCHANT_MESSAGE) {
       await guideToRegister()
@@ -199,6 +201,7 @@ const sendResetCode = async () => {
     ElMessage.success(smsSentMessage(smsRes))
     startCountdown('reset', countdown)
   } catch (error) {
+    if (smsCooldownFromError(error)) startCountdown('reset', countdown)
     ElMessage.error(error.response?.data?.message || '验证码发送失败')
   } finally {
     sendingResetCode.value = false

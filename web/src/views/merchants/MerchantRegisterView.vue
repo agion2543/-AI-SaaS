@@ -51,6 +51,7 @@ import { onBeforeUnmount, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { merchantRegister, sendMerchantRegisterSMSCode } from '../../api/modules'
+import { SMS_COOLDOWN_SECONDS, smsCooldownFromError } from '../../utils/smsCooldown'
 import { isValidMerchantPhone, sanitizeMerchantPhone } from '../../utils/phone'
 import { smsSentMessage } from '../../utils/smsDelivery'
 import { LEGAL_DOCS_VERSION } from '../../utils/legalDocs'
@@ -73,7 +74,7 @@ const form = reactive({
 const validPhone = () => isValidMerchantPhone(form.contact_phone)
 
 const startCountdown = () => {
-  codeCountdown.value = 60
+  codeCountdown.value = SMS_COOLDOWN_SECONDS
   timer = window.setInterval(() => {
     codeCountdown.value -= 1
     if (codeCountdown.value <= 0) {
@@ -94,6 +95,7 @@ const sendCode = async () => {
     ElMessage.success(smsSentMessage(smsRes))
     startCountdown()
   } catch (err) {
+    if (smsCooldownFromError(err)) startCountdown()
     ElMessage.error(err.response?.data?.message || '验证码发送失败')
   } finally {
     sendingCode.value = false

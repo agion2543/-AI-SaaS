@@ -84,7 +84,7 @@ func (ctl *AuthController) SendLoginCode(c *gin.Context) {
 		return
 	}
 
-	utils.Success(c, gin.H{"sent": true, "scene": "login", "delivery": ctl.auth.SMSDeliveryMode()})
+	utils.Success(c, gin.H{"sent": true, "retry_after_seconds": 60, "scene": "login", "delivery": ctl.auth.SMSDeliveryMode()})
 }
 
 func (ctl *AuthController) SendRegisterCode(c *gin.Context) {
@@ -99,7 +99,7 @@ func (ctl *AuthController) SendRegisterCode(c *gin.Context) {
 		return
 	}
 
-	utils.Success(c, gin.H{"sent": true, "scene": "register", "delivery": ctl.auth.SMSDeliveryMode()})
+	utils.Success(c, gin.H{"sent": true, "retry_after_seconds": 60, "scene": "register", "delivery": ctl.auth.SMSDeliveryMode()})
 }
 
 func (ctl *AuthController) ForgotPassword(c *gin.Context) {
@@ -129,7 +129,7 @@ func (ctl *AuthController) SendPasswordResetCode(c *gin.Context) {
 		return
 	}
 
-	utils.Success(c, gin.H{"sent": true, "scene": "reset_password", "delivery": ctl.auth.SMSDeliveryMode()})
+	utils.Success(c, gin.H{"sent": true, "retry_after_seconds": 60, "scene": "reset_password", "delivery": ctl.auth.SMSDeliveryMode()})
 }
 
 func (ctl *AuthController) ResetPasswordByPhone(c *gin.Context) {
