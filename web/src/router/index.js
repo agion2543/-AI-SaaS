@@ -303,6 +303,7 @@ router.beforeEach(async (to) => {
     else if (to.path === '/admin/refund-reviews') allowed = isSuperAdmin
     else if (to.path === '/admin/merchant-reviews') allowed = isSuperAdmin
     else if (to.path === '/admin/support-tickets') allowed = isSuperAdmin
+    else if (['/admin/store-ops', '/admin/platform-matrix', '/admin/platform-report'].includes(to.path)) allowed = isSuperAdmin
     else if (to.path === '/admin/dashboard') allowed = hasAny('read_only')
     else if (to.path === '/admin/todos') allowed = hasAny('operations')
     else if (/^\/admin\/(merchants|group-buy-links|users)(\/|$)/.test(to.path)) allowed = hasAny('read_only', 'operations')
