@@ -158,7 +158,7 @@ onMounted(load)
 
 <style scoped>
 .quick-onboarding { display: grid; gap: 20px; }
-.summary-card { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 24px; padding: 22px; border: 1px solid var(--border); border-radius: 16px; background: #fff; }
+.summary-card { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 24px; padding: 22px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
 .summary-card.ready { border-color: #bbf7d0; background: #f0fdf4; }
 .summary-card span { color: var(--muted); font-size: 13px; }
 .summary-card strong { display: block; margin: 6px 0; font-size: 34px; line-height: 1; }
@@ -173,7 +173,7 @@ onMounted(load)
 .section-heading h2 { margin: 0; font-size: 18px; }
 .section-heading span { color: var(--muted); font-size: 13px; }
 .checklist-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.check-card { display: grid; align-content: start; gap: 12px; padding: 18px; border: 1px solid var(--border); border-radius: 14px; background: #fff; }
+.check-card { display: grid; align-content: start; gap: 12px; padding: 18px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
 .check-card.done { border-color: #bbf7d0; }
 .check-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .check-card p { min-height: 44px; margin: 0; color: var(--muted); line-height: 1.6; }

@@ -745,7 +745,7 @@ watch(() => route.query.scenario, (scenario) => {
 .ai-page :deep(.el-button) { transition: transform 150ms var(--motion-ease); }
 .ai-page :deep(.el-button:active) { transform: scale(0.98); }
 
-.page-card { padding: 20px; border: 1px solid #dce8f5; border-radius: 16px; background: #fff; }
+.page-card { padding: 20px; border: 1px solid #dce8f5; border-radius: 12px; background: #fff; }
 .quota-strip { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .quota-strip span { color: #64748b; font-size: 13px; }
 .quota-strip strong { font-size: 28px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -884,7 +884,7 @@ watch(() => route.query.scenario, (scenario) => {
 .metric-card,
 .panel-card {
   border: 1px solid #dce8f5;
-  border-radius: 16px;
+  border-radius: 12px;
   background: #fff;
 }
 
@@ -942,7 +942,7 @@ watch(() => route.query.scenario, (scenario) => {
 .studio-form :deep(.el-textarea__inner),
 .video-card :deep(.el-input__wrapper),
 .video-card :deep(.el-textarea__inner) {
-  border-radius: 14px;
+  border-radius: 12px;
 }
 
 .result-card {
