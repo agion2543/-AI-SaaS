@@ -14,9 +14,9 @@ test('H5 home formats API cent amounts as yuan for revenue and order cards', () 
   assert.ok(merchantHome.includes('今日确认收款'))
 })
 
-test('H5 home no longer duplicates monthly summary outside the three sections', () => {
+test('H5 home no longer duplicates monthly summary outside the home sections', () => {
   assert.doesNotMatch(merchantHome, /本月订单与收款|overview-section/)
-  assert.equal((merchantHome.match(/data-home-section=/g) || []).length, 3)
+  assert.equal((merchantHome.match(/data-home-section=/g) || []).length, 4)
 })
 
 test('H5 group-buy metrics disclose the 100-store coverage limit on the group-buy page', () => {

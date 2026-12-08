@@ -1024,14 +1024,21 @@ func normalizeStoreOrderMode(value string) string {
 }
 
 func (s *MerchantService) ListStoreProducts(merchantID, storeID uint, page, pageSize int) ([]model.StoreProduct, int64, error) {
-	return s.ListStoreProductsFiltered(merchantID, storeID, page, pageSize, "")
+	return s.ListStoreProductsFiltered(merchantID, storeID, page, pageSize, "", "", "")
 }
 
-func (s *MerchantService) ListStoreProductsFiltered(merchantID, storeID uint, page, pageSize int, keyword string) ([]model.StoreProduct, int64, error) {
+func (s *MerchantService) ListStoreProductsFiltered(merchantID, storeID uint, page, pageSize int, keyword, category, status string) ([]model.StoreProduct, int64, error) {
 	if _, err := s.stores.FindByMerchantAndID(merchantID, storeID); err != nil {
 		return nil, 0, errors.New("门店不存在")
 	}
-	return s.products.ListByStoreFiltered(storeID, (page-1)*pageSize, pageSize, keyword)
+	return s.products.ListByStoreFiltered(storeID, (page-1)*pageSize, pageSize, keyword, category, status)
+}
+
+func (s *MerchantService) ListStoreProductCategories(merchantID, storeID uint) ([]string, error) {
+	if _, err := s.stores.FindByMerchantAndID(merchantID, storeID); err != nil {
+		return nil, errors.New("门店不存在")
+	}
+	return s.products.ListCategoriesByStore(storeID)
 }
 
 func (s *MerchantService) SaveStoreProduct(merchantID, productID uint, req dto.SaveStoreProductRequest) (*model.StoreProduct, error) {

@@ -85,6 +85,15 @@
         </div>
       </section>
 
+      <section class="home-card" data-home-section="entries" aria-labelledby="home-entries-title">
+        <div class="card-head"><h2 id="home-entries-title">常用功能</h2></div>
+        <div class="entry-grid">
+          <button v-for="item in homeEntries" :key="item.key" type="button" class="entry-item" @click="router.push(item.to)">
+            <van-icon :name="item.icon" /><span>{{ item.title }}</span>
+          </button>
+        </div>
+      </section>
+
       <section class="home-card" data-home-section="tables" aria-labelledby="home-tables-title">
         <div class="card-head">
           <h2 id="home-tables-title">桌台</h2>
@@ -148,6 +157,7 @@ import { merchantAvatarDataUri } from '@/utils/merchantIdentity'
 import { tableBoardCounts } from '@/utils/tableBoard'
 import { growthHookFromDiagnostics, hookDismissedRecently, dismissGrowthHook } from '@/utils/growthHook'
 import { isMerchantStaff, merchantStaffSubscriptionSummary } from '@/utils/merchantStaff'
+import { merchantMobileHomeEntries } from '@/utils/merchantMobileIA'
 
 const router = useRouter()
 const isStaff = isMerchantStaff(window.localStorage)
@@ -221,6 +231,7 @@ const subscriptionState = computed(() => mobileMerchantSubscriptionState(subscri
 const canWrite = computed(() => isStaff || mobileSubscriptionActions(subscriptionState.value).canWriteBusiness)
 const isBasicFree = computed(() => !isStaff && mobileSubscriptionActions(subscriptionState.value).isBasicFree)
 const canUseGrowth = computed(() => !isStaff && mobileSubscriptionActions(subscriptionState.value).canUseGrowth)
+const homeEntries = computed(() => merchantMobileHomeEntries(subscriptionState.value, isStaff))
 
 const pendingOrders = computed(() => {
   return orders.value.filter(o => ['pending', 'failed', 'payment_confirming', 'submitted', 'received', 'accepted', 'preparing'].includes(o.status)).slice(0, 5)
@@ -494,6 +505,12 @@ onMounted(async () => {
 .pending-amount { font-size: 15px; font-variant-numeric: tabular-nums; }
 .pending-actions { display: flex; flex: none; align-items: center; gap: 6px; min-width: 28px; justify-content: flex-end; color: #94a3b8; }
 .reject-link { padding: 4px 2px; border: 0; background: transparent; color: #94a3b8; font-size: 12px; }
+.entry-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.entry-item { display: flex; min-width: 0; min-height: 62px; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px 2px; border: 0; border-radius: 12px; background: #f8fafc; color: #334155; }
+.entry-item:active { background: #eff6ff; }
+.entry-item .van-icon { color: #2563eb; font-size: 22px; }
+.entry-item span { max-width: 100%; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 360px) { .entry-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .table-overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; width: 100%; padding: 0; border: 0; background: none; color: inherit; }
 .table-overview span { padding: 10px 4px; border-radius: 10px; background: #f8fafc; text-align: center; }
 .table-overview span.attention { background: #fff7f7; color: #991b1b; }

@@ -878,13 +878,14 @@ func (ctl *MerchantController) StoreProducts(c *gin.Context) {
 
 	storeID := uint(atoi(c.Param("storeId")))
 	page, pageSize := utils.NormalizePage(atoi(c.Query("page")), atoi(c.Query("page_size")))
-	list, total, err := ctl.merchant.ListStoreProductsFiltered(merchantID, storeID, page, pageSize, c.Query("keyword"))
+	list, total, err := ctl.merchant.ListStoreProductsFiltered(merchantID, storeID, page, pageSize, c.Query("keyword"), c.Query("category"), c.Query("status"))
 	if err != nil {
 		utils.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
-	utils.Success(c, gin.H{"list": list, "total": total})
+	categories, _ := ctl.merchant.ListStoreProductCategories(merchantID, storeID)
+	utils.Success(c, gin.H{"list": list, "total": total, "categories": categories})
 }
 
 func (ctl *MerchantController) ImportStoreProducts(c *gin.Context) {

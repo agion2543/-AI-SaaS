@@ -28,9 +28,13 @@
       />
     </div>
 
-    <p v-if="canWrite && products.length > 0" class="product-swipe-hint">
-      左滑商品可编辑、上架/下架或删除
-    </p>
+    <div class="filter-chips" role="tablist" aria-label="商品状态筛选">
+      <button v-for="item in statusFilters" :key="item.value" type="button" :class="{ active: statusFilter === item.value }" @click="setStatusFilter(item.value)">{{ item.label }}</button>
+    </div>
+    <div v-if="categories.length" class="filter-chips" role="tablist" aria-label="商品分类筛选">
+      <button type="button" :class="{ active: !categoryFilter }" @click="setCategoryFilter('')">全部分类</button>
+      <button v-for="item in categories" :key="item" type="button" :class="{ active: categoryFilter === item }" @click="setCategoryFilter(item)">{{ item }}</button>
+    </div>
 
     <!-- 商品列表 -->
     <van-list
@@ -59,13 +63,18 @@
               class="product-card"
             >
               <template #tags>
+                <van-tag plain type="primary">{{ product.category || '默认分类' }}</van-tag>
                 <van-tag v-if="product.status !== 'active'" type="warning">已下架</van-tag>
               </template>
               <template #footer>
                 <div class="product-actions">
                   <van-tag :type="product.status === 'active' ? 'success' : 'default'">
-                    {{ product.status === 'active' ? '上架' : '下架' }}
+                    {{ product.status === 'active' ? '上架中' : '已下架' }}
                   </van-tag>
+                  <span v-if="canWrite" class="product-action-buttons">
+                    <van-button size="mini" plain type="primary" @click.stop="editProduct(product)">编辑</van-button>
+                    <van-button size="mini" plain :type="product.status === 'active' ? 'warning' : 'success'" @click.stop="toggleProductStatus(product)">{{ product.status === 'active' ? '下架' : '上架' }}</van-button>
+                  </span>
                 </div>
               </template>
             </van-card>
@@ -235,6 +244,12 @@ const stores = ref([])
 const currentStoreIndex = ref(0)
 const products = ref([])
 const keyword = ref('')
+const statusFilter = ref('')
+const categoryFilter = ref('')
+const categories = ref([])
+const statusFilters = [{ label: '全部', value: '' }, { label: '上架中', value: 'active' }, { label: '已下架', value: 'inactive' }]
+const setStatusFilter = (value) => { statusFilter.value = value; refreshProducts() }
+const setCategoryFilter = (value) => { categoryFilter.value = value; refreshProducts() }
 const page = ref(1)
 const pageSize = 20
 const productRequestVersion = createRequestVersionGuard()
@@ -310,11 +325,14 @@ async function loadProducts() {
     try {
       const res = await fetchMerchantStoreProducts(storeId, {
         keyword: keyword.value,
+        category: categoryFilter.value,
+        status: statusFilter.value,
         page: requestPage,
         page_size: pageSize
       })
       if (!productRequestVersion.isCurrent(version)) return
 
+      if (Array.isArray(res?.data?.categories)) categories.value = res.data.categories
       const data = extractMerchantProductList(res)
       if (requestPage === 1) {
         products.value = data
@@ -596,4 +614,10 @@ onBeforeUnmount(() => {
 .form-actions {
   padding: 16px;
 }
+.filter-chips { display: flex; gap: 8px; overflow-x: auto; padding: 8px 12px 0; scrollbar-width: none; }
+.filter-chips::-webkit-scrollbar { display: none; }
+.filter-chips button { flex: none; padding: 6px 14px; border: 1px solid #e5eaf2; border-radius: 999px; background: #fff; color: #475569; font-size: 13px; }
+.filter-chips button.active { border-color: #2563eb; background: #eff6ff; color: #2563eb; font-weight: 600; }
+.product-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.product-action-buttons { display: inline-flex; gap: 6px; }
 </style>

@@ -10,7 +10,7 @@
       @click-left="router.back()"
     >
       <template #right>
-        <van-button size="small" plain type="primary" @click="router.push('/m/merchant/finance')">订单汇总</van-button>
+        <van-button v-if="canViewFinance" size="small" plain type="primary" @click="router.push('/m/merchant/finance')">订单汇总</van-button>
       </template>
     </van-nav-bar>
 
@@ -43,14 +43,14 @@
             <van-tag :type="getOrderType(order.status)">{{ getStatusText(order.status) }}</van-tag>
             <strong>{{ orderLocation(order) }}</strong>
           </div>
-          <time>{{ formatTime(order.created_at) }}</time>
+          <span class="order-head-amount">{{ amountLabel(order) }} <strong>{{ formatCents(payable(order)) }}</strong></span>
         </div>
         <div class="order-line order-products">{{ productSummary(order) }}</div>
         <div class="order-line order-meta">
           <span>核对码 {{ checkCode(order) }}</span>
           <span v-if="order.customer_phone">{{ order.customer_phone }}</span>
           <span v-if="order.has_customer_note">有备注</span>
-          <span class="order-amount">{{ amountLabel(order) }} <strong>{{ formatCents(payable(order)) }}</strong></span>
+          <time>{{ formatTime(order.created_at) }}</time>
         </div>
         <div v-if="Number(order.refunded_amount || 0) > 0" class="order-refund">已退款 {{ formatCents(order.refunded_amount) }}</div>
         <div class="order-actions" @click.stop>
@@ -120,9 +120,12 @@ import { formatCents } from '@/utils/productPricing'
 import { clearRefundIdempotency, getOrCreateRefundIdempotency } from '@/utils/refundIdempotency'
 import { cachedMobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
 import { createMerchantOrderRequestCoordinator } from '@/utils/merchantOrderRequestCoordinator'
+import { isMerchantStaff } from '@/utils/merchantStaff'
 
 const router = useRouter()
 const canWrite = computed(() => mobileSubscriptionActions(cachedMobileMerchantSubscriptionState()).canWriteBusiness)
+// 财务页仅增长版/到期只读可进，基础版与店员不显示入口，避免点入被拦。
+const canViewFinance = computed(() => !isMerchantStaff(window.localStorage) && ['active', 'expired'].includes(cachedMobileMerchantSubscriptionState()))
 
 const loading = ref(false)
 const confirmingPaymentIds = ref(new Set())
@@ -410,8 +413,8 @@ onBeforeUnmount(() => {
 .order-line--head time { flex: 0 0 auto; font-size: 12px; color: #8a94a6; font-variant-numeric: tabular-nums; }
 .order-products { margin-top: 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: #475569; }
 .order-meta { gap: 10px; margin-top: 6px; font-size: 12px; color: #7a8494; white-space: nowrap; overflow: hidden; }
-.order-amount { margin-left: auto; color: #64748b; font-variant-numeric: tabular-nums; }
-.order-amount strong { font-size: 15px; color: #172033; }
+.order-head-amount { margin-left: auto; color: #64748b; font-variant-numeric: tabular-nums; }
+.order-head-amount strong { font-size: 15px; color: #172033; }
 .order-refund { margin-top: 5px; text-align: right; font-size: 12px; color: #b45309; }
 .order-actions { display: flex; justify-content: flex-end; gap: 7px; flex-wrap: wrap; margin-top: 9px; }
 .order-actions :deep(.van-button) { min-width: 58px; height: 32px; min-height: 32px; padding: 0 11px; border-radius: 9px; }

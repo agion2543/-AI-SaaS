@@ -3,20 +3,26 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { merchantMobileHomeSections, merchantMobileMineGroups, shouldShowMerchantOrderAlertPanel } from './merchantMobileIA.js'
+import { merchantMobileHomeEntries, merchantMobileHomeSections, merchantMobileMineGroups, shouldShowMerchantOrderAlertPanel } from './merchantMobileIA.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (path) => readFileSync(resolve(here, path), 'utf8')
 
-test('merchant mobile home has orders and tables, AI only for growth', () => {
-  assert.deepEqual(merchantMobileHomeSections('free'), ['orders', 'tables'])
-  assert.deepEqual(merchantMobileHomeSections('active'), ['orders', 'tables', 'ai'])
-  assert.deepEqual(merchantMobileHomeSections('expired'), ['orders', 'tables'])
+test('merchant mobile home has summary, entries and tables, AI only for growth', () => {
+  assert.deepEqual(merchantMobileHomeSections('free'), ['orders', 'entries', 'tables'])
+  assert.deepEqual(merchantMobileHomeSections('active'), ['orders', 'entries', 'tables', 'ai'])
+  assert.deepEqual(merchantMobileHomeSections('expired'), ['orders', 'entries', 'tables'])
   const home = read('../mobile/merchant/MerchantHome.vue')
-  assert.equal((home.match(/data-home-section=/g) || []).length, 3)
+  assert.equal((home.match(/data-home-section=/g) || []).length, 4)
   assert.match(home, /v-if="canUseGrowth" class="home-card" data-home-section="ai"/)
-  assert.doesNotMatch(home, /日常管理|团购运营|优惠券·增长版|顾客·增长版/)
+  assert.doesNotMatch(home, /店铺分|顾客评价|食材进货|服务市场|推广撮合/)
   assert.ok(home.indexOf('merchant-header') < home.indexOf('data-home-section="orders"'))
+  const freeKeys = merchantMobileHomeEntries('free').map((item) => item.key)
+  assert.deepEqual(freeKeys, ['orders', 'tables', 'products', 'stores', 'settings'])
+  const growthKeys = merchantMobileHomeEntries('active').map((item) => item.key)
+  for (const key of ['finance', 'coupons', 'customers', 'ai']) assert.ok(growthKeys.includes(key), key)
+  const staffKeys = merchantMobileHomeEntries('active', true).map((item) => item.key)
+  assert.deepEqual(staffKeys, ['orders', 'tables', 'coupons', 'notifications', 'settings'])
 })
 
 test('mine is a function center and free hides growth entries', () => {

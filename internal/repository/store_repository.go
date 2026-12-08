@@ -90,10 +90,10 @@ func (r *StoreProductRepository) FindByID(id uint) (*model.StoreProduct, error) 
 }
 
 func (r *StoreProductRepository) ListByStore(storeID uint, offset, limit int) ([]model.StoreProduct, int64, error) {
-	return r.ListByStoreFiltered(storeID, offset, limit, "")
+	return r.ListByStoreFiltered(storeID, offset, limit, "", "", "")
 }
 
-func (r *StoreProductRepository) ListByStoreFiltered(storeID uint, offset, limit int, keyword string) ([]model.StoreProduct, int64, error) {
+func (r *StoreProductRepository) ListByStoreFiltered(storeID uint, offset, limit int, keyword, category, status string) ([]model.StoreProduct, int64, error) {
 	var products []model.StoreProduct
 	var total int64
 
@@ -102,10 +102,23 @@ func (r *StoreProductRepository) ListByStoreFiltered(storeID uint, offset, limit
 		pattern := "%" + keyword + "%"
 		query = query.Where("(name LIKE ? OR description LIKE ?)", pattern, pattern)
 	}
+	if category = strings.TrimSpace(category); category != "" {
+		query = query.Where("category = ?", category)
+	}
+	if status = strings.TrimSpace(status); status == "active" || status == "inactive" {
+		query = query.Where("status = ?", status)
+	}
 	query.Count(&total)
 	err := query.Order("sort asc, id desc").Offset(offset).Limit(limit).Find(&products).Error
 
 	return products, total, err
+}
+
+func (r *StoreProductRepository) ListCategoriesByStore(storeID uint) ([]string, error) {
+	var categories []string
+	err := r.db.Model(&model.StoreProduct{}).Where("store_id = ? AND category <> ''", storeID).
+		Distinct().Order("category asc").Pluck("category", &categories).Error
+	return categories, err
 }
 
 func (r *StoreProductRepository) ListActiveByStore(storeID uint) ([]model.StoreProduct, error) {

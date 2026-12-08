@@ -53,7 +53,7 @@ func TestListStoreProductsFilteredSearchesWithinMerchantStoreAndKeepsPagination(
 	}
 
 	merchantService := NewMerchantService(nil, db)
-	firstPage, total, err := merchantService.ListStoreProductsFiltered(merchant.ID, store.ID, 1, 1, " 快照 ")
+	firstPage, total, err := merchantService.ListStoreProductsFiltered(merchant.ID, store.ID, 1, 1, " 快照 ", "", "")
 	if err != nil {
 		t.Fatalf("search first page: %v", err)
 	}
@@ -61,7 +61,7 @@ func TestListStoreProductsFilteredSearchesWithinMerchantStoreAndKeepsPagination(
 		t.Fatalf("first page should include the name match only and count both local matches: total=%d rows=%+v", total, firstPage)
 	}
 
-	secondPage, secondTotal, err := merchantService.ListStoreProductsFiltered(merchant.ID, store.ID, 2, 1, "快照")
+	secondPage, secondTotal, err := merchantService.ListStoreProductsFiltered(merchant.ID, store.ID, 2, 1, "快照", "", "")
 	if err != nil {
 		t.Fatalf("search second page: %v", err)
 	}
@@ -77,7 +77,34 @@ func TestListStoreProductsFilteredSearchesWithinMerchantStoreAndKeepsPagination(
 		t.Fatalf("empty keyword should preserve the unfiltered list: total=%d rows=%d", allTotal, len(allProducts))
 	}
 
-	if products, foreignTotal, err := merchantService.ListStoreProductsFiltered(merchant.ID, foreignStore.ID, 1, 10, "快照"); err == nil || foreignTotal != 0 || len(products) != 0 {
+	if products, foreignTotal, err := merchantService.ListStoreProductsFiltered(merchant.ID, foreignStore.ID, 1, 10, "快照", "", ""); err == nil || foreignTotal != 0 || len(products) != 0 {
 		t.Fatalf("merchant must not search another merchant's store: total=%d rows=%+v err=%v", foreignTotal, products, err)
+	}
+}
+
+func TestListStoreProductsFilteredByCategoryAndStatus(t *testing.T) {
+	db := newOrderBoundaryTestDB(t)
+	merchant, store, _ := createSyntheticPricingProduct(t, db, 100, 0, nil)
+	rows := []model.StoreProduct{
+		{StoreID: store.ID, Name: "拿铁", Price: 1800, Category: "咖啡", Status: "active"},
+		{StoreID: store.ID, Name: "美式", Price: 1500, Category: "咖啡", Status: "inactive"},
+		{StoreID: store.ID, Name: "三明治", Price: 2200, Category: "轻食", Status: "active"},
+	}
+	for i := range rows {
+		if err := db.Create(&rows[i]).Error; err != nil {
+			t.Fatalf("create product: %v", err)
+		}
+	}
+	svc := NewMerchantService(nil, db)
+	coffee, total, err := svc.ListStoreProductsFiltered(merchant.ID, store.ID, 1, 10, "", "咖啡", "active")
+	if err != nil || total != 1 || len(coffee) != 1 || coffee[0].Name != "拿铁" {
+		t.Fatalf("category+status filter: total=%d rows=%+v err=%v", total, coffee, err)
+	}
+	categories, err := svc.ListStoreProductCategories(merchant.ID, store.ID)
+	if err != nil || len(categories) != 3 {
+		t.Fatalf("categories: %v err=%v", categories, err)
+	}
+	if _, err := svc.ListStoreProductCategories(merchant.ID, store.ID+999); err == nil {
+		t.Fatalf("foreign store categories must be rejected")
 	}
 }
