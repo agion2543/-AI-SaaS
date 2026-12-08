@@ -122,16 +122,23 @@ func NewOpenAICompatibleAIProvider(cfg *config.Config) *OpenAICompatibleAIProvid
 }
 
 func (p *OpenAICompatibleAIProvider) Name() string {
-	if p == nil || p.cfg == nil {
+	if p == nil {
 		return "openai-compatible"
 	}
-	provider := strings.ToLower(strings.TrimSpace(p.cfg.AIProvider))
+	return normalizeAIProviderName(p.cfg)
+}
+
+func normalizeAIProviderName(cfg *config.Config) string {
+	if cfg == nil {
+		return "openai-compatible"
+	}
+	provider := strings.ToLower(strings.TrimSpace(cfg.AIProvider))
 	// 历史配置里 AI_PROVIDER 可能残留 template/not_connected；真实调用时
 	// 按接口域名归属供应商，避免超管用量把真实调用误记为模板。
 	if provider != "" && provider != "template" && provider != "not_connected" {
 		return provider
 	}
-	base := strings.ToLower(p.cfg.AIBaseURL)
+	base := strings.ToLower(cfg.AIBaseURL)
 	switch {
 	case strings.Contains(base, "dashscope.aliyuncs.com"), strings.Contains(base, "maas.aliyuncs.com"):
 		return "aliyun-bailian"

@@ -96,7 +96,7 @@ func Load() (*Config, error) {
 		AlipayNotifyURL:                getEnv("ALIPAY_NOTIFY_URL", "http://localhost:8080/api/v1/payments/callback/alipay"),
 		AlipayReturnURL:                getEnv("ALIPAY_RETURN_URL", "http://localhost:5173/payment/return"),
 		AIEnabled:                      getEnvAsBool("AI_ENABLED", false),
-		AIProvider:                     getEnv("AI_PROVIDER", "template"),
+		AIProvider:                     getEnv("AI_PROVIDER", ""),
 		AIBaseURL:                      strings.TrimRight(getEnv("AI_BASE_URL", ""), "/"),
 		AIAPIKey:                       getEnv("AI_API_KEY", ""),
 		AIModel:                        getEnv("AI_MODEL", "deepseek-chat"),

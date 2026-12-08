@@ -1909,7 +1909,7 @@ func (s *MerchantService) defaultStoreID(merchantID uint) *uint {
 }
 
 func (s *MerchantService) recordAIUsage(merchantID uint, scenario string, result *AIResult, callErr error, duration time.Duration) error {
-	provider := strings.TrimSpace(s.cfg.AIProvider)
+	provider := normalizeAIProviderName(s.cfg)
 	modelName := strings.TrimSpace(s.cfg.AIModel)
 	fallback := false
 	success := callErr == nil
