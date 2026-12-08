@@ -10,7 +10,7 @@
       </div>
       <van-button type="primary" block :loading="campaignLoading" @click="generateCampaign">生成活动方案</van-button>
       <article v-if="campaignPlan" class="plan">
-        <header><strong>{{ campaignPlan.selected_playbook.title }}</strong><van-tag :type="campaignPlan.explanation.fallback ? 'warning' : 'success'">{{ campaignPlan.explanation.fallback ? '模板兜底' : '模型解释' }}</van-tag></header>
+        <header><strong>{{ campaignPlan.selected_playbook.title }}</strong></header>
         <p class="audience">{{ campaignPlanAudience(campaignPlan) }}</p>
         <div class="offer">满{{ formatCents(campaignPlan.coupon_suggestion.threshold_cents) }}减{{ formatCents(campaignPlan.coupon_suggestion.discount_cents) }}<small>{{ campaignPlan.coupon_suggestion.valid_days }}天有效 · 商家确认</small></div>
         <ol class="steps"><li v-for="(step, index) in campaignPlanSteps(campaignPlan)" :key="step"><span>{{ index + 1 }}</span>{{ step }}</li></ol>
@@ -31,7 +31,7 @@
     </section>
     <div class="intro">
       <strong>异常分析与建议复盘</strong>
-      <p>数字来自系统记录，异常判定为规则统计；无模型时解释为模板兜底并明确标注。系统不会自动改价、发消息或生成评价。</p>
+      <p>数字来自系统记录，异常判定为规则统计。系统不会自动改价、发消息或生成评价。</p>
       <div class="actions">
         <van-button size="small" @click="load(false)">刷新异常</van-button>
         <van-button size="small" type="primary" :loading="explaining" @click="load(true)">生成解释</van-button>
@@ -55,12 +55,8 @@
       <article class="card explanation">
         <header>
           <strong>异常解释</strong>
-          <van-tag :type="opsExplanationLabel(review.explanation) === '模型解释' ? 'success' : 'warning'">
-            {{ opsExplanationLabel(review.explanation) }}
-          </van-tag>
         </header>
         <p>{{ review.explanation.text }}</p>
-        <small>来源：{{ review.explanation.source }}</small>
       </article>
       <div class="section-title">建议执行后效果复盘</div>
       <van-empty v-if="!review.suggestion_reviews?.length" description="暂无已执行建议" />
@@ -84,7 +80,6 @@ import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { fetchOpsAnomalyReview, generateOpsCampaignPlan } from '@/api/modules'
 import { formatCents } from '@/utils/aiCostControl'
-import { opsExplanationLabel } from '@/utils/opsDashboard'
 import { campaignPlanAudience, campaignPlanMetrics, campaignPlanSteps } from '@/utils/campaignPlanPresentation'
 import DiagnosisDisclaimer from '@/components/design/DiagnosisDisclaimer.vue'
 import AiFirstNotice from '@/components/AiFirstNotice.vue'

@@ -254,12 +254,6 @@ export function opsAnomalySeverityType(severity) {
   }
 }
 
-// opsExplanationLabel keeps model explanation and template fallback visibly
-// distinct; a template must never be presented as model output.
-export function opsExplanationLabel(explanation) {
-  if (explanation?.generated_by === 'ai' && !explanation?.fallback) return '模型解释'
-  return '模板兜底'
-}
 
 // opsHealthTop3 builds the first-screen 本店体检 conclusion from the two
 // existing own-store payloads only: anomaly-review (rule statistics over

@@ -7,6 +7,7 @@ const dashboardView = await readFile(new URL('../views/merchants/MerchantDashboa
 const promotionsView = await readFile(new URL('../views/merchants/MerchantPromotionsView.vue', import.meta.url), 'utf8')
 const productsView = await readFile(new URL('../views/merchants/MerchantStoreProductsView.vue', import.meta.url), 'utf8')
 const opsView = await readFile(new URL('../views/merchants/MerchantOpsDashboardView.vue', import.meta.url), 'utf8')
+const mobileAiView = await readFile(new URL('../mobile/merchant/MerchantAI.vue', import.meta.url), 'utf8')
 const routes = await readFile(new URL('../router/index.js', import.meta.url), 'utf8')
 
 test('AI page is a generation-tools page: only poster draft and video script generators', () => {
@@ -57,4 +58,10 @@ test('ops dashboard honours ?tab= deep links to its nine tabs', () => {
   assert.ok(opsView.includes("const opsTabs = ['customer-loop', 'daily', 'postmortem', 'product', 'dormant', 'content', 'campaign', 'anomaly', 'suggestions']"))
   assert.ok(opsView.includes('route.query.tab'))
   assert.ok(opsView.includes('loadActiveTab()'))
+})
+
+test('merchant AI pages hide model, token, cost and template metadata', () => {
+  for (const view of [aiView, opsView, mobileAiView]) {
+    assert.doesNotMatch(view, /模板兜底|模型解释|模型生成|模型：|Token：|预估成本|aiResult\.provider|videoResult\.model/)
+  }
 })

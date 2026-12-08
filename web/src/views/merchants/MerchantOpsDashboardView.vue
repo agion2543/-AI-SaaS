@@ -279,15 +279,12 @@
 </div>
 <div v-if="!script" class="empty-state">
 <strong>还没有生成脚本</strong>
-<p>选一个场景，点“生成脚本”，按模板或模型生成一份可直接用的脚本。</p>
+<p>选一个场景，点“生成脚本”，生成一份可直接用的脚本。</p>
 <el-button type="primary" :loading="scriptLoading" @click="loadContentScript">生成脚本</el-button>
 </div>
 <div v-else class="script-body">
 <header>
 <strong>{{ script.title }}</strong>
-<el-tag v-if="script.fallback" type="warning">模板兜底</el-tag>
-<el-tag v-else type="success">模型生成</el-tag>
-<small>来源：{{ script.source }}</small>
 </header>
 <p class="hook">{{ script.hook }}</p>
 <ol>
@@ -308,7 +305,7 @@
 </div>
 <div v-if="campaignPlan" class="campaign-plan">
 <article class="campaign-card">
-<header><strong>{{ campaignPlan.selected_playbook.title }}</strong><el-tag :type="campaignPlan.explanation.fallback ? 'warning' : 'success'">{{ campaignPlan.explanation.fallback ? '模板兜底' : '模型解释' }}</el-tag></header>
+<header><strong>{{ campaignPlan.selected_playbook.title }}</strong></header>
 <p class="campaign-audience">{{ campaignPlanAudience(campaignPlan) }}</p>
 <div class="campaign-offer">满{{ formatCents(campaignPlan.coupon_suggestion.threshold_cents) }}减{{ formatCents(campaignPlan.coupon_suggestion.discount_cents) }}<small>{{ campaignPlan.coupon_suggestion.valid_days }}天有效 · 商家确认</small></div>
 <ol class="campaign-steps"><li v-for="(step, index) in campaignPlanSteps(campaignPlan)" :key="step"><span>{{ index + 1 }}</span>{{ step }}</li></ol>
@@ -332,7 +329,7 @@
 <div class="tab-tools">
 <el-button @click="loadAnomalyReview(false)">刷新异常</el-button>
 <el-button type="primary" :loading="anomalyExplaining" @click="loadAnomalyReview(true)">生成解释</el-button>
-<small class="hint">数字来自系统记录，异常判定为规则统计；无模型时解释为模板兜底并明确标注。系统不会自动改价、发消息或生成评价。</small>
+<small class="hint">数字来自系统记录，异常判定为规则统计。系统不会自动改价、发消息或生成评价。</small>
 </div>
 <div v-if="anomalyLoading" class="skeleton-stack"><div class="motion-skeleton" style="height: 72px"></div><div class="motion-skeleton" style="height: 72px"></div></div>
 <div v-else-if="anomalyReview" class="anomaly-body">
@@ -344,7 +341,7 @@
 <p><strong>下一步：</strong>{{ item.next_action }}</p>
 </article>
 <section class="anomaly-explanation">
-<header><strong>异常解释</strong><el-tag :type="opsExplanationLabel(anomalyReview.explanation) === '模型解释' ? 'success' : 'warning'">{{ opsExplanationLabel(anomalyReview.explanation) }}</el-tag><small>来源：{{ anomalyReview.explanation.source }}</small></header>
+<header><strong>异常解释</strong></header>
 <p>{{ anomalyReview.explanation.text }}</p>
 </section>
 <section class="loop-records"><h3>建议执行后效果复盘</h3>
@@ -441,7 +438,6 @@ opsPeriodComparisonTone,
 opsCouponRedemptionText,
 opsWakeStatusLabel,
 opsAnomalySeverityType,
-opsExplanationLabel,
 opsHealthTop3,
 } from '../../utils/opsDashboard'
 

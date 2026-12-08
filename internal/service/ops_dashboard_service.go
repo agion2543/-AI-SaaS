@@ -805,7 +805,7 @@ func (s *MerchantService) generateOpsContentScript(ctx context.Context, merchant
 		return out, false
 	}
 	out.Lines = []string{strings.TrimSpace(result.Content)}
-	out.Caption = "模型生成，请商家核对价格、权益与时间后再发布。"
+	out.Caption = "请商家核对价格、权益与时间后再发布。"
 	out.GeneratedBy = "ai"
 	out.Fallback = result.Fallback
 	out.Source = EvidenceModelEstimate

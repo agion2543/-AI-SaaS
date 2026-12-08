@@ -96,12 +96,6 @@
             <div>
               <h2>生成结果</h2>
             </div>
-            <el-tag v-if="aiResult.provider">{{ aiResult.fallback ? '模板兜底' : aiResult.provider }}</el-tag>
-          </div>
-          <div v-if="aiResult.content" class="output-meta">
-            <span>模型：{{ aiResult.model || aiQuota.model || '-' }}</span>
-            <span>Token：{{ aiResult.total_tokens || 0 }}</span>
-            <span>预估成本：{{ formatCost(aiResult.estimated_cost_cents) }}</span>
           </div>
           <div v-if="structuredOutput.length" class="structured-output">
             <article v-for="(item, index) in structuredOutput" :key="item.key" class="motion-stagger-item" :style="{ '--stagger-delay': Math.min(index, 4) * 50 + 'ms' }">
@@ -196,11 +190,6 @@
           </div>
         </div>
         <div v-if="videoResult.content" class="copy-box">
-          <div class="output-meta dark">
-            <span>模型：{{ videoResult.model || aiQuota.model || '-' }}</span>
-            <span>Token：{{ videoResult.total_tokens || 0 }}</span>
-            <span>预估成本：{{ formatCost(videoResult.estimated_cost_cents) }}</span>
-          </div>
           <pre>{{ videoResult.content }}</pre>
           <div class="inline-actions">
             <el-button type="primary" @click="copyText(videoResult.content)">复制脚本</el-button>
@@ -375,7 +364,6 @@ const scenarioContext = computed(() => {
   return { visible: true, ...context }
 })
 
-const formatCost = (value) => `¥${(Number(value || 0) / 100).toFixed(2)}`
 const scenarioTitle = (scenario) => ({
   referral_poster: 'AI裂变引流活动',
   new_customer: 'AI新客到店活动',
@@ -547,7 +535,7 @@ async function handleAIError(error) {
   aiError.message = message
   aiError.suggestion = message.includes('用量') || message.includes('额度')
     ? '优先使用已有生成结果；如果需要继续生成，可升级套餐或等待下周用量刷新。'
-    : '系统已保留页面内容，可稍后重试；如果连续失败，请联系平台检查模型配置和网络。'
+    : '系统已保留页面内容，可稍后重试；如果连续失败，请联系平台检查服务配置和网络。'
   try {
     const quotaRes = await fetchMerchantAIQuota()
     aiQuota.value = quotaRes.data || aiQuota.value
@@ -945,32 +933,6 @@ watch(() => route.query.scenario, (scenario) => {
   min-height: 0;
 }
 
-.output-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: -6px 0 14px;
-}
-
-.output-meta span {
-  padding: 4px 8px;
-  border: 1px solid #dbeafe;
-  border-radius: 999px;
-  color: #2563eb;
-  background: #eff6ff;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.output-meta.dark {
-  margin: 0 0 12px;
-}
-
-.output-meta.dark span {
-  color: #2563eb;
-  border-color: #dbeafe;
-  background: #eff6ff;
-}
 
 .structured-output {
   display: grid;
