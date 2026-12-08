@@ -100,7 +100,7 @@ func Load() (*Config, error) {
 		AIBaseURL:                      strings.TrimRight(getEnv("AI_BASE_URL", ""), "/"),
 		AIAPIKey:                       getEnv("AI_API_KEY", ""),
 		AIModel:                        getEnv("AI_MODEL", "deepseek-chat"),
-		AITimeoutSeconds:               getEnvAsInt("AI_TIMEOUT_SECONDS", 20),
+		AITimeoutSeconds:               getEnvAsInt("AI_TIMEOUT_SECONDS", 45),
 		SlowRequestThresholdMS:         getEnvAsInt("SLOW_REQUEST_THRESHOLD_MS", 1000),
 		OpsBackupManifestPath:          getEnv("OPS_BACKUP_MANIFEST_PATH", "/var/backups/shangqing/backup-manifest-latest.txt"),
 		OpsRestoreDrillPath:            getEnv("OPS_RESTORE_DRILL_PATH", "/var/lib/shangqing-ops/restore-drill-latest.txt"),

@@ -112,7 +112,7 @@ type OpenAICompatibleAIProvider struct {
 }
 
 func NewOpenAICompatibleAIProvider(cfg *config.Config) *OpenAICompatibleAIProvider {
-	timeout := 20 * time.Second
+	timeout := 45 * time.Second
 	if cfg != nil && cfg.AITimeoutSeconds > 0 {
 		timeout = time.Duration(cfg.AITimeoutSeconds) * time.Second
 	}
@@ -137,15 +137,28 @@ func (p *OpenAICompatibleAIProvider) Generate(ctx context.Context, req AIRequest
 		p.client = NewOpenAICompatibleAIProvider(p.cfg).client
 	}
 
+	model := modelName(req.Model, p.cfg)
 	payload := struct {
-		Model    string        `json:"model"`
-		Messages []chatMessage `json:"messages"`
+		Model          string        `json:"model"`
+		Messages       []chatMessage `json:"messages"`
+		MaxTokens      int           `json:"max_tokens"`
+		Temperature    float64       `json:"temperature"`
+		EnableThinking *bool         `json:"enable_thinking,omitempty"`
 	}{
-		Model: modelName(req.Model, p.cfg),
+		Model:       model,
+		MaxTokens:   1500,
+		Temperature: 0.7,
 		Messages: []chatMessage{
 			{Role: "system", Content: redactAIPrompt(strings.TrimSpace(req.SystemPrompt))},
 			{Role: "user", Content: redactAIPrompt(strings.TrimSpace(req.UserPrompt))},
 		},
+	}
+	// Qwen3.8-Flash defaults to thinking mode on DashScope, which pushed a
+	// poster-copy generation past the browser timeout in real-device testing
+	// (16.7s server-side). Merchant copy does not need chain-of-thought.
+	if strings.Contains(strings.ToLower(model), "qwen") {
+		thinking := false
+		payload.EnableThinking = &thinking
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {

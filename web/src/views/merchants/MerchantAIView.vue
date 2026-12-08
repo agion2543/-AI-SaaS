@@ -46,18 +46,6 @@
       </el-button>
     </section>
 
-    <section class="effect-strip">
-      <div>
-        <strong>经营效果去经营看板看</strong>
-        <p>每日总结、活动复盘、商品体检、沉睡顾客和建议执行都在经营看板，本页只做生成工具，不再另算一份数。</p>
-      </div>
-      <div class="effect-actions">
-        <el-button plain @click="router.push('/merchant/ops-dashboard?tab=daily')">每日总结</el-button>
-        <el-button plain @click="router.push('/merchant/ops-dashboard?tab=postmortem')">活动复盘</el-button>
-        <el-button plain @click="router.push('/merchant/ops-dashboard?tab=product')">商品体检</el-button>
-        <el-button type="primary" plain @click="router.push('/merchant/ops-dashboard?tab=suggestions')">建议执行</el-button>
-      </div>
-    </section>
 
     <section class="workbench-grid">
       <div class="studio-row">
@@ -149,6 +137,19 @@
             <el-button type="primary" :disabled="!canUseAI" :loading="copyLoading" @click="generateMarketingCopy()">生成裂变方案</el-button>
           </div>
         </div>
+      </div>
+    </section>
+
+    <section class="effect-strip">
+      <div>
+        <strong>经营效果去经营看板看</strong>
+        <p>每日总结、活动复盘、商品体检、沉睡顾客和建议执行都在经营看板，本页只做生成工具，不再另算一份数。</p>
+      </div>
+      <div class="effect-actions">
+        <el-button plain @click="router.push('/merchant/ops-dashboard?tab=daily')">每日总结</el-button>
+        <el-button plain @click="router.push('/merchant/ops-dashboard?tab=postmortem')">活动复盘</el-button>
+        <el-button plain @click="router.push('/merchant/ops-dashboard?tab=product')">商品体检</el-button>
+        <el-button type="primary" plain @click="router.push('/merchant/ops-dashboard?tab=suggestions')">建议执行</el-button>
       </div>
     </section>
 
@@ -966,9 +967,9 @@ watch(() => route.query.scenario, (scenario) => {
 }
 
 .output-meta.dark span {
-  color: #dbeafe;
-  border-color: rgba(219, 234, 254, 0.24);
-  background: rgba(255, 255, 255, 0.08);
+  color: #2563eb;
+  border-color: #dbeafe;
+  background: #eff6ff;
 }
 
 .structured-output {
@@ -1026,8 +1027,9 @@ watch(() => route.query.scenario, (scenario) => {
   min-height: 210px;
   border-radius: 12px;
   padding: 16px;
-  color: #dbeafe;
-  background: #0f172a;
+  color: #1e293b;
+  border: 1px solid #dbeafe;
+  background: #f8fbff;
 }
 
 .copy-box.compact {
@@ -1088,6 +1090,15 @@ watch(() => route.query.scenario, (scenario) => {
 }
 
 @media (max-width: 820px) {
+  .ai-page { gap: 12px; }
+  .page-card, .panel-card { padding: 16px; }
+  .quota-strip { display: grid; grid-template-columns: auto auto 1fr; }
+  .quota-strip p { grid-column: 1 / -1; }
+  .quota-progress { min-width: 0; }
+  .effect-actions .el-button, .form-actions .el-button { flex: 1 1 42%; margin-left: 0; }
+  .copy-box { min-height: 0; padding: 14px; }
+  .structured-output article { min-height: 0; }
+  .structured-output p { min-height: 0; -webkit-line-clamp: 5; }
   .bottom-grid,
   .form-row,
   .structured-output {

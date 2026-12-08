@@ -50,7 +50,7 @@ func TestNewAIServiceExplicitConfigCallsProviderAndRedactsPhone(t *testing.T) {
 
 	service := NewAIService(&config.Config{
 		AIEnabled: true, AIProvider: "synthetic-provider", AIBaseURL: server.URL,
-		AIAPIKey: "synthetic-test-key", AIModel: "synthetic-model", AITimeoutSeconds: 2,
+		AIAPIKey: "synthetic-test-key", AIModel: "qwen3.8-flash", AITimeoutSeconds: 2,
 	})
 	result, err := service.Generate(context.Background(), AIRequest{
 		SystemPrompt: "只给文字建议",
@@ -58,6 +58,9 @@ func TestNewAIServiceExplicitConfigCallsProviderAndRedactsPhone(t *testing.T) {
 	})
 	if err != nil || result == nil || result.Content != "建议草稿" || result.TotalTokens != 15 || result.Fallback {
 		t.Fatalf("explicit config should call provider: result=%#v err=%v", result, err)
+	}
+	if !strings.Contains(string(body), `"enable_thinking":false`) || !strings.Contains(string(body), `"max_tokens":1500`) {
+		t.Fatalf("qwen request must disable thinking and cap output: %s", body)
 	}
 	if strings.Contains(string(body), "13800138000") {
 		t.Fatalf("customer phone must be redacted before provider call: %s", body)
