@@ -123,7 +123,6 @@ const {
 
 <style scoped src="./share.css"></style>
 <style scoped>
-/* UI V1 收尾覆盖：面板 12px 无阴影（share.css 不在本批编辑范围） */
-.share-page :deep(.panel-card){border-radius:12px;box-shadow:none}
+/* 面板样式见 share.css（UI V1 12px 无阴影） */
 .share-page .review-decision strong{overflow-wrap:anywhere}
 </style>

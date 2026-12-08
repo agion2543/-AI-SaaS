@@ -20,25 +20,25 @@ defineProps({
   min-height: 104px;
   padding: 14px 16px;
   border: 1px solid #dce8f5;
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.94);
-  box-shadow: 0 16px 42px rgba(15, 39, 71, 0.07);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: none;
 }
 
 .ds-metric-card.primary {
-  background: linear-gradient(135deg, #eff6ff, #dbeafe);
+  background: #eff6ff;
 }
 
 .ds-metric-card.cyan {
-  background: linear-gradient(135deg, #ecfeff, #e0f2fe);
+  background: #eff6ff;
 }
 
 .ds-metric-card.success {
-  background: linear-gradient(135deg, #f0fdf4, #dcfce7);
+  background: #f0fdf4;
 }
 
 .ds-metric-card.warning {
-  background: linear-gradient(135deg, #fff7ed, #ffedd5);
+  background: #fff7ed;
 }
 
 span {
@@ -53,7 +53,7 @@ strong {
   margin: 8px 0 6px;
   color: #0f172a;
   font-size: 26px;
-  letter-spacing: -0.04em;
+  letter-spacing: 0;
   line-height: 1.1;
 }
 

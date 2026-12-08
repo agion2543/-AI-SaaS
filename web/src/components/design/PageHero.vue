@@ -21,46 +21,41 @@ defineProps({
 </script>
 
 <style scoped>
+/* UI V1：未引用组件先收敛，复用时不再带回渐变大圆角阴影。 */
 .ds-page-hero {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 20px;
-  min-height: 148px;
-  padding: 24px;
-  border: 1px solid rgba(147, 197, 253, 0.34);
-  border-radius: 30px;
-  color: #fff;
-  background:
-    radial-gradient(circle at 78% 18%, rgba(6, 182, 212, 0.42), transparent 30%),
-    linear-gradient(135deg, #07182e 0%, #2563eb 58%, #06b6d4 100%);
-  box-shadow: 0 24px 64px rgba(15, 39, 71, 0.16);
+  padding: 20px;
+  border: 1px solid #dce8f5;
+  border-radius: 12px;
+  color: #0f172a;
+  background: #fff;
+  box-shadow: none;
 }
 
 .ds-page-hero.compact {
-  min-height: 112px;
-  padding: 20px 24px;
+  padding: 16px 20px;
 }
 
 .ds-eyebrow {
-  color: #a7f3d0;
+  color: #2563eb;
   font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-weight: 600;
 }
 
 h1 {
-  margin: 8px 0;
-  font-size: clamp(26px, 2.6vw, 36px);
-  line-height: 1.08;
-  letter-spacing: -0.05em;
+  margin: 6px 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
 }
 
 p {
   max-width: 760px;
   margin: 0;
-  color: rgba(255, 255, 255, 0.78);
+  color: #64748b;
   line-height: 1.65;
   font-size: 14px;
 }

@@ -220,9 +220,7 @@ watch(stats, (next) => {
 
 <style scoped src="./share.css"></style>
 <style scoped>
-/* UI V1 收尾覆盖：面板 12px 无阴影、宽表自身横向滚动（share.css 不在本批编辑范围） */
-.share-page :deep(.panel-card),.share-page .key-strip{border-radius:12px;box-shadow:none}
-.share-page .usage-list div{border-radius:12px}
+/* 宽表自身横向滚动；面板样式见 share.css（UI V1 12px 无阴影） */
 .table-scroll{overflow-x:auto}
 .share-page :deep(.el-date-editor){max-width:100%}
 @media(max-width:720px){.share-page :deep(.el-date-editor){width:100%}}

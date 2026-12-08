@@ -42,12 +42,13 @@
 
 /* 看数首屏：一个主数字（关联付款金额）+ 其余 4 个数字平铺，不再 5 张同款卡并排。 */
 .key-strip {
+  box-shadow: none;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
   gap: 16px;
   padding: 20px;
   border: 1px solid #dce8f5;
-  border-radius: 16px;
+  border-radius: 12px;
   background: #fff;
 }
 .key-featured { display: grid; gap: 4px; align-content: center; padding-right: 16px; border-right: 1px solid #e2e8f0; }
@@ -66,8 +67,9 @@
 }
 
 .panel-card {
+  box-shadow: none;
   border: 1px solid #dce8f5;
-  border-radius: 16px;
+  border-radius: 12px;
   background: #fff;
 }
 .panel-card h2 { font-size: 18px; font-weight: 600; }
@@ -223,7 +225,7 @@
   display: flex;
   justify-content: space-between;
   padding: 12px;
-  border-radius: 14px;
+  border-radius: 12px;
   background: #f8fbff;
   color: #64748b;
 }
@@ -324,9 +326,10 @@
 }
 
 .poster-preview {
+  box-shadow: none;
   min-height: 420px;
   padding: 24px;
-  border-radius: 16px;
+  border-radius: 12px;
   color: #fff;
   background: #0f2747;
   display: grid;
@@ -363,7 +366,7 @@
 
 .coupon-ticket {
   padding: 16px;
-  border-radius: 16px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.92);
   color: #0f172a;
   display: grid;
@@ -380,7 +383,7 @@
 .qr-box {
   width: 112px;
   height: 112px;
-  border-radius: 16px;
+  border-radius: 12px;
   display: grid;
   place-items: center;
   background: #fff;
