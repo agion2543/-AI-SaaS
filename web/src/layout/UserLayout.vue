@@ -32,9 +32,7 @@ const logout = () => {
 <style scoped>
 .user-shell {
   min-height: 100vh;
-  background:
-    radial-gradient(circle at top left, rgba(31, 111, 235, 0.2), transparent 30%),
-    linear-gradient(180deg, #f8fbff 0%, #eef3fa 100%);
+  background: #f4f8fc;
 }
 
 .user-header {
@@ -42,8 +40,7 @@ const logout = () => {
   justify-content: space-between;
   align-items: center;
   padding: 20px 32px;
-  backdrop-filter: blur(18px);
-  background: rgba(255, 255, 255, 0.82);
+  background: #fff;
   border-bottom: 1px solid #e5edf9;
   position: sticky;
   top: 0;

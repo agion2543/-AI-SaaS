@@ -317,7 +317,8 @@ onMounted(load)
 
 .stat-card {
   padding: 16px;
-  border-radius: 14px;
+  border-radius: 12px;
+  box-shadow: none;
   background: #f8fbff;
   border: 1px solid #e5edf9;
 }

@@ -24,3 +24,27 @@ test('interactive modules: cart submit bar shows submitting state like confirm p
   assert.ok(cart.includes(':loading="submitting"'))
   assert.ok(cart.includes(':disabled="submitting || cartItems.length === 0 || hasMOQViolation"'))
 })
+
+const leftoverFiles = [
+  '../views/users/UsersView.vue',
+  '../views/auth/LoginView.vue',
+  '../views/merchants/MerchantLoginView.vue',
+  '../views/merchants/MerchantRegisterView.vue',
+  '../layout/UserLayout.vue',
+  '../views/packages/UserPackagesView.vue',
+  '../views/orders/UserPayView.vue'
+]
+
+test('interaction leftovers: login shells and old portal converged to UI V1', async () => {
+  for (const rel of leftoverFiles) {
+    const page = await readFile(new URL(rel, import.meta.url), 'utf8')
+    assert.doesNotMatch(page, /gradient|backdrop-filter/, rel)
+    for (const m of page.matchAll(/box-shadow:\s*([^;]+);/g)) {
+      assert.equal(m[1].trim(), 'none', `${rel} shadow ${m[1]}`)
+    }
+    for (const m of page.matchAll(/border-radius:\s*(\d+)px/g)) {
+      const v = Number(m[1])
+      assert.ok(v <= 12 || v === 999, `${rel} oversized radius ${v}px`)
+    }
+  }
+})

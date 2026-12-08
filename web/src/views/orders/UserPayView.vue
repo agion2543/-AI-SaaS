@@ -232,7 +232,7 @@ onBeforeUnmount(stopPolling)
 .qr-image {
   width: 240px;
   height: 240px;
-  border-radius: 18px;
+  border-radius: 12px;
   border: 1px solid #e5edf9;
   background: #fff;
   padding: 12px;

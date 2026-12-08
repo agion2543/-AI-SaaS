@@ -53,6 +53,8 @@
 
 ## 下一步
 
-剩余低优先：超管 `UsersView` 14px 圆角、登录页门面渐变、
-旧门户页 `UserPackages/UserPay`、次要按钮 loading 与表单
-字段级校验逐页细化；真机复测后再定 main 合并。
+已收敛：超管 `UsersView` 14px 圆角、超管/商家登录注册
+门面渐变与阴影、旧门户 `UserLayout/UserPackages/UserPay`
+渐变大圆角阴影，统一品牌蓝 UI V1 纯色 12px 无阴影。
+剩余低优先：次要按钮 loading 与表单字段级校验逐页细化；
+真机复测后再定 main 合并。

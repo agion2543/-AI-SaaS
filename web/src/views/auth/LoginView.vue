@@ -67,18 +67,16 @@ const submit = async () => {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  background:
-    radial-gradient(circle at top right, rgba(31, 111, 235, 0.25), transparent 28%),
-    linear-gradient(145deg, #f7fbff 0%, #e9eef7 100%);
+  background: #f4f8fc;
 }
 
 .login-panel {
   width: min(460px, 92vw);
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(18px);
+  background: #fff;
+  border: 1px solid #e2eaf4;
   padding: 36px;
-  border-radius: 8px;
-  box-shadow: 0 22px 80px rgba(15, 23, 42, 0.12);
+  border-radius: 12px;
+  box-shadow: none;
 }
 
 .eyebrow {

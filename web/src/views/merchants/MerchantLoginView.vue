@@ -237,9 +237,7 @@ onUnmounted(() => {
   display: grid;
   place-items: center;
   padding: 24px;
-  background:
-    radial-gradient(circle at top right, rgba(14, 165, 233, 0.18), transparent 26%),
-    linear-gradient(145deg, #f7fbff 0%, #ebf4fb 100%);
+  background: #f4f8fc;
 }
 
 .auth-panel {

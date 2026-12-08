@@ -141,11 +141,11 @@ onMounted(load)
 
 .package-card {
   min-width: 0;
-  background: linear-gradient(180deg, #fff 0%, #f4f8ff 100%);
+  background: #fff;
   border: 1px solid #e5edf9;
-  border-radius: 22px;
+  border-radius: 12px;
   padding: 24px;
-  box-shadow: 0 16px 32px rgba(15, 23, 42, 0.06);
+  box-shadow: none;
 }
 
 .package-card h3 {
