@@ -132,7 +132,7 @@ onBeforeUnmount(() => window.clearTimeout(timer))
 </script>
 
 <style scoped>
-.coupon-panel { margin: 12px; padding: 12px; border-radius: 14px; background: #fff; box-sizing: border-box; }
+.coupon-panel { margin: 12px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; box-sizing: border-box; }
 .coupon-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 .coupon-head strong { display: block; font-size: 15px; color: #172033; }
 .coupon-head span { display: block; margin-top: 3px; font-size: 12px; line-height: 1.45; color: #7a8494; }

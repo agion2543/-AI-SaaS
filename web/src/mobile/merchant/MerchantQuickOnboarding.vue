@@ -301,7 +301,7 @@ onMounted(async () => {
 
 <style scoped>
 .quick-onboarding-mobile { min-height: 100vh; padding: 12px 12px 88px; background: #f7f8fa; }
-.summary-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; padding: 16px; border-radius: 14px; background: #fff; }
+.summary-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
 .summary-card.ready { background: #f0fdf4; }
 .summary-card span { color: #646566; font-size: 13px; }
 .summary-card strong { display: block; margin: 6px 0; font-size: 30px; line-height: 1; }

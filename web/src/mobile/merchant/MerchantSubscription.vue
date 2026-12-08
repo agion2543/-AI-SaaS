@@ -419,7 +419,7 @@ onUnmounted(stopPolling)
 .payment-heading { display: flex; justify-content: space-between; gap: 10px; }
 .payment-heading h2 { margin: 5px 0 0; font-size: 18px; }
 .qr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.qr-item { display: grid; justify-items: center; gap: 8px; min-height: 150px; padding: 12px 8px; border: 1px solid #e4ecee; border-radius: 13px; color: #3b6266; font-size: 12px; text-align: center; }
+.qr-item { display: grid; justify-items: center; gap: 8px; min-height: 150px; padding: 12px 8px; border: 1px solid #e2e8f0; border-radius: 12px; color: #475569; font-size: 12px; text-align: center; }
 .qr-item img { width: 118px; height: 118px; object-fit: contain; }
 .qr-item span { align-self: center; color: #95a3a7; line-height: 1.5; }
 .payment-footnote { color: #8b6a37 !important; }

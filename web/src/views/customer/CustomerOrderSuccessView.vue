@@ -629,7 +629,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .order-status-page { min-height: 100vh; padding: 12px 12px calc(84px + env(safe-area-inset-bottom)); color: #172033; background: #f4f6f9; }
 .order-shell { width: min(760px, 100%); margin: 0 auto; display: grid; gap: 10px; }
-.panel, .compact-status-bar, .detail-collapse { border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; }
+.panel, .compact-status-bar, .detail-collapse { border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
 .compact-status-bar { display: flex; justify-content: space-between; gap: 16px; padding: 14px 16px; border-left: 4px solid #2563eb; }
 .compact-status-bar.waiting { border-left-color: #d97706; }
 .compact-status-bar.done { border-left-color: #16a34a; }

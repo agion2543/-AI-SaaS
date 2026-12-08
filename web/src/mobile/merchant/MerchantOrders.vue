@@ -402,7 +402,7 @@ onBeforeUnmount(() => {
 .merchant-orders :deep(.orders-tabs) { position: sticky; top: 46px; z-index: 20; background: #fff; box-shadow: 0 1px 0 #edf0f4; }
 .merchant-orders :deep(.orders-tabs .van-tabs__wrap) { background: #fff; }
 .empty-orders { padding: 60px 0; }
-.order-card { margin: 10px 12px 0; padding: 11px 12px 10px; border-radius: 14px; background: #fff; box-shadow: 0 1px 5px rgba(15,23,42,.05); box-sizing: border-box; }
+.order-card { margin: 10px 12px 0; padding: 11px 12px 10px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; box-shadow: none; box-sizing: border-box; }
 .order-line { display: flex; align-items: center; min-width: 0; }
 .order-line--head { justify-content: space-between; gap: 10px; }
 .order-head-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
