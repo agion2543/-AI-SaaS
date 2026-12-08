@@ -33,7 +33,7 @@
       </section>
 
       <section v-if="pageLoading" class="loading-panel">
-        <van-loading type="spinner" color="#168f8c">正在读取门店与团购入口…</van-loading>
+        <van-loading type="spinner" color="#2563eb">正在读取门店与团购入口…</van-loading>
       </section>
 
       <section v-else-if="pageError" class="state-panel error-panel">
@@ -85,7 +85,7 @@
         </section>
 
         <section v-if="linksLoading" class="loading-panel compact-loading">
-          <van-loading type="spinner" color="#168f8c">正在读取该门店的渠道…</van-loading>
+          <van-loading type="spinner" color="#2563eb">正在读取该门店的渠道…</van-loading>
         </section>
 
         <section v-else-if="stores.length === 0" class="state-panel empty-panel">
@@ -163,7 +163,7 @@
               </div>
               <div class="qr-image-wrap">
                 <img v-if="qrImages[channel.key]" :src="qrImages[channel.key]" :alt="`${channel.name}门店专属跳转二维码`" />
-                <van-loading v-else type="spinner" color="#168f8c">二维码生成中</van-loading>
+                <van-loading v-else type="spinner" color="#2563eb">二维码生成中</van-loading>
               </div>
               <p class="last-clicked">最近点击：{{ formatTime(card(channel.key).last_clicked_at) }}</p>
               <code class="redirect-url">{{ redirectUrl(card(channel.key).code) }}</code>
@@ -440,20 +440,20 @@ onMounted(loadPage)
 
 <style scoped>
 .group-buy-mobile { min-height: 100vh; background: #f4f7f8; color: #18313c; }
-.refresh-action { display: inline-flex; align-items: center; gap: 4px; color: #39737a; font-size: 13px; }
+.refresh-action { display: inline-flex; align-items: center; gap: 4px; color: #2563eb; font-size: 13px; }
 .page-content { display: grid; gap: 12px; padding: 16px 16px calc(96px + env(safe-area-inset-bottom)); }
-.hero-card { position: relative; overflow: hidden; padding: 24px 20px; border-radius: 20px; color: #fff; background: #145966; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06); }
-.hero-kicker { color: #a9e7dd; font-size: 11px; font-weight: 600; }
+.hero-card { position: relative; overflow: hidden; padding: 22px 20px; border-radius: 12px; color: #fff; background: #1d4ed8; }
+.hero-kicker { color: #bfdbfe; font-size: 11px; font-weight: 600; }
 .hero-card h1 { position: relative; z-index: 1; margin: 8px 0; font-size: 24px; font-weight: 600; line-height: 1.3; }
-.hero-card p { position: relative; z-index: 1; max-width: 360px; margin: 0; color: #d5ecec; font-size: 13px; line-height: 1.65; }
+.hero-card p { position: relative; z-index: 1; max-width: 360px; margin: 0; color: rgba(255,255,255,.86); font-size: 13px; line-height: 1.65; }
 .hero-pills { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-.hero-pills span { padding: 5px 9px; border: 1px solid rgba(218, 255, 249, .24); border-radius: 999px; color: #e4fbf7; background: rgba(255, 255, 255, .08); font-size: 11px; }
-.scope-note { display: flex; align-items: flex-start; gap: 12px; padding: 16px; border: 1px solid #cfe9e5; border-radius: 16px; background: #f0fbf8; }
-.note-icon { display: grid; flex: 0 0 24px; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: #fff; background: #168f86; font-size: 14px; font-weight: 600; }
-.scope-note strong { display: block; color: #126b64; font-size: 14px; }
+.hero-pills span { padding: 5px 9px; border: 1px solid rgba(191, 219, 254, .35); border-radius: 999px; color: #dbeafe; background: rgba(255, 255, 255, .08); font-size: 11px; }
+.scope-note { display: flex; align-items: flex-start; gap: 12px; padding: 16px; border: 1px solid #bfdbfe; border-radius: 12px; background: #eff6ff; }
+.note-icon { display: grid; flex: 0 0 24px; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: #fff; background: #2563eb; font-size: 14px; font-weight: 600; }
+.scope-note strong { display: block; color: #1d4ed8; font-size: 14px; }
 .scope-note p { margin: 4px 0 0; color: #55736f; font-size: 12px; line-height: 1.6; }
 .state-banner { display: flex; align-items: flex-start; gap: 8px; padding: 12px; border-radius: 12px; font-size: 12px; line-height: 1.5; }
-.loading-panel, .state-panel { display: grid; justify-items: center; gap: 8px; padding: 24px 20px; border: 1px solid #e4ecee; border-radius: 16px; background: #fff; text-align: center; }
+.loading-panel, .state-panel { display: grid; justify-items: center; gap: 8px; padding: 24px 20px; border: 1px solid #e4ecee; border-radius: 12px; background: #fff; text-align: center; }
 .loading-panel { min-height: 110px; place-content: center; }
 .compact-loading { padding: 16px; }
 .state-panel h2 { margin: 4px 0 0; font-size: 18px; font-weight: 600; }
@@ -462,15 +462,15 @@ onMounted(loadPage)
 .error-panel { color: #804c37; }
 .error-panel > .van-icon { color: #df8c5d; font-size: 26px; }
 .blocked-panel { padding-block: 28px; }
-.blocked-mark, .empty-mark { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; color: #9d7628; background: #fff5da; font-size: 27px; }
-.empty-mark { color: #168f8c; background: #e6f5f1; }
+.blocked-mark, .empty-mark { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 12px; color: #9d7628; background: #fff5da; font-size: 27px; }
+.empty-mark { color: #2563eb; background: #eff6ff; }
 .blocked-panel :deep(.van-button + .van-button) { margin-top: 0; }
-.store-section, .channel-card, .capability-note { padding: 16px; border: 1px solid #e4ecee; border-radius: 16px; background: #fff; box-shadow: 0 5px 18px rgba(26, 55, 67, .035); }
+.store-section, .channel-card, .capability-note { padding: 16px; border: 1px solid #e4ecee; border-radius: 12px; background: #fff; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .section-heading h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .section-heading p { margin: 4px 0 0; color: #829198; font-size: 11px; }
 .store-count { color: #969799; font-size: 11px; font-variant-numeric: tabular-nums; }
-.store-select-wrap { position: relative; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 12px; border: 1px solid #dbe7e9; border-radius: 12px; color: #38817d; background: #fbfdfd; }
+.store-select-wrap { position: relative; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 12px; border: 1px solid #dbe7e9; border-radius: 12px; color: #2563eb; background: #fbfdfd; }
 .store-select-wrap > .van-icon { flex: 0 0 auto; font-size: 19px; }
 .store-select-wrap select { width: 100%; min-width: 0; height: 46px; padding: 0 24px 0 0; border: 0; outline: 0; color: #233a44; background: transparent; font: inherit; font-size: 14px; appearance: none; }
 .store-select-wrap select:disabled { opacity: .6; }
@@ -480,8 +480,8 @@ onMounted(loadPage)
 .summary-card span { color: #809197; font-size: 10px; }
 .summary-card strong { overflow: hidden; color: #213b45; font-size: 17px; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
 .summary-card small { color: #8b9ba0; font-size: 11px; font-weight: 500; }
-.store-summary { grid-column: 1 / -1; min-height: 52px; background: #f0f8f7; }
-.store-summary strong { color: #256d69; font-size: 15px; }
+.store-summary { grid-column: 1 / -1; min-height: 52px; background: #eff6ff; }
+.store-summary strong { color: #1d4ed8; font-size: 15px; }
 .channel-list { display: grid; gap: 12px; }
 .channel-card { min-width: 0; padding: 16px; }
 .channel-heading { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -511,7 +511,7 @@ onMounted(loadPage)
 .enable-row strong { color: #3b555d; font-size: 12px; font-weight: 600; }
 .enable-row span { color: #8c9a9f; font-size: 10px; }
 .save-button { margin-top: 12px; min-height: 46px; font-weight: 600; }
-.qr-panel { display: grid; justify-items: center; margin-top: 16px; padding: 16px 12px; border: 1px solid #e5eeee; border-radius: 16px; background: #f7fbfa; }
+.qr-panel { display: grid; justify-items: center; margin-top: 16px; padding: 16px 12px; border: 1px solid #e2e8f0; border-radius: 12px; background: #f8fafc; }
 .qr-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; width: 100%; }
 .qr-heading h3 { margin: 0; color: #355660; font-size: 12px; font-weight: 600; }
 .qr-heading p { margin: 4px 0 0; color: #8a9a9d; font-size: 9px; line-height: 1.4; }
@@ -522,10 +522,10 @@ onMounted(loadPage)
 .last-clicked { width: 100%; margin: 8px 0 0; color: #89999d; font-size: 10px; text-align: center; }
 .redirect-url { width: 100%; margin-top: 8px; padding: 8px; border-radius: 9px; color: #4c7277; background: #edf4f3; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9px; line-height: 1.5; overflow-wrap: anywhere; }
 .qr-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; margin-top: 12px; }
-.qr-actions :deep(.van-button) { min-height: 44px; padding: 0 8px; color: #397773; border-color: #cfe2df; font-size: 11px; }
+.qr-actions :deep(.van-button) { min-height: 44px; padding: 0 8px; color: #2563eb; border-color: #bfdbfe; font-size: 11px; }
 .click-disclaimer { margin: 8px 0 0; color: #8b999c; font-size: 9px; text-align: center; }
 .qr-empty { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 12px; border: 1px dashed #cfdfdf; border-radius: 12px; color: #819296; font-size: 11px; line-height: 1.5; }
-.qr-empty :deep(.van-icon) { flex: 0 0 auto; color: #35817b; font-size: 21px; }
+.qr-empty :deep(.van-icon) { flex: 0 0 auto; color: #2563eb; font-size: 21px; }
 .capability-note { padding: 12px 16px; color: #668088; background: #f0f6f7; font-size: 10px; line-height: 1.65; box-shadow: none; }
 .capability-note strong { color: #30545d; font-size: 11px; font-weight: 600; }
 .capability-note p { margin: 4px 0 0; }

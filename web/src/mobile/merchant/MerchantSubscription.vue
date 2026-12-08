@@ -14,7 +14,7 @@
       </section>
 
       <section v-if="loading" class="state-card" aria-live="polite">
-        <van-loading type="spinner" color="#168f8c">正在核对订阅状态…</van-loading>
+        <van-loading type="spinner" color="#2563eb">正在核对订阅状态…</van-loading>
       </section>
 
       <section v-else-if="state === 'error'" class="state-card notice-card" role="alert">
@@ -383,8 +383,8 @@ onUnmounted(stopPolling)
 .hero-card { padding: 22px 20px; border-radius: 12px; color: #fff; background: #1d4ed8; }
 .hero-card.state-expired { background: #92400e; }
 .hero-card.state-paused, .hero-card.state-error, .hero-card.state-unknown { background: #991b1b; }
-.eyebrow { color: #b8e7df; font-size: 11px; font-weight: 800; letter-spacing: .12em; }
-.eyebrow.dark { color: #32716b; }
+.eyebrow { color: #bfdbfe; font-size: 11px; font-weight: 800; letter-spacing: .12em; }
+.eyebrow.dark { color: #2563eb; }
 .hero-card h1 { margin: 9px 0 7px; font-size: 24px; }
 .hero-card p { margin: 0; color: rgba(255,255,255,.86); font-size: 13px; line-height: 1.65; }
 .expiry-line { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.18); font-size: 12px; }
@@ -413,9 +413,9 @@ onUnmounted(stopPolling)
 .plan-card { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; }
 .plan-card h3 { margin: 0; font-size: 16px; }
 .plan-card span { display: block; margin-top: 4px; color: #829399; font-size: 11px; }
-.plan-price { color: #15776f; font-size: 21px; }
+.plan-price { color: #1d4ed8; font-size: 21px; }
 .plan-card .van-button { grid-column: 1 / -1; }
-.payment-card { border-color: #bbded7; }
+.payment-card { border-color: #bfdbfe; }
 .payment-heading { display: flex; justify-content: space-between; gap: 10px; }
 .payment-heading h2 { margin: 5px 0 0; font-size: 18px; }
 .qr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
