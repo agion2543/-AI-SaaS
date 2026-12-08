@@ -20,7 +20,7 @@ watch(() => props.daily, (v) => { selected.value = [...v].sort((a, b) => b.trade
 const heat = (d) => { const max = Math.max(...props.daily.map(x => x.trade_cents), 1); const a = d.trade_cents / max; return a === 0 ? '#f4f8fc' : `rgba(37,99,235,${0.12 + a * 0.68})` }
 const short = (d) => d.trade_cents ? props.format(d.trade_cents) : '—'
 const tip = (d) => {
-  const parts = [`${d.date} ${d.weekday}${d.is_weekend ? '（周末）' : ''}`, `流水 ${props.format(d.trade_cents)}`, `${d.order_count} 单`, `客单 ${props.format(d.avg_order_cents)}`]
+  const parts = [`${d.date} ${d.weekday}${d.is_weekend ? '（周末）' : ''}`, `营业额 ${props.format(d.trade_cents)}`, `${d.order_count} 单`, `客单 ${props.format(d.avg_order_cents)}`]
   if (d.promotions?.length) parts.push(`活动：${d.promotions.join('、')}`)
   if (d.group_buy_manual_count) parts.push(`团购手工录入 ${d.group_buy_manual_count} 份 ${props.format(d.group_buy_manual_cents)}`)
   if (d.new_merchants != null && d.new_merchants) parts.push(`新增注册 ${d.new_merchants} 家`)

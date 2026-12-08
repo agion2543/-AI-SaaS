@@ -153,7 +153,7 @@ func storeActions(row StoreOpsRow) []OpsAction {
 	if row.MonthOrders == 0 {
 		actions = append(actions, OpsAction{"P0", "本月暂无有效订单", "检查门店营业状态、商品与收款码配置，先恢复下单链路", "本月有效订单 0 单"})
 	} else if row.TradeChangePercent != nil && *row.TradeChangePercent < 0 {
-		actions = append(actions, OpsAction{"P1", "流水环比下滑", "复盘商品动销与活动，调整主推品与优惠", fmt.Sprintf("环比 %.1f%%", *row.TradeChangePercent)})
+		actions = append(actions, OpsAction{"P1", "营业额环比下滑", "复盘商品动销与活动，调整主推品与优惠", fmt.Sprintf("环比 %.1f%%", *row.TradeChangePercent)})
 	}
 	if row.ActivePromotions == 0 {
 		actions = append(actions, OpsAction{"P1", "暂无进行中活动", "生成活动草稿待商家确认发布", "进行中活动 0 个"})
@@ -338,6 +338,6 @@ func (s *MerchantService) MonthlyReview(merchantID uint, month string) (*Merchan
 		Trend:            trend, Actions: actions, Source: EvidenceSystemRecorded,
 		Daily: daily, TimeSlots: slots, TopProducts: topProducts, SlowProducts: slowProducts,
 		PromotionMatches: promotionMatches,
-		DetailNote:       "日历仅标注周末，未接入法定节假日日历源，不宣称节假日影响；活动匹配按订单 promotion_id 归因，团购为手工录入数（非平台验证核销），与流水对照参考。",
+		DetailNote:       "日历仅标注周末，未接入法定节假日日历源，不宣称节假日影响；活动匹配按订单 promotion_id 归因，团购为手工录入数（非平台验证核销），与营业额对照参考。",
 	}, nil
 }
