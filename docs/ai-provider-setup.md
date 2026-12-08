@@ -3,10 +3,10 @@
 ## 当前状态
 
 - 商家端 AI 经营页和平台后台 AI 管理区目前是功能脚手架，不代表已上线的 AI 能力。
-- 应用默认通过 `DisabledAIProvider`；即使环境中出现 `AI_ENABLED`、Base URL 或凭据，默认服务也不会调用模型。
-- 未接入时 AI 生成接口返回明确的“暂不可用”错误，不再返回模板文案伪装为 AI 结果，也不创建或发布活动。
-- 平台后台不提供启用开关或 API Key 输入框；本轮没有配置、测试或调用任何真实 provider。
-- `OpenAICompatibleAIProvider` 仅作为未来 adapter 代码入口，尚未接入应用 bootstrap。不要仅通过环境变量开启；接入前需完成下列准备和验证。
+- 应用默认禁用：只有同时显式配置 `AI_ENABLED=true`、`AI_BASE_URL`、`AI_API_KEY`、`AI_MODEL`（服务器环境变量/安全存储）才接线 `OpenAICompatibleAIProvider`，缺任一项保持 `DisabledAIProvider`，不调用模型。个人实名 API 账号即可先接，不必等经营主体。
+- 未接入时 AI 生成接口返回明确的“暂不可用”错误，模板兜底如实标注 fallback，不伪装为 AI 结果，也不创建或发布活动。
+- 平台后台不提供启用开关或 API Key 输入框；密钥不进代码、数据库明文、后台页面和聊天。
+- 提示词发送前自动脱敏大陆手机号，顾客手机号不发给模型；只传当前商家必要的聚合经营数据。
 
 ## 平台每日 AI 成本硬闸
 
@@ -27,15 +27,14 @@
 
 ## 代码扩展点
 
-- Provider 接口和默认禁用实现：`internal/service/ai_service.go`
-- 应用注入点：`internal/service/merchant_service.go` 中 `NewAIService(cfg)`；当前必须保持默认禁用。
+- Provider 接口、默认禁用与显式配置接线：`internal/service/ai_service.go`（`NewAIService(cfg)`）
 - 商家端预留界面：`web/src/views/merchants/MerchantAIView.vue`
 - 平台后台预留界面：`web/src/views/system/SystemView.vue`
 - 真实样本和上线环境验证清单：`docs/REAL_VALIDATION_CHECKLIST.md`
 
 ## 当前不做的事
 
-不连接模型 API，不提交/保存 API Key，不读取真实商家数据作为 AI 上下文，不生成示例经营结论，不自动建活动或发布营销内容。待系统和真实验证条件准备好后，再按上述顺序逐步实现和开放。
+未显式完整配置时不连接模型 API；不提交/保存 API Key 到仓库；不把顾客手机号发给模型；不生成示例经营结论冒充真实结果；不自动建活动或发布营销内容。真实启用前先合成数据联调，再小范围真实验证。
 
 ## 商家 AI 周用量百分比
 

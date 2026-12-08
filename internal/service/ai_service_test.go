@@ -2,44 +2,72 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
 	"go-web-gin-health/internal/config"
 )
 
-func TestNewAIServiceDefaultsToDisabledProviderWithoutFallbackOrNetwork(t *testing.T) {
+func TestNewAIServiceIncompleteConfigStaysDisabledWithoutNetwork(t *testing.T) {
 	var requests atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
-		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"must not be used"}}]}`))
 	}))
 	defer server.Close()
 
-	service := NewAIService(&config.Config{
-		AIEnabled:        true,
-		AIProvider:       "synthetic-provider",
-		AIBaseURL:        server.URL,
-		AIAPIKey:         "synthetic-test-key",
-		AIModel:          "synthetic-model",
-		AITimeoutSeconds: 1,
-	})
-	result, err := service.Generate(context.Background(), AIRequest{
-		SystemPrompt: "synthetic system prompt",
-		UserPrompt:   "synthetic user prompt",
-	})
-	if !errors.Is(err, ErrAIUnavailable) {
-		t.Fatalf("default app service should report AI unavailable, got result=%#v err=%v", result, err)
-	}
-	if result != nil {
-		t.Fatalf("disabled service must not fabricate or return a result: %#v", result)
+	for _, cfg := range []*config.Config{
+		nil,
+		{AIEnabled: false, AIBaseURL: server.URL, AIAPIKey: "k", AIModel: "m"},
+		{AIEnabled: true, AIBaseURL: server.URL, AIModel: "m"},
+		{AIEnabled: true, AIAPIKey: "k", AIModel: "m"},
+		{AIEnabled: true, AIBaseURL: server.URL, AIAPIKey: "k"},
+	} {
+		result, err := NewAIService(cfg).Generate(context.Background(), AIRequest{UserPrompt: "synthetic"})
+		if !errors.Is(err, ErrAIUnavailable) || result != nil {
+			t.Fatalf("incomplete config must stay disabled: result=%#v err=%v", result, err)
+		}
 	}
 	if got := requests.Load(); got != 0 {
-		t.Fatalf("disabled default provider must not make any HTTP request, got %d", got)
+		t.Fatalf("disabled provider must not call network, got %d", got)
+	}
+}
+
+func TestNewAIServiceExplicitConfigCallsProviderAndRedactsPhone(t *testing.T) {
+	var body []byte
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"建议草稿"}}],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}}`))
+	}))
+	defer server.Close()
+
+	service := NewAIService(&config.Config{
+		AIEnabled: true, AIProvider: "synthetic-provider", AIBaseURL: server.URL,
+		AIAPIKey: "synthetic-test-key", AIModel: "synthetic-model", AITimeoutSeconds: 2,
+	})
+	result, err := service.Generate(context.Background(), AIRequest{
+		SystemPrompt: "只给文字建议",
+		UserPrompt:   "顾客手机号 13800138000 最近常来",
+	})
+	if err != nil || result == nil || result.Content != "建议草稿" || result.TotalTokens != 15 || result.Fallback {
+		t.Fatalf("explicit config should call provider: result=%#v err=%v", result, err)
+	}
+	if strings.Contains(string(body), "13800138000") {
+		t.Fatalf("customer phone must be redacted before provider call: %s", body)
+	}
+	var payload struct {
+		Messages []chatMessage `json:"messages"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil || len(payload.Messages) != 2 ||
+		!strings.Contains(payload.Messages[1].Content, "[手机号已脱敏]") {
+		t.Fatalf("redaction marker missing: %s err=%v", body, err)
 	}
 }
 

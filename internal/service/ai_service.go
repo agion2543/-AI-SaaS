@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -16,9 +17,9 @@ import (
 
 var ErrAIUnavailable = errors.New("AI 经营模块尚未接入真实模型，当前不可用")
 
-// AIProvider isolates model vendors from business services. The application
-// currently uses DisabledAIProvider; a real adapter must be intentionally wired
-// only after data access, privacy, cost, and human-review requirements are ready.
+// AIProvider isolates model vendors from business services. A real adapter is
+// wired only when explicitly enabled with a complete server-side config;
+// otherwise DisabledAIProvider keeps every generation fail-closed.
 type AIProvider interface {
 	Name() string
 	Generate(context.Context, AIRequest) (*AIResult, error)
@@ -35,15 +36,23 @@ type AIService struct {
 	provider AIProvider
 }
 
-// NewAIService always installs the disabled provider, regardless of environment
-// variables. This prevents accidental model calls while the product is still a
-// scaffold. The config argument is retained for constructor compatibility.
-func NewAIService(_ *config.Config) *AIService {
-	return NewAIServiceWithProvider(DisabledAIProvider{})
+// NewAIService installs the OpenAI-compatible adapter only when the operator
+// explicitly sets AI_ENABLED=true together with AI_BASE_URL, AI_API_KEY and
+// AI_MODEL (server environment / secret store only, never the database or
+// admin UI). Any missing piece keeps the disabled provider, so a personal
+// real-name API account can be connected before an operating subject exists
+// without accidental calls from a partial config.
+func NewAIService(cfg *config.Config) *AIService {
+	if cfg == nil || !cfg.AIEnabled ||
+		strings.TrimSpace(cfg.AIBaseURL) == "" ||
+		strings.TrimSpace(cfg.AIAPIKey) == "" ||
+		strings.TrimSpace(cfg.AIModel) == "" {
+		return NewAIServiceWithProvider(DisabledAIProvider{})
+	}
+	return NewAIServiceWithProvider(NewOpenAICompatibleAIProvider(cfg))
 }
 
-// NewAIServiceWithProvider is the future integration seam. The normal app
-// bootstrap must keep using NewAIService until a separately approved rollout.
+// NewAIServiceWithProvider is the test/integration seam.
 func NewAIServiceWithProvider(provider AIProvider) *AIService {
 	if provider == nil {
 		provider = DisabledAIProvider{}
@@ -87,8 +96,16 @@ type AIOutputSection struct {
 	Action string `json:"action"`
 }
 
-// OpenAICompatibleAIProvider is a dormant adapter for a future, explicit
-// integration. It is not created or wired by the application bootstrap.
+var mainlandPhonePattern = regexp.MustCompile(`1[3-9]\d{9}`)
+
+// redactAIPrompt removes mainland mobile numbers before any prompt leaves the
+// platform; customer phone numbers must never be sent to a model provider.
+func redactAIPrompt(text string) string {
+	return mainlandPhonePattern.ReplaceAllString(text, "[手机号已脱敏]")
+}
+
+// OpenAICompatibleAIProvider calls an OpenAI-compatible chat endpoint. It is
+// wired by NewAIService only under explicit complete configuration.
 type OpenAICompatibleAIProvider struct {
 	cfg    *config.Config
 	client *http.Client
@@ -126,8 +143,8 @@ func (p *OpenAICompatibleAIProvider) Generate(ctx context.Context, req AIRequest
 	}{
 		Model: modelName(req.Model, p.cfg),
 		Messages: []chatMessage{
-			{Role: "system", Content: strings.TrimSpace(req.SystemPrompt)},
-			{Role: "user", Content: strings.TrimSpace(req.UserPrompt)},
+			{Role: "system", Content: redactAIPrompt(strings.TrimSpace(req.SystemPrompt))},
+			{Role: "user", Content: redactAIPrompt(strings.TrimSpace(req.UserPrompt))},
 		},
 	}
 	body, err := json.Marshal(payload)
@@ -146,7 +163,7 @@ func (p *OpenAICompatibleAIProvider) Generate(ctx context.Context, req AIRequest
 		return nil, err
 	}
 	defer resp.Body.Close()
-	respBody, _ := io.ReadAll(resp.Body)
+	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("ai provider returned %d", resp.StatusCode)
 	}
