@@ -209,6 +209,7 @@ type CustomerProfileRow struct {
 	CustomerPhone  string     `json:"customer_phone"`
 	MerchantID     uint       `json:"merchant_id"`
 	MerchantName   string     `json:"merchant_name"`
+	StoreID        uint       `json:"store_id"`
 	StoreName      string     `json:"store_name"`
 	OrderCount     int64      `json:"order_count"`
 	TotalAmount    int64      `json:"total_amount"`
@@ -222,7 +223,11 @@ type CustomerProfileRow struct {
 }
 
 type CustomerProfileFilter struct {
-	Keyword   string
+	Keyword string
+	// StoreID filters by the profile's most recent store
+	// (customer_profiles.last_store_id, the same store shown as
+	// 最近关联门店); 0 means all stores.
+	StoreID   uint
 	AITag     string
 	Status    string
 	SortBy    string
@@ -247,6 +252,9 @@ func (s *AdminService) ListCustomerProfiles(page, pageSize int, filter CustomerP
 	// in Go. Otherwise count and page both come from SQL.
 	baseQuery := func() *gorm.DB {
 		query := customerProfileBaseQuery(s.db, filter.Keyword, filter.IncludeContact)
+		if filter.StoreID > 0 {
+			query = query.Where("customer_profiles.last_store_id = ?", filter.StoreID)
+		}
 		if status != "" {
 			query = query.Where("customer_profiles.last_status = ?", status)
 		}
@@ -289,6 +297,33 @@ func (s *AdminService) ListCustomerProfiles(page, pageSize int, filter CustomerP
 		return nil, 0, err
 	}
 	return customerProfileRowsFromListRows(scanned), total, nil
+}
+
+// CustomerProfileStoreOption is one selectable store for the platform
+// customer list store filter.
+type CustomerProfileStoreOption struct {
+	StoreID      uint   `json:"store_id" gorm:"column:store_id"`
+	StoreName    string `json:"store_name" gorm:"column:store_name"`
+	MerchantID   uint   `json:"merchant_id" gorm:"column:merchant_id"`
+	MerchantName string `json:"merchant_name" gorm:"column:merchant_name"`
+}
+
+// ListCustomerProfileStores returns the distinct most-recent stores that
+// appear in customer profiles, for the platform store filter dropdown.
+// Read-only; callers are already admin-authorized by the router.
+func (s *AdminService) ListCustomerProfileStores() ([]CustomerProfileStoreOption, error) {
+	var options []CustomerProfileStoreOption
+	err := s.db.Table("customer_profiles").
+		Select("stores.id AS store_id, stores.name AS store_name, customer_profiles.merchant_id AS merchant_id, COALESCE(merchants.name, '') AS merchant_name").
+		Joins("JOIN stores ON stores.id = customer_profiles.last_store_id").
+		Joins("LEFT JOIN merchants ON merchants.id = customer_profiles.merchant_id").
+		Group("stores.id, stores.name, customer_profiles.merchant_id, merchants.name").
+		Order("merchant_name ASC, store_name ASC, stores.id ASC").
+		Scan(&options).Error
+	if options == nil {
+		options = []CustomerProfileStoreOption{}
+	}
+	return options, err
 }
 
 func (s *AdminService) ListMerchantCustomerProfiles(merchantID uint, limit int) ([]CustomerProfileRow, error) {

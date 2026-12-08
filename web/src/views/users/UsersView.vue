@@ -21,6 +21,14 @@
           placeholder="搜索手机号 / 商家名称 / 门店名称"
           @keyup.enter="search"
         />
+        <el-select v-model="filters.store_id" clearable filterable placeholder="按门店筛选" @change="search">
+          <el-option
+            v-for="store in storeOptions"
+            :key="store.store_id"
+            :label="store.merchant_name ? `${store.store_name}（${store.merchant_name}）` : store.store_name"
+            :value="store.store_id"
+          />
+        </el-select>
         <el-select v-model="filters.ai_tag" clearable placeholder="AI 顾客标签" @change="search">
           <el-option label="新顾客" value="新顾客" />
           <el-option label="复购顾客" value="复购顾客" />
@@ -132,6 +140,7 @@ import { downloadBlob } from '../../utils/download'
 
 const auth = useAuthStore()
 const customers = ref([])
+const storeOptions = ref([])
 const loading = ref(false)
 const exporting = ref(false)
 const includeContact = ref(false)
@@ -140,6 +149,7 @@ const page = ref(1)
 const pageSize = ref(20)
 const filters = reactive({
   keyword: '',
+  store_id: '',
   ai_tag: '',
   status: '',
   sort_by: 'last_order_at',
@@ -157,6 +167,7 @@ const load = async () => {
       page: page.value,
       page_size: pageSize.value,
       keyword: filters.keyword,
+      store_id: filters.store_id || undefined,
       ai_tag: filters.ai_tag,
       status: filters.status,
       sort_by: filters.sort_by,
@@ -164,6 +175,7 @@ const load = async () => {
       include_contact: includeContact.value ? 'true' : undefined
     })
     customers.value = res.data.list || []
+    if (Array.isArray(res.data.stores)) storeOptions.value = res.data.stores
     total.value = res.data.total || 0
   } catch (error) {
     includeContact.value = false
@@ -185,6 +197,7 @@ const exportCustomers = async () => {
   try {
     const blob = await exportCustomerProfiles({
       keyword: filters.keyword,
+      store_id: filters.store_id || undefined,
       ai_tag: filters.ai_tag,
       status: filters.status,
       sort_by: filters.sort_by,
@@ -207,6 +220,7 @@ const search = () => {
 
 const resetFilters = () => {
   filters.keyword = ''
+  filters.store_id = ''
   filters.ai_tag = ''
   filters.status = ''
   filters.sort_by = 'last_order_at'
@@ -298,7 +312,7 @@ onMounted(load)
 
 .filter-grid {
   display: grid;
-  grid-template-columns: minmax(260px, 1.6fr) repeat(4, minmax(140px, 1fr)) auto;
+  grid-template-columns: minmax(240px, 1.6fr) repeat(5, minmax(130px, 1fr)) auto;
   gap: 10px;
   align-items: center;
 }

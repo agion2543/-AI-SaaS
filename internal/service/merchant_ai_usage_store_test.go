@@ -331,8 +331,8 @@ func TestPlatformDailyAICostHardLimit(t *testing.T) {
 		if err != nil {
 			t.Fatalf("quota after: %v", err)
 		}
-		if quotaAfter["used"] != quotaBefore["used"] {
-			t.Fatalf("denied platform limit consumed quota: before=%v after=%v", quotaBefore["used"], quotaAfter["used"])
+		if quotaAfter["used_percent"] != quotaBefore["used_percent"] {
+			t.Fatalf("denied platform limit consumed quota: before=%v after=%v", quotaBefore["used_percent"], quotaAfter["used_percent"])
 		}
 	})
 

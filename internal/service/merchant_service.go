@@ -1683,6 +1683,24 @@ func (s *MerchantService) GenerateAIShareReview(merchantID uint, req dto.Generat
 	}, nil
 }
 
+// aiWeeklyUsageEstimateTokensPerCall 是周用量百分比的内部估算口径：
+// 现有套餐额度原本按“每日次数”配置（aiDailyLimit），换算周预算时按
+// 每日次数 × 7 天 × 每次估算 token 计算；无 token 记录的历史/模板调用
+// 也按每次估算 token 计入，避免用量为 0 绕过限额。这只是内部估算，
+// 不是供应商真实 token 账单，商家端只展示百分比。
+const aiWeeklyUsageEstimateTokensPerCall = 4000
+
+// aiWeekWindow returns the current Beijing calendar week (Monday 00:00
+// to next Monday 00:00); weekly AI usage resets at the window end.
+func aiWeekWindow(now time.Time) (time.Time, time.Time) {
+	nowBeijing := now.In(beijingTimeZone)
+	today := time.Date(nowBeijing.Year(), nowBeijing.Month(), nowBeijing.Day(), 0, 0, 0, 0, beijingTimeZone)
+	// Weekday: Sunday=0 .. Saturday=6; offset back to Monday.
+	offset := (int(today.Weekday()) + 6) % 7
+	start := today.AddDate(0, 0, -offset)
+	return start, start.AddDate(0, 0, 7)
+}
+
 func (s *MerchantService) AIQuota(merchantID uint) (map[string]interface{}, error) {
 	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
 		return nil, err
@@ -1692,14 +1710,14 @@ func (s *MerchantService) AIQuota(merchantID uint) (map[string]interface{}, erro
 		return nil, errors.New("商家不存在")
 	}
 	policy := s.aiPolicy()
-	limit := s.aiDailyLimit(&merchant, policy)
-	now := time.Now()
-	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	end := start.AddDate(0, 0, 1)
-	var used int64
+	// 周预算由现有套餐每日次数额度合理换算（内部估算口径，见上）。
+	weeklyBudgetTokens := int64(s.aiDailyLimit(&merchant, policy)) * 7 * aiWeeklyUsageEstimateTokensPerCall
+	start, end := aiWeekWindow(time.Now())
+	var usedTokens int64
 	if err := s.db.Model(&model.MerchantAIUsageLog{}).
 		Where("merchant_id = ? AND used_at >= ? AND used_at < ?", merchantID, start, end).
-		Count(&used).Error; err != nil {
+		Select("COALESCE(SUM(CASE WHEN total_tokens > 0 THEN total_tokens ELSE ? END),0)", aiWeeklyUsageEstimateTokensPerCall).
+		Scan(&usedTokens).Error; err != nil {
 		return nil, err
 	}
 	var estimatedCost int64
@@ -1708,30 +1726,42 @@ func (s *MerchantService) AIQuota(merchantID uint) (map[string]interface{}, erro
 		Select("COALESCE(SUM(estimated_cost_cents),0)").Scan(&estimatedCost).Error; err != nil {
 		return nil, err
 	}
-	remaining := limit - int(used)
-	if remaining < 0 {
-		remaining = 0
+	usedPercent := 0
+	if weeklyBudgetTokens > 0 {
+		usedPercent = int(usedTokens * 100 / weeklyBudgetTokens)
+		if usedTokens > 0 && usedPercent == 0 {
+			usedPercent = 1
+		}
+		if usedPercent > 100 {
+			usedPercent = 100
+		}
 	}
-	nearLimit := limit > 0 && used*100 >= int64(limit*80)
+	remainingPercent := 100 - usedPercent
+	if remainingPercent < 0 {
+		remainingPercent = 0
+	}
 	return map[string]interface{}{
-		"limit":                limit,
-		"used":                 used,
-		"remaining":            remaining,
-		"near_limit":           nearLimit,
-		"reset_at":             end,
-		"plan":                 merchant.SubscriptionPlan,
-		"plan_id":              merchant.SubscriptionPlanID,
-		"ai_enabled":           s.cfg.AIEnabled,
-		"policy_enabled":       policy.Enabled,
-		"provider":             firstNonEmpty(s.cfg.AIProvider, policy.Provider),
-		"model":                firstNonEmpty(s.cfg.AIModel, policy.Model),
-		"estimated_cost_cents": estimatedCost,
+		"period":                        "week",
+		"used_percent":                  usedPercent,
+		"remaining_percent":             remainingPercent,
+		"near_limit":                    usedPercent >= 80,
+		"reset_at":                      end,
+		"plan":                          merchant.SubscriptionPlan,
+		"plan_id":                       merchant.SubscriptionPlanID,
+		"ai_enabled":                    s.cfg.AIEnabled,
+		"policy_enabled":                policy.Enabled,
+		"provider":                      firstNonEmpty(s.cfg.AIProvider, policy.Provider),
+		"model":                         firstNonEmpty(s.cfg.AIModel, policy.Model),
+		"estimated_cost_cents":          estimatedCost,
+		"weekly_used_tokens_estimate":   usedTokens,
+		"weekly_budget_tokens_estimate": weeklyBudgetTokens,
+		"estimate_note":                 "内部估算口径：按现有套餐额度换算的周用量百分比，不是供应商真实 token 账单",
 	}, nil
 }
 
 // checkAIAccess 是商家 AI 调用的后端强制门禁：基础版门控 → 紧急关闭 →
-// 商家预算/超额策略 → 平台当日成本硬闸。六个 AI 生成入口都在次数配额
-// 之前先调它；门禁拒绝时不产生用量记录，不消耗当日次数配额。
+// 商家预算/超额策略 → 平台当日成本硬闸。六个 AI 生成入口都在周用量配额
+// 之前先调它；门禁拒绝时不产生用量记录，不消耗本周用量。
 func (s *MerchantService) checkAIAccess(merchantID uint, scenario string) (AIAccessDecision, error) {
 	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
 		return AIAccessDecision{}, err
@@ -1768,8 +1798,8 @@ func (s *MerchantService) ensureAIQuota(merchantID uint) (map[string]interface{}
 	if err != nil {
 		return nil, err
 	}
-	if intValue(quota["remaining"]) <= 0 {
-		return quota, errors.New("今日 AI 生成次数已用完，请明天再试或升级订阅套餐")
+	if intValue(quota["remaining_percent"]) <= 0 {
+		return quota, errors.New("本周 AI 用量已用完，下周自动刷新，或升级订阅套餐")
 	}
 	return quota, nil
 }

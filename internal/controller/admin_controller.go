@@ -130,6 +130,7 @@ func (ctl *AdminController) Customers(c *gin.Context) {
 	page, pageSize := utils.NormalizePage(atoi(c.Query("page")), atoi(c.Query("page_size")))
 	customers, total, err := ctl.admin.ListCustomerProfiles(page, pageSize, service.CustomerProfileFilter{
 		Keyword:        c.Query("keyword"),
+		StoreID:        uint(max(atoi(c.Query("store_id")), 0)),
 		AITag:          c.Query("ai_tag"),
 		Status:         c.Query("status"),
 		SortBy:         c.Query("sort_by"),
@@ -148,7 +149,8 @@ func (ctl *AdminController) Customers(c *gin.Context) {
 			customers[i].CustomerPhone = utils.MaskPhone(customers[i].CustomerPhone)
 		}
 	}
-	utils.Success(c, gin.H{"list": customers, "total": total})
+	stores, _ := ctl.admin.ListCustomerProfileStores()
+	utils.Success(c, gin.H{"list": customers, "total": total, "stores": stores})
 }
 
 func (ctl *AdminController) ExportCustomerProfiles(c *gin.Context) {
@@ -157,7 +159,7 @@ func (ctl *AdminController) ExportCustomerProfiles(c *gin.Context) {
 		return
 	}
 	customers, total, err := ctl.admin.ListCustomerProfiles(1, 10000, service.CustomerProfileFilter{
-		Keyword: c.Query("keyword"), AITag: c.Query("ai_tag"), Status: c.Query("status"),
+		Keyword: c.Query("keyword"), StoreID: uint(max(atoi(c.Query("store_id")), 0)), AITag: c.Query("ai_tag"), Status: c.Query("status"),
 		SortBy: c.Query("sort_by"), SortOrder: c.Query("sort_order"), IncludeContact: includeContact,
 	})
 	if err != nil {

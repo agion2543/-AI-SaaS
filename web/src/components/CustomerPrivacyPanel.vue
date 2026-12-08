@@ -1,6 +1,6 @@
 <template>
   <section class="customer-privacy-panel">
-    <button type="button" class="customer-privacy-panel__toggle" @click="open = !open">个人信息权利申请（查询/更正/删除/撤回同意）</button>
+    <button type="button" class="customer-privacy-panel__toggle" @click="open = !open">个人信息权利申请</button>
     <div v-if="open" class="customer-privacy-panel__body">
       <p>提交后由门店与平台客服人工处理，不是自助删除：提交不会自动删除或修改数据。客服会先核验身份（手机号须与订单记录一致），再处理并回复结果；依法须保留的交易记录会隔离保存并说明。</p>
       <label>申请类型
@@ -51,9 +51,9 @@ const submit = async () => {
 </script>
 
 <style scoped>
-.customer-privacy-panel{margin:8px 12px;color:#334155;font-size:13px}
-.customer-privacy-panel__toggle{background:none;border:0;color:#2563eb;font-size:13px;padding:4px 0;cursor:pointer}
-.customer-privacy-panel__body{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:14px;display:grid;gap:10px;box-sizing:border-box}
+.customer-privacy-panel{color:#94a3b8;font-size:11px;text-align:center}
+.customer-privacy-panel__toggle{background:none;border:0;color:#94a3b8;font-size:11px;padding:2px 0;cursor:pointer}
+.customer-privacy-panel__body{text-align:left;margin-top:8px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:14px;display:grid;gap:10px;box-sizing:border-box}
 .customer-privacy-panel__body p{margin:0;color:#5b6b82;line-height:1.6}
 .customer-privacy-panel__body label{display:grid;gap:6px}
 .customer-privacy-panel__body select,.customer-privacy-panel__body input,.customer-privacy-panel__body textarea{border:1px solid #cbd5e1;border-radius:8px;padding:9px 10px;font-size:14px;box-sizing:border-box;width:100%}

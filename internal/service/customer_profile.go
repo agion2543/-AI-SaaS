@@ -170,6 +170,7 @@ type customerProfileListRow struct {
 	CustomerPhone  string     `gorm:"column:customer_phone"`
 	MerchantID     uint       `gorm:"column:merchant_id"`
 	MerchantName   string     `gorm:"column:merchant_name"`
+	StoreID        uint       `gorm:"column:store_id"`
 	StoreName      string     `gorm:"column:store_name"`
 	OrderCount     int64      `gorm:"column:order_count"`
 	TotalAmount    int64      `gorm:"column:total_amount"`
@@ -206,6 +207,7 @@ func customerProfileListSelect(query *gorm.DB) *gorm.DB {
 	return query.Select(`customer_profiles.customer_phone AS customer_phone,
 		customer_profiles.merchant_id AS merchant_id,
 		COALESCE(merchants.name, '') AS merchant_name,
+		COALESCE(customer_profiles.last_store_id, 0) AS store_id,
 		customer_profiles.last_store_name AS store_name,
 		customer_profiles.order_count AS order_count,
 		customer_profiles.total_amount_cents AS total_amount,
@@ -264,6 +266,7 @@ func customerProfileRowFromListRow(row customerProfileListRow) CustomerProfileRo
 		CustomerPhone:  row.CustomerPhone,
 		MerchantID:     row.MerchantID,
 		MerchantName:   row.MerchantName,
+		StoreID:        row.StoreID,
 		StoreName:      row.StoreName,
 		OrderCount:     row.OrderCount,
 		TotalAmount:    row.TotalAmount,

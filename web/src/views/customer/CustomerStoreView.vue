@@ -372,7 +372,14 @@
         </div>
       </el-dialog>
     </section>
-    <p class="customer-legal-line">商品、价格与售后由门店负责，平台仅提供点餐工具。<router-link to="/legal/customer-notice">《顾客服务告知》</router-link><router-link to="/legal/privacy">《隐私政策》</router-link></p>
+    <footer class="customer-footer">
+      <p class="customer-legal-line">商品、价格与售后由门店负责，平台仅提供点餐工具。</p>
+      <nav class="customer-footer-links">
+        <router-link to="/legal/privacy">隐私政策</router-link>
+        <router-link to="/legal/customer-notice">顾客服务告知</router-link>
+      </nav>
+      <CustomerPrivacyPanel :store-id="route.params.storeId" />
+    </footer>
   </main>
 </template>
 
@@ -399,6 +406,7 @@ import {
 import { customerOrderAccessPath, getCustomerOrderAccessToken, saveCustomerOrderAccessToken } from '../../utils/customerOrderAccess'
 import { rememberTableAccess, tableSessionCustomerState } from '../../utils/tableCustomer'
 import { buildQrImage } from '../../utils/qrImage.js'
+import CustomerPrivacyPanel from '../../components/CustomerPrivacyPanel.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -2538,5 +2546,8 @@ onBeforeUnmount(() => { stopPolling(); stopTablePolling() })
     align-items: center;
   }
 }
-.customer-legal-line{color:#94a3b8;font-size:12px;text-align:center;padding:12px}.customer-legal-line a{color:#2563eb;text-decoration:none;margin-left:8px}
+.customer-footer{padding:16px 12px 24px;text-align:center}
+.customer-legal-line{color:#b6c0cf;font-size:11px;margin:0}
+.customer-footer-links{display:flex;justify-content:center;gap:16px;margin:4px 0 2px}
+.customer-footer-links a{color:#94a3b8;font-size:11px;text-decoration:none}
 </style>

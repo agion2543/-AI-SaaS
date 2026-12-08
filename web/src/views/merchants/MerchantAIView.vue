@@ -1,9 +1,9 @@
 <template>
   <div class="ai-page">
-    <PageHeader description="只做两件事：生成裂变海报草稿和短视频脚本。经营效果（每日总结、商品体检、复盘、建议执行）统一在经营看板查看，本页不再另算一份数。">
+    <PageHeader description="生成经营、活动与分析的文字建议，包括裂变海报文案草稿和短视频脚本文案；不直接做图或做视频。经营效果统一在经营看板查看。">
       <template #actions>
         <el-button plain @click="load">刷新分析</el-button>
-        <el-button type="primary" :disabled="!canUseAI" :loading="copyLoading" @click="generateMarketingCopy('referral_poster')">生成海报草稿</el-button>
+        <el-button type="primary" :disabled="!canUseAI" :loading="copyLoading" @click="generateMarketingCopy('referral_poster')">生成海报文案</el-button>
         <el-button plain :disabled="!canUseAI" :loading="videoLoading" @click="generateVideoScript">生成短视频脚本</el-button>
       </template>
     </PageHeader>
@@ -13,9 +13,9 @@
 
     <section class="page-card">
       <div class="quota-strip" :class="quotaStatus">
-        <span>今日 AI 可用额度</span>
-        <strong>{{ animatedQuota }}</strong>
-        <small>/ {{ aiQuota.limit ?? 0 }} 次</small>
+        <span>本周 AI 用量</span>
+        <strong>{{ animatedQuota }}%</strong>
+        <small>已用 · 每周刷新</small>
         <div class="quota-progress"><i :style="{ width: quotaPercent + '%' }"></i></div>
         <p>{{ quotaHint }}</p>
         <el-button v-if="!canUseAI" type="primary" plain @click="router.push('/merchant/subscription')">查看订阅额度</el-button>
@@ -30,7 +30,7 @@
       </div>
       <div class="ai-error-actions">
         <el-button v-if="!canUseAI" type="primary" @click="router.push('/merchant/subscription')">升级/续费套餐</el-button>
-        <el-button plain @click="load">刷新额度</el-button>
+        <el-button plain @click="load">刷新用量</el-button>
         <el-button text @click="aiError.visible = false">知道了</el-button>
       </div>
     </section>
@@ -268,27 +268,22 @@ const videoForm = reactive({
   selling_points: '实惠、好吃、方便，适合朋友聚餐或下班消费。'
 })
 
-const canUseAI = computed(() => Number(aiQuota.value.remaining ?? 0) > 0)
-const quotaPercent = computed(() => {
-  const limit = Number(aiQuota.value.limit || 0)
-  const used = Number(aiQuota.value.used || 0)
-  if (!limit) return 0
-  return Math.min(100, Math.round((used / limit) * 100))
-})
+const canUseAI = computed(() => Number(aiQuota.value.remaining_percent ?? 100) > 0)
+const quotaPercent = computed(() => Math.min(100, Math.max(0, Number(aiQuota.value.used_percent || 0))))
 const quotaStatus = computed(() => {
   if (!canUseAI.value) return 'exhausted'
   if (aiQuota.value.near_limit || quotaPercent.value >= 80) return 'warning'
   return 'normal'
 })
 const quotaHint = computed(() => {
-  if (!canUseAI.value) return '今日 AI 额度已用完，可明天继续使用，或升级/续费获得更高额度。'
-  if (quotaStatus.value === 'warning') return `已使用 ${aiQuota.value.used ?? 0} 次，接近今日额度，建议优先生成最需要落地的内容。`
-  return `已使用 ${aiQuota.value.used ?? 0} 次，当前套餐今日额度正常。`
+  if (!canUseAI.value) return '本周 AI 用量已用完，下周自动刷新，或升级/续费获得更高用量。'
+  if (quotaStatus.value === 'warning') return '本周用量接近上限，建议优先生成最需要落地的文字建议。'
+  return '按套餐周用量估算，每周一自动刷新。'
 })
 // 额度数字 Count Up 入场（300ms，复用 utils/countUp.js）。
 const animatedQuota = ref(0)
 let quotaCountUpCancel = null
-watch(() => aiQuota.value.remaining, (to) => {
+watch(() => aiQuota.value.used_percent, (to) => {
   if (quotaCountUpCancel) quotaCountUpCancel()
   quotaCountUpCancel = animateCountUp({
     from: 0,
@@ -538,20 +533,20 @@ async function generateVideoScript() {
 
 function showQuotaError() {
   aiError.visible = true
-  aiError.title = 'AI 额度已用完'
-  aiError.message = '今日 AI 生成次数已经用完。'
-  aiError.suggestion = '可以先复制已有结果继续执行，或到订阅页升级/续费，明天额度会自动恢复。'
+  aiError.title = '本周 AI 用量已用完'
+  aiError.message = '本周 AI 用量已经用完。'
+  aiError.suggestion = '可以先复制已有结果继续执行，或到订阅页升级/续费，下周用量会自动刷新。'
   ElMessage.warning(aiError.message)
 }
 
 async function handleAIError(error) {
   const message = error?.response?.data?.message || 'AI 生成失败，请稍后再试'
   aiError.visible = true
-  aiError.title = message.includes('额度') || message.includes('次数') ? 'AI 额度不足' : 'AI 暂时不可用'
+  aiError.title = message.includes('用量') || message.includes('额度') ? 'AI 用量不足' : 'AI 暂时不可用'
   aiError.message = message
-  aiError.suggestion = message.includes('额度') || message.includes('次数')
-    ? '优先使用已有生成结果；如果需要继续生成，可升级套餐或等待次日额度恢复。'
-    : '系统已保留页面内容，可稍后重试；如果连续失败，请联系平台检查模型 Key、额度和网络。'
+  aiError.suggestion = message.includes('用量') || message.includes('额度')
+    ? '优先使用已有生成结果；如果需要继续生成，可升级套餐或等待下周用量刷新。'
+    : '系统已保留页面内容，可稍后重试；如果连续失败，请联系平台检查模型配置和网络。'
   try {
     const quotaRes = await fetchMerchantAIQuota()
     aiQuota.value = quotaRes.data || aiQuota.value
