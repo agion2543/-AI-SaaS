@@ -9,19 +9,19 @@ import "time"
 // has no entry; data stays isolated per merchant/store.
 type PlatformMatrixEntry struct {
 	BaseModel
-	MerchantID           uint      `gorm:"not null;index" json:"merchant_id"`
-	StoreID              uint      `gorm:"not null;uniqueIndex:idx_matrix_store_platform_date,priority:1;index" json:"store_id"`
-	Platform             string    `gorm:"size:24;not null;uniqueIndex:idx_matrix_store_platform_date,priority:2;index" json:"platform"`
-	AccountName          string    `gorm:"size:120;not null;default:''" json:"account_name"`
-	Followers            int64     `gorm:"not null;default:0" json:"followers"`
-	Exposure             int64     `gorm:"not null;default:0" json:"exposure"`
-	Interactions         int64     `gorm:"not null;default:0" json:"interactions"`
-	GroupBuyOrders       int64     `gorm:"not null;default:0" json:"groupbuy_orders"`
-	GroupBuyAmountCents  int64     `gorm:"not null;default:0" json:"groupbuy_amount_cents"`
-	DataDate             time.Time `gorm:"type:date;not null;uniqueIndex:idx_matrix_store_platform_date,priority:3" json:"data_date"`
-	SourceNote           string    `gorm:"size:255;not null;default:''" json:"source_note"`
-	EnteredBy            uint      `gorm:"not null;default:0" json:"entered_by"`
-	Source               string    `gorm:"-" json:"source"`
+	MerchantID          uint      `gorm:"not null;index" json:"merchant_id"`
+	StoreID             uint      `gorm:"not null;uniqueIndex:idx_matrix_store_platform_date,priority:1;index" json:"store_id"`
+	Platform            string    `gorm:"size:24;not null;uniqueIndex:idx_matrix_store_platform_date,priority:2;index" json:"platform"`
+	AccountName         string    `gorm:"size:120;not null;default:''" json:"account_name"`
+	Followers           int64     `gorm:"not null;default:0" json:"followers"`
+	Exposure            int64     `gorm:"not null;default:0" json:"exposure"`
+	Interactions        int64     `gorm:"not null;default:0" json:"interactions"`
+	GroupBuyOrders      int64     `gorm:"not null;default:0" json:"groupbuy_orders"`
+	GroupBuyAmountCents int64     `gorm:"not null;default:0" json:"groupbuy_amount_cents"`
+	DataDate            time.Time `gorm:"type:date;not null;uniqueIndex:idx_matrix_store_platform_date,priority:3" json:"data_date"`
+	SourceNote          string    `gorm:"size:255;not null;default:''" json:"source_note"`
+	EnteredBy           uint      `gorm:"not null;default:0" json:"entered_by"`
+	Source              string    `gorm:"-" json:"source"`
 }
 
 // ContentScheduleItem is a platform-side monthly content plan / todo for a

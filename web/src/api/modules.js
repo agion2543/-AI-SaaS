@@ -240,6 +240,7 @@ export const fetchAdminAIConfigStatus = () => http.get('/admin/ai-config/status'
 export const saveAdminAIConfigPolicy = (payload) => http.post('/admin/ai-config/policy', payload)
 export const fetchAdminAIUsageOverview = () => http.get('/admin/ai-usage/overview')
 export const fetchAdminStoreOpsOverview = (params) => http.get('/admin/store-ops/overview', { params })
+export const fetchAdminPlatformReport = (params) => http.get('/admin/platform-report', { params })
 export const fetchAdminPlatformMatrix = (params) => http.get('/admin/platform-matrix/overview', { params })
 export const saveAdminPlatformMatrixEntry = (payload) => http.post('/admin/platform-matrix/entries', payload)
 export const deleteAdminPlatformMatrixEntry = (id) => http.delete(`/admin/platform-matrix/entries/${id}`)

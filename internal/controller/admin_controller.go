@@ -973,6 +973,15 @@ func (ctl *AdminController) PlatformStoreOpsOverview(c *gin.Context) {
 	utils.Success(c, data)
 }
 
+func (ctl *AdminController) PlatformOpsReport(c *gin.Context) {
+	data, err := ctl.admin.PlatformOpsReport(c.Query("period"), c.Query("date"))
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, data)
+}
+
 func (ctl *AdminController) PlatformMatrixOverview(c *gin.Context) {
 	data, err := ctl.admin.PlatformMatrixOverview(c.Query("month"))
 	if err != nil {
