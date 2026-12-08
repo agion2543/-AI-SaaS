@@ -87,7 +87,8 @@
         :price="finalPrice"
         label="合计"
         button-text="提交订单"
-        :disabled="cartItems.length === 0 || hasMOQViolation"
+        :loading="submitting"
+        :disabled="submitting || cartItems.length === 0 || hasMOQViolation"
         :tip="hasMOQViolation ? minimumOrderIssue : ''"
         @submit="submitOrder"
       />

@@ -32,7 +32,7 @@
       </el-form>
     </div>
 
-    <el-dialog v-model="forgotVisible" title="找回商家密码" width="460px">
+    <el-dialog v-model="forgotVisible" title="找回商家密码" width="min(460px,calc(100vw-32px))">
       <el-form :model="resetForm" label-position="top">
         <el-form-item label="联系人手机号">
           <el-input v-model="resetForm.phone" name="merchant_reset_phone" autocomplete="tel" inputmode="numeric" maxlength="11" placeholder="请输入注册手机号" @input="resetForm.phone = sanitizeMerchantPhone(resetForm.phone)" />

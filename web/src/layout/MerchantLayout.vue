@@ -132,7 +132,7 @@
       </section>
     </main>
     <LegalReconsentGate v-if="!isStaff" />
-    <el-drawer v-model="settingsOpen" title="设置" direction="rtl" size="360px" class="merchant-settings-drawer">
+    <el-drawer v-model="settingsOpen" title="设置" direction="rtl" size="min(360px,100vw)" class="merchant-settings-drawer">
       <section class="settings-group">
         <h3>订单提醒</h3>
         <div class="settings-row">

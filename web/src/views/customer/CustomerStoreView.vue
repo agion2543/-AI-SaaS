@@ -365,7 +365,7 @@
         </div>
       </el-drawer>
 
-      <el-dialog v-model="qrDialogVisible" title="支付宝扫码支付" width="92%">
+      <el-dialog v-model="qrDialogVisible" title="支付宝扫码支付" width="min(420px, 92vw)">
         <div class="qr-wrap">
           <img :src="qrImageUrl" alt="支付宝扫码支付" />
           <p>请使用支付宝扫码完成支付，支付完成后会自动跳转订单状态页。</p>

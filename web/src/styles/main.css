@@ -114,6 +114,24 @@ h3 {
   --el-button-hover-border-color: var(--brand-strong);
 }
 
+/* 交互模块收敛（2026-12-08）：弹窗/消息框 12px 无阴影、分页窄屏换行、
+   按钮键盘焦点可见。只动展示，不改任何业务逻辑。 */
+.el-dialog,
+.el-message-box {
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.el-pagination {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.el-button:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
 .el-table {
   border-radius: 12px;
   overflow: hidden;
