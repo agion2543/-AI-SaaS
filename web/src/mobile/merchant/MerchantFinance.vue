@@ -126,7 +126,7 @@ onMounted(loadMonthly)
 .merchant-finance { min-height: calc(100vh - 50px); padding-bottom: 72px; background: #f5f7fa; color: #172033; box-sizing: border-box; }
 .loading-container { display: flex; align-items: center; justify-content: center; min-height: 45vh; }
 .finance-content { display: grid; gap: 12px; padding: 12px; }
-.summary-card, .finance-card { padding: 14px; border: 1px solid #e5eaf2; border-radius: 16px; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .04); }
+.summary-card, .finance-card { padding: 14px; border: 1px solid #e5eaf2; border-radius: 12px; background: #fff; }
 .summary-head, .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .summary-head h1, .finance-card h2 { margin: 0; font-size: 16px; }
 .summary-head span, .card-head span { color: #64748b; font-size: 12px; }

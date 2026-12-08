@@ -316,9 +316,8 @@ const voidCoupon = (coupon) => actOnCoupon(coupon, 'void')
   margin: 12px;
   padding: 14px;
   border: 1px solid #e5eaf2;
-  border-radius: 16px;
+  border-radius: 12px;
   background: #fff;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, .04);
 }
 
 .coupon-head {

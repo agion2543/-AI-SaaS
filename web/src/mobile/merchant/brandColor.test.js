@@ -13,3 +13,10 @@ test('mobile group-buy and subscription accents use brand blue, 12px no-shadow p
   const sub = fs.readFileSync(new URL('./MerchantSubscription.vue', import.meta.url), 'utf8')
   assert.ok(!/#32716b|#32716b|#15776f|#bbded7/i.test(sub), 'subscription teal remnant')
 })
+test('mobile mine finance coupons use 12px no-shadow panels', () => {
+  for (const f of ['MerchantMine.vue','MerchantFinance.vue','MerchantCoupons.vue']) {
+    const s = fs.readFileSync(new URL('./'+f, import.meta.url), 'utf8')
+    assert.ok(!/border-radius: (13|16)px/.test(s), f+' oversized radius')
+    assert.ok(!/box-shadow: 0/.test(s), f+' panel shadow')
+  }
+})
