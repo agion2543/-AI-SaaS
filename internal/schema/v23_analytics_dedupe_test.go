@@ -13,7 +13,7 @@ func TestAnalyticsDedupeV23DefinitionIsChecksumPinned(t *testing.T) {
 	if AnalyticsDedupeV23Version != "schema-v23-analytics-dedupe-20261205" {
 		t.Fatalf("v23 version=%q", AnalyticsDedupeV23Version)
 	}
-	if LatestVersion != DynamicPaymentV25Version {
+	if LatestVersion != PlatformMatrixV26Version {
 		t.Fatalf("LatestVersion=%q, want %q", LatestVersion, QueryIndexesV24Version)
 	}
 	if len(analyticsDedupeV23Statements) != 1 || !strings.Contains(analyticsDedupeV23Statements[0], "merchant_analytics_dedupe") || !strings.Contains(analyticsDedupeV23Statements[0], "PRIMARY KEY (`dedupe_key`)") {

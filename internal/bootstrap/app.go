@@ -107,6 +107,8 @@ func autoMigrate(db *gorm.DB) error {
 		&model.MerchantAnalyticsDedupe{},
 		&model.MerchantPaymentChannel{},
 		&model.PaymentIntent{},
+		&model.PlatformMatrixEntry{},
+		&model.ContentScheduleItem{},
 		&model.Store{},
 		&model.StoreProduct{},
 		&model.StoreTableConfig{},

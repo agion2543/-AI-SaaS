@@ -973,6 +973,78 @@ func (ctl *AdminController) PlatformStoreOpsOverview(c *gin.Context) {
 	utils.Success(c, data)
 }
 
+func (ctl *AdminController) PlatformMatrixOverview(c *gin.Context) {
+	data, err := ctl.admin.PlatformMatrixOverview(c.Query("month"))
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, data)
+}
+
+func (ctl *AdminController) SavePlatformMatrixEntry(c *gin.Context) {
+	var req service.MatrixEntryInput
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, http.StatusBadRequest, "录入参数不正确")
+		return
+	}
+	data, err := ctl.admin.SavePlatformMatrixEntry(req, service.AuditActorFromContext(c))
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, data)
+}
+
+func (ctl *AdminController) DeletePlatformMatrixEntry(c *gin.Context) {
+	id, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err := ctl.admin.DeletePlatformMatrixEntry(uint(id), service.AuditActorFromContext(c)); err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"deleted": true})
+}
+
+func (ctl *AdminController) CreateContentSchedule(c *gin.Context) {
+	var req service.ScheduleInput
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, http.StatusBadRequest, "排期参数不正确")
+		return
+	}
+	data, err := ctl.admin.CreateContentSchedule(req, service.AuditActorFromContext(c))
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, data)
+}
+
+func (ctl *AdminController) UpdateContentScheduleStatus(c *gin.Context) {
+	id, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	var req struct {
+		Status string `json:"status"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, http.StatusBadRequest, "状态参数不正确")
+		return
+	}
+	data, err := ctl.admin.UpdateContentScheduleStatus(uint(id), req.Status, service.AuditActorFromContext(c))
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, data)
+}
+
+func (ctl *AdminController) DeleteContentSchedule(c *gin.Context) {
+	id, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err := ctl.admin.DeleteContentSchedule(uint(id), service.AuditActorFromContext(c)); err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"deleted": true})
+}
+
 func (ctl *AdminController) PlatformCostOverview(c *gin.Context) {
 	startDate := c.Query("start_date")
 	endDate := c.Query("end_date")

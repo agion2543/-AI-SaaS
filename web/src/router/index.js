@@ -59,6 +59,7 @@ const MerchantAIView = () => import('../views/merchants/MerchantAIView.vue')
 const MerchantOpsDashboardView = () => import('../views/merchants/MerchantOpsDashboardView.vue')
 const MerchantMonthlyReviewView = () => import('../views/merchants/MerchantMonthlyReviewView.vue')
 const StoreOpsOverviewView = () => import('../views/platform/StoreOpsOverviewView.vue')
+const PlatformMatrixView = () => import('../views/platform/PlatformMatrixView.vue')
 const MerchantCustomersView = () => import('../views/merchants/MerchantCustomersView.vue')
 const MerchantPromotionsView = () => import('../views/merchants/MerchantPromotionsView.vue')
 const MerchantPromotionCalculatorView = () => import('../views/merchants/MerchantPromotionCalculatorView.vue')
@@ -99,6 +100,7 @@ const routes = [
       { path: 'todos', component: FollowUpTodosView, meta: { title: '平台待办中心' } },
       { path: 'merchants', component: MerchantsView, meta: { title: '商家运营' } },
       { path: 'store-ops', component: StoreOpsOverviewView, meta: { title: '门店运营总览' } },
+      { path: 'platform-matrix', component: PlatformMatrixView, meta: { title: '平台矩阵与内容排期' } },
       { path: 'group-buy-links', component: GroupBuyLinksView },
       { path: 'merchants/:id', component: MerchantDetailView },
       { path: 'users', component: UsersView },

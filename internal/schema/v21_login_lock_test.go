@@ -14,7 +14,7 @@ func TestLoginLockV21DefinitionIsChecksumPinned(t *testing.T) {
 	if LoginLockV21Version != "schema-v21-login-lock-20261203" {
 		t.Fatalf("v21 version=%q", LoginLockV21Version)
 	}
-	if LatestVersion != DynamicPaymentV25Version {
+	if LatestVersion != PlatformMatrixV26Version {
 		t.Fatalf("LatestVersion=%q, want %q", LatestVersion, QueryIndexesV24Version)
 	}
 	if len(loginLockV21Statements) != 6 ||

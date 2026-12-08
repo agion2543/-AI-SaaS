@@ -226,6 +226,7 @@ const visibleSections = computed(() => {
       items: [
         item('/admin/merchants', '商家运营', '商家、门店与线索管理'),
         item('/admin/store-ops', '门店运营总览', '每店健康、订单、顾客、活动与 AI 用量'),
+        item('/admin/platform-matrix', '平台矩阵与内容排期', '手工录入各平台数据、内容排期与预警'),
         item('/admin/group-buy-links', '团购入口审核', '审核入口、暂停与恢复'),
         item('/admin/users', '顾客运营', '维护顾客状态与资料')
       ]

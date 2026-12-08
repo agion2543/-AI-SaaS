@@ -6,7 +6,7 @@ func TestDynamicPaymentV25Definition(t *testing.T) {
 	if DynamicPaymentV25Version != "schema-v25-dynamic-payment-20261207" {
 		t.Fatalf("v25 version=%q", DynamicPaymentV25Version)
 	}
-	if LatestVersion != DynamicPaymentV25Version {
+	if LatestVersion != PlatformMatrixV26Version {
 		t.Fatalf("LatestVersion=%q, want %q", LatestVersion, DynamicPaymentV25Version)
 	}
 	if err := validateDynamicPaymentV25Definition(); err != nil {
