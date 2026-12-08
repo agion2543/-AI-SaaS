@@ -65,3 +65,19 @@ test('merchant AI pages hide model, token, cost and template metadata', () => {
     assert.doesNotMatch(view, /模板兜底|模型解释|模型生成|模型：|Token：|预估成本|aiResult\.provider|videoResult\.model/)
   }
 })
+
+test('AI status wording is current and share review buttons call existing AI APIs', async () => {
+  const systemAi = await readFile(new URL('../views/system/system-config/SystemAiView.vue', import.meta.url), 'utf8')
+  const adminLayout = await readFile(new URL('../layout/AdminLayout.vue', import.meta.url), 'utf8')
+  const shareReview = await readFile(new URL('../views/merchants/share/ShareReviewView.vue', import.meta.url), 'utf8')
+  const shareLogic = await readFile(new URL('../views/merchants/share/useMerchantShare.js', import.meta.url), 'utf8')
+  for (const view of [systemAi, adminLayout, promotionsView, shareReview]) {
+    assert.doesNotMatch(view, /AI.*尚未接入|AI.*未接入|AI 接入预留|AI复盘未开放|AI 文案生成未开放/)
+  }
+  assert.ok(systemAi.includes('已接入试用'))
+  assert.ok(systemAi.includes('免费额度仅供测试演示'))
+  assert.ok(systemAi.includes('/admin/platform-costs/ai-usage'))
+  assert.ok(shareLogic.includes('generateMerchantAIShareReview'))
+  assert.ok(shareLogic.includes('generateMerchantAIReferralCopy'))
+  assert.ok(promotionsView.includes("router.push('/merchant/ai')"))
+})

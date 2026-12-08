@@ -15,7 +15,7 @@ import (
 	"go-web-gin-health/internal/config"
 )
 
-var ErrAIUnavailable = errors.New("AI 经营模块尚未接入真实模型，当前不可用")
+var ErrAIUnavailable = errors.New("AI 服务当前未启用或配置不完整")
 
 // AIProvider isolates model vendors from business services. A real adapter is
 // wired only when explicitly enabled with a complete server-side config;
@@ -42,11 +42,17 @@ type AIService struct {
 // admin UI). Any missing piece keeps the disabled provider, so a personal
 // real-name API account can be connected before an operating subject exists
 // without accidental calls from a partial config.
+// aiConfigured reports whether the server-side AI adapter can make real
+// calls. The API key itself is never exposed to admin or merchant pages.
+func aiConfigured(cfg *config.Config) bool {
+	return cfg != nil && cfg.AIEnabled &&
+		strings.TrimSpace(cfg.AIBaseURL) != "" &&
+		strings.TrimSpace(cfg.AIAPIKey) != "" &&
+		strings.TrimSpace(cfg.AIModel) != ""
+}
+
 func NewAIService(cfg *config.Config) *AIService {
-	if cfg == nil || !cfg.AIEnabled ||
-		strings.TrimSpace(cfg.AIBaseURL) == "" ||
-		strings.TrimSpace(cfg.AIAPIKey) == "" ||
-		strings.TrimSpace(cfg.AIModel) == "" {
+	if !aiConfigured(cfg) {
 		return NewAIServiceWithProvider(DisabledAIProvider{})
 	}
 	return NewAIServiceWithProvider(NewOpenAICompatibleAIProvider(cfg))

@@ -142,8 +142,8 @@ func TestSaveAIConfigPolicyIsAtomicAndAuditedWithoutEnablingAI(t *testing.T) {
 	}, req.BaseURL, "SYNTHETIC-AI-TOKEN-DO-NOT-AUDIT", req.Model, req.Remark)
 
 	req.Enabled = true
-	if _, err := service.SaveAIConfigPolicy(req, actor); err == nil || !strings.Contains(err.Error(), "尚未接入") {
-		t.Fatalf("unavailable AI provider was enabled or returned unexpected error: %v", err)
+	if _, err := service.SaveAIConfigPolicy(req, actor); err == nil || !strings.Contains(err.Error(), "服务器环境配置控制") {
+		t.Fatalf("admin policy enabled AI without server config or returned unexpected error: %v", err)
 	}
 	if countAuditLogs(t, db) != 1 {
 		t.Fatal("rejected AI enable attempt unexpectedly wrote an audit record")

@@ -2,7 +2,7 @@
   <div class="promotion-page">
     <PageHeader
       title="优惠活动"
-      :description="canWrite ? '创建优惠活动并查看真实带单效果。AI 经营建议与自动复盘尚未接入；发布后的活动会进入顾客扫码页并影响实付金额。' : '订阅到期后仅可查看已有优惠活动和带单效果，新增、编辑、发布、停用和删除需续费后恢复。'"
+      :description="canWrite ? '创建优惠活动并查看真实带单效果。AI 经营建议可生成活动草稿，发布前请人工确认；发布后的活动会进入顾客扫码页并影响实付金额。' : '订阅到期后仅可查看已有优惠活动和带单效果，新增、编辑、发布、停用和删除需续费后恢复。'"
     >
       <template #actions>
         <el-button plain @click="loadPromotions">刷新活动</el-button>
@@ -155,7 +155,7 @@
                 发布
               </el-button>
               <el-button v-else size="small" type="warning" @click="changeStatus(row, 'inactive')">停用</el-button>
-              <el-button size="small" type="primary" plain disabled>AI复盘未开放</el-button>
+              <el-button size="small" type="primary" plain @click="router.push('/merchant/ai')">AI 复盘</el-button>
               <el-button size="small" type="danger" plain @click="removePromotion(row)">删除</el-button>
             </div>
           </template>

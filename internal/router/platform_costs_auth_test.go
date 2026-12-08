@@ -62,7 +62,7 @@ func TestPlatformCostOverviewIsSuperAdminOnlyOnBothAPIPrefixes(t *testing.T) {
 					if response.Code != test.wantStatus {
 						t.Fatalf("status=%d want=%d body=%s", response.Code, test.wantStatus, response.Body.String())
 					}
-					if test.wantStatus == http.StatusOK && (!strings.Contains(response.Body.String(), `"status":"not_connected"`) || !strings.Contains(response.Body.String(), `"data_available":false`)) {
+					if test.wantStatus == http.StatusOK && (!strings.Contains(response.Body.String(), `"status":"not_enabled"`) || !strings.Contains(response.Body.String(), `"data_available":false`)) {
 						t.Fatalf("expected explicit unavailable AI usage state, body=%s", response.Body.String())
 					}
 				})

@@ -280,7 +280,7 @@ const visibleSections = computed(() => {
       item('/admin/system', '系统配置', '站点、策略、巡检与 AI 模块', [
         item('/admin/system/config', '系统配置', '站点名称、收款策略与公告设置'),
         item('/admin/system/patrol', '巡检与备份', '健康摘要、巡检、备份与上线检查'),
-        item('/admin/system/ai', 'AI 模块', 'AI 接入预留，当前未接入'),
+        item('/admin/system/ai', 'AI 模块', '已接入试用，用量成本在成本中心'),
         item('/admin/system/health', '系统健康', '数据质量与运行状态只读检查')
       ])
     ]

@@ -137,8 +137,8 @@ type PlatformCostSnapshot struct {
 	RevenueBasis               string                                    `json:"revenue_basis"`
 }
 
-// PlatformCostOverview returns the current calendar month through today. AI
-// usage remains unavailable until real provider data is connected and verified.
+// PlatformCostOverview returns the current calendar month through today.
+// AI usage reflects recorded calls; estimated cost stays separate from bills.
 func (s *AdminService) PlatformCostOverview() (*PlatformCostSnapshot, error) {
 	now := time.Now().In(time.Local)
 	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.Local)
@@ -197,11 +197,11 @@ func (s *AdminService) PlatformCostOverviewForPeriod(startDate, endDate time.Tim
 		expenseSummary.NetAfterRecordedExpenses = &netAfterRecorded
 	}
 
-	periodNote := "本期仅统计已确认订阅净实收和实际费用登记；计划/估算不纳入，AI 成本未知。"
+	periodNote := "本期仅统计已确认订阅净实收和实际费用登记；计划/估算不纳入，AI 估算成本与供应商实际账单分开核对。"
 	if expenseSummary.ActualExpenseCount == 0 && expenseSummary.ExpenseReversalCount == 0 {
 		periodNote = "暂无已录入成本，利润暂不可算。"
 	} else {
-		periodNote = "当前差额仅为订阅净实收减去本期已登记费用净额（费用减本期冲正），不等于利润；未登记成本及 AI 成本仍未知。"
+		periodNote = "当前差额仅为订阅净实收减去本期已登记费用净额（费用减本期冲正），不等于利润；未登记成本未知，AI 估算成本不等于供应商实际账单。"
 	}
 	return &PlatformCostSnapshot{
 		GeneratedAt:                now,
@@ -231,17 +231,62 @@ func (s *AdminService) PlatformCostOverviewForPeriod(startDate, endDate time.Tim
 			PlansStatus:                  "not_recorded",
 			PlansNote:                    "计划/估算费用暂未建账；不显示、不计入本期实际成本或差额。",
 		},
-		AIUsage: PlatformAIUsageAvailability{
-			Status:            "not_connected",
-			ProviderConnected: false,
-			DataAvailable:     false,
-			MerchantRanking:   []PlatformMerchantAIUsage{},
-			Note:              "AI 供应商尚未接入；当前日志中的估算值或默认 0 值不作为实际 Token 用量和成本。",
-		},
+		AIUsage:          s.platformAIUsageAvailability(start, end),
 		ProfitStatus:     "incomplete",
-		ProfitStatusNote: "利润仍不可完整核算：AI provider/token 成本尚无真实数据，且未登记的实际运营成本未知。页面差额不是净利润。",
+		ProfitStatusNote: "利润仍不可完整核算：AI 用量为系统记录、成本为估算，供应商实际账单与未登记运营成本仍需单独核对。页面差额不是净利润。",
 		RevenueBasis:     "系统确认实收只统计 merchant_subscription 类型、paid 状态、已记录到账时间且关联成功支付记录的订单，并扣除成功退款；顾客订单、待付款、历史人工核验不并入。人工核验金额单独按管理员核验时间展示，代表管理员对外部凭证及付款发生的声明，不是系统独立核实的银行结算。",
 	}, nil
+}
+
+// platformAIUsageAvailability reports the real adapter state and recorded
+// usage for the selected period. Estimated cost is not a supplier bill.
+func (s *AdminService) platformAIUsageAvailability(start, end time.Time) PlatformAIUsageAvailability {
+	connected := aiConfigured(s.cfg)
+	availability := PlatformAIUsageAvailability{
+		Status:            "not_enabled",
+		ProviderConnected: connected,
+		MerchantRanking:   []PlatformMerchantAIUsage{},
+		Note:              "AI 当前未启用或服务器配置不完整；历史用量记录仍保留在成本中心。",
+	}
+	if connected {
+		availability.Status = "trial_connected"
+		availability.Note = "AI 已接入试用，免费额度仅供测试演示；下表为系统记录用量与估算成本，不等于供应商实际账单，正式商用待付费额度与经营主体落地。"
+	}
+	if s == nil || s.db == nil || !s.db.Migrator().HasTable(&model.MerchantAIUsageLog{}) {
+		return availability
+	}
+	base := s.db.Model(&model.MerchantAIUsageLog{}).Where("used_at >= ? AND used_at < ?", start, end)
+	var aggregate struct {
+		RequestCount     int64
+		PromptTokens     int64
+		CompletionTokens int64
+		TotalTokens      int64
+		CostCents        int64
+	}
+	if err := base.Select("COUNT(*) AS request_count, COALESCE(SUM(prompt_tokens),0) AS prompt_tokens, COALESCE(SUM(completion_tokens),0) AS completion_tokens, COALESCE(SUM(total_tokens),0) AS total_tokens, COALESCE(SUM(estimated_cost_cents),0) AS cost_cents").Scan(&aggregate).Error; err != nil {
+		return availability
+	}
+	if aggregate.RequestCount == 0 && !connected {
+		return availability
+	}
+	availability.DataAvailable = true
+	availability.RequestCount = &aggregate.RequestCount
+	availability.PromptTokens = &aggregate.PromptTokens
+	availability.CompletionTokens = &aggregate.CompletionTokens
+	availability.TotalTokens = &aggregate.TotalTokens
+	availability.CostCents = &aggregate.CostCents
+	var ranking []PlatformMerchantAIUsage
+	if err := s.db.Table("merchant_ai_usage_logs AS usage").
+		Select("usage.merchant_id AS merchant_id, COALESCE(merchants.name, '') AS merchant_name, COUNT(*) AS request_count, COALESCE(SUM(usage.total_tokens),0) AS total_tokens, COALESCE(SUM(usage.estimated_cost_cents),0) AS cost_cents").
+		Joins("LEFT JOIN merchants ON merchants.id = usage.merchant_id").
+		Where("usage.used_at >= ? AND usage.used_at < ?", start, end).
+		Group("usage.merchant_id, merchants.name").
+		Order("total_tokens DESC, request_count DESC").
+		Limit(10).
+		Scan(&ranking).Error; err == nil && ranking != nil {
+		availability.MerchantRanking = ranking
+	}
+	return availability
 }
 
 type platformExpenseAggregate struct {

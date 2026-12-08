@@ -38,6 +38,6 @@ test('UI V1 system config: sensitive payment config stays masked by default', ()
 test('UI V1 system config: unknown raw codes use Chinese fallbacks', () => {
   assert.ok(composable.includes("'其他状态'"))
   assert.ok(composable.includes("'其他板块'"))
-  for (const label of ['供应商适配', '功能与权限', '审计与观测', '人工复核']) assert.ok(all.includes(label))
+  for (const label of ['真实调用', '商家体验', '平台观测', '人工确认']) assert.ok(all.includes(label))
   assert.doesNotMatch(all, /Provider Adapter|Feature & Access|Audit & Observability|Human Approval|DisabledAIProvider/)
 })

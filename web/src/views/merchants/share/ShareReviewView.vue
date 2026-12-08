@@ -11,9 +11,9 @@
               <h2>AI 活动效果复盘</h2>
             </div>
             <div class="ai-copy-actions">
-              <small>AI 服务尚未接入</small>
-              <el-button type="primary" disabled>
-                AI 复盘未开放
+              <small>结合本店裂变数据生成</small>
+              <el-button type="primary" :loading="generatingReview" @click="generateAIReview">
+                生成 AI 复盘
               </el-button>
             </div>
           </div>
@@ -53,6 +53,10 @@
             </article>
           </div>
 
+          <article v-if="aiReviewText" class="ai-review-text">
+            <span>AI 复盘建议</span>
+            <pre>{{ aiReviewText }}</pre>
+          </article>
           <div class="review-execute">
             <el-button type="primary" plain :loading="executingAction === 'amplify'" @click="executeReviewAction('amplify')">
               一键加大优惠
@@ -65,7 +69,7 @@
             </el-button>
           </div>
         </div>
-        <el-empty v-else description="AI 服务接入前，自动复盘与建议不可用；可继续查看和管理已有活动数据。">
+        <el-empty v-else description="点击“生成 AI 复盘”后，这里会显示规则判断与可执行建议；也可先查看活动数据。">
           <el-button type="primary" @click="router.push('/merchant/share/overview')">去看数页</el-button>
         </el-empty>
       </el-card>
@@ -78,9 +82,9 @@
               <h2>一键可用营销动作</h2>
             </div>
             <div class="ai-copy-actions">
-              <small>AI 服务尚未接入</small>
-              <el-button type="primary" disabled>
-                AI 文案生成未开放
+              <small>{{ aiVariants.length ? '已生成，可直接复制使用' : '先显示可直接用文案，也可生成新版' }}</small>
+              <el-button type="primary" :loading="generatingCopy" @click="generateAICopy">
+                生成 AI 文案
               </el-button>
             </div>
           </div>
@@ -115,7 +119,8 @@ import ShareSubNav from './ShareSubNav.vue'
 import PageHeader from '../../../components/design/PageHeader.vue'
 
 const {
-  shareReview, reviewTagType, percentText, yuan, executingAction,
+  shareReview, aiReviewText, generatingReview, generatingCopy, generateAIReview, generateAICopy,
+  reviewTagType, percentText, yuan, executingAction,
   executeReviewAction, displayActionCards, copyText, applyToPoster, saving,
   createPromotionFromAction, creatingPromotion, aiVariants, copyMaterialPack, router
 } = useMerchantShare()
@@ -125,4 +130,5 @@ const {
 <style scoped>
 /* 面板样式见 share.css（UI V1 12px 无阴影） */
 .share-page .review-decision strong{overflow-wrap:anywhere}
+.ai-review-text{margin-top:14px;padding:14px;border:1px solid #dbeafe;border-radius:12px;background:#f8fbff}.ai-review-text span{font-size:12px;color:#64748b}.ai-review-text pre{margin:8px 0 0;white-space:pre-wrap;word-break:break-word;font:inherit;line-height:1.7}
 </style>

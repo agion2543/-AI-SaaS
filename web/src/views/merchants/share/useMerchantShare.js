@@ -7,6 +7,8 @@ import {
   disableLowMerchantShareCampaign,
   fetchMerchantShareConfig,
   fetchMerchantShareStats,
+  generateMerchantAIReferralCopy,
+  generateMerchantAIShareReview,
   optimizeMerchantSharePoster,
   saveMerchantShareConfig
 } from '../../../api/modules'
@@ -28,6 +30,9 @@ const config = ref({})
 const aiVariants = ref([])
 const aiPrefillNote = ref('')
 const shareReview = ref(null)
+const aiReviewText = ref('')
+const generatingReview = ref(false)
+const generatingCopy = ref(false)
 const defaultCopy = '分享给好友，好友扫码领券下单，你也可以获得复购奖励。'
 
 const today = new Date()
@@ -278,6 +283,37 @@ const copyMaterialPack = async () => {
   await copyText(`【${form.poster_title || '裂变营销素材包'}】\n\n${pack}`)
 }
 
+const generateAIReview = async () => {
+  generatingReview.value = true
+  try {
+    const res = await generateMerchantAIShareReview({
+      start_date: dateRange.value?.[0],
+      end_date: dateRange.value?.[1]
+    })
+    shareReview.value = res.data?.review || null
+    aiReviewText.value = res.data?.raw?.content || ''
+    ElMessage.success('AI 复盘已生成，请结合本店数据人工确认后再执行')
+  } catch (err) {
+    ElMessage.error(err.response?.data?.message || 'AI 复盘生成失败，请稍后再试')
+  } finally {
+    generatingReview.value = false
+  }
+}
+
+const generateAICopy = async () => {
+  generatingCopy.value = true
+  try {
+    const res = await generateMerchantAIReferralCopy({})
+    aiVariants.value = res.data?.variants || []
+    if (!aiVariants.value.length) throw new Error('empty')
+    ElMessage.success('AI 文案已生成，可复制或应用到海报')
+  } catch (err) {
+    ElMessage.error(err.response?.data?.message || 'AI 文案生成失败，请稍后再试')
+  } finally {
+    generatingCopy.value = false
+  }
+}
+
 const executeReviewAction = async (action) => {
   executingAction.value = action
   try {
@@ -361,7 +397,8 @@ onMounted(load)
   return {
     loading, firstLoading, saving, creatingPromotion,
     executingAction, stats, campaigns, coupons, config, aiVariants, aiPrefillNote,
-    shareReview, defaultCopy, dateRange, form, yuan, yuanToFen, fenToYuan,
+    shareReview, aiReviewText, generatingReview, generatingCopy, generateAIReview, generateAICopy,
+    defaultCopy, dateRange, form, yuan, yuanToFen, fenToYuan,
     couponUsageRate, rankedCampaigns, funnelSteps, actionCards, sharePublishChecks,
     displayActionCards, formatDate, applyConfig, applyAIShareDraft,
     buildSharePublishChecks, confirmSharePublishChecks, load, save,

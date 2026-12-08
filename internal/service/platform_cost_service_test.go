@@ -67,7 +67,7 @@ func TestPlatformCostOverviewCountsOnlyConfirmedSubscriptionPayments(t *testing.
 	if confirmedCurrent.ID == 0 {
 		t.Fatal("synthetic confirmed subscription order was not persisted")
 	}
-	if snapshot.AIUsage.Status != "not_connected" || snapshot.AIUsage.ProviderConnected || snapshot.AIUsage.DataAvailable || len(snapshot.AIUsage.MerchantRanking) != 0 {
+	if snapshot.AIUsage.Status != "not_enabled" || snapshot.AIUsage.ProviderConnected || snapshot.AIUsage.DataAvailable || len(snapshot.AIUsage.MerchantRanking) != 0 {
 		t.Fatalf("unavailable AI usage was represented as actual data: %+v", snapshot.AIUsage)
 	}
 	if snapshot.AIUsage.RequestCount != nil || snapshot.AIUsage.TotalTokens != nil || snapshot.AIUsage.CostCents != nil {

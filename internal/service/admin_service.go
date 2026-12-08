@@ -2278,7 +2278,7 @@ func (s *AdminService) SetRefundReviewThreshold(cents int64, actor AuditActor) e
 
 func (s *AdminService) SaveAIConfigPolicy(req dto.SaveAIConfigPolicyRequest, actor AuditActor) (AIConfigPolicy, error) {
 	if req.Enabled {
-		return AIConfigPolicy{}, errors.New("AI provider 尚未接入，当前不能启用 AI 经营功能")
+		return AIConfigPolicy{}, errors.New("AI 启用由服务器环境配置控制，后台策略不能单独开启真实调用")
 	}
 	provider := strings.ToLower(strings.TrimSpace(req.Provider))
 	if provider == "" {
@@ -2433,15 +2433,32 @@ func (s *AdminService) SecurityCheck() SecurityCheckReport {
 
 func (s *AdminService) AIConfigStatus() AIConfigStatus {
 	policy := s.loadAIConfigPolicy()
+	if aiConfigured(s.cfg) {
+		policy.Enabled = true
+		policy.Provider = normalizeAIProviderName(s.cfg)
+		policy.BaseURL = strings.TrimRight(strings.TrimSpace(s.cfg.AIBaseURL), "/")
+		policy.Model = strings.TrimSpace(s.cfg.AIModel)
+		return AIConfigStatus{
+			Enabled:    true,
+			Provider:   policy.Provider,
+			Ready:      true,
+			Status:     "warning",
+			Summary:    "AI 已接入试用：真实调用已启用，用量与估算成本在成本中心查看；商家端不展示模型、Token 或成本。当前免费额度仅供测试演示，正式商用仍待付费额度与经营主体落地。",
+			Suggestion: "继续观察成本中心用量、失败率与预算硬闸；正式商用前切换付费额度并完成主体、备案与合规告知。生成内容仍须商家人工确认后发布。",
+			EnvExample: "AI_ENABLED=true\n# AI_BASE_URL / AI_API_KEY / AI_MODEL 只保存在服务器环境，不在后台录入或展示密钥",
+			Presets:    aiProviderPresets(),
+			Policy:     policy,
+		}
+	}
 	policy.Enabled = false
 	return AIConfigStatus{
 		Enabled:    false,
-		Provider:   "not_connected",
+		Provider:   "not_enabled",
 		Ready:      false,
 		Status:     "warning",
-		Summary:    "AI 经营模块目前只是功能框架，尚未接入真实 provider/API；当前应用默认禁用，不会调用模型或生成模板假建议。",
-		Suggestion: "后续按阶段接入 provider adapter、授权数据上下文与来源记录、调用审计和成本控制，并在任何营销/财务操作前保留人工确认。",
-		EnvExample: "AI_ENABLED=false\n# provider 未接入；此处不收集或保存 API Key",
+		Summary:    "AI 当前未启用或服务器配置不完整，不会发起真实调用；用量与成本记录仍可在成本中心查看。",
+		Suggestion: "在服务器环境完整配置 AI_ENABLED、AI_BASE_URL、AI_API_KEY 与 AI_MODEL 后重启服务，再到成本中心核对真实调用记录。",
+		EnvExample: "AI_ENABLED=true\n# AI_BASE_URL / AI_API_KEY / AI_MODEL 只保存在服务器环境，不在后台录入或展示密钥",
 		Presets:    aiProviderPresets(),
 		Policy:     policy,
 	}
@@ -2874,7 +2891,10 @@ func (s *AdminService) checkAlipayConfig() SecurityCheckItem {
 }
 
 func (s *AdminService) checkAIConfig() SecurityCheckItem {
-	return securityItem("ai", "AI 模型接入", "warning", "AI provider 适配器当前未接入，商家端 AI 经营能力保持禁用。", "后续完成数据授权与来源、provider 隔离、调用审计、额度/成本控制和人工审核后，再独立验证并启用；仅设置 AI_ENABLED 不会启用当前应用。")
+	if aiConfigured(s.cfg) {
+		return securityItem("ai", "AI 模型接入", "warning", "AI 已接入试用并可真实调用；当前免费额度仅供测试演示，正式商用仍待付费额度与经营主体落地。", "在成本中心核对用量、估算成本与预算硬闸；商家端不展示模型、Token 或成本。正式商用前切换付费额度并完成主体、备案与合规告知。")
+	}
+	return securityItem("ai", "AI 模型接入", "warning", "AI 当前未启用或服务器配置不完整，商家端不会发起真实调用。", "完整配置服务器环境中的 AI_ENABLED、AI_BASE_URL、AI_API_KEY 与 AI_MODEL 后重启，并到成本中心核对调用记录。")
 }
 
 func (s *AdminService) checkBackupScripts() SecurityCheckItem {
@@ -3050,12 +3070,12 @@ func aiProviderPresets() []AIProviderPreset {
 }
 
 func aiEnvExample(_, _, _ string) string {
-	return "AI_ENABLED=false\n# provider 未接入；当前不要配置或收集 API Key"
+	return "AI_ENABLED=true\n# AI_BASE_URL / AI_API_KEY / AI_MODEL 只保存在服务器环境"
 }
 
 func aiUsageSuggestion(total, failed, fallback, nearLimitMerchants, estimatedCost, costLimit int64) string {
 	if total == 0 {
-		return "AI provider 尚未接入；当前不产生模型调用统计，后续接入前先完成授权、成本和审计准备。"
+		return "今日暂无 AI 调用记录；真实调用后用量与估算成本会在成本中心同步。"
 	}
 	if costLimit > 0 && estimatedCost >= costLimit {
 		return "今日 AI 预估成本已达到后台设置上限，建议暂停高频生成、降低长文本输出或切换更低成本模型。"

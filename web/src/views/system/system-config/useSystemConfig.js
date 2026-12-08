@@ -6,9 +6,7 @@ import { fetchAdminAIConfigStatus, fetchAdminAIUsageOverview, fetchAdminMaintena
 // 系统配置共享逻辑：3 个系统配置子页共用。
 // 由 SystemView.vue 的 <script setup> 原样迁移：接口、计算逻辑、权限口径均未改，
 // 只去掉整页统一加载，各子页在 onMounted 里只加载自己需要的数据。
-// 注意：loadAIStatus / saveAIPolicy / aiPolicyForm 等在原页模板中未被使用
-// （onMounted 只调 loadConfigs / loadSecurityCheck / loadMaintenanceNotice，
-// AI 面板是纯静态预留内容），原样保留，不删除、不改行为。
+// AI 状态页读取服务端真实配置状态；密钥只在服务器环境，不进后台页面。
 export function useSystemConfig() {
   const checking = ref(false)
   const aiChecking = ref(false)
@@ -87,8 +85,8 @@ export function useSystemConfig() {
       commands: ['ALIPAY_SANDBOX=false', 'ALIPAY_NOTIFY_URL=https://your-domain.com/api/v1/payments/callback/alipay']
     },
     ai: {
-      summary: 'AI provider 尚未接入，当前应保持禁用；不要仅通过环境变量开放。',
-      steps: ['先确认商家数据授权、字段来源和商家隔离。', '实现并测试 provider adapter 和禁用默认实现。', '补齐调用审计、成本/额度、隐私与人工审核边界。', '合成数据测试通过后，再安排获授权的真实样本小范围验证。']
+      summary: 'AI 已接入试用；免费额度仅供测试演示，正式商用待付费额度与经营主体落地。',
+      steps: ['在成本中心核对真实调用、用量、估算成本与预算硬闸。', '确认商家端不展示模型、Token 或成本，生成内容须人工确认后发布。', '正式商用前切换付费额度，并完成主体、备案与合规告知。', '密钥只保存在服务器环境，不在后台录入或展示。']
     },
     backup: {
       summary: '系统没有备份执行或恢复演练记录，不能判断实际部署环境是否已配置或可恢复。',
