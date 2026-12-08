@@ -213,6 +213,7 @@ export const revokeMerchantAuthorization = (payload) => http.post('/merchant/aut
 export const fetchAdminDataExitExecutionPreview = (id) => http.get(`/admin/compliance/data-exit-requests/${id}/execution-preview`)
 export const executeAdminDataExit = (id, payload) => http.post(`/admin/compliance/data-exit-requests/${id}/execute`, payload)
 export const createCustomerPrivacyRequest = (payload) => http.post('/customer/privacy-requests', payload)
+export const createInfringementComplaint = (payload) => http.post('/infringement-complaints', payload)
 export const confirmSubscriptionContract = (payload) => http.post('/merchant/subscription-contract/confirm', payload)
 export const fetchSubscriptionContractRecords = () => http.get('/merchant/subscription-contract/records')
 export const createMerchantInvoiceRequest = (payload) => http.post('/merchant/invoice-requests', payload)

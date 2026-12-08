@@ -372,3 +372,97 @@ func (s *MerchantService) ListSubscriptionRefundRequests(merchantID uint) ([]mod
 		Order("created_at desc, id desc").Limit(50).Find(&rows).Error
 	return rows, err
 }
+
+// ---- Infringement complaints (manual review, disposition on ticket) ----
+
+const infringementTicketPrefix = "[侵权投诉] "
+
+var infringementRightTypes = map[string]string{
+	"copyright": "著作权",
+	"trademark": "商标权",
+	"portrait":  "肖像权",
+	"patent":    "专利权",
+	"other":     "其他权利",
+}
+
+type InfringementComplaintResult struct {
+	TicketID  uint   `json:"ticket_id"`
+	Status    string `json:"status"`
+	RightType string `json:"right_type"`
+	Note      string `json:"note"`
+}
+
+// CreateInfringementComplaint files a rights-holder complaint about a
+// store's content as a support ticket. Submitting does NOT automatically
+// take anything down: platform staff verify ownership materials, notify
+// the merchant, may temporarily restrict display where warranted, accept
+// the merchant's counter-statement, and record the disposition (reply +
+// status) on the ticket. Contact details stay on the ticket only; the
+// audit row carries no contact or free-text detail.
+func (s *MerchantService) CreateInfringementComplaint(req dto.InfringementComplaintRequest, audit AuditEvent) (InfringementComplaintResult, error) {
+	label, ok := infringementRightTypes[strings.TrimSpace(req.RightType)]
+	if !ok {
+		return InfringementComplaintResult{}, errors.New("权利类型无效")
+	}
+	contact := strings.TrimSpace(req.Contact)
+	if !customerPhonePattern.MatchString(contact) && !strings.Contains(contact, "@") {
+		return InfringementComplaintResult{}, errors.New("请填写正确的手机号或邮箱，以便核验与回复处置结果")
+	}
+	target := strings.TrimSpace(req.Target)
+	if target == "" || len([]rune(target)) > 200 {
+		return InfringementComplaintResult{}, errors.New("请填写被投诉内容（商品/图片/文案名称，200 字以内）")
+	}
+	description := strings.TrimSpace(req.Description)
+	if len([]rune(description)) > 500 {
+		return InfringementComplaintResult{}, errors.New("投诉说明不能超过 500 字")
+	}
+	var result InfringementComplaintResult
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		var store model.Store
+		if err := tx.First(&store, req.StoreID).Error; err != nil {
+			return errors.New("门店不存在")
+		}
+		title := infringementTicketPrefix + label
+		var openCount int64
+		if err := tx.Model(&model.SupportTicket{}).
+			Where("merchant_id = ? AND title = ? AND status IN ? AND content LIKE ?",
+				store.MerchantID, title, []string{"open", "in_progress"}, "%投诉人联系方式："+contact+"%").
+			Count(&openCount).Error; err != nil {
+			return err
+		}
+		if openCount > 0 {
+			return errors.New("已有同类投诉正在处理中，请勿重复提交")
+		}
+		content := "权利类型：" + strings.TrimSpace(req.RightType) + "\n投诉人联系方式：" + contact +
+			"\n被投诉内容：" + target +
+			"\n处理要求：先核验权属材料并通知商家；必要时临时下架或限制展示；商家可提交权属证明或申诉材料；" +
+			"提交投诉不自动下架；处置结果在本工单回复并留记录，重复侵权或明显违法内容可限制或终止服务。"
+		if description != "" {
+			content += "\n投诉说明：" + description
+		}
+		ticket := &model.SupportTicket{MerchantID: store.MerchantID, Title: title, Content: content, Category: "infringement", Status: "open"}
+		if err := tx.Create(ticket).Error; err != nil {
+			return err
+		}
+		event := audit
+		event.Input.Action = "infringement_complaint_filed"
+		event.Input.TargetType = "support_ticket"
+		event.Input.TargetID = ticket.ID
+		merchantID := store.MerchantID
+		event.Input.MerchantID = &merchantID
+		event.Input.Detail = map[string]interface{}{
+			"right_type": strings.TrimSpace(req.RightType),
+			"store_id":   store.ID,
+			"status":     "open",
+		}
+		if err := AppendAuditTx(tx, event); err != nil {
+			return err
+		}
+		result = InfringementComplaintResult{
+			TicketID: ticket.ID, Status: ticket.Status, RightType: strings.TrimSpace(req.RightType),
+			Note: "投诉已提交人工审核。提交不自动下架；平台核验权属材料、通知商家后处置并回复结果。",
+		}
+		return nil
+	})
+	return result, err
+}

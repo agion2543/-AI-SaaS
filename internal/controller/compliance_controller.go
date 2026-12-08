@@ -110,6 +110,7 @@ type retentionCleanupExecuteRequest struct {
 	GeneralAuditsWouldExpire   int64  `json:"general_audits_would_expire"`
 	OrdersPIIWouldAnonymize    int64  `json:"orders_pii_would_anonymize"`
 	ProfilesWouldDelete        int64  `json:"customer_profiles_would_delete"`
+	AIUsageLogsWouldDelete     int64  `json:"ai_usage_logs_would_delete"`
 }
 
 // RetentionCleanupExecute deletes only after explicit confirmation with
@@ -127,6 +128,7 @@ func (ctl *ComplianceController) RetentionCleanupExecute(c *gin.Context) {
 		GeneralAuditsWouldExpire:   req.GeneralAuditsWouldExpire,
 		OrdersPIIWouldAnonymize:    req.OrdersPIIWouldAnonymize,
 		ProfilesWouldDelete:        req.ProfilesWouldDelete,
+		AIUsageLogsWouldDelete:     req.AIUsageLogsWouldDelete,
 	}
 	result, err := ctl.retention.Execute(time.Now(), req.ConfirmText, expected, service.AuditEvent{Actor: service.AuditActorFromContext(c)})
 	if err != nil {
@@ -335,4 +337,20 @@ func (ctl *ComplianceController) ListSubscriptionRefundRequests(c *gin.Context) 
 		return
 	}
 	utils.Success(c, gin.H{"list": rows, "total": len(rows)})
+}
+
+// CreateInfringementComplaint files an infringement complaint for manual
+// review. Submitting does not automatically take content down.
+func (ctl *ComplianceController) CreateInfringementComplaint(c *gin.Context) {
+	var req dto.InfringementComplaintRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, http.StatusBadRequest, "请完整填写门店、权利类型、联系方式与被投诉内容")
+		return
+	}
+	result, err := ctl.merchant.CreateInfringementComplaint(req, service.AuditEvent{Actor: service.AuditActorFromContext(c)})
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"complaint": result})
 }

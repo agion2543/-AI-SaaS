@@ -196,6 +196,14 @@ type CustomerPrivacyRequest struct {
 	Description string `json:"description" binding:"max=2000"`
 }
 
+type InfringementComplaintRequest struct {
+	StoreID     uint   `json:"store_id" binding:"required"`
+	RightType   string `json:"right_type" binding:"required,max=40"`
+	Contact     string `json:"contact" binding:"required,max=120"`
+	Target      string `json:"target" binding:"required,max=200"`
+	Description string `json:"description" binding:"max=2000"`
+}
+
 type MerchantContractConfirmRequest struct {
 	OrderNo          string `json:"order_no" binding:"required,max=50"`
 	AgreedTerms      bool   `json:"agreed_terms"`

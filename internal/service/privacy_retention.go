@@ -31,6 +31,7 @@ var retentionExemptAuditActions = []string{
 	"merchant_invoice_requested",
 	"merchant_subscription_refund_requested",
 	"customer_privacy_requested",
+	"infringement_complaint_filed",
 }
 
 const RetentionCleanupConfirmText = "确认删除过期数据"
@@ -48,6 +49,8 @@ type PrivacyRetentionPlan struct {
 	OrderPIICutoff             time.Time `json:"order_pii_cutoff"`
 	OrdersPIIWouldAnonymize    int64     `json:"orders_pii_would_anonymize"`
 	ProfilesWouldDelete        int64     `json:"customer_profiles_would_delete"`
+	AIUsageCutoff              time.Time `json:"ai_usage_cutoff"`
+	AIUsageLogsWouldDelete     int64     `json:"ai_usage_logs_would_delete"`
 }
 
 type PrivacyRetentionCleanupResult struct {
@@ -58,6 +61,7 @@ type PrivacyRetentionCleanupResult struct {
 	GeneralAuditsDeleted   int64                `json:"general_audits_deleted"`
 	OrdersPIIAnonymized    int64                `json:"orders_pii_anonymized"`
 	ProfilesDeleted        int64                `json:"customer_profiles_deleted"`
+	AIUsageLogsDeleted     int64                `json:"ai_usage_logs_deleted"`
 }
 
 type PrivacyRetentionService struct {
@@ -81,6 +85,9 @@ func (s *PrivacyRetentionService) DryRun(now time.Time) (PrivacyRetentionPlan, e
 		SensitiveAuditCutoff: now.AddDate(-3, 0, 0),
 		GeneralAuditCutoff:   now.AddDate(-2, 0, 0),
 		OrderPIICutoff:       now.AddDate(-3, 0, 0),
+		// AI usage logs carry no customer PII or prompt text; retain 2 years
+		// (aligned with general audit / cost reconciliation), then delete.
+		AIUsageCutoff: now.AddDate(-2, 0, 0),
 	}
 	return retentionPlanWithDB(s.db, plan)
 }
@@ -125,6 +132,11 @@ func retentionPlanWithDB(db *gorm.DB, plan PrivacyRetentionPlan) (PrivacyRetenti
 	}
 	if db.Migrator().HasTable(&model.Order{}) {
 		if err := db.Model(&model.Order{}).Where(orderPIIWhere, plan.OrderPIICutoff, plan.OrderPIICutoff).Count(&plan.OrdersPIIWouldAnonymize).Error; err != nil {
+			return PrivacyRetentionPlan{}, err
+		}
+	}
+	if db.Migrator().HasTable(&model.MerchantAIUsageLog{}) {
+		if err := db.Model(&model.MerchantAIUsageLog{}).Where("used_at < ?", plan.AIUsageCutoff).Count(&plan.AIUsageLogsWouldDelete).Error; err != nil {
 			return PrivacyRetentionPlan{}, err
 		}
 	}
@@ -212,7 +224,8 @@ func (s *PrivacyRetentionService) Execute(now time.Time, confirmText string, exp
 			plan.SensitiveAuditsWouldExpire != expected.SensitiveAuditsWouldExpire ||
 			plan.GeneralAuditsWouldExpire != expected.GeneralAuditsWouldExpire ||
 			plan.OrdersPIIWouldAnonymize != expected.OrdersPIIWouldAnonymize ||
-			plan.ProfilesWouldDelete != expected.ProfilesWouldDelete {
+			plan.ProfilesWouldDelete != expected.ProfilesWouldDelete ||
+			plan.AIUsageLogsWouldDelete != expected.AIUsageLogsWouldDelete {
 			return errors.New("待清理数量已变化，请重新预览后再确认删除")
 		}
 		result.Plan = plan
@@ -230,6 +243,9 @@ func (s *PrivacyRetentionService) Execute(now time.Time, confirmText string, exp
 		if result.ProfilesDeleted, err = deleteStaleCustomerProfiles(tx, plan.OrderPIICutoff); err != nil {
 			return err
 		}
+		if result.AIUsageLogsDeleted, err = deleteStaleAIUsageLogs(tx, plan.AIUsageCutoff); err != nil {
+			return err
+		}
 		event := audit
 		event.Input.Action = "data_retention_cleanup_executed"
 		event.Input.TargetType = "privacy_retention"
@@ -240,11 +256,37 @@ func (s *PrivacyRetentionService) Execute(now time.Time, confirmText string, exp
 			"general_audits_deleted":    result.GeneralAuditsDeleted,
 			"orders_pii_anonymized":     result.OrdersPIIAnonymized,
 			"customer_profiles_deleted": result.ProfilesDeleted,
+			"ai_usage_logs_deleted":     result.AIUsageLogsDeleted,
 			"status":                    "completed",
 		}
 		return AppendAuditTx(tx, event)
 	})
 	return result, err
+}
+
+func deleteStaleAIUsageLogs(tx *gorm.DB, cutoff time.Time) (int64, error) {
+	if !tx.Migrator().HasTable(&model.MerchantAIUsageLog{}) {
+		return 0, nil
+	}
+	var total int64
+	for {
+		var ids []uint
+		if err := tx.Model(&model.MerchantAIUsageLog{}).Where("used_at < ?", cutoff).
+			Order("id asc").Limit(1000).Pluck("id", &ids).Error; err != nil {
+			return total, err
+		}
+		if len(ids) == 0 {
+			return total, nil
+		}
+		res := tx.Where("id IN ?", ids).Delete(&model.MerchantAIUsageLog{})
+		if res.Error != nil {
+			return total, res.Error
+		}
+		total += res.RowsAffected
+		if len(ids) < 1000 {
+			return total, nil
+		}
+	}
 }
 
 func deleteRetentionCandidates(tx *gorm.DB, query retentionCandidate) (int64, error) {

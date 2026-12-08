@@ -111,6 +111,7 @@
           <router-link to="/m/legal/customer-notice">顾客服务告知</router-link>
         </nav>
         <CustomerPrivacyPanel :store-id="storeId" />
+        <InfringementComplaintPanel :store-id="storeId" />
       </footer>
 
       <!-- 底部购物车栏 -->
@@ -252,6 +253,7 @@ import { rememberTableAccess, tableSessionCustomerState } from '@/utils/tableCus
 import { positiveBadgeValue } from '@/utils/visibleDisplay'
 import CustomerCouponPanel from './CustomerCouponPanel.vue'
 import CustomerPrivacyPanel from '@/components/CustomerPrivacyPanel.vue'
+import InfringementComplaintPanel from '@/components/InfringementComplaintPanel.vue'
 import { readSavedCustomerPhone } from '@/utils/customerCoupons'
 import { promotionBreakdown, promotionDisplayName, promotionRuleText } from '@/utils/promotionDiscount'
 

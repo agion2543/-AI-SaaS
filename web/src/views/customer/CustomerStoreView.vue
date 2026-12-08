@@ -379,6 +379,7 @@
         <router-link to="/legal/customer-notice">顾客服务告知</router-link>
       </nav>
       <CustomerPrivacyPanel :store-id="route.params.storeId" />
+      <InfringementComplaintPanel :store-id="route.params.storeId" />
     </footer>
   </main>
 </template>
@@ -407,6 +408,7 @@ import { customerOrderAccessPath, getCustomerOrderAccessToken, saveCustomerOrder
 import { rememberTableAccess, tableSessionCustomerState } from '../../utils/tableCustomer'
 import { buildQrImage } from '../../utils/qrImage.js'
 import CustomerPrivacyPanel from '../../components/CustomerPrivacyPanel.vue'
+import InfringementComplaintPanel from '../../components/InfringementComplaintPanel.vue'
 
 const route = useRoute()
 const router = useRouter()
