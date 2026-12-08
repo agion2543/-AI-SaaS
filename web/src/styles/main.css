@@ -689,3 +689,59 @@ h3 {
     min-width: 0;
   }
 }
+
+/* 运营报告页视觉层级（2026-12-09）：月报/日报/门店总览/平台矩阵共用。
+   参考月报式表达：一句话结论深色带 + 指标卡 + 趋势 + 优先动作；
+   只动展示层级与密度，不改任何数据口径。 */
+.ops-report { display: grid; gap: 16px; max-width: 1240px; }
+.ops-hero { display: flex; justify-content: space-between; gap: 32px; background: #141a22; color: #f8fafc; border-radius: 12px; padding: 32px; }
+.ops-hero__eyebrow { font-size: 12px; letter-spacing: .18em; color: #f0b429; text-transform: uppercase; }
+.ops-hero h2 { margin: 12px 0; font-family: "Songti SC", "STSong", "SimSun", serif; font-size: 30px; font-weight: 600; line-height: 1.45; max-width: 760px; }
+.ops-hero p { margin: 0; color: #aeb9c6; font-size: 13px; line-height: 1.7; }
+.ops-hero__rail { display: grid; align-content: start; gap: 16px; min-width: 180px; padding-left: 28px; border-left: 1px solid rgba(255,255,255,.14); }
+.ops-hero__stat span { display: block; font-size: 12px; letter-spacing: .08em; color: #aeb9c6; }
+.ops-hero__stat strong { display: block; margin-top: 4px; font-size: 30px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.ops-hero__stat small { color: #aeb9c6; }
+.ops-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.ops-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; display: grid; align-content: start; gap: 6px; }
+.ops-card > span, .ops-card > small:first-child { font-size: 13px; color: var(--muted); }
+.ops-card > strong { font-size: 26px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.ops-card > small:last-child { color: var(--muted); font-size: 12px; line-height: 1.6; }
+.ops-section { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 24px; }
+.ops-section__head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 16px; }
+.ops-section__head h3 { margin: 0; font-size: 16px; }
+.ops-section__head small { color: var(--muted); font-size: 12px; }
+.ops-note { color: var(--muted); font-size: 12px; line-height: 1.7; }
+.ops-trend { display: grid; grid-template-columns: 72px 1fr 104px 64px; gap: 16px; align-items: center; padding: 8px 0; border-bottom: 1px solid #eef2f7; font-variant-numeric: tabular-nums; }
+.ops-trend:last-child { border-bottom: 0; }
+.ops-trend__track { height: 6px; background: #edf1f6; border-radius: 3px; overflow: hidden; }
+.ops-trend__track i { display: block; height: 100%; background: var(--brand); border-radius: 3px; }
+.ops-trend.is-current { font-weight: 600; }
+.ops-action { display: grid; grid-template-columns: 44px 1fr; gap: 12px; padding: 14px 0; border-bottom: 1px solid #eef2f7; }
+.ops-action:last-of-type { border-bottom: 0; }
+.ops-action p { margin: 4px 0 0; color: var(--muted); font-size: 13px; line-height: 1.7; }
+.ops-segbar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: #edf1f6; margin-top: 4px; }
+.ops-segbar i { display: block; height: 100%; }
+.ops-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 4px 16px; margin-bottom: 8px; }
+.ops-form .el-form-item { display: grid; margin-right: 0; }
+.ops-form .el-form-item__label { justify-content: flex-start; padding-bottom: 4px; color: var(--muted); font-size: 12px; }
+.ops-form .el-select, .ops-form .el-input, .ops-form .el-input-number, .ops-form .el-date-editor { width: 100%; }
+.ops-form__submit { align-self: end; }
+.ops-warn { display: flex; gap: 10px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid #eef2f7; line-height: 1.6; }
+.ops-warn:last-child { border-bottom: 0; }
+.ops-report .el-table { font-size: 13px; }
+@media (max-width: 900px) {
+  .ops-cards { grid-template-columns: repeat(2, 1fr); }
+  .ops-hero { flex-direction: column; gap: 20px; padding: 24px 20px; }
+  .ops-hero h2 { font-size: 23px; }
+  .ops-hero__rail { grid-template-columns: repeat(2, 1fr); padding-left: 0; border-left: 0; border-top: 1px solid rgba(255,255,255,.14); padding-top: 16px; }
+  .ops-section { padding: 18px 16px; }
+  .ops-trend { grid-template-columns: 60px 1fr 84px; gap: 10px; }
+  .ops-trend small { display: none; }
+}
+@media (max-width: 520px) {
+  .ops-cards { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ops-card { padding: 14px; }
+  .ops-card > strong { font-size: 21px; }
+  .ops-form { grid-template-columns: 1fr 1fr; }
+}

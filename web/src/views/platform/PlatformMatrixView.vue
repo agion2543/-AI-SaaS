@@ -1,24 +1,24 @@
 <template>
-  <div class="page-wrap">
+  <div class="ops-report">
     <PageHeader title="平台矩阵与内容排期" description="平台端手工录入各店外部平台数据与内容计划，为付费经营分析与代运营铺垫。仅超管可见，商家端无入口。">
       <template #actions>
         <el-date-picker v-model="month" type="month" value-format="YYYY-MM" placeholder="选择月份" @change="load" />
         <el-button type="primary" :loading="loading" @click="load">刷新</el-button>
       </template>
     </PageHeader>
-    <el-alert v-if="data" type="warning" :closable="false" show-icon :title="data.note" />
+    <p v-if="data" class="ops-note">{{ data.note }}</p>
 
-    <el-card v-if="data?.warnings?.length" shadow="never">
-      <template #header><strong>关键预警</strong></template>
-      <div v-for="(w, i) in data.warnings" :key="i" class="warn">
+    <section v-if="data?.warnings?.length" class="ops-section">
+      <div class="ops-section__head"><h3>关键预警</h3><small>{{ data.warnings.length }} 项 · 先处理 P0</small></div>
+      <div v-for="(w, i) in data.warnings" :key="i" class="ops-warn">
         <el-tag size="small" :type="w.level === 'P0' ? 'danger' : w.level === 'P1' ? 'warning' : 'info'">{{ w.level }}</el-tag>
         <strong>{{ w.store_name }}</strong> {{ w.title }}<small>（{{ w.detail }}）</small>
       </div>
-    </el-card>
+    </section>
 
-    <el-card shadow="never">
-      <template #header><strong>平台矩阵（手工录入）</strong></template>
-      <el-form :inline="true" :model="entryForm" class="entry-form">
+    <section class="ops-section">
+      <div class="ops-section__head"><h3>平台矩阵（手工录入）</h3><small>本月 {{ data?.entries?.length || 0 }} 条 · 未经平台验证</small></div>
+      <el-form :inline="true" :model="entryForm" class="ops-form">
         <el-form-item label="门店"><el-select v-model="entryForm.store_id" placeholder="选择门店" style="width:200px"><el-option v-for="s in data?.stores || []" :key="s.store_id" :label="`${s.store_name}（${s.merchant_name}）`" :value="s.store_id" /></el-select></el-form-item>
         <el-form-item label="平台"><el-select v-model="entryForm.platform" style="width:120px"><el-option v-for="(label, key) in data?.platforms || {}" :key="key" :label="label" :value="key" /></el-select></el-form-item>
         <el-form-item label="账号"><el-input v-model="entryForm.account_name" placeholder="账号名" /></el-form-item>
@@ -29,7 +29,7 @@
         <el-form-item label="团购金额(元)"><el-input-number v-model="entryForm.groupbuy_amount_yuan" :min="0" :precision="2" /></el-form-item>
         <el-form-item label="数据日期"><el-date-picker v-model="entryForm.data_date" type="date" value-format="YYYY-MM-DD" /></el-form-item>
         <el-form-item label="来源"><el-input v-model="entryForm.source_note" placeholder="如：商家后台截图/口头报数" /></el-form-item>
-        <el-form-item><el-button type="primary" :loading="saving" @click="saveEntry">录入/更新</el-button></el-form-item>
+        <el-form-item class="ops-form__submit"><el-button type="primary" :loading="saving" @click="saveEntry">录入/更新</el-button></el-form-item>
       </el-form>
       <el-table v-loading="loading" :data="data?.entries || []" empty-text="本月暂无手工录入">
         <el-table-column label="门店" min-width="140"><template #default="{ row }">{{ storeName(row.store_id) }}</template></el-table-column>
@@ -39,18 +39,18 @@
         <el-table-column label="数据日期/来源" min-width="190"><template #default="{ row }">{{ dateText(row.data_date) }}<br /><small>{{ row.source }}<span v-if="row.source_note"> · {{ row.source_note }}</span></small></template></el-table-column>
         <el-table-column label="操作" width="80"><template #default="{ row }"><el-button link type="danger" @click="removeEntry(row)">删除</el-button></template></el-table-column>
       </el-table>
-    </el-card>
+    </section>
 
-    <el-card shadow="never">
-      <template #header><strong>内容月度排期与待办</strong></template>
-      <el-form :inline="true" :model="scheduleForm" class="entry-form">
+    <section class="ops-section">
+      <div class="ops-section__head"><h3>内容月度排期与待办</h3><small>本月 {{ data?.schedules?.length || 0 }} 条</small></div>
+      <el-form :inline="true" :model="scheduleForm" class="ops-form">
         <el-form-item label="门店"><el-select v-model="scheduleForm.store_id" placeholder="选择门店" style="width:200px"><el-option v-for="s in data?.stores || []" :key="s.store_id" :label="`${s.store_name}（${s.merchant_name}）`" :value="s.store_id" /></el-select></el-form-item>
         <el-form-item label="标题"><el-input v-model="scheduleForm.title" placeholder="如：招牌菜短视频" /></el-form-item>
         <el-form-item label="平台"><el-select v-model="scheduleForm.platform" style="width:120px"><el-option v-for="(label, key) in data?.platforms || {}" :key="key" :label="label" :value="key" /></el-select></el-form-item>
         <el-form-item label="类型"><el-input v-model="scheduleForm.content_type" placeholder="短视频/图文/直播" /></el-form-item>
         <el-form-item label="计划日期"><el-date-picker v-model="scheduleForm.planned_date" type="date" value-format="YYYY-MM-DD" /></el-form-item>
         <el-form-item label="备注"><el-input v-model="scheduleForm.note" /></el-form-item>
-        <el-form-item><el-button type="primary" :loading="saving" @click="saveSchedule">新增排期</el-button></el-form-item>
+        <el-form-item class="ops-form__submit"><el-button type="primary" :loading="saving" @click="saveSchedule">新增排期</el-button></el-form-item>
       </el-form>
       <el-table v-loading="loading" :data="data?.schedules || []" empty-text="本月暂无内容排期">
         <el-table-column label="计划日期" width="120"><template #default="{ row }">{{ dateText(row.planned_date) }}</template></el-table-column>
@@ -65,7 +65,7 @@
         </el-table-column>
         <el-table-column label="操作" width="80"><template #default="{ row }"><el-button link type="danger" @click="removeSchedule(row)">删除</el-button></template></el-table-column>
       </el-table>
-    </el-card>
+    </section>
   </div>
 </template>
 <script setup>
@@ -101,5 +101,5 @@ const removeSchedule = async (row) => { await ElMessageBox.confirm('删除这条
 onMounted(load)
 </script>
 <style scoped>
-.page-wrap{display:grid;gap:16px}.warn{margin-bottom:8px;line-height:1.5}.entry-form{margin-bottom:8px}small{color:var(--el-text-color-secondary)}
+.ops-report small{color:var(--muted)}
 </style>
