@@ -693,15 +693,21 @@ h3 {
 /* 运营报告页视觉层级（2026-12-09）：月报/日报/门店总览/平台矩阵共用。
    参考月报式表达：一句话结论深色带 + 指标卡 + 趋势 + 优先动作；
    只动展示层级与密度，不改任何数据口径。 */
-.ops-report { display: grid; gap: 16px; max-width: 1240px; }
-.ops-hero { display: flex; justify-content: space-between; gap: 32px; background: #141a22; color: #f8fafc; border-radius: 12px; padding: 32px; }
-.ops-hero__eyebrow { font-size: 12px; letter-spacing: .18em; color: #f0b429; text-transform: uppercase; }
-.ops-hero h2 { margin: 12px 0; font-family: "Songti SC", "STSong", "SimSun", serif; font-size: 30px; font-weight: 600; line-height: 1.45; max-width: 760px; }
-.ops-hero p { margin: 0; color: #aeb9c6; font-size: 13px; line-height: 1.7; }
-.ops-hero__rail { display: grid; align-content: start; gap: 16px; min-width: 180px; padding-left: 28px; border-left: 1px solid rgba(255,255,255,.14); }
-.ops-hero__stat span { display: block; font-size: 12px; letter-spacing: .08em; color: #aeb9c6; }
-.ops-hero__stat strong { display: block; margin-top: 4px; font-size: 30px; line-height: 1.15; font-variant-numeric: tabular-nums; }
-.ops-hero__stat small { color: #aeb9c6; }
+.ops-report { display: grid; gap: 14px; max-width: 1240px; }
+.ops-hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(120deg, var(--brand-strong), var(--brand) 60%, var(--brand-cyan)); color: #fff; border-radius: 12px; padding: 16px 20px; }
+.ops-hero__eyebrow { font-size: 11px; letter-spacing: .14em; color: rgba(255,255,255,.75); text-transform: uppercase; }
+.ops-hero h2 { margin: 6px 0 4px; font-size: 19px; font-weight: 600; line-height: 1.5; max-width: 780px; }
+.ops-hero p { margin: 0; color: rgba(255,255,255,.78); font-size: 12px; line-height: 1.6; }
+.ops-hero__rail { display: flex; gap: 24px; padding-left: 24px; border-left: 1px solid rgba(255,255,255,.25); }
+.ops-hero__stat span { display: block; font-size: 12px; color: rgba(255,255,255,.78); white-space: nowrap; }
+.ops-hero__stat strong { display: block; margin-top: 2px; font-size: 22px; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ops-hero__stat small { color: rgba(255,255,255,.78); font-size: 12px; }
+.ops-grid2 { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; align-items: start; }
+.ops-list { display: grid; gap: 8px; font-size: 13px; }
+.ops-list__row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid #eef2f7; font-variant-numeric: tabular-nums; }
+.ops-list__row:last-child { border-bottom: 0; }
+.ops-list__row small { color: var(--muted); }
+@media (max-width: 900px) { .ops-grid2 { grid-template-columns: 1fr; } }
 .ops-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 .ops-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; display: grid; align-content: start; gap: 6px; }
 .ops-card > span, .ops-card > small:first-child { font-size: 13px; color: var(--muted); }
@@ -732,9 +738,9 @@ h3 {
 .ops-report .el-table { font-size: 13px; }
 @media (max-width: 900px) {
   .ops-cards { grid-template-columns: repeat(2, 1fr); }
-  .ops-hero { flex-direction: column; gap: 20px; padding: 24px 20px; }
-  .ops-hero h2 { font-size: 23px; }
-  .ops-hero__rail { grid-template-columns: repeat(2, 1fr); padding-left: 0; border-left: 0; border-top: 1px solid rgba(255,255,255,.14); padding-top: 16px; }
+  .ops-hero { flex-direction: column; align-items: stretch; gap: 12px; padding: 16px; }
+  .ops-hero h2 { font-size: 17px; }
+  .ops-hero__rail { padding-left: 0; border-left: 0; border-top: 1px solid rgba(255,255,255,.25); padding-top: 12px; }
   .ops-section { padding: 18px 16px; }
   .ops-trend { grid-template-columns: 60px 1fr 84px; gap: 10px; }
   .ops-trend small { display: none; }

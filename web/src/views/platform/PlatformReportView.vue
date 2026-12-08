@@ -27,26 +27,44 @@
         <article class="ops-card"><small>异常待处理</small><strong>{{ data.pending_confirm_orders + data.open_support_tickets }}</strong><small>待确认付款 {{ data.pending_confirm_orders }} · 未结工单 {{ data.open_support_tickets }} · 已过期订阅 {{ data.expired_subscriptions }} · 14天内到期 {{ data.expiring_in_14_days }}</small></article>
         <article class="ops-card"><small>门店健康分布（当月规则分）</small><strong>{{ data.health_healthy }} 健康 / {{ data.health_stable }} 平稳 / {{ data.health_watch }} 需关注</strong><div class="ops-segbar"><i :style="{ width: healthPct(data.health_healthy) + '%', background: 'var(--success)' }"></i><i :style="{ width: healthPct(data.health_stable) + '%', background: '#f0b429' }"></i><i :style="{ width: healthPct(data.health_watch) + '%', background: 'var(--danger)' }"></i></div><small>只与本店历史对比，无同行数据</small></article>
       </div>
-      <section class="ops-section">
-        <div class="ops-section__head"><h3>趋势（{{ period === 'day' ? '近 14 天' : '近 6 个月' }}）</h3><small>注册 · 订阅已付 · AI 估算成本</small></div>
-        <el-table :data="data.trend" empty-text="暂无趋势数据">
-          <el-table-column prop="label" label="周期" />
-          <el-table-column prop="new_merchants" label="新增注册" />
-          <el-table-column label="订阅已付金额"><template #default="{ row }">{{ formatCents(row.subscription_paid_cents) }}</template></el-table-column>
-          <el-table-column label="AI 估算成本"><template #default="{ row }">{{ formatCents(row.ai_estimated_cost_cents) }}</template></el-table-column>
-        </el-table>
-        <p class="ops-note">{{ data.note }}</p>
-      </section>
+      <div class="ops-grid2">
+        <section class="ops-section">
+          <div class="ops-section__head"><h3>趋势（{{ period === 'day' ? '近 14 天' : '近 6 个月' }}）</h3><small>多色线 · 点图例开关</small></div>
+          <OpsTrendChart :labels="data.trend.map(p => p.label)" :series="trendSeries" />
+        </section>
+        <section class="ops-section" v-if="period === 'month' && data.daily?.length">
+          <div class="ops-section__head"><h3>本月日历</h3><small>颜色深浅=门店流水</small></div>
+          <OpsCalendarHeat :daily="data.daily" :format="formatCents" />
+        </section>
+        <section class="ops-section" v-else>
+          <div class="ops-section__head"><h3>异常与健康</h3><small>当月规则分</small></div>
+          <div class="ops-list">
+            <div class="ops-list__row"><span>待确认付款</span><strong>{{ data.pending_confirm_orders }}</strong></div>
+            <div class="ops-list__row"><span>未结工单</span><strong>{{ data.open_support_tickets }}</strong></div>
+            <div class="ops-list__row"><span>14 天内到期订阅</span><strong>{{ data.expiring_in_14_days }}</strong></div>
+            <div class="ops-list__row"><span>门店健康 / 平稳 / 需关注</span><strong>{{ data.health_healthy }} / {{ data.health_stable }} / {{ data.health_watch }}</strong></div>
+          </div>
+        </section>
+      </div>
+      <p class="ops-note">{{ data.note }}</p>
     </template>
   </div>
 </template>
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import PageHeader from '../../components/design/PageHeader.vue'
+import OpsTrendChart from '../../components/design/OpsTrendChart.vue'
+import OpsCalendarHeat from '../../components/design/OpsCalendarHeat.vue'
 import { fetchAdminPlatformReport } from '../../api/modules'
 import { formatCents } from '../../utils/aiCostControl'
 const healthPct = (n) => { const total = (data.value?.health_healthy || 0) + (data.value?.health_stable || 0) + (data.value?.health_watch || 0); return total ? n / total * 100 : 0 }
+const trendSeries = computed(() => [
+  { name: '门店流水', color: '#2563eb', values: (data.value?.trend || []).map(p => p.store_trade_cents), format: formatCents },
+  { name: '新增注册', color: '#f97316', values: (data.value?.trend || []).map(p => p.new_merchants), format: v => `${v} 家` },
+  { name: '订阅已付', color: '#22c55e', values: (data.value?.trend || []).map(p => p.subscription_paid_cents), format: formatCents },
+  { name: 'AI 估算成本', color: '#06b6d4', values: (data.value?.trend || []).map(p => p.ai_estimated_cost_cents), format: formatCents }
+])
 const loading = ref(false); const data = ref(null); const period = ref('day'); const date = ref('')
 const load = async () => { loading.value = true; try { const res = await fetchAdminPlatformReport({ period: period.value, ...(date.value ? { date: date.value } : {}) }); data.value = res.data } catch (e) { ElMessage.error(e?.response?.data?.message || '平台运营报表加载失败') } finally { loading.value = false } }
 onMounted(load)

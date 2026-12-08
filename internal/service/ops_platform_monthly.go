@@ -239,30 +239,37 @@ func (s *AdminService) PlatformStoreOpsOverview(month string) (*PlatformStoreOps
 }
 
 type MonthlyTrendPoint struct {
-	Month       string `json:"month"`
-	TradeCents  int64  `json:"trade_cents"`
-	OrderCount  int64  `json:"order_count"`
+	Month         string `json:"month"`
+	TradeCents    int64  `json:"trade_cents"`
+	OrderCount    int64  `json:"order_count"`
+	AvgOrderCents int64  `json:"avg_order_cents"`
 }
 
 type MerchantMonthlyReview struct {
-	Month                string              `json:"month"`
-	Conclusion           string              `json:"conclusion"`
-	HealthScore          int                 `json:"health_score"`
-	HealthLabel          string              `json:"health_label"`
-	TradeCents           int64               `json:"trade_cents"`
-	PrevTradeCents       int64               `json:"prev_trade_cents"`
-	TradeChangePercent   *float64            `json:"trade_change_percent"`
-	OrderCount           int64               `json:"order_count"`
-	AvgOrderCents        int64               `json:"avg_order_cents"`
-	NewCustomers         int64               `json:"new_customers"`
-	Customers            int64               `json:"customers"`
-	DormantCustomers     int64               `json:"dormant_customers"`
-	ActivePromotions     int64               `json:"active_promotions"`
-	RecoverableCents     int64               `json:"recoverable_estimated_cents"`
-	RecoverableNote      string              `json:"recoverable_note"`
-	Trend                []MonthlyTrendPoint `json:"trend"`
-	Actions              []OpsAction         `json:"actions"`
-	Source               string              `json:"source"`
+	Month              string              `json:"month"`
+	Conclusion         string              `json:"conclusion"`
+	HealthScore        int                 `json:"health_score"`
+	HealthLabel        string              `json:"health_label"`
+	TradeCents         int64               `json:"trade_cents"`
+	PrevTradeCents     int64               `json:"prev_trade_cents"`
+	TradeChangePercent *float64            `json:"trade_change_percent"`
+	OrderCount         int64               `json:"order_count"`
+	AvgOrderCents      int64               `json:"avg_order_cents"`
+	NewCustomers       int64               `json:"new_customers"`
+	Customers          int64               `json:"customers"`
+	DormantCustomers   int64               `json:"dormant_customers"`
+	ActivePromotions   int64               `json:"active_promotions"`
+	RecoverableCents   int64               `json:"recoverable_estimated_cents"`
+	RecoverableNote    string              `json:"recoverable_note"`
+	Trend              []MonthlyTrendPoint `json:"trend"`
+	Daily              []OpsDailyPoint     `json:"daily"`
+	TimeSlots          []OpsTimeSlot       `json:"time_slots"`
+	TopProducts        []OpsProductSales   `json:"top_products"`
+	SlowProducts       []OpsProductSales   `json:"slow_products"`
+	PromotionMatches   []OpsPromotionMatch `json:"promotion_matches"`
+	DetailNote         string              `json:"detail_note"`
+	Actions            []OpsAction         `json:"actions"`
+	Source             string              `json:"source"`
 }
 
 func (s *MerchantService) MonthlyReview(merchantID uint, month string) (*MerchantMonthlyReview, error) {
@@ -299,7 +306,11 @@ func (s *MerchantService) MonthlyReview(merchantID uint, month string) (*Merchan
 		if err != nil {
 			return nil, err
 		}
-		trend = append(trend, MonthlyTrendPoint{Month: ms.Format("2006-01"), TradeCents: t, OrderCount: o})
+		var mAvg int64
+		if o > 0 {
+			mAvg = t / o
+		}
+		trend = append(trend, MonthlyTrendPoint{Month: ms.Format("2006-01"), TradeCents: t, OrderCount: o, AvgOrderCents: mAvg})
 	}
 	var avg int64
 	if orders > 0 {
@@ -326,6 +337,7 @@ func (s *MerchantService) MonthlyReview(merchantID uint, month string) (*Merchan
 	} else {
 		conclusion += "；暂无优先动作，保持当前节奏。"
 	}
+	daily, slots, topProducts, slowProducts, promotionMatches := s.monthlyDetail(merchantID, start, end)
 	return &MerchantMonthlyReview{
 		Month: start.Format("2006-01"), Conclusion: conclusion,
 		HealthScore: score, HealthLabel: label,
@@ -335,5 +347,8 @@ func (s *MerchantService) MonthlyReview(merchantID uint, month string) (*Merchan
 		RecoverableCents: recoverable,
 		RecoverableNote:  "估算：沉睡顾客人数 × 本月客单 × 10% 保守回流率，非承诺收益，回看以实际领券/下单/核销为准。",
 		Trend:            trend, Actions: actions, Source: EvidenceSystemRecorded,
+		Daily: daily, TimeSlots: slots, TopProducts: topProducts, SlowProducts: slowProducts,
+		PromotionMatches: promotionMatches,
+		DetailNote:       "日历仅标注周末，未接入法定节假日日历源，不宣称节假日影响；活动匹配按订单 promotion_id 归因，团购为手工录入数（非平台验证核销），与流水对照参考。",
 	}, nil
 }

@@ -21,6 +21,8 @@ type PlatformReportTrendPoint struct {
 	NewMerchants          int64  `json:"new_merchants"`
 	SubscriptionPaidCents int64  `json:"subscription_paid_cents"`
 	AICostCents           int64  `json:"ai_estimated_cost_cents"`
+	StoreTradeCents       int64  `json:"store_trade_cents"`
+	StoreOrders           int64  `json:"store_orders"`
 }
 
 type PlatformOpsReport struct {
@@ -60,6 +62,7 @@ type PlatformOpsReport struct {
 	HealthStable  int64                      `json:"health_stable"`
 	HealthWatch   int64                      `json:"health_watch"`
 	Trend         []PlatformReportTrendPoint `json:"trend"`
+	Daily         []OpsDailyPoint            `json:"daily"`
 }
 
 func reportRange(period, date string) (time.Time, time.Time, string, error) {
@@ -202,7 +205,13 @@ func (s *AdminService) PlatformOpsReport(period, date string) (*PlatformOpsRepor
 		s.db.Model(&model.MerchantAIUsageLog{}).Select("COALESCE(SUM(estimated_cost_cents),0) AS cost").
 			Where("used_at >= ? AND used_at < ?", ps, pe).Scan(&c)
 		point.AICostCents = c.Cost
+		point.StoreOrders, point.StoreTradeCents, _ = tradeAgg(s.db, 0, 0, ps, pe)
 		r.Trend = append(r.Trend, point)
+	}
+	if period == "month" {
+		r.Daily = s.platformDailyCalendar(start, end)
+	} else {
+		r.Daily = []OpsDailyPoint{}
 	}
 	return r, nil
 }
