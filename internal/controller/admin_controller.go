@@ -964,6 +964,15 @@ func (ctl *AdminController) AIUsageOverview(c *gin.Context) {
 	utils.Success(c, data)
 }
 
+func (ctl *AdminController) PlatformStoreOpsOverview(c *gin.Context) {
+	data, err := ctl.admin.PlatformStoreOpsOverview(c.Query("month"))
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, data)
+}
+
 func (ctl *AdminController) PlatformCostOverview(c *gin.Context) {
 	startDate := c.Query("start_date")
 	endDate := c.Query("end_date")

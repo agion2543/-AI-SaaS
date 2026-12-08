@@ -285,6 +285,7 @@ func buildAdminRouteAccess() map[string]RouteAccess {
 		"POST /admin/access/admins",
 		"PUT /admin/access/admins/:id",
 		"POST /admin/merchants/:id/review",
+		"GET /admin/store-ops/overview",
 		"GET /admin/support-tickets",
 		"GET /admin/support-tickets/:id",
 		"PUT /admin/support-tickets/:id/status",

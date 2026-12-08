@@ -291,3 +291,18 @@ func (ctl *MerchantController) RepurchaseLoop(c *gin.Context) {
 	}
 	utils.Success(c, loop)
 }
+
+// MonthlyReview returns the merchant monthly review report.
+func (ctl *MerchantController) MonthlyReview(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	review, err := ctl.merchant.MonthlyReview(merchantID, c.Query("month"))
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, review)
+}

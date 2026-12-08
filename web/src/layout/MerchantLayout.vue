@@ -30,6 +30,7 @@
         <div v-if="!isStaff" class="menu-section">{{ text.sectionActivity }}</div>
         <el-menu-item v-if="!isStaff" index="/merchant/dashboard" :disabled="navigationLocked"><el-icon class="menu-icon"><Odometer /></el-icon><span>{{ text.dashboard }}</span></el-menu-item>
         <el-menu-item v-if="!isStaff" index="/merchant/ops-dashboard" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><DataBoard /></el-icon><span>{{ text.opsDashboard }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
+        <el-menu-item v-if="!isStaff" index="/merchant/monthly-review" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><DataBoard /></el-icon><span>月度复盘</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
         <el-menu-item v-if="!isStaff" index="/merchant/customers" :disabled="navigationLocked"><el-icon class="menu-icon"><User /></el-icon><span>{{ text.customers }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
         <el-menu-item v-if="!isStaff" index="/merchant/ai" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><DataAnalysis /></el-icon><span>{{ text.ai }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
         <el-menu-item v-if="!isStaff" index="/merchant/promotions" :disabled="navigationLocked"><el-icon class="menu-icon"><Promotion /></el-icon><span>{{ text.promotions }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>

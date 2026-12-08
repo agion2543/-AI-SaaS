@@ -57,6 +57,8 @@ const MerchantDashboardView = () => import('../views/merchants/MerchantDashboard
 const MerchantProfileView = () => import('../views/merchants/MerchantProfileView.vue')
 const MerchantAIView = () => import('../views/merchants/MerchantAIView.vue')
 const MerchantOpsDashboardView = () => import('../views/merchants/MerchantOpsDashboardView.vue')
+const MerchantMonthlyReviewView = () => import('../views/merchants/MerchantMonthlyReviewView.vue')
+const StoreOpsOverviewView = () => import('../views/platform/StoreOpsOverviewView.vue')
 const MerchantCustomersView = () => import('../views/merchants/MerchantCustomersView.vue')
 const MerchantPromotionsView = () => import('../views/merchants/MerchantPromotionsView.vue')
 const MerchantPromotionCalculatorView = () => import('../views/merchants/MerchantPromotionCalculatorView.vue')
@@ -96,6 +98,7 @@ const routes = [
       { path: 'dashboard', component: DashboardView, meta: { title: '运营总览' } },
       { path: 'todos', component: FollowUpTodosView, meta: { title: '平台待办中心' } },
       { path: 'merchants', component: MerchantsView, meta: { title: '商家运营' } },
+      { path: 'store-ops', component: StoreOpsOverviewView, meta: { title: '门店运营总览' } },
       { path: 'group-buy-links', component: GroupBuyLinksView },
       { path: 'merchants/:id', component: MerchantDetailView },
       { path: 'users', component: UsersView },
@@ -145,6 +148,7 @@ const routes = [
           { path: 'group-buy', component: MerchantGroupBuyView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
           { path: 'ai', component: MerchantAIView, meta: { requiresMerchantAuth: true, title: 'AI 经营分析' } },
           { path: 'ops-dashboard', component: MerchantOpsDashboardView, meta: { requiresMerchantAuth: true, title: '经营分析' } },
+          { path: 'monthly-review', component: MerchantMonthlyReviewView, meta: { requiresMerchantAuth: true, title: '月度复盘' } },
           { path: 'customers', component: MerchantCustomersView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, title: '顾客运营' } },
           { path: 'notifications', component: MerchantNotificationsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true, allowNoSubscription: true, title: '站内通知' } },
           { path: 'announcements', component: MerchantAnnouncementsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
