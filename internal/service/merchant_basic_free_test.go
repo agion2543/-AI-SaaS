@@ -86,12 +86,15 @@ func TestBasicFreeTurnoverWindowAndDiagnosticsUseRealAggregates(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := db.Create(&model.StoreProduct{StoreID: store.ID, Name: "未动销诊断商品", Price: 100, Status: "active"}).Error; err != nil {
+		t.Fatal(err)
+	}
 	service := NewMerchantService(nil, db)
 	diagnostics, err := service.MerchantBasicDiagnostics(merchant.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if diagnostics["pending_payment_confirmation_count"] != int64(1) || diagnostics["recent_30d_order_count"] != int64(2) || diagnostics["recent_30d_sales_amount"] != int64(2000) || diagnostics["accumulated_customer_count"] != int64(3) {
+	if diagnostics["pending_payment_confirmation_count"] != int64(1) || diagnostics["recent_30d_order_count"] != int64(2) || diagnostics["recent_30d_sales_amount"] != int64(2000) || diagnostics["accumulated_customer_count"] != int64(3) || diagnostics["history_order_count"] != int64(1) || diagnostics["product_issue_count"] != int64(1) {
 		t.Fatalf("diagnostics=%#v, want pending=1 recent orders=2 sales=2000 customers=3", diagnostics)
 	}
 	turnover, err := service.MerchantTurnover(merchant.ID, "2000-01-01", now.Format("2006-01-02"), 0)

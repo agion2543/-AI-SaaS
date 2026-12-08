@@ -22,7 +22,9 @@ var merchantAnalyticsEvents = map[string]bool{
 var merchantHookSourceLabels = []struct{ key, label string }{
 	{"dormant_customers", "沉睡顾客"}, {"accumulated_customers", "已积累顾客"},
 	{"recent_orders", "近30天订单"}, {"second_store", "第二门店"},
-	{"history", "历史数据"}, {"dashboard", "经营看板"}, {"direct", "直接访问"},
+	{"history", "历史数据"}, {"product_issue", "商品问题"}, {"renewal_14d", "到期前14天"},
+	{"renewal_7d", "到期前7天"}, {"renewal_3d", "到期前3天"}, {"renewal_1d", "到期前1天"},
+	{"renewal_expired", "已到期只读"}, {"dashboard", "经营看板"}, {"direct", "直接访问"},
 }
 
 func normalizeAnalyticsSource(source string) (string, bool) {

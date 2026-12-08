@@ -116,8 +116,13 @@
           :closable="false"
           title="基础免费版已开通：门店、商品、桌台、订单和近30天基础数据可直接使用；顾客、活动、AI/经营看板、裂变、团购和深度财务属于增长版。"
         />
+        <div v-if="renewalHook && route.path !== '/merchant/subscription'" class="renewal-hook" data-testid="renewal-hook" role="status">
+          <div><strong>{{ renewalHook.title }}</strong><span>{{ renewalHook.text }}</span></div>
+          <el-button size="small" type="primary" plain @click="openRenewalHook">查看续费</el-button>
+          <button type="button" aria-label="关闭续费提示" @click="closeRenewalHook">×</button>
+        </div>
         <el-alert
-          v-if="subscriptionExpired && route.path !== '/merchant/subscription'"
+          v-if="subscriptionExpired && !renewalHook && route.path !== '/merchant/subscription'"
           type="warning"
           show-icon
           :closable="false"
@@ -203,7 +208,7 @@ import {
   Bell
 } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { fetchMerchantInfo, fetchMerchantMaintenanceNotice, fetchMerchantNotifications, fetchMerchantStaff, createMerchantStaff, updateMerchantStaffStatus, resetMerchantStaffPassword } from '../api/modules'
+import { fetchMerchantInfo, fetchMerchantMaintenanceNotice, fetchMerchantNotifications, fetchMerchantStaff, createMerchantStaff, updateMerchantStaffStatus, resetMerchantStaffPassword, recordMerchantAnalyticsEvent } from '../api/modules'
 import { useMerchantAuthStore } from '../stores/merchantAuth'
 import { expiredMerchantReadOnlyNotice, merchantSubscriptionAccessState } from '../utils/merchantSubscriptionState'
 import { getMerchantPcActivePath } from '../utils/navigation'
@@ -212,6 +217,7 @@ import { useMerchantOrderAlerts } from '../utils/useMerchantOrderAlerts'
 import { isMerchantStaff } from '../utils/merchantStaff'
 import { merchantNotificationBadge, unreadMerchantNotificationCount } from '../utils/merchantNotifications'
 import LegalReconsentGate from '../components/LegalReconsentGate.vue'
+import { renewalHookFromMerchant, hookDismissedRecently, dismissGrowthHook } from '../utils/growthHook'
 
 const text = {
   subtitle: '商家经营工作台',
@@ -260,6 +266,10 @@ const subscriptionState = computed(() => merchantSubscriptionAccessState(merchan
 const subscriptionExpired = computed(() => subscriptionState.value === 'expired')
 const basicFree = computed(() => subscriptionState.value === 'free')
 const subscriptionPaused = computed(() => subscriptionState.value === 'paused')
+const renewalDismissed = ref(false)
+const renewalHook = computed(() => { const hook = !isStaff ? renewalHookFromMerchant(merchant.value) : null; return hook && !renewalDismissed.value && !hookDismissedRecently(window.localStorage, hook.source, Date.now(), 3) ? hook : null })
+const openRenewalHook = () => { if (renewalHook.value) recordMerchantAnalyticsEvent('hook_click', renewalHook.value.source); router.push({ path: '/merchant/subscription', query: { source: renewalHook.value?.source || 'renewal_expired' } }) }
+const closeRenewalHook = () => { if (!renewalHook.value) return; dismissGrowthHook(window.localStorage, renewalHook.value.source); recordMerchantAnalyticsEvent('hook_dismiss', renewalHook.value.source); renewalDismissed.value = true }
 const isPendingOnboarding = computed(() => merchant.value?.status === 'pending')
 const navigationLocked = computed(() => subscriptionPaused.value || isPendingOnboarding.value)
 const orderAlertsEnabled = computed(() => shouldPollMerchantOrderAlerts({
@@ -356,6 +366,8 @@ const refreshSubscriptionState = async () => {
     const res = await fetchMerchantInfo()
     merchant.value = res.data?.merchant || res.data || {}
     authStore.setMerchant(merchant.value)
+    const hook = !isStaff ? renewalHookFromMerchant(merchant.value) : null
+    if (hook && !hookDismissedRecently(window.localStorage, hook.source, Date.now(), 3)) recordMerchantAnalyticsEvent('hook_impression', hook.source)
   } catch {
     merchant.value = {}
   }
@@ -676,6 +688,7 @@ onBeforeUnmount(() => {
   .order-alert-banner { align-items: flex-start; flex-wrap: wrap; }
 }
 .growth-badge{margin-left:auto;padding:1px 6px;border:1px solid rgba(147,197,253,.65);border-radius:999px;color:#bfdbfe;font-size:11px;line-height:18px;white-space:nowrap}
+.renewal-hook{display:flex;align-items:center;gap:10px;margin-bottom:12px;padding:10px 12px;border:1px solid #fde68a;border-radius:12px;background:#fffbeb;color:#92400e}.renewal-hook div{flex:1;display:grid;gap:2px}.renewal-hook span{font-size:12px}.renewal-hook>button{border:0;background:transparent;font-size:18px;color:#64748b;cursor:pointer}
 </style>
 
 <style scoped>.notification-entry{position:relative;display:grid;place-items:center;width:36px;height:36px;margin-left:auto;border:1px solid #dbeafe;border-radius:10px;background:#fff;color:#2563eb;cursor:pointer}.notification-badge{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:#dc2626;color:#fff;font-size:11px;line-height:18px;text-align:center}</style>

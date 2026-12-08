@@ -9,7 +9,12 @@
       <p><strong>可能影响：</strong>{{ maintenanceNotice.expected_impact }}</p>
       <p><strong>准备事项：</strong>{{ maintenanceNotice.preparation }}</p>
     </section>
-    <section v-if="subscriptionExpired && !isMerchantHeaderPage && route.path !== '/m/merchant/subscription'" class="expired-readonly-banner" role="status">
+    <section v-if="renewalHook && route.path !== '/m/merchant/subscription'" class="expired-readonly-banner" data-testid="renewal-hook" role="status">
+      <span><strong>{{ renewalHook.title }}</strong> {{ renewalHook.text }}</span>
+      <van-button v-if="!isStaff" size="small" type="warning" plain @click="openRenewalHook">查看续费</van-button>
+      <button type="button" aria-label="关闭续费提示" class="renewal-close" @click="closeRenewalHook">×</button>
+    </section>
+    <section v-if="subscriptionExpired && !renewalHook && !isMerchantHeaderPage && route.path !== '/m/merchant/subscription'" class="expired-readonly-banner" role="status">
       <span>{{ isStaff ? '订阅已到期，当前为只读模式，请联系老板续费。' : expiredMerchantReadOnlyNotice }}</span>
       <van-button v-if="!isStaff" size="small" type="warning" plain @click="router.push('/m/merchant/subscription')">查看续费</van-button>
     </section>
@@ -45,7 +50,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { fetchMerchantMaintenanceNotice, fetchMerchantNotifications } from '../../api/modules'
+import { fetchMerchantMaintenanceNotice, fetchMerchantNotifications, recordMerchantAnalyticsEvent } from '../../api/modules'
 import { getMerchantMobileActiveTab } from '../../utils/navigation'
 import { expiredMerchantReadOnlyNotice } from '../../utils/merchantSubscriptionState'
 import { cachedMobileMerchantSubscriptionState } from '../../utils/mobileMerchantSubscription'
@@ -54,6 +59,7 @@ import { useMerchantOrderAlerts } from '../../utils/useMerchantOrderAlerts'
 import { isMerchantStaff } from '../../utils/merchantStaff'
 import { merchantNotificationBadge, unreadMerchantNotificationCount } from '../../utils/merchantNotifications'
 import LegalReconsentGate from '../../components/LegalReconsentGate.vue'
+import { renewalHookFromMerchant, hookDismissedRecently, dismissGrowthHook } from '../../utils/growthHook'
 
 const route = useRoute()
 const isStaff = isMerchantStaff(window.localStorage)
@@ -63,6 +69,10 @@ const subscriptionExpired = computed(() => {
   return cachedMobileMerchantSubscriptionState() === 'expired'
 })
 const isMerchantHeaderPage = computed(() => ['/m/merchant/home', '/m/merchant/mine'].includes(route.path))
+const renewalDismissed = ref(false)
+const renewalHook = computed(() => { void route.fullPath; let merchant = null; try { merchant = JSON.parse(localStorage.getItem('merchant_current') || 'null') } catch {} const hook = !isStaff ? renewalHookFromMerchant(merchant || {}) : null; return hook && !renewalDismissed.value && !hookDismissedRecently(window.localStorage, hook.source, Date.now(), 3) ? hook : null })
+const openRenewalHook = () => { if (renewalHook.value) recordMerchantAnalyticsEvent('hook_click', renewalHook.value.source); router.push({ path: '/m/merchant/subscription', query: { source: renewalHook.value?.source || 'renewal_expired' } }) }
+const closeRenewalHook = () => { if (!renewalHook.value) return; dismissGrowthHook(window.localStorage, renewalHook.value.source); recordMerchantAnalyticsEvent('hook_dismiss', renewalHook.value.source); renewalDismissed.value = true }
 const activeTab = computed(() => getMerchantMobileActiveTab(route.path))
 const orderAlertsEnabled = computed(() => {
   void route.fullPath
@@ -122,6 +132,7 @@ const refreshMaintenanceNotice = async () => {
 
 const refreshNotifications = async () => { try { const res = await fetchMerchantNotifications(); notificationUnread.value = route.path === '/m/merchant/notifications' ? 0 : unreadMerchantNotificationCount(res.data?.items || [], window.localStorage) } catch {} }
 onMounted(() => {
+  if (renewalHook.value) recordMerchantAnalyticsEvent('hook_impression', renewalHook.value.source)
   refreshMaintenanceNotice()
   refreshNotifications()
   maintenanceNoticeTimer = window.setInterval(refreshMaintenanceNotice, 5 * 60 * 1000)
@@ -175,4 +186,5 @@ onBeforeUnmount(() => window.clearInterval(maintenanceNoticeTimer))
   margin: 4px 0 0;
   overflow-wrap: anywhere;
 }
+.renewal-close{border:0;background:transparent;font-size:18px;color:#64748b}
 </style>

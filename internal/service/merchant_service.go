@@ -2722,8 +2722,58 @@ func (s *MerchantService) MerchantBasicDiagnostics(merchantID uint) (map[string]
 		return nil, err
 	}
 
+	var historyOrderCount int64
+	if err := s.db.Table("orders").
+		Where("orders.merchant_id = ? AND orders.order_type = ?", merchantID, "store_order").
+		Where(ValidTradeAmountConditionFor("orders")).
+		Where("orders.paid_at < ?", start).Count(&historyOrderCount).Error; err != nil {
+		return nil, err
+	}
+	// Product-issue hook uses aggregate count only (no product names):
+	// active products with zero or <=2 valid-sale quantity in recent 30d,
+	// mirroring product-health slow/unsold quantity rule.
+	var productIssueCount int64
+	var stores []model.Store
+	if err := s.db.Where("merchant_id = ?", merchantID).Find(&stores).Error; err != nil {
+		return nil, err
+	}
+	if len(stores) > 0 {
+		storeIDs := make([]uint, 0, len(stores))
+		for _, st := range stores {
+			storeIDs = append(storeIDs, st.ID)
+		}
+		var products []model.StoreProduct
+		if err := s.db.Where("store_id IN ? AND status = ?", storeIDs, "active").Find(&products).Error; err != nil {
+			return nil, err
+		}
+		type qtyRow struct {
+			ProductID uint  `gorm:"column:product_id"`
+			Quantity  int64 `gorm:"column:quantity"`
+		}
+		var qtyRows []qtyRow
+		if err := s.db.Table("order_items").
+			Select("order_items.product_id AS product_id, COALESCE(SUM(order_items.quantity),0) AS quantity").
+			Joins("JOIN orders ON orders.id = order_items.order_id").
+			Where("orders.merchant_id = ? AND orders.order_type = ? AND "+ValidTradeAmountConditionFor("orders"), merchantID, "store_order").
+			Where("orders.paid_at BETWEEN ? AND ?", start, end).
+			Group("order_items.product_id").Scan(&qtyRows).Error; err != nil {
+			return nil, err
+		}
+		qtyByProduct := map[uint]int64{}
+		for _, row := range qtyRows {
+			qtyByProduct[row.ProductID] = row.Quantity
+		}
+		for _, product := range products {
+			if qtyByProduct[product.ID] <= 2 {
+				productIssueCount++
+			}
+		}
+	}
+
 	return map[string]interface{}{
 		"pending_payment_confirmation_count": pendingPaymentConfirmation,
+		"product_issue_count":                productIssueCount,
+		"history_order_count":                historyOrderCount,
 		"dormant_customer_count":             dormantCustomerCount,
 		"recent_30d_order_count":             recentOrderCount,
 		"recent_30d_sales_amount":            recentSalesAmount,
@@ -2737,6 +2787,8 @@ func (s *MerchantService) MerchantBasicDiagnostics(merchantID uint) (map[string]
 			"recent_30d_sales_amount":    "近30天（含今日，北京时间）有效交易合计：paid_at 非空且金额大于 0，按确认收款时间归属，未扣退款；人工确认不等于渠道自动到账",
 			"dormant_customer_count":     "最后一次有效交易距今 31 个北京时间自然日及以上的顾客数，与经营看板沉睡分层同口径",
 			"accumulated_customer_count": "本店门店订单中非空手机号去重数（含未付款订单留下的手机号），不等于已确认收款顾客名单",
+			"product_issue_count":        "在售商品中近30天有效销量为0或不超过2件的数量，仅计数不展示商品名",
+			"history_order_count":        "近30天窗口之前已确认收款且金额大于0的门店订单数",
 		},
 		"generated_at": now,
 	}, nil

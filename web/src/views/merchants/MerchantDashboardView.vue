@@ -33,6 +33,10 @@
         </div>
         <el-button type="primary" @click="openGrowthHook">升级增长版</el-button>
       </div>
+      <div v-if="growthHook" class="growth-hook" data-testid="growth-hook">
+        <button type="button" class="growth-hook-main" @click="openGrowthHook"><strong>{{ growthHook.title }}</strong><span>{{ growthHook.text }}</span></button>
+        <button type="button" aria-label="关闭升级提示" @click="closeGrowthHook">×</button>
+      </div>
       <div v-if="basicDiagnostics" class="basic-diagnostic-grid">
         <div><span>待核对收款</span><strong>{{ basicDiagnostics.pending_payment_confirmation_count }} 单</strong><small>顾客已标记付款，需核对到账</small></div>
         <div><span>近30天有效订单</span><strong>{{ basicDiagnostics.recent_30d_order_count }} 单</strong><small>{{ basicDiagnostics.range?.start }} 至 {{ basicDiagnostics.range?.end }}</small></div>
@@ -315,7 +319,7 @@ import DataPanel from '../../components/design/DataPanel.vue'
 import PageHeader from '../../components/design/PageHeader.vue'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { merchantCanWriteBusiness, merchantSubscriptionAccessState, merchantSubscriptionActions } from '../../utils/merchantSubscriptionState'
-import { growthHookFromDiagnostics } from '../../utils/growthHook'
+import { growthHookFromDiagnostics, hookDismissedRecently, dismissGrowthHook } from '../../utils/growthHook'
 import { successfulRefundsOnDate } from '../../utils/merchantDashboardMoney'
 import { exportRowsToXlsx } from '../../utils/xlsx'
 import { buildMerchantDailyExportRows } from '../../utils/merchantExportRows'
@@ -335,7 +339,10 @@ const orders = ref([])
 const refunds = ref([])
 const paymentConfig = ref({})
 const basicDiagnostics = ref(null)
-const openGrowthHook = () => { const hook = growthHookFromDiagnostics(basicDiagnostics.value); if (hook) recordMerchantAnalyticsEvent('hook_click', hook.source); router.push({ path: '/merchant/subscription', query: { source: hook?.source || 'dashboard' } }) }
+const hookDismissed = ref(false)
+const growthHook = computed(() => { const hook = isBasicFree.value ? growthHookFromDiagnostics(basicDiagnostics.value) : null; return hook && !hookDismissed.value && !hookDismissedRecently(window.localStorage, hook.source) ? hook : null })
+const openGrowthHook = () => { const hook = growthHook.value || growthHookFromDiagnostics(basicDiagnostics.value); if (hook) recordMerchantAnalyticsEvent('hook_click', hook.source); router.push({ path: '/merchant/subscription', query: { source: hook?.source || 'dashboard' } }) }
+const closeGrowthHook = () => { if (!growthHook.value) return; dismissGrowthHook(window.localStorage, growthHook.value.source); recordMerchantAnalyticsEvent('hook_dismiss', growthHook.value.source); hookDismissed.value = true }
 const merchantInfo = ref({})
 const autoRefreshEnabled = ref(true)
 const lastRefreshAt = ref('')
@@ -795,7 +802,7 @@ const load = async ({ silent = false, notify = false } = {}) => {
     paymentConfig.value = paymentRes.data?.config || paymentRes.data || {}
     basicDiagnostics.value = diagnosticsRes?.data || null
     const hook = isBasicFree.value ? growthHookFromDiagnostics(basicDiagnostics.value) : null
-    if (hook) recordMerchantAnalyticsEvent('hook_impression', hook.source)
+    if (hook && !hookDismissedRecently(window.localStorage, hook.source)) recordMerchantAnalyticsEvent('hook_impression', hook.source)
     updateRefreshSnapshot(nextOrders, notify)
   } finally {
     firstLoading.value = false
@@ -1463,4 +1470,5 @@ onUnmounted(() => {
   }
 }
 .basic-diagnostic{margin:18px 0;padding:18px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff}.basic-diagnostic-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.basic-diagnostic-head span{color:#2563eb;font-size:11px;font-weight:800;letter-spacing:.12em}.basic-diagnostic-head strong{display:block;margin:4px 0;font-size:20px}.basic-diagnostic-head p{margin:0;color:#475569;line-height:1.6}.basic-diagnostic-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}.basic-diagnostic-grid div{padding:14px;border-radius:12px;background:#fff}.basic-diagnostic-grid span{color:#64748b;font-size:12px}.basic-diagnostic-grid strong{display:block;margin:6px 0;font-size:22px}.basic-diagnostic-grid small{color:#64748b;line-height:1.5}@media(max-width:900px){.basic-diagnostic-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.basic-diagnostic-head{display:grid}}
+.growth-hook{display:flex;gap:8px;margin:12px 0;padding:12px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff}.growth-hook-main{flex:1;text-align:left;border:0;background:transparent;display:grid;gap:4px;color:#1e3a8a;cursor:pointer}.growth-hook>button:last-child{border:0;background:transparent;font-size:18px;color:#64748b;cursor:pointer}
 </style>
