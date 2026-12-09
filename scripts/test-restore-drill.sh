@@ -136,7 +136,7 @@ else:
     sql = sys.stdin.read()
 user = args[args.index("-u") + 1] if "-u" in args else ""
 with open(os.path.join(state, "mysql_calls.log"), "a") as fh:
-    fh.write(f"user={user} sql={sql[:120]!r}\n")
+    fh.write(f"user={user} sql={sql[:400]!r}\n")
 with open(os.path.join(state, "mysql_args.log"), "a") as fh:
     fh.write(" ".join(args) + "\n")
 # Restricted drill user lifecycle (P0)
