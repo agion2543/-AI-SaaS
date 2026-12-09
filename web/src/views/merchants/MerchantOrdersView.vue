@@ -48,51 +48,6 @@
       </div>
     </section>
 
-    <section class="cashier-handoff">
-      <div class="handoff-main">
-        <span>收银交接</span>
-        <strong>{{ cashierHandoff.title }}</strong>
-        <p>{{ cashierHandoff.text }}</p>
-      </div>
-      <div class="handoff-ledger">
-        <article v-for="item in cashierCards" :key="item.label" :class="item.tone">
-          <span>{{ item.label }}</span>
-          <strong>{{ item.value }}</strong>
-          <small>{{ item.hint }}</small>
-        </article>
-      </div>
-      <div class="handoff-actions">
-        <el-button type="primary" @click="setQuickMode(cashierHandoff.quick)">{{ cashierHandoff.button }}</el-button>
-        <el-button v-if="pageActions.orders.financeEntry" plain @click="router.push('/merchant/finance')">去财务对账</el-button>
-      </div>
-    </section>
-
-    <section v-if="canWrite && urgentQueue.length" class="queue-board">
-      <div class="queue-head">
-        <div>
-          <span>待办</span>
-          <strong>营业待办队列</strong>
-          <p>按确认收款、待处理、处理中、售后顺序排前 {{ urgentQueue.length }} 笔，适合营业高峰快速处理。</p>
-        </div>
-        <el-button plain type="primary" @click="setQuickMode(handoffSummary.quick)">查看当前优先项</el-button>
-      </div>
-      <div class="queue-list">
-        <article v-for="row in urgentQueue" :key="`queue-${row.id}`" :class="queueTone(row)">
-          <div class="queue-main">
-            <span>{{ queueLabel(row) }}</span>
-            <strong>{{ pickupCode(row) }} · {{ formatMoney(receivableAmount(row)) }}</strong>
-            <p>{{ row.store?.name || '-' }} · {{ itemQuantity(row) }} 件 · {{ row.has_customer_note ? '顾客有备注，详情查看' : '无顾客备注' }}</p>
-          </div>
-          <div class="queue-actions">
-            <el-button v-if="canWrite && row.status === 'payment_confirming'" size="small" type="warning" :loading="confirmingPaymentIds.has(row.id)" :disabled="confirmingPaymentIds.has(row.id)" @click="confirmPayment(row)">确认收款</el-button>
-            <el-button v-if="canWrite && ['submitted', 'received'].includes(row.status)" size="small" type="primary" @click="acceptAndPrint(row)">接单打印</el-button>
-            <el-button v-if="canWrite && ['preparing', 'accepted'].includes(row.status)" size="small" type="success" @click="complete(row)">完成</el-button>
-            <el-button size="small" plain @click="goDetail(row)">详情</el-button>
-          </div>
-        </article>
-      </div>
-    </section>
-
     <DataPanel
       eyebrow="订单"
       title="订单列表"
@@ -326,6 +281,52 @@
         />
       </div>
     </DataPanel>
+
+    <section class="cashier-handoff">
+      <div class="handoff-main">
+        <span>收银交接</span>
+        <strong>{{ cashierHandoff.title }}</strong>
+        <p>{{ cashierHandoff.text }}</p>
+      </div>
+      <div class="handoff-ledger">
+        <article v-for="item in cashierCards" :key="item.label" :class="item.tone">
+          <span>{{ item.label }}</span>
+          <strong>{{ item.value }}</strong>
+          <small>{{ item.hint }}</small>
+        </article>
+      </div>
+      <div class="handoff-actions">
+        <el-button type="primary" @click="setQuickMode(cashierHandoff.quick)">{{ cashierHandoff.button }}</el-button>
+        <el-button v-if="pageActions.orders.financeEntry" plain @click="router.push('/merchant/finance')">去财务对账</el-button>
+      </div>
+    </section>
+
+    <section v-if="canWrite && urgentQueue.length" class="queue-board">
+      <div class="queue-head">
+        <div>
+          <span>待办</span>
+          <strong>营业待办队列</strong>
+          <p>按确认收款、待处理、处理中、售后顺序排前 {{ urgentQueue.length }} 笔，适合营业高峰快速处理。</p>
+        </div>
+        <el-button plain type="primary" @click="setQuickMode(handoffSummary.quick)">查看当前优先项</el-button>
+      </div>
+      <div class="queue-list">
+        <article v-for="row in urgentQueue" :key="`queue-${row.id}`" :class="queueTone(row)">
+          <div class="queue-main">
+            <span>{{ queueLabel(row) }}</span>
+            <strong>{{ pickupCode(row) }} · {{ formatMoney(receivableAmount(row)) }}</strong>
+            <p>{{ row.store?.name || '-' }} · {{ itemQuantity(row) }} 件 · {{ row.has_customer_note ? '顾客有备注，详情查看' : '无顾客备注' }}</p>
+          </div>
+          <div class="queue-actions">
+            <el-button v-if="canWrite && row.status === 'payment_confirming'" size="small" type="warning" :loading="confirmingPaymentIds.has(row.id)" :disabled="confirmingPaymentIds.has(row.id)" @click="confirmPayment(row)">确认收款</el-button>
+            <el-button v-if="canWrite && ['submitted', 'received'].includes(row.status)" size="small" type="primary" @click="acceptAndPrint(row)">接单打印</el-button>
+            <el-button v-if="canWrite && ['preparing', 'accepted'].includes(row.status)" size="small" type="success" @click="complete(row)">完成</el-button>
+            <el-button size="small" plain @click="goDetail(row)">详情</el-button>
+          </div>
+        </article>
+      </div>
+    </section>
+
 
     <el-dialog v-model="noteDialogVisible" title="订单内部备注" width="min(520px, calc(100vw - 32px))">
       <el-input
@@ -1918,5 +1919,43 @@ onUnmounted(() => {
 @media (max-width: 640px) {
   .strip-metrics { grid-template-columns: 1fr; }
   .strip-metrics > div + div { border-left: 0; border-top: 1px solid #eef2f7; }
+}
+
+/* A-7 首屏密度：汇总/异常/自动刷新压缩为行，列表优先 */
+.orders-page { gap: 10px; }
+.strip-main { padding: 10px 16px; }
+.strip-main strong { display: inline-block; margin: 2px 8px 0 0; font-size: 22px; }
+.strip-main small { display: inline; }
+.strip-metrics > div { padding: 10px 14px; }
+.strip-metrics strong { margin: 2px 0 0; font-size: 17px; }
+.strip-metrics small { display: none; }
+.order-notice { padding: 9px 14px; }
+.order-notice span { display: inline; margin-right: 10px; }
+.order-notice strong { display: inline; font-size: 15px; }
+.order-notice p { display: inline; margin-left: 10px; }
+.refresh-strip { padding: 7px 14px; }
+.refresh-strip span { display: inline; margin-right: 10px; }
+.refresh-strip strong { display: inline; }
+.refresh-strip p { display: none; }
+.orders-page :deep(.ds-data-panel) { padding: 12px 14px; }
+.orders-page :deep(.ds-panel-head) { margin-bottom: 8px; }
+.orders-page :deep(.ds-panel-head p) { display: none; }
+.status-tabs { flex-wrap: nowrap; overflow-x: auto; margin-bottom: 6px; padding-bottom: 2px; }
+.status-tabs button { flex: none; min-height: 32px; padding: 5px 10px; }
+.count-scope-note { margin-top: 2px; }
+.workflow-more { margin: 8px 0; }
+.filter-more { margin-top: 8px; }
+.order-tip { margin-top: 8px; padding: 6px 12px; }
+@media (max-width: 1180px) {
+  .orders-strip { grid-template-columns: minmax(150px, .6fr) 2.6fr; }
+  .strip-main { border-right: 1px solid var(--border); border-bottom: 0; }
+  .strip-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .strip-metrics > div + div { border-left: 1px solid #eef2f7; border-top: 0; }
+}
+
+@media (max-width: 1180px) {
+  .strip-main small, .order-notice p { display: none; }
+  .orders-page :deep(.ds-eyebrow) { display: none; }
+  .orders-page :deep(.el-collapse-item__header) { height: 38px; line-height: 38px; }
 }
 </style>

@@ -25,6 +25,8 @@
       </div>
     </section>
 
+    <el-collapse class="quality-more">
+      <el-collapse-item title="展开查看本页质量指标与开卖检查" name="quality">
     <p class="quality-scope-note">{{ PRODUCT_QUALITY_SCOPE_NOTE }}</p>
 
     <section class="ops-focus">
@@ -72,6 +74,9 @@
         </div>
       </div>
     </section>
+
+      </el-collapse-item>
+    </el-collapse>
 
     <section class="category-strip">
       <button
@@ -1793,4 +1798,19 @@ onMounted(load)
   .strip-metrics { grid-template-columns: 1fr; }
   .strip-metrics > div + div { border-left: 0; border-top: 1px solid #eef2f7; }
 }
+
+/* A-7 首屏密度：汇总压缩，质量/开卖检查默认折叠，搜索列表优先 */
+.products-page { gap: 10px; }
+.strip-main { padding: 10px 16px; }
+.strip-main strong { display: inline-block; margin: 2px 8px 0 0; font-size: 22px; }
+.strip-main > small { display: inline; }
+.strip-metrics > div { padding: 10px 14px; }
+.strip-metrics strong { margin: 2px 0 0; font-size: 17px; }
+.strip-metrics small { display: none; }
+.quality-more { border: 1px solid #dbeafe; border-radius: 12px; overflow: hidden; background: #ffffff; }
+.quality-more :deep(.el-collapse-item__header) { padding: 0 14px; height: 42px; line-height: 42px; }
+.quality-more :deep(.el-collapse-item__content) { display: grid; gap: 12px; padding: 4px 14px 14px; }
+.products-page :deep(.ds-data-panel) { padding: 12px 14px; }
+.products-page :deep(.ds-panel-head) { margin-bottom: 8px; }
+.products-page :deep(.ds-panel-head p) { display: none; }
 </style>

@@ -75,3 +75,21 @@ test('Doubao P0: small confirms are Popconfirm, batch submits guard double-click
   assert.ok(products.includes(':description="emptyDescription"')) // wording in merchantProductEmptyDescription, covered by merchantPcCountScope.test.js
   assert.ok(products.includes('@click="openCreate">新增商品</el-button>'))
 })
+
+test('A-7 orders list precedes handoff and queue, notice and refresh stay', () => {
+  assert.ok(orders.indexOf('title="订单列表"') < orders.indexOf('class="cashier-handoff"'))
+  assert.ok(orders.indexOf('title="订单列表"') < orders.indexOf('class="queue-board"'))
+  assert.ok(orders.includes('class="order-notice"'))
+  assert.ok(orders.includes('自动刷新'))
+  assert.ok(orders.includes('@click="orderNotice.go"'))
+})
+
+test('A-7 products quality and launch check fold above search, stats kept', () => {
+  assert.ok(products.includes('title="展开查看本页质量指标与开卖检查"'))
+  assert.ok(products.indexOf('class="quality-more"') < products.indexOf('placeholder="搜索商品名称、描述"'))
+  assert.ok(products.includes('PRODUCT_QUALITY_SCOPE_NOTE'))
+  assert.ok(products.includes('class="ops-focus"'))
+  assert.ok(products.includes('class="launch-board"'))
+  assert.ok(products.includes('当前筛选结果'))
+  assert.ok(products.includes('本页上架'))
+})
