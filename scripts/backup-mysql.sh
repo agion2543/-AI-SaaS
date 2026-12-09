@@ -22,7 +22,17 @@ fi
 
 mkdir -p "$BACKUP_DIR"
 STAMP="$(date +%Y%m%d-%H%M%S)"
-OUT="$BACKUP_DIR/${DB_NAME}-${STAMP}.sql.age"
+# Caller (shangqing-backup.sh) may pin the staging directory (BACKUP_DIR) and
+# the exact batch filename; dump/encryption logic is unchanged.
+if [[ -n "${BACKUP_BASENAME:-}" ]]; then
+  [[ "$BACKUP_BASENAME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\.sql\.age$ ]] || {
+    echo "BACKUP_BASENAME must be a plain *.sql.age filename" >&2
+    exit 1
+  }
+  OUT="$BACKUP_DIR/$BACKUP_BASENAME"
+else
+  OUT="$BACKUP_DIR/${DB_NAME}-${STAMP}.sql.age"
+fi
 if [[ -e "$OUT" || -L "$OUT" ]]; then
   echo "Refusing to overwrite existing backup: $OUT" >&2
   exit 1

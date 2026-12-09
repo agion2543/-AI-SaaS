@@ -8,15 +8,17 @@ if [[ "$(id -u)" -ne 0 ]]; then
   echo "install-trial-ops must run as root" >&2
   exit 1
 fi
-for bin in age age-keygen curl mysqldump mysql systemctl; do
+for bin in age age-keygen curl mysqldump mysql systemctl python3 flock; do
   command -v "$bin" >/dev/null || { echo "missing required command: $bin" >&2; exit 1; }
 done
 
 chmod 700 \
   "$APP_DIR/scripts/shangqing-backup.sh" \
+  "$APP_DIR/scripts/shangqing-backup-failsafe.sh" \
+  "$APP_DIR/scripts/shangqing-backup-common.py" \
   "$APP_DIR/scripts/shangqing-healthcheck.sh" \
   "$APP_DIR/scripts/shangqing-restore-drill.sh"
-install -d -m 700 /var/backups/shangqing /var/lib/shangqing-ops /root/.config/shangqing
+install -d -m 700 /var/backups/shangqing /var/lib/shangqing-ops /var/lib/shangqing-ops/failsafe /root/.config/shangqing
 if [[ ! -e /etc/shangqing-ops.env ]]; then
   printf '%s\n' '# Optional: ALERT_WEBHOOK_URL=https://example.invalid/hook' > /etc/shangqing-ops.env
   chmod 600 /etc/shangqing-ops.env
