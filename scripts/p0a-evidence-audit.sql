@@ -10,9 +10,9 @@ SELECT id, merchant_id, store_id, order_no, total_amount, payment_channel, paid_
 FROM orders WHERE order_type='store_order' AND paid_at IS NOT NULL AND total_amount>0
   AND COALESCE(payment_channel,'') <> 'merchant_qr' ORDER BY id;
 -- Payment records aggregated alone.
-SELECT COALESCE(NULLIF(channel,''),'(empty)') AS channel, status, COUNT(*) AS records,
+SELECT COALESCE(NULLIF(payment_channel,''),'(empty)') AS channel, status, COUNT(*) AS records,
   SUM(CASE WHEN transaction_no LIKE 'manual-%' THEN 1 ELSE 0 END) AS manual_txn
-FROM payment_records GROUP BY channel, status ORDER BY 1,2;
+FROM payment_records GROUP BY payment_channel, status ORDER BY 1,2;
 -- Refunds aggregated alone; mode extracted textually for MySQL/SQLite portability in review.
 SELECT status,
   CASE WHEN raw_payload LIKE '%"manual_record"%' THEN 'manual_record' ELSE '(other/empty)' END AS mode,
