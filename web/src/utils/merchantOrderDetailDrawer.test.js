@@ -6,7 +6,7 @@ const view = await readFile(new URL('../views/merchants/MerchantOrderDetailView.
 
 test('aftersale refund lives in a right drawer, not in the main detail flow', () => {
   assert.doesNotMatch(view, /<DataPanel eyebrow="AFTERSALE"/)
-  assert.ok(view.includes('<el-drawer v-model="refundDrawerVisible" title="售后退款" size="min(680px, 100%)" destroy-on-close>'))
+  assert.ok(view.includes(`<el-drawer v-model="refundDrawerVisible" :title="pageActions.orderDetail.refundRecordsEntry ? '退款记录' : '售后退款'" size="min(680px, 100%)" destroy-on-close>`))
   assert.ok(view.includes('const refundDrawerVisible = ref(false)'))
   assert.ok(view.includes('refundDrawerVisible.value = true'))
   // Drawer content keeps the refund status, amounts, records and advice.

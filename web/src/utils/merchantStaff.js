@@ -101,7 +101,11 @@ export const merchantPcActionVisibility = (role = '', canWrite = true) => {
       complete: canWrite,
       print: true,
       contactCustomer: true,
-      refundRecordsView: true
+      refundRecordsView: true,
+      // Read-only records entry for staff (any subscription state) and for
+      // expired admins whose refundEntry is off; writable admins keep the
+      // original 售后退款 entry instead.
+      refundRecordsEntry: isStaff || (isAdmin && !canWrite)
     },
     coupons: {
       redeem: canWrite,
@@ -117,4 +121,16 @@ export const merchantPcActionVisibility = (role = '', canWrite = true) => {
       print: true
     }
   }
+}
+
+// A-2 fix: coupon page description. Staff identity takes priority over
+// subscription state so staff copy never implies void permission; expired
+// staff only hear about query/trace and redemption being subscription-gated.
+export const merchantCouponDescription = (isStaff = false, canWrite = true) => {
+  if (isStaff) {
+    return canWrite
+      ? '集中查看 AI 裂变海报、好友下单和复购奖励产生的券，支持按手机号查询、手动核销和追溯来源订单。'
+      : '集中查看 AI 裂变海报、好友下单和复购奖励产生的券，订阅到期后仅可查询券包和追溯来源订单，核销需续费后恢复。'
+  }
+  return `集中查看 AI 裂变海报、好友下单和复购奖励产生的券，${canWrite ? '支持按手机号查询、手动核销、作废和追溯来源订单。' : '订阅到期后仅可查询券包和追溯来源订单，核销与作废需续费后恢复。'}`
 }

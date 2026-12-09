@@ -140,7 +140,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { merchantCanWriteBusiness, merchantRoleFromToken } from '../../utils/merchantSubscriptionState'
-import { merchantPcActionVisibility } from '../../utils/merchantStaff'
+import { merchantCouponDescription, merchantPcActionVisibility } from '../../utils/merchantStaff'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '../../components/design/PageHeader.vue'
 import {
@@ -154,10 +154,7 @@ const router = useRouter()
 const authStore = useMerchantAuthStore()
 const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
 const pageActions = computed(() => merchantPcActionVisibility(merchantRoleFromToken(authStore.token), canWrite.value))
-const couponDescription = computed(() => {
-  if (pageActions.value.isStaff && canWrite.value) return '集中查看 AI 裂变海报、好友下单和复购奖励产生的券，支持按手机号查询、手动核销和追溯来源订单。'
-  return `集中查看 AI 裂变海报、好友下单和复购奖励产生的券，${canWrite.value ? '支持按手机号查询、手动核销、作废和追溯来源订单。' : '订阅到期后仅可查询券包和追溯来源订单，核销与作废需续费后恢复。'}`
-})
+const couponDescription = computed(() => merchantCouponDescription(pageActions.value.isStaff, canWrite.value))
 const loading = ref(false)
 const coupons = ref([])
 const stores = ref([])

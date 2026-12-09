@@ -7,6 +7,7 @@
         <el-button v-if="order.customer_phone" plain @click="callCustomer">联系顾客</el-button>
         <el-button type="primary" plain @click="printOrder">打印订单小票</el-button>
         <el-button v-if="pageActions.orderDetail.refundEntry" type="warning" plain :disabled="!canRefund(order) && !canManualRefundRecord" @click="openRefund">售后退款</el-button>
+        <el-button v-if="pageActions.orderDetail.refundRecordsEntry" plain @click="openRefund">退款记录</el-button>
       </template>
     </PageHeader>
 
@@ -311,8 +312,8 @@
       </el-empty>
     </DataPanel>
 
-    <el-drawer v-model="refundDrawerVisible" title="售后退款" size="min(680px, 100%)" destroy-on-close>
-      <p class="drawer-desc">统一查看退款状态、退款金额、确认后净额和人工处理提示。</p>
+    <el-drawer v-model="refundDrawerVisible" :title="pageActions.orderDetail.refundRecordsEntry ? '退款记录' : '售后退款'" size="min(680px, 100%)" destroy-on-close>
+      <p class="drawer-desc">{{ pageActions.orderDetail.refundRecordsEntry ? '只读查看退款状态、退款金额和已有退款记录。' : '统一查看退款状态、退款金额、确认后净额和人工处理提示。' }}</p>
       <div class="refund-dashboard">
         <div class="refund-status-card" :class="order.refund_status || 'none'">
           <span>退款状态</span>
@@ -360,9 +361,9 @@
           </div>
           <span>{{ formatTime(log.time) }}</span>
         </article>
-        <p v-if="!refundLogs.length">系统已有退款金额记录，但暂无更详细的操作日志。建议补充退款原因，方便后续财务核对。</p>
+        <p v-if="!refundLogs.length">{{ pageActions.orderDetail.refundRecordsEntry ? '系统已有退款金额记录，但暂无更详细的操作日志。' : '系统已有退款金额记录，但暂无更详细的操作日志。建议补充退款原因，方便后续财务核对。' }}</p>
       </div>
-      <el-empty v-else description="该订单暂无退款记录，顾客申请售后后可在这里记录">
+      <el-empty v-else :description="pageActions.orderDetail.refundRecordsEntry ? '该订单暂无退款记录' : '该订单暂无退款记录，顾客申请售后后可在这里记录'">
         <el-button v-if="pageActions.orderDetail.refundEntry" type="warning" plain :disabled="!canRefund(order)" @click="openRefundForm">记录退款</el-button>
         <el-button v-if="pageActions.orderDetail.manualRefundRecord" type="success" plain :disabled="!canManualRefundRecord" @click="openManualRefundForm">线下已退款，登记</el-button>
       </el-empty>

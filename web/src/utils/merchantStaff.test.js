@@ -125,8 +125,9 @@ test('A-2 templates gate admin-only actions and keep staff legal actions ungated
   assert.match(coupons, /v-if="canWrite && row\.status === 'unused'"[\s\S]{0,120}@click="redeem\(row\)"/)
   assert.match(board, /mark_left|顾客已离店/)
   assert.match(board, /finish_cleaning|清台完成/)
-  // Copy narrowing for staff
-  assert.match(coupons, /pageActions\.value\.isStaff && canWrite\.value/)
+  // Copy narrowing for staff: identity-first description helper
+  assert.match(coupons, /merchantCouponDescription\(pageActions\.value\.isStaff, canWrite\.value\)/)
+  assert.doesNotMatch(coupons, /isStaff && canWrite/)
   assert.match(detail, /pageActions\.value\.isStaff/)
 })
 
@@ -137,4 +138,50 @@ test('A-2 leaves shared merchantStaff exports and mobile callers unchanged', () 
   assert.match(util, /export const merchantStaffSubscriptionSummary/)
   const mobileRouter = readFileSync(new URL('../router/mobile.js', import.meta.url), 'utf8')
   assert.match(mobileRouter, /merchantStaffMobileAllowed\(to\.path\)/)
+})
+
+// A-2 fix: coupon copy identity-first + staff read-only refund records entry.
+// canWrite=true covers free/growth writable states, false is expired.
+import { merchantCouponDescription } from './merchantStaff.js'
+
+test('A-2 fix coupon description: staff never implies void in any subscription state', () => {
+  for (const canWrite of [true, false]) {
+    const staffCopy = merchantCouponDescription(true, canWrite)
+    assert.doesNotMatch(staffCopy, /作废/)
+    assert.match(staffCopy, /查询/)
+    assert.match(staffCopy, /追溯/)
+  }
+  assert.match(merchantCouponDescription(true, true), /手动核销/)
+  assert.match(merchantCouponDescription(true, false), /订阅到期后仅可查询券包和追溯来源订单，核销需续费后恢复/)
+  // Admin copy unchanged.
+  assert.match(merchantCouponDescription(false, true), /手动核销、作废和追溯/)
+  assert.match(merchantCouponDescription(false, false), /核销与作废需续费后恢复/)
+})
+
+test('A-2 fix refund records: staff read-only entry, admin entry unchanged', () => {
+  for (const canWrite of [true, false]) {
+    const admin = merchantPcActionVisibility('merchant_admin', canWrite).orderDetail
+    const staff = merchantPcActionVisibility('merchant_staff', canWrite).orderDetail
+    // Staff can always view records, never initiate/register/advice.
+    assert.equal(staff.refundRecordsEntry, true)
+    assert.equal(staff.refundRecordsView, true)
+    assert.equal(staff.refundEntry, false)
+    assert.equal(staff.refundAdvice, false)
+    assert.equal(staff.manualRefundRecord, false)
+    // Writable admin keeps original entry only; expired admin gets read-only.
+    assert.equal(admin.refundEntry, canWrite)
+    assert.equal(admin.refundRecordsEntry, !canWrite)
+    assert.equal(admin.refundAdvice, canWrite)
+    assert.equal(admin.manualRefundRecord, canWrite)
+  }
+  const detail = readFileSync(new URL('../views/merchants/MerchantOrderDetailView.vue', import.meta.url), 'utf8')
+  assert.match(detail, /v-if="pageActions\.orderDetail\.refundRecordsEntry" plain @click="openRefund">退款记录/)
+  assert.match(detail, /v-if="pageActions\.orderDetail\.refundEntry"[^>]*@click="openRefund">售后退款/)
+  // Every admin operation inside the drawer stays gated.
+  const drawer = detail.slice(detail.indexOf('<el-drawer'), detail.indexOf('</el-drawer>'))
+  assert.match(drawer, /v-if="pageActions\.orderDetail\.refundAdvice"/)
+  assert.match(drawer, /v-if="pageActions\.orderDetail\.manualRefundRecord"/)
+  assert.match(drawer, /v-if="pageActions\.orderDetail\.refundEntry"[^>]*@click="openRefundForm">记录退款/)
+  assert.match(drawer, /refund-records/)
+  assert.match(drawer, /只读查看退款状态/)
 })
