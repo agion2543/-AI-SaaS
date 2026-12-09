@@ -279,3 +279,30 @@ test('A-3 fix drawer race: no staff request before confirmation or when expired'
   assert.match(layout, /watch\(\(\) => authStore\.merchant/)
   assert.equal((layout.match(/subscriptionConfirmed\.value = false/g) || []).length, 2)
 })
+
+// A-3 fix: drawer staff section visibility is free/active admins only.
+// Expired/paused/unavailable/pending, staff role and unconfirmed state
+// must neither see management actions nor load the staff list.
+test('A-3 fix drawer visibility: only free/active admins see staff section', async () => {
+  const now = Date.parse('2026-12-09T00:00:00+08:00')
+  const cases = [
+    ['free', { status: 'active', subscription_status: 'free' }, true, false, { visible: true, canLoad: true }],
+    ['active', { status: 'active', subscription_status: 'active', subscription_expire_at: '2027-01-01T00:00:00+08:00' }, true, false, { visible: true, canLoad: true }],
+    ['expired', { status: 'active', subscription_status: 'active', subscription_expire_at: '2026-12-01T00:00:00+08:00' }, true, false, { visible: false, canLoad: false }],
+    ['paused', { status: 'active', subscription_status: 'paused', subscription_expire_at: '2027-01-01T00:00:00+08:00' }, true, false, { visible: false, canLoad: false }],
+    ['unavailable', { status: 'inactive', subscription_status: 'inactive' }, true, false, { visible: false, canLoad: false }],
+    ['pending', { status: 'pending', subscription_status: 'free' }, true, false, { visible: false, canLoad: false }],
+    ['staff', { status: 'active', subscription_status: 'active', subscription_expire_at: '2027-01-01T00:00:00+08:00' }, true, true, { visible: false, canLoad: false }],
+    ['unconfirmed', { status: 'active', subscription_status: 'active', subscription_expire_at: '2027-01-01T00:00:00+08:00' }, false, false, { visible: false, canLoad: false }]
+  ]
+  let calls = 0
+  const fetchStaff = async () => { calls += 1; return { data: { staff: [] } } }
+  for (const [name, merchant, subscriptionConfirmed, isStaff, expected] of cases) {
+    const access = merchantStaffDrawerAccess({ isStaff, merchant, subscriptionConfirmed, now })
+    assert.deepEqual(access, expected, name)
+    const before = calls
+    await loadMerchantStaffIfAllowed({ access, fetchStaff })
+    assert.equal(calls, expected.canLoad ? before + 1 : before, name)
+  }
+  assert.equal(calls, 2)
+})
