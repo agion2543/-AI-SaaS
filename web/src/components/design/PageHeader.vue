@@ -109,7 +109,7 @@ const ROUTE_CRUMBS = {
   ],
   '/merchant/dashboard': [
     { label: '经营' },
-    { label: '经营总览', to: '/merchant/dashboard' }
+    { label: '经营概览', to: '/merchant/dashboard' }
   ],
   '/merchant/orders': [
     { label: '订单' },
