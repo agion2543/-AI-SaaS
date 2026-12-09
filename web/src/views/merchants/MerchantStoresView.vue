@@ -227,10 +227,10 @@ const openStores = computed(() => enabledStores.value.filter((item) => item.is_o
 const pausedStores = computed(() => enabledStores.value.filter((item) => item.is_open === false))
 const manualAcceptStores = computed(() => enabledStores.value.filter((item) => !item.auto_accept))
 const storeHealthCards = computed(() => [
-  { label: '门店总数', value: stores.value.length, hint: '当前商家已维护门店。', tone: 'primary' },
-  { label: '接单中', value: openStores.value.length, hint: '顾客端可提交订单。', tone: 'success' },
-  { label: '暂停接单', value: pausedStores.value.length, hint: '顾客可浏览，但不能下单。', tone: pausedStores.value.length ? 'warning' : 'muted' },
-  { label: '手动接单', value: manualAcceptStores.value.length, hint: '订单需要商家确认后处理。', tone: manualAcceptStores.value.length ? 'warning' : 'muted' }
+  { label: '门店总数', value: total.value, hint: '当前商家全部门店（接口总数）。', tone: 'primary' },
+  { label: '本页接单中', value: openStores.value.length, hint: '仅统计当前页门店，顾客端可提交订单。', tone: 'success' },
+  { label: '本页暂停接单', value: pausedStores.value.length, hint: '仅统计当前页门店，顾客可浏览，但不能下单。', tone: pausedStores.value.length ? 'warning' : 'muted' },
+  { label: '本页手动接单', value: manualAcceptStores.value.length, hint: '仅统计当前页门店，订单需要商家确认后处理。', tone: manualAcceptStores.value.length ? 'warning' : 'muted' }
 ])
 const settingPreview = computed(() => {
   if (form.status !== 'active') {

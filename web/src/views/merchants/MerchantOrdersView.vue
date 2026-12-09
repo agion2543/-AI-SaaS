@@ -111,6 +111,8 @@
         </button>
       </div>
 
+      <p class="count-scope-note">{{ ORDER_COUNT_SCOPE_NOTE }}</p>
+
       <el-collapse class="workflow-more">
         <el-collapse-item title="展开快捷筛选和交班提示" name="quick">
           <div class="quick-workbench">
@@ -346,6 +348,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { merchantCanWriteBusiness, merchantRoleFromToken } from '../../utils/merchantSubscriptionState'
+import { ORDER_COUNT_SCOPE_NOTE } from '../../utils/merchantPcCountScope'
 import { merchantPcActionVisibility } from '../../utils/merchantStaff'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -476,7 +479,7 @@ const statusTabs = computed(() => [
   { label: '失败', value: 'failed', count: pageStatusCount.value.failed || 0 }
 ])
 const quickModes = computed(() => [
-  { label: '当前页全部', value: 'all', count: orders.value.length, hint: '按处理优先级排序', tone: 'primary' },
+  { label: '当前页全部', value: 'all', count: orders.value.length, hint: '本页按处理优先级排序', tone: 'primary' },
   { label: '支付异常', value: 'pay_issue', count: pagePaymentIssueCount.value, hint: '待支付/失败不处理', tone: 'pay' },
   { label: '确认收款', value: 'payment_confirming', count: pageStatusCount.value.payment_confirming || 0, hint: '核对到账后确认', tone: 'warning' },
   { label: '超时待办', value: 'overdue', count: overdueActionRows.value.length, hint: '等待超过 10 分钟', tone: 'danger' },
@@ -589,17 +592,17 @@ const handoffSummary = computed(() => {
   }
 })
 const cashierCards = computed(() => [
-  { label: '应收', value: formatMoney(pageReceivableAmount.value), hint: `${orders.value.length} 笔订单账面金额`, tone: 'primary' },
+  { label: '应收', value: formatMoney(pageReceivableAmount.value), hint: `本页 ${orders.value.length} 笔订单账面金额`, tone: 'primary' },
   { label: '待付款', value: formatMoney(pagePendingPayAmount.value), hint: `${pagePaymentIssueCount.value} 笔未完成支付`, tone: pagePaymentIssueCount.value ? 'warning' : 'muted' },
   { label: '待确认', value: formatMoney(pageConfirmingAmount.value), hint: `${pageStatusCount.value.payment_confirming || 0} 笔需核对到账`, tone: pageStatusCount.value.payment_confirming ? 'warning' : 'muted' },
   { label: '已退款', value: formatMoney(pageRefundAmount.value), hint: `${pageRefundCount.value} 笔售后记录`, tone: pageRefundCount.value ? 'danger' : 'muted' },
-  { label: '净实收', value: formatMoney(pageNetReceived.value), hint: '已确认实收 - 已记录退款', tone: 'success' }
+  { label: '净实收', value: formatMoney(pageNetReceived.value), hint: '本页已确认实收 - 已记录退款', tone: 'success' }
 ])
 const cashierHandoff = computed(() => {
   if (pageStatusCount.value.payment_confirming > 0) {
     return {
       title: '先核对顾客已标记付款的订单',
-      text: `当前筛选范围还有 ${pageStatusCount.value.payment_confirming} 笔待确认收款，确认前不计入净实收。`,
+      text: `当前页还有 ${pageStatusCount.value.payment_confirming} 笔待确认收款，确认前不计入净实收。`,
       button: '只看待确认收款',
       quick: 'payment_confirming'
     }
@@ -615,13 +618,13 @@ const cashierHandoff = computed(() => {
   if (pageRefundCount.value > 0) {
     return {
       title: '退款订单需要交班核对',
-      text: `当前筛选范围已记录退款 ${formatMoney(pageRefundAmount.value)}，请确认真实退款渠道和净实收一致。`,
+      text: `当前页已记录退款 ${formatMoney(pageRefundAmount.value)}，请确认真实退款渠道和净实收一致。`,
       button: '只看售后异常',
       quick: 'refund'
     }
   }
   return {
-    title: '当前筛选范围收银口径清楚',
+    title: '当前页收银口径清楚',
     text: `净实收 ${formatMoney(pageNetReceived.value)}，暂无待确认收款。收店前可进入财务对账做日期维度复核。`,
     button: '查看全部订单',
     quick: 'all'
@@ -1217,6 +1220,7 @@ onUnmounted(() => {
   min-width: 132px;
 }
 
+.count-scope-note { margin: 8px 2px 0; color: #64748b; font-size: 12px; }
 .status-tabs {
   display: flex;
   flex-wrap: wrap;

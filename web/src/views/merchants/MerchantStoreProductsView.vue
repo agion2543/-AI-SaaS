@@ -12,16 +12,20 @@
 
     <section class="products-strip" aria-label="商品汇总">
       <div class="strip-main">
-        <span>上架商品</span>
-        <strong>{{ activeCount }}<small> / {{ products.length }}</small></strong>
-        <small>顾客扫码页可见 / 当前门店商品总数</small>
+        <span>当前筛选结果</span>
+        <strong>{{ total }}<small> 件</small></strong>
+        <small>服务端筛选结果总数</small>
       </div>
       <div class="strip-metrics">
-        <div><span>商品分类</span><strong>{{ categoryOptions.length }}</strong><small>顾客按分类点单</small></div>
-        <div><span>平均价格</span><strong>{{ formatMoney(avgPrice) }}</strong><small>当前商品平均售价</small></div>
-        <div><span>开卖完成度</span><strong>{{ launchScore }}%</strong><small>图片、描述、分类、上架与排序</small></div>
+        <div><span>本页上架</span><strong>{{ activeCount }}<small> 件</small></strong><small>仅当前页已加载商品</small></div>
+        <div><span>本页商品</span><strong>{{ products.length }}<small> 件</small></strong><small>当前页实际加载数量</small></div>
+        <div><span>商品分类</span><strong>{{ categoryOptions.length }}</strong><small>全部门店分类</small></div>
+        <div><span>本页平均价格</span><strong>{{ formatMoney(avgPrice) }}</strong><small>仅当前页商品平均售价</small></div>
+        <div><span>本页开卖完成度</span><strong>{{ launchScore }}%</strong><small>图片、描述、分类、上架与排序</small></div>
       </div>
     </section>
+
+    <p class="quality-scope-note">{{ PRODUCT_QUALITY_SCOPE_NOTE }}</p>
 
     <section class="ops-focus">
       <button
@@ -77,6 +81,7 @@
       >
         <span>全部分类</span>
         <strong>{{ products.length }}</strong>
+        <small>本页商品</small>
       </button>
       <button
         v-for="item in categoryStats"
@@ -87,7 +92,7 @@
       >
         <span>{{ item.name }}</span>
         <strong>{{ item.total }}</strong>
-        <small>{{ item.active }} 个上架</small>
+        <small>本页 {{ item.total }} 件 · {{ item.active }} 个上架</small>
       </button>
     </section>
 
@@ -148,7 +153,7 @@
         @selection-change="handleSelectionChange"
       >
         <template #empty>
-          <el-empty :description="canWrite ? '暂无商品，先新增一个商品，顾客扫码页会实时同步展示' : '暂无可查看商品，续费后可新增商品'">
+          <el-empty :description="hasActiveServerFilter ? '当前筛选无结果，清空搜索条件后可恢复列表' : canWrite ? '暂无商品，先新增一个商品，顾客扫码页会实时同步展示' : '暂无可查看商品，续费后可新增商品'">
             <el-button v-if="canWrite" type="primary" @click="openCreate">新增商品</el-button>
           </el-empty>
         </template>
@@ -439,7 +444,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { merchantCanWriteBusiness, merchantSubscriptionAccessState } from '../../utils/merchantSubscriptionState'
 import { useRoute, useRouter } from 'vue-router'
@@ -455,6 +460,7 @@ import {
 import DataPanel from '../../components/design/DataPanel.vue'
 import PageHeader from '../../components/design/PageHeader.vue'
 import { productImportTemplateCsv, validateProductImportFile } from '../../utils/productImport'
+import { buildMerchantProductListParams, createLatestRequestTracker, merchantProductPageMetrics, PRODUCT_QUALITY_SCOPE_NOTE } from '../../utils/merchantPcCountScope'
 
 const route = useRoute()
 const router = useRouter()
@@ -464,6 +470,7 @@ const isBasicFree = computed(() => merchantSubscriptionAccessState(authStore.mer
 const storeId = Number(route.params.storeId)
 const defaultCategory = '默认分类'
 const products = ref([])
+const serverCategories = ref([])
 const total = ref(0)
 const page = ref(1)
 const pageSize = 20
@@ -514,11 +521,12 @@ const batchCategoryForm = reactive({
   category: defaultCategory
 })
 
-const activeCount = computed(() => products.value.filter((item) => item.status === 'active').length)
-const inactiveCount = computed(() => products.value.filter((item) => item.status !== 'active').length)
-const missingImageCount = computed(() => products.value.filter((item) => !String(item.image_url || '').trim()).length)
-const missingDescriptionCount = computed(() => products.value.filter((item) => !String(item.description || '').trim()).length)
-const lateSortCount = computed(() => products.value.filter((item) => Number(item.sort || 100) >= 100).length)
+const pageMetrics = computed(() => merchantProductPageMetrics(products.value))
+const activeCount = computed(() => pageMetrics.value.active)
+const inactiveCount = computed(() => pageMetrics.value.inactive)
+const missingImageCount = computed(() => pageMetrics.value.missingImage)
+const missingDescriptionCount = computed(() => pageMetrics.value.missingDescription)
+const lateSortCount = computed(() => pageMetrics.value.lateSort)
 const menuHealthScore = computed(() => {
   if (!products.value.length) return 0
   const issueCount = missingImageCount.value + missingDescriptionCount.value + inactiveCount.value
@@ -543,18 +551,18 @@ const launchBrief = computed(() => {
     return { title: '菜单可以进入扫码页验证', text: '基础信息比较完整，下一步重点看顾客点击和下单转化，再优化热销排序。' }
   }
   if (missingImageCount.value > 0) {
-    return { title: '先补图片，顾客端转化会更稳', text: `还有 ${missingImageCount.value} 个商品缺图。真实扫码下单时，图片比长描述更影响点击。` }
+    return { title: '先补图片，顾客端转化会更稳', text: `本页还有 ${missingImageCount.value} 个商品缺图。真实扫码下单时，图片比长描述更影响点击。` }
   }
   if (inactiveCount.value > 0) {
-    return { title: '检查下架商品是否需要恢复', text: `当前有 ${inactiveCount.value} 个商品下架，确认是否缺货、停售或需要重新上架。` }
+    return { title: '检查下架商品是否需要恢复', text: `本页有 ${inactiveCount.value} 个商品下架，确认是否缺货、停售或需要重新上架。` }
   }
   return { title: '继续优化描述和展示顺序', text: '把招牌商品、套餐和高毛利商品排到顾客端前面，有助于提高客单价。' }
 })
 const launchChecks = computed(() => [
-  { label: '至少 8 个商品', done: products.value.length >= 8, hint: `${products.value.length} 个商品，菜单太少会影响选择。` },
-  { label: '上架商品充足', done: activeCount.value >= Math.min(6, products.value.length || 6), hint: `${activeCount.value} 个上架，顾客只能看到上架商品。` },
-  { label: '图片基本完整', done: missingImageCount.value === 0, hint: `${missingImageCount.value} 个缺图，建议优先补齐热销商品。` },
-  { label: '描述基本完整', done: missingDescriptionCount.value <= Math.max(1, Math.floor(products.value.length * 0.2)), hint: `${missingDescriptionCount.value} 个缺描述，补口味/规格/推荐理由。` },
+  { label: '本页至少 8 个商品', done: products.value.length >= 8, hint: `本页 ${products.value.length} 个商品，菜单太少会影响选择。` },
+  { label: '上架商品充足', done: activeCount.value >= Math.min(6, products.value.length || 6), hint: `本页 ${activeCount.value} 个上架，顾客只能看到上架商品。` },
+  { label: '图片基本完整', done: missingImageCount.value === 0, hint: `本页 ${missingImageCount.value} 个缺图，建议优先补齐热销商品。` },
+  { label: '描述基本完整', done: missingDescriptionCount.value <= Math.max(1, Math.floor(products.value.length * 0.2)), hint: `本页 ${missingDescriptionCount.value} 个缺描述，补口味/规格/推荐理由。` },
   { label: '前排排序清晰', done: lateSortCount.value < products.value.length, hint: '排序值越小越靠前，招牌和套餐建议排前。' }
 ])
 const batchHint = computed(() => {
@@ -573,7 +581,7 @@ const menuHealthTip = computed(() => {
 const opsCards = computed(() => [
   {
     key: 'missing_image',
-    label: '缺图商品',
+    label: '本页缺图商品',
     value: missingImageCount.value,
     hint: '图片会直接影响顾客扫码页点击率',
     tone: missingImageCount.value ? 'warning' : 'good',
@@ -581,7 +589,7 @@ const opsCards = computed(() => [
   },
   {
     key: 'health',
-    label: '菜单健康度',
+    label: '本页菜单健康度',
     value: `${menuHealthScore.value}%`,
     hint: menuHealthTip.value,
     tone: menuHealthScore.value >= 85 ? 'good' : 'warning',
@@ -589,7 +597,7 @@ const opsCards = computed(() => [
   },
   {
     key: 'missing_description',
-    label: '缺描述商品',
+    label: '本页缺描述商品',
     value: missingDescriptionCount.value,
     hint: '补充口味、规格、适用场景更容易成交',
     tone: missingDescriptionCount.value ? '' : 'good',
@@ -597,7 +605,7 @@ const opsCards = computed(() => [
   },
   {
     key: 'inactive',
-    label: '已下架商品',
+    label: '本页已下架商品',
     value: inactiveCount.value,
     hint: '下架商品不会出现在顾客扫码页',
     tone: 'muted',
@@ -611,9 +619,11 @@ const avgPrice = computed(() => {
   return Math.round(products.value.reduce((sum, item) => sum + Number(item.price || 0), 0) / products.value.length)
 })
 const categoryOptions = computed(() => {
+  if (serverCategories.value.length) return serverCategories.value
   const set = new Set(products.value.map((item) => normalizeCategory(item.category)))
   return Array.from(set)
 })
+const hasActiveServerFilter = computed(() => Boolean(filters.keyword.trim() || filters.category || filters.status))
 const categoryStats = computed(() => categoryOptions.value.map((name) => {
   const rows = products.value.filter((item) => normalizeCategory(item.category) === name)
   return {
@@ -624,14 +634,8 @@ const categoryStats = computed(() => categoryOptions.value.map((name) => {
 }))
 const productPublishChecks = computed(() => buildProductPublishChecks())
 const visibleProducts = computed(() => {
-  const keyword = filters.keyword.trim().toLowerCase()
-  const rows = products.value.filter((item) => {
-    const matchKeyword = !keyword || `${item.name || ''}${item.description || ''}`.toLowerCase().includes(keyword)
-    const matchCategory = !filters.category || normalizeCategory(item.category) === filters.category
-    const matchStatus = !filters.status || item.status === filters.status
-    const matchQuality = !filters.quality || matchesQuality(item, filters.quality)
-    return matchKeyword && matchCategory && matchStatus && matchQuality
-  })
+  // keyword/category/status are server-side filters; quality stays page-local.
+  const rows = products.value.filter((item) => !filters.quality || matchesQuality(item, filters.quality))
   return [...rows].sort((a, b) => {
     if (filters.sort === 'price_asc') return Number(a.price || 0) - Number(b.price || 0)
     if (filters.sort === 'price_desc') return Number(b.price || 0) - Number(a.price || 0)
@@ -658,7 +662,7 @@ const productQualityTags = (item) => {
 }
 const displayRank = (row) => {
   if (row.status !== 'active') return '顾客不可见'
-  return `第 ${visibleActiveProducts.value.findIndex((item) => item.id === row.id) + 1 || '-'} 位`
+  return `本页第 ${visibleActiveProducts.value.findIndex((item) => item.id === row.id) + 1 || '-'} 位`
 }
 const visibleActiveProducts = computed(() => products.value
   .filter((item) => item.status === 'active')
@@ -673,6 +677,7 @@ const handleSelectionChange = (rows) => {
   selectedProducts.value = rows
 }
 const setQualityFilter = (quality) => {
+  selectedProducts.value = []
   filters.quality = quality
   filters.status = ''
 }
@@ -684,6 +689,7 @@ const setCategoryFilter = (category) => {
   filters.category = category
 }
 const resetQualityFilter = () => {
+  selectedProducts.value = []
   filters.keyword = ''
   filters.category = ''
   filters.status = ''
@@ -708,17 +714,42 @@ const isValidImageUrl = (value) => {
   }
 }
 
+const productLoadTracker = createLatestRequestTracker()
 const load = async () => {
+  const token = productLoadTracker.begin()
   loading.value = true
   try {
-    const res = await fetchMerchantStoreProducts(storeId, { page: page.value, page_size: pageSize })
+    const res = await fetchMerchantStoreProducts(storeId, buildMerchantProductListParams(filters, page.value, pageSize))
+    if (!productLoadTracker.isLatest(token)) return
     products.value = res.data.list || []
     total.value = res.data.total || 0
+    serverCategories.value = Array.isArray(res.data.categories) ? res.data.categories : []
+    selectedProducts.value = []
     applyAIProductDraft()
+  } catch (err) {
+    if (!productLoadTracker.isLatest(token)) return
+    ElMessage.error(err.response?.data?.message || '商品加载失败，请稍后重试')
   } finally {
-    loading.value = false
+    if (productLoadTracker.isLatest(token)) loading.value = false
   }
 }
+
+// Server-filter changes reset to page 1, clear stale selection, refetch.
+// Keyword is debounced so fast typing does not fire a request per keystroke.
+let keywordTimer = null
+watch(() => filters.keyword, () => {
+  clearTimeout(keywordTimer)
+  keywordTimer = setTimeout(() => {
+    page.value = 1
+    selectedProducts.value = []
+    load()
+  }, 300)
+})
+watch(() => [filters.category, filters.status], () => {
+  page.value = 1
+  selectedProducts.value = []
+  load()
+})
 
 const resetForm = () => {
   Object.assign(form, {
@@ -1094,6 +1125,7 @@ const reorderVisibleProducts = async () => {
 }
 
 const changePage = async (nextPage) => {
+  selectedProducts.value = []
   page.value = nextPage
   await load()
 }
@@ -1126,6 +1158,7 @@ onMounted(load)
   gap: 14px;
 }
 
+.quality-scope-note { margin: 0; color: #64748b; font-size: 12px; }
 .ops-focus {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1722,7 +1755,7 @@ onMounted(load)
 .strip-main strong { display: block; margin: 7px 0 5px; font-size: 30px; line-height: 1.1; color: #0f172a; }
 .strip-main strong small { display: inline; font-size: 16px; color: var(--muted); }
 .strip-main small, .strip-metrics small { display: block; color: var(--muted); font-size: 12px; line-height: 1.5; }
-.strip-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.strip-metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .strip-metrics > div { padding: 18px 20px; }
 .strip-metrics > div + div { border-left: 1px solid #eef2f7; }
 .strip-metrics strong { display: block; margin: 7px 0 5px; font-size: 20px; line-height: 1.15; color: #0f172a; white-space: nowrap; }
