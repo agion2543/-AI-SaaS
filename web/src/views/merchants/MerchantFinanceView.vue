@@ -346,13 +346,13 @@ const netIncome = computed(() => financeSummary.value.net_amount)
 const refundRate = computed(() => financeSummary.value.refund_rate_percent)
 const summaryItems = computed(() => [
   {
-    label: '净实收',
+    label: '系统记录净额',
     value: formatMoney(netIncome.value),
-    hint: '确认实收 - 已记录退款',
+    hint: '系统确认交易 - 系统记录退款，非完整经营净收入',
     hero: true
   },
   {
-    label: '已确认实收',
+    label: '系统确认交易',
     value: formatMoney(totalPaid.value),
     hint: `${financeSummary.value.paid_count} 笔已进入经营流水`
   },

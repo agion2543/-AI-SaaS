@@ -137,23 +137,28 @@ const merchantFinanceExceptionCondition = `(
 //     (status = 'success' only; processing/unknown/pending_review/failed
 //     rows are not money returned yet) created in range (store filter
 //     uses refund store, falling back to the order store);
-//   - net: MAX(paid_amount - refund_amount, 0).
+//   - net: paid_amount - refund_amount, not floored.
 type MerchantFinanceSummary struct {
-	OrderCount             int64             `json:"order_count"`
-	ReceivableAmount       int64             `json:"receivable_amount"`
-	PendingCustomerCount   int64             `json:"pending_customer_count"`
-	PendingCustomerAmount  int64             `json:"pending_customer_amount"`
-	UnconfirmedCount       int64             `json:"unconfirmed_count"`
-	UnconfirmedAmount      int64             `json:"unconfirmed_amount"`
-	PaidCount              int64             `json:"paid_count"`
-	PaidAmount             int64             `json:"paid_amount"`
-	RefundCount            int64             `json:"refund_count"`
-	RefundAmount           int64             `json:"refund_amount"`
-	NetAmount              int64             `json:"net_amount"`
-	RefundRatePercent      int64             `json:"refund_rate_percent"`
-	ExceptionCount         int64             `json:"exception_count"`
-	PendingSettlementCount int64             `json:"pending_settlement_count"`
-	Definitions            map[string]string `json:"definitions"`
+	OrderCount              int64             `json:"order_count"`
+	ReceivableAmount        int64             `json:"receivable_amount"`
+	PendingCustomerCount    int64             `json:"pending_customer_count"`
+	PendingCustomerAmount   int64             `json:"pending_customer_amount"`
+	UnconfirmedCount        int64             `json:"unconfirmed_count"`
+	UnconfirmedAmount       int64             `json:"unconfirmed_amount"`
+	PaidCount               int64             `json:"paid_count"`
+	PaidAmount              int64             `json:"paid_amount"`
+	RefundCount             int64             `json:"refund_count"`
+	RefundAmount            int64             `json:"refund_amount"`
+	NetAmount               int64             `json:"net_amount"`
+	MerchantConfirmedAmount int64             `json:"merchant_confirmed_amount"`
+	UnverifiedAmount        int64             `json:"unverified_amount"`
+	ManualRefundAmount      int64             `json:"manual_refund_amount"`
+	UnverifiedRefundAmount  int64             `json:"unverified_refund_amount"`
+	AvgOrderAmount          int64             `json:"avg_order_amount"`
+	RefundRatePercent       int64             `json:"refund_rate_percent"`
+	ExceptionCount          int64             `json:"exception_count"`
+	PendingSettlementCount  int64             `json:"pending_settlement_count"`
+	Definitions             map[string]string `json:"definitions"`
 }
 
 func (s *OrderService) MerchantFinanceSummary(merchantID uint, filter MerchantFinanceFilter) (*MerchantFinanceSummary, error) {
@@ -162,16 +167,18 @@ func (s *OrderService) MerchantFinanceSummary(merchantID uint, filter MerchantFi
 		return nil, err
 	}
 	var row struct {
-		OrderCount             int64
-		ReceivableAmount       int64
-		PendingCustomerCount   int64
-		PendingCustomerAmount  int64
-		UnconfirmedCount       int64
-		UnconfirmedAmount      int64
-		PaidCount              int64
-		PaidAmount             int64
-		ExceptionCount         int64
-		PendingSettlementCount int64
+		OrderCount              int64
+		ReceivableAmount        int64
+		PendingCustomerCount    int64
+		PendingCustomerAmount   int64
+		UnconfirmedCount        int64
+		UnconfirmedAmount       int64
+		PaidCount               int64
+		PaidAmount              int64
+		MerchantConfirmedAmount int64
+		UnverifiedAmount        int64
+		ExceptionCount          int64
+		PendingSettlementCount  int64
 	}
 	err = query.Select(`
 		COUNT(*) AS order_count,
@@ -182,6 +189,8 @@ func (s *OrderService) MerchantFinanceSummary(merchantID uint, filter MerchantFi
 		COALESCE(SUM(CASE WHEN status = 'payment_confirming' THEN total_amount ELSE 0 END), 0) AS unconfirmed_amount,
 		COALESCE(SUM(CASE WHEN paid_at IS NOT NULL AND total_amount > 0 THEN 1 ELSE 0 END), 0) AS paid_count,
 		COALESCE(SUM(CASE WHEN paid_at IS NOT NULL AND total_amount > 0 THEN total_amount ELSE 0 END), 0) AS paid_amount,
+		COALESCE(SUM(CASE WHEN paid_at IS NOT NULL AND total_amount > 0 AND payment_channel='merchant_qr' THEN total_amount ELSE 0 END),0) AS merchant_confirmed_amount,
+		COALESCE(SUM(CASE WHEN paid_at IS NOT NULL AND total_amount > 0 AND COALESCE(payment_channel,'')<>'merchant_qr' THEN total_amount ELSE 0 END),0) AS unverified_amount,
 		COALESCE(SUM(CASE WHEN ` + merchantFinanceExceptionCondition + ` THEN 1 ELSE 0 END), 0) AS exception_count,
 		COALESCE(SUM(CASE WHEN status IN ('accepted', 'completed') AND paid_at IS NOT NULL AND total_amount > 0 AND settlement_id IS NULL THEN 1 ELSE 0 END), 0) AS pending_settlement_count
 	`).Scan(&row).Error
@@ -203,22 +212,24 @@ func (s *OrderService) MerchantFinanceSummary(merchantID uint, filter MerchantFi
 		refundQuery = refundQuery.Where("COALESCE(refund_records.store_id, orders.store_id) = ?", *filter.StoreID)
 	}
 	var refundRow struct {
-		RefundCount  int64
-		RefundAmount int64
+		RefundCount            int64
+		RefundAmount           int64
+		ManualRefundAmount     int64
+		UnverifiedRefundAmount int64
 	}
-	if err := refundQuery.Select("COUNT(*) AS refund_count, COALESCE(SUM(refund_records.amount), 0) AS refund_amount").Scan(&refundRow).Error; err != nil {
+	if err := refundQuery.Select("COUNT(*) AS refund_count, COALESCE(SUM(refund_records.amount),0) AS refund_amount, COALESCE(SUM(CASE WHEN refund_records.raw_payload LIKE '%\"manual_record\"%' THEN refund_records.amount ELSE 0 END),0) AS manual_refund_amount, COALESCE(SUM(CASE WHEN COALESCE(refund_records.raw_payload,'') NOT LIKE '%\"manual_record\"%' THEN refund_records.amount ELSE 0 END),0) AS unverified_refund_amount").Scan(&refundRow).Error; err != nil {
 		return nil, err
 	}
 
 	summary := &MerchantFinanceSummary{
-		OrderCount:             row.OrderCount,
-		ReceivableAmount:       row.ReceivableAmount,
-		PendingCustomerCount:   row.PendingCustomerCount,
-		PendingCustomerAmount:  row.PendingCustomerAmount,
-		UnconfirmedCount:       row.UnconfirmedCount,
-		UnconfirmedAmount:      row.UnconfirmedAmount,
-		PaidCount:              row.PaidCount,
-		PaidAmount:             row.PaidAmount,
+		OrderCount:            row.OrderCount,
+		ReceivableAmount:      row.ReceivableAmount,
+		PendingCustomerCount:  row.PendingCustomerCount,
+		PendingCustomerAmount: row.PendingCustomerAmount,
+		UnconfirmedCount:      row.UnconfirmedCount,
+		UnconfirmedAmount:     row.UnconfirmedAmount,
+		PaidCount:             row.PaidCount,
+		PaidAmount:            row.PaidAmount, MerchantConfirmedAmount: row.MerchantConfirmedAmount, UnverifiedAmount: row.UnverifiedAmount, ManualRefundAmount: refundRow.ManualRefundAmount, UnverifiedRefundAmount: refundRow.UnverifiedRefundAmount,
 		RefundCount:            refundRow.RefundCount,
 		RefundAmount:           refundRow.RefundAmount,
 		ExceptionCount:         row.ExceptionCount,
@@ -227,12 +238,12 @@ func (s *OrderService) MerchantFinanceSummary(merchantID uint, filter MerchantFi
 			"receivable_amount": "筛选范围内门店订单 total_amount 合计",
 			"paid_amount":       "paid_at 非空且 total_amount 大于 0 的订单 total_amount 合计",
 			"refund_amount":     "筛选范围内创建的成功退款（status=success）amount 合计，处理中/待复核/失败退款不计",
-			"net_amount":        "MAX(paid_amount - refund_amount, 0)",
+			"net_amount":        "系统记录净额=系统确认交易金额-系统记录退款金额，不截断可为负，非完整经营净收入、非计税凭证", "paid_amount_note": "系统确认交易金额，含商家确认与来源未核实，不等于渠道到账",
 		},
 	}
 	summary.NetAmount = summary.PaidAmount - summary.RefundAmount
-	if summary.NetAmount < 0 {
-		summary.NetAmount = 0
+	if summary.PaidCount > 0 {
+		summary.AvgOrderAmount = summary.PaidAmount / summary.PaidCount
 	}
 	if summary.PaidAmount > 0 {
 		summary.RefundRatePercent = (summary.RefundAmount*100 + summary.PaidAmount/2) / summary.PaidAmount
