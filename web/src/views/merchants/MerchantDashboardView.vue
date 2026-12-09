@@ -17,7 +17,7 @@
         </div>
         <div class="overview-metrics">
           <div><span>今日订单</span><strong>{{ todayOrders.length }} 单</strong></div>
-          <button type="button" class="overview-metric-btn" @click="router.push('/merchant/orders?status=payment_confirming')"><span>待确认收款</span><strong>{{ paymentConfirmingCount }} 单</strong><small v-if="todayUnconfirmedAmount">{{ formatMoney(todayUnconfirmedAmount) }} 待核对</small></button>
+          <button type="button" class="overview-metric-btn" @click="router.push('/merchant/orders?status=payment_confirming')"><span>待确认收款</span><strong>{{ paymentConfirmingCount }} 单</strong><small v-if="unconfirmedAmount">{{ formatMoney(unconfirmedAmount) }} 待核对</small></button>
           <button type="button" class="overview-metric-btn" @click="router.push('/merchant/orders?status=received')"><span>待处理订单</span><strong>{{ pendingActionOrderCount }} 单</strong></button>
         </div>
       </section>
@@ -158,7 +158,8 @@ const statusCount = computed(() => orders.value.reduce((acc, item) => {
 const pendingPaymentCount = computed(() => Number(statusCount.value.pending || 0))
 const failedPaymentCount = computed(() => Number(statusCount.value.failed || 0))
 const paymentConfirmingCount = computed(() => Number(statusCount.value.payment_confirming || 0))
-const pendingActionOrderCount = computed(() => Number(statusCount.value.received || 0) + Number(statusCount.value.submitted || 0))
+const pendingActionOrderCount = computed(() => Number(statusCount.value.received || 0) + Number(statusCount.value.submitted || 0) + Number(statusCount.value.accepted || 0) + Number(statusCount.value.preparing || 0))
+const unconfirmedAmount = computed(() => orders.value.filter((item) => item.status === 'payment_confirming').reduce((sum, item) => sum + orderAmount(item), 0))
 const paymentIssueCount = computed(() => pendingPaymentCount.value + failedPaymentCount.value)
 const fulfillmentCount = computed(() => paymentConfirmingCount.value + Number(statusCount.value.received || 0) + Number(statusCount.value.accepted || 0))
 const refundRiskCount = computed(() => orders.value.filter((item) => Number(item.refunded_amount || 0) > 0 || ['partial', 'full'].includes(item.refund_status)).length)
@@ -224,7 +225,7 @@ const dailyReportItems = computed(() => [
 const dailySentence = computed(() => {
   if (!canWrite.value) return '订阅已到期，当前只能查看历史数据，续费后恢复处理。'
   if (paymentConfirmingCount.value > 0) return '今天先核对已标记付款的订单，确认到账后再接单处理。'
-  if (pendingActionOrderCount.value > 0) return '今天有订单等着处理，先接单，别让顾客久等。'
+  if (pendingActionOrderCount.value > 0) return '今天有订单等着处理，先处理，别让顾客久等。'
   if (todayRefundAmount.value > 0) return '今天出现了退款，建议抽空看一眼原因。'
   if (todayOrders.value.length > 0) return '今天经营平稳，暂无必须马上处理的事。'
   return '今天还没有扫码订单，先检查桌码、商品和收款配置。'
@@ -233,7 +234,7 @@ const overviewTodos = computed(() => {
   if (!canWrite.value) return [{ title: '续费后恢复经营处理', button: '查看续费', go: () => router.push('/merchant/subscription') }]
   const list = []
   if (paymentConfirmingCount.value > 0) list.push({ title: '确认待收款订单', button: '去确认', go: () => router.push('/merchant/orders?status=payment_confirming') })
-  if (pendingActionOrderCount.value > 0) list.push({ title: '处理待接单订单', button: '去接单', go: () => router.push('/merchant/orders?status=received') })
+  if (pendingActionOrderCount.value > 0) list.push({ title: '处理待处理订单', button: '去处理', go: () => router.push('/merchant/orders') })
   if (todayRefundAmount.value > 0) list.push({ title: `复盘今日退款 ${formatMoney(todayRefundAmount.value)}`, button: '看财务', go: () => router.push(isBasicFree.value ? '/merchant/subscription' : '/merchant/finance') })
   if (paymentIssueCount.value > 0) list.push({ title: '查看支付未完成订单', button: '看异常', go: () => router.push('/merchant/orders?quick=pay_issue') })
   if (recallCustomerCount.value > 0 && canUseGrowth.value) list.push({ title: '查看沉睡顾客召回机会', button: '去查看', go: () => router.push('/merchant/ops-dashboard?tab=dormant') })
@@ -1201,7 +1202,7 @@ onUnmounted(() => {
 .chart-title{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:12px;white-space:nowrap}
 .chart-title strong{font-size:14px;color:#0f2747}.chart-title small{color:#94a3b8;font-size:12px}
 .chart-title--sub{margin-top:auto;padding-top:16px}
-.week-bars{flex:1;display:flex;align-items:flex-end;gap:12px;min-height:220px;border-bottom:1px solid #e2e8f0}
+.week-bars{flex:1;display:flex;align-items:flex-end;gap:12px;min-height:150px;border-bottom:1px solid #e2e8f0}
 .week-bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:6px;color:#64748b;font-size:12px;min-width:0}
 .week-bar i{display:block;width:min(44px,85%);background:#93c5fd;border-radius:4px 4px 0 0}.week-bar i.today{background:#2563eb}
 .week-bar__value{font-size:11px;white-space:nowrap;color:#475569}

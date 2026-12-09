@@ -100,7 +100,7 @@
           <template #default><el-button size="small" plain @click="refreshOrderAlerts">立即重试</el-button></template>
         </el-alert>
         <button
-          v-if="orderAlertTotal > 0 && !navigationLocked"
+          v-if="orderAlertTotal > 0 && !navigationLocked && route.path !== '/merchant/dashboard'"
           type="button"
           class="order-alert-banner"
           data-testid="merchant-order-alert-banner"
@@ -110,7 +110,7 @@
           <span>{{ orderAlertText }}</span>
         </button>
         <el-alert
-          v-if="basicFree && route.path !== '/merchant/subscription'"
+          v-if="basicFree && route.path !== '/merchant/subscription' && route.path !== '/merchant/dashboard'"
           type="success"
           show-icon
           :closable="false"
