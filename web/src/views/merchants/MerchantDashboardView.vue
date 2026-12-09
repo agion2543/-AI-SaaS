@@ -1,6 +1,6 @@
 <template>
   <div class="merchant-dashboard">
-    <PageHeader :description="`${merchantName} · ${today} · ${isBasicFree ? '基础免费版，近30天基础数据持续积累' : canWrite ? '今日订单、实收与待办' : '订阅到期，仅查看已开放历史数据'}`">
+    <PageHeader :description="`${merchantName} · ${today} · ${isBasicFree ? '基础免费版，近30天基础数据持续积累' : canWrite ? '今日实时订单、系统记录与待办（整月复盘在经营分析）' : '订阅到期，仅查看已开放历史数据'}`">
       <template #actions>
         <el-button plain @click="router.push('/merchant/orders')">{{ canWrite ? '处理订单' : '查看订单' }}</el-button>
         <el-button plain @click="router.push(isBasicFree ? '/merchant/subscription' : '/merchant/finance')">{{ isBasicFree ? '财务对账 · 增长版' : '财务对账' }}</el-button>
@@ -11,9 +11,9 @@
     <el-skeleton :loading="firstLoading" animated>
       <section class="overview-strip" aria-label="今日经营汇总">
         <div class="overview-main">
-          <span>今日净实收</span>
+          <span>今日系统记录净额</span>
           <strong>{{ formatMoney(todayNetIncome) }}</strong>
-          <small>今日确认实收扣除今日退款</small>
+          <small>系统确认交易 L1 − 系统记录退款 R1，可为负；渠道验证未接入</small>
         </div>
         <div class="overview-metrics">
           <div><span>今日订单</span><strong>{{ todayOrders.length }}</strong><small>顾客扫码点单</small></div>
@@ -46,24 +46,6 @@
       </div>
     </section>
 
-    <section class="dashboard-cashier">
-      <div class="dashboard-cashier-head">
-        <div>
-          <span>收银</span>
-          <strong>今日收银口径</strong>
-          <p>订单数和金额仅基于接口返回的最新 100 笔扫码订单；超过 100 笔时可能漏计，不代表全量日合计。未付款不进收入，已标记付款先核对，确认收款后才算实收。</p>
-        </div>
-        <el-button plain type="primary" @click="router.push(isBasicFree ? '/merchant/subscription' : '/merchant/finance')">{{ isBasicFree ? '深度财务 · 增长版' : '看财务对账' }}</el-button>
-      </div>
-      <div class="cashier-flow">
-        <div v-for="item in cashierFlow" :key="item.key" :class="['cashier-step', item.tone]" @click="item.go">
-          <span>{{ item.label }}</span>
-          <strong>{{ item.value }}</strong>
-          <small>{{ item.hint }}</small>
-        </div>
-      </div>
-    </section>
-
     <section v-if="priorityNotice.visible" class="priority-notice" :class="priorityNotice.tone">
       <div>
         <span>{{ priorityNotice.label }}</span>
@@ -73,114 +55,68 @@
       <el-button type="primary" @click="priorityNotice.go">{{ priorityNotice.button }}</el-button>
     </section>
 
-    <section class="dashboard-refresh">
-      <div>
-        <span>自动同步</span>
-        <strong>{{ autoRefreshText }}</strong>
-        <p>看板会定时同步订单、退款和收款配置，营业时打开首页即可看到最新待办。</p>
-      </div>
-      <div class="dashboard-refresh-actions">
-        <el-switch
-          v-model="autoRefreshEnabled"
-          active-text="开启"
-          inactive-text="暂停"
-          @change="toggleAutoRefresh"
-        />
-        <el-button text type="primary" :loading="loading" @click="load()">立即同步</el-button>
-      </div>
-    </section>
-
-    <section class="today-brief">
-      <div>
-        <span>今日经营结论</span>
-        <strong>{{ todayBrief.title }}</strong>
-        <p>{{ todayBrief.content }}</p>
-      </div>
-      <el-button type="primary" plain @click="todayBrief.go">{{ todayBrief.button }}</el-button>
-    </section>
-
-    <section class="fulfillment-board">
-      <div class="fulfillment-head">
-        <div>
-          <span>待办</span>
-          <strong>收银履约待办</strong>
-          <p>把支付、接单、履约、退款这些会影响真实成交的事项集中到一排。</p>
+    <section class="today-board" aria-label="今日走势与订单状态">
+      <div class="today-board__head">
+        <div><span>今日实时</span><strong>走势、时段与订单状态</strong><p>概览只看今天和近 7 日节奏；整月趋势、热力日历与活动复盘在经营分析的月度复盘。</p></div>
+        <div class="dashboard-refresh-actions">
+          <span class="sync-text">{{ autoRefreshText }}</span>
+          <el-switch v-model="autoRefreshEnabled" active-text="自动同步" inactive-text="暂停" @change="toggleAutoRefresh" />
         </div>
-        <el-button text type="primary" @click="router.push('/merchant/orders')">进入订单中心</el-button>
       </div>
-      <div class="fulfillment-grid">
-        <button
-          v-for="item in fulfillmentQueue"
-          :key="item.key"
-          type="button"
-          :class="['fulfillment-card', item.tone]"
-          @click="item.go"
-        >
-          <span>{{ item.label }}</span>
-          <strong>{{ item.value }}</strong>
-          <small>{{ item.hint }}</small>
-        </button>
+      <div class="today-board__grid">
+        <div class="chart-block">
+          <div class="chart-title"><strong>近 7 日系统确认交易 L1</strong><small>{{ weekAnalytics ? '按 paid_at 归集，柱高为金额' : '增长版显示全量聚合走势' }}</small></div>
+          <div v-if="weekBars.length" class="week-bars" role="img" aria-label="近七日系统确认交易柱状图">
+            <div v-for="d in weekBars" :key="d.date" class="week-bar" :title="`${d.date} ${formatMoney(d.trade_cents)} · ${d.order_count} 单`">
+              <span class="week-bar__value">{{ d.trade_cents ? formatMoney(d.trade_cents) : '0' }}</span>
+              <i :style="{ height: d.height + '%' }" :class="{ today: d.date === today }"></i>
+              <span>{{ d.label }}</span>
+            </div>
+          </div>
+          <p v-else class="chart-empty">近 7 日全量走势为增长版经营分析内容；下方今日时段与状态仍按最新订单实时显示。</p>
+        </div>
+        <div class="chart-block">
+          <div class="chart-title"><strong>今日下单时段</strong><small>最新 100 笔订单中的今日订单 · {{ todayOrders.length }} 单</small></div>
+          <div class="hbar-list">
+            <div v-for="b in hourBuckets" :key="b.label" class="hbar-row"><span>{{ b.label }}</span><div class="hbar-track"><i :style="{ width: b.width + '%' }"></i></div><strong>{{ b.count }} 单</strong></div>
+          </div>
+          <div class="chart-title chart-title--sub"><strong>今日订单状态</strong><small>点一行去处理</small></div>
+          <div class="hbar-list">
+            <button v-for="b in statusBuckets" :key="b.key" type="button" class="hbar-row hbar-row--btn" @click="b.go"><span>{{ b.label }}</span><div class="hbar-track"><i :class="b.tone" :style="{ width: b.width + '%' }"></i></div><strong>{{ b.count }} 单</strong></button>
+          </div>
+        </div>
+        <div class="chart-block">
+          <div class="chart-title"><strong>近 7 日商品排行</strong><small>{{ weekAnalytics ? '有效交易明细聚合，退款不回冲销量' : '增长版显示' }}</small></div>
+          <div v-if="weekProducts.length" class="hbar-list">
+            <div v-for="prod in weekProducts" :key="prod.name" class="hbar-row hbar-row--prod"><span :title="prod.name">{{ prod.name }}</span><div class="hbar-track"><i class="prod" :style="{ width: prod.width + '%' }"></i></div><strong>{{ prod.quantity }} 份</strong></div>
+          </div>
+          <p v-else class="chart-empty">{{ weekAnalytics ? '近 7 日暂无有效交易商品记录。' : '升级后按有效交易明细聚合展示。' }}</p>
+          <div class="today-conclusion"><span>今日结论</span><strong>{{ todayBrief.title }}</strong><p>{{ todayBrief.content }}</p><el-button text type="primary" @click="todayBrief.go">{{ todayBrief.button }}</el-button></div>
+        </div>
       </div>
     </section>
 
     <DataPanel
       eyebrow="日报"
       title="今日经营日报"
-      description="把今日订单、实收、退款、客单价和下一步动作汇总成商家每天能直接看的简报。"
+      description="当日小结：发生了什么、还卡在哪里、下一步做什么；整月复盘不在这里重复。"
     >
       <template #actions>
         <el-button v-if="canUseGrowth" text type="primary" @click="openDailyAI">去经营看板看每日总结</el-button>
         <el-button text type="primary" @click="copyDailyReport">复制日报</el-button>
         <el-button v-if="canUseGrowth" text type="primary" @click="exportDailyReport">导出 XLSX</el-button>
       </template>
-      <div class="daily-report primary-report">
-        <div v-for="item in primaryDailyItems" :key="item.label" class="daily-item">
-          <span>{{ item.label }}</span>
-          <strong>{{ item.value }}</strong>
-          <p>{{ item.hint }}</p>
+      <div class="daily-readable">
+        <div class="daily-narrative">
+          <h3>{{ today }} 当日小结</h3>
+          <p v-for="(line,i) in dailyNarrative" :key="i">{{ line }}</p>
+          <p class="daily-note">证据口径：系统确认交易 L1 = 商家确认 L2 + 来源未核实 L0；渠道验证 L3 未接入，不显示为 0。系统记录退款 R1 与净额 L1−R1 不截断，不等于渠道到账或完整经营净收入。概览订单明细取最新 100 笔，超过时今日计数可能漏计；近 7 日图为后端全量聚合。</p>
         </div>
+        <dl class="daily-ledger">
+          <div v-for="item in dailyReportItems" :key="item.label"><dt>{{ item.label }}</dt><dd>{{ item.value }}</dd><small>{{ item.hint }}</small></div>
+        </dl>
       </div>
-      <el-collapse class="daily-more">
-        <el-collapse-item title="展开查看支付、履约和售后明细" name="detail">
-          <div class="daily-report compact-report">
-            <div v-for="item in secondaryDailyItems" :key="item.label" class="daily-item compact">
-              <span>{{ item.label }}</span>
-              <strong>{{ item.value }}</strong>
-              <p>{{ item.hint }}</p>
-            </div>
-          </div>
-        </el-collapse-item>
-      </el-collapse>
-      <div class="report-summary">{{ dailyReportText }}</div>
     </DataPanel>
-
-    <section class="shortcut-grid">
-      <button class="shortcut-card urgent" type="button" @click="router.push('/merchant/orders?status=received')">
-        <span>订单待办</span>
-        <strong>{{ paymentConfirmingCount + Number(statusCount.received || 0) }}</strong>
-        <small>{{ canWrite ? '确认收款和接单优先处理' : '查看历史订单状态' }}</small>
-      </button>
-      <button class="shortcut-card warning" type="button" @click="router.push('/merchant/orders?quick=pay_issue')">
-        <span>支付异常</span>
-        <strong>{{ paymentIssueCount }}</strong>
-        <small>待支付/失败订单不计入实收</small>
-      </button>
-      <button class="shortcut-card" type="button" @click="router.push(isBasicFree ? '/merchant/subscription' : '/merchant/promotions')">
-        <span>营销活动<span v-if="isBasicFree"> · 增长版</span></span>
-        <strong>{{ isBasicFree ? '升级' : recallCustomerCount }}</strong>
-        <small>{{ isBasicFree ? '优惠活动与效果分析升级后开放' : canWrite ? '适合生成召回券/复购券' : '查看已有优惠活动' }}</small>
-      </button>
-      <button class="shortcut-card" type="button" @click="router.push(isBasicFree ? '/merchant/subscription' : '/merchant/coupons')">
-        <span>{{ canWrite ? '券包核销' : '优惠券' }}<span v-if="isBasicFree"> · 增长版</span></span>
-        <strong>{{ isBasicFree ? '升级' : couponHint }}</strong>
-        <small>{{ isBasicFree ? '裂变券与核销升级后开放' : canWrite ? '按手机号查券、核销、作废' : '按手机号查询已有优惠券' }}</small>
-      </button>
-      <button class="shortcut-card" type="button" @click="router.push('/merchant/payment-settings')">
-        <span>{{ canWrite ? '收款配置' : '收款信息' }}</span>
-        <strong>{{ paymentTip }}</strong>
-        <small>影响支付、对账和人工结算</small>
-      </button>
-    </section>
 
     <section class="main-grid single">
       <DataPanel
@@ -312,7 +248,8 @@ import {
   fetchMerchantLeads,
   fetchMerchantOrders,
   fetchMerchantPaymentConfig,
-  fetchMerchantRefunds
+  fetchMerchantRefunds,
+  fetchOpsAnalytics
 } from '../../api/modules'
 import ActionCard from '../../components/design/ActionCard.vue'
 import DataPanel from '../../components/design/DataPanel.vue'
@@ -339,6 +276,7 @@ const orders = ref([])
 const refunds = ref([])
 const paymentConfig = ref({})
 const basicDiagnostics = ref(null)
+const weekAnalytics = ref(null)
 const hookDismissed = ref(false)
 const growthHook = computed(() => { const hook = isBasicFree.value ? growthHookFromDiagnostics(basicDiagnostics.value) : null; return hook && !hookDismissed.value && !hookDismissedRecently(window.localStorage, hook.source) ? hook : null })
 const openGrowthHook = () => { const hook = growthHook.value || growthHookFromDiagnostics(basicDiagnostics.value); if (hook) recordMerchantAnalyticsEvent('hook_click', hook.source); router.push({ path: '/merchant/subscription', query: { source: hook?.source || 'dashboard' } }) }
@@ -357,6 +295,7 @@ const todayText = () => {
   return `${date.getFullYear()}-${month}-${day}`
 }
 
+const weekStartDate = () => { const d = new Date(); d.setDate(d.getDate() - 6); const m = String(d.getMonth()+1).padStart(2,'0'); const day = String(d.getDate()).padStart(2,'0'); return `${d.getFullYear()}-${m}-${day}` }
 const merchantName = computed(() => (
   merchantInfo.value?.name ||
   authStore.merchant?.name ||
@@ -382,7 +321,7 @@ const todayPendingPayAmount = computed(() => todayPendingPayOrders.value.reduce(
 const todayUnconfirmedAmount = computed(() => todayUnconfirmedOrders.value.reduce((sum, item) => sum + orderAmount(item), 0))
 const todayPaidAmount = computed(() => paidTodayOrders.value.reduce((sum, item) => sum + orderAmount(item), 0))
 const todayRefundAmount = computed(() => todayRefunds.value.reduce((sum, item) => sum + Number(item.amount || 0), 0))
-const todayNetIncome = computed(() => Math.max(todayPaidAmount.value - todayRefundAmount.value, 0))
+const todayNetIncome = computed(() => todayPaidAmount.value - todayRefundAmount.value)
 const todayAvgOrderAmount = computed(() => (
   paidTodayOrders.value.length ? Math.round(todayPaidAmount.value / paidTodayOrders.value.length) : 0
 ))
@@ -402,56 +341,6 @@ const autoRefreshText = computed(() => (
     ? `已开启，每 ${Math.round(refreshIntervalMs / 1000)} 秒同步一次${lastRefreshAt.value ? `，上次 ${lastRefreshAt.value}` : ''}`
     : `已暂停${lastRefreshAt.value ? `，上次 ${lastRefreshAt.value}` : ''}`
 ))
-const cashierFlow = computed(() => [
-  {
-    key: 'receivable',
-    label: '应收',
-    value: formatMoney(todayReceivableAmount.value),
-    hint: `${todayOrders.value.length} 笔今日订单账面金额`,
-    tone: 'primary',
-    go: () => router.push(isBasicFree.value ? '/merchant/subscription' : '/merchant/finance')
-  },
-  {
-    key: 'pending',
-    label: '待顾客付款',
-    value: formatMoney(todayPendingPayAmount.value),
-    hint: `${todayPendingPayOrders.value.length} 笔暂不计入收入`,
-    tone: todayPendingPayOrders.value.length ? 'warning' : 'muted',
-    go: () => router.push('/merchant/orders?quick=pay_issue')
-  },
-  {
-    key: 'confirming',
-    label: '已标记付款',
-    value: formatMoney(todayUnconfirmedAmount.value),
-    hint: `${todayUnconfirmedOrders.value.length} 笔等待核对到账`,
-    tone: todayUnconfirmedOrders.value.length ? 'warning' : 'muted',
-    go: () => router.push('/merchant/orders?status=payment_confirming')
-  },
-  {
-    key: 'confirmed',
-    label: '已确认实收',
-    value: formatMoney(todayPaidAmount.value),
-    hint: `${paidTodayOrders.value.length} 笔今日确认到账`,
-    tone: 'success',
-    go: () => router.push(isBasicFree.value ? '/merchant/subscription' : '/merchant/finance')
-  },
-  {
-    key: 'refund',
-    label: '已退款',
-    value: formatMoney(todayRefundAmount.value),
-    hint: `${todayRefunds.value.length} 条退款记录`,
-    tone: todayRefundAmount.value ? 'danger' : 'muted',
-    go: () => router.push(isBasicFree.value ? '/merchant/subscription' : '/merchant/finance')
-  },
-  {
-    key: 'net',
-    label: '净实收',
-    value: formatMoney(todayNetIncome.value),
-    hint: '已确认实收 - 今日退款',
-    tone: 'success',
-    go: () => router.push(isBasicFree.value ? '/merchant/subscription' : '/merchant/finance')
-  }
-])
 const priorityNotice = computed(() => {
   if (!canWrite.value) return { visible: false }
   if (paymentConfirmingCount.value > 0) {
@@ -460,7 +349,7 @@ const priorityNotice = computed(() => {
       tone: 'warning',
       label: '优先处理',
       title: `${paymentConfirmingCount.value} 笔订单等待确认收款`,
-      text: '顾客已标记付款，先核对到账再确认，确认后才会计入净实收和财务对账。',
+      text: '顾客已标记付款，先核对到账再确认，确认后才会计入系统确认交易和财务对账。',
       button: '去确认收款',
       go: () => router.push('/merchant/orders?status=payment_confirming')
     }
@@ -495,8 +384,8 @@ const dailyReportItems = computed(() => [
   { label: '今日应收', value: formatMoney(todayReceivableAmount.value), hint: '今日扫码订单账面金额，不等于实际到账。' },
   { label: '待顾客付款', value: `${todayPendingPayOrders.value.length} 单 / ${formatMoney(todayPendingPayAmount.value)}`, hint: '待支付或支付失败，不计入今日实收。' },
   { label: '已标记付款', value: `${todayUnconfirmedOrders.value.length} 单 / ${formatMoney(todayUnconfirmedAmount.value)}`, hint: '顾客已标记付款，仍需核对到账。' },
-  { label: '已确认实收', value: formatMoney(todayPaidAmount.value), hint: '今日确认到账的扫码订单金额。' },
-  { label: '今日净实收', value: formatMoney(todayNetIncome.value), hint: '已确认实收扣除今日退款后的金额。' },
+  { label: '系统确认交易 L1', value: formatMoney(todayPaidAmount.value), hint: '商家确认与来源未核实合计，渠道验证未接入。' },
+  { label: '今日系统记录净额', value: formatMoney(todayNetIncome.value), hint: 'L1 扣除 R1，可为负，非渠道到账。' },
   { label: '今日退款', value: formatMoney(todayRefundAmount.value), hint: '用于判断履约、商品描述或沟通问题。' },
   { label: '客单价', value: formatMoney(todayAvgOrderAmount.value), hint: '今日已支付订单平均金额。' },
   { label: '热销商品', value: topProduct.value, hint: '适合放在扫码页前排或做组合套餐。' },
@@ -506,65 +395,48 @@ const dailyReportItems = computed(() => [
   { label: '支付异常', value: `${paymentIssueCount.value} 单`, hint: '待支付或支付失败，不计入今日实收。' },
   { label: '售后风险', value: `${refundRiskCount.value} 单`, hint: '已记录退款或部分退款，需核对原因。' }
 ])
-const primaryDailyItems = computed(() => [
-  dailyReportItems.value[0],
-  dailyReportItems.value[4],
-  dailyReportItems.value[5],
-  dailyReportItems.value[12],
-  dailyReportItems.value[8],
-  dailyReportItems.value[11]
-].filter(Boolean))
-const secondaryDailyItems = computed(() => dailyReportItems.value.filter((item) => !primaryDailyItems.value.includes(item)))
 const dailyReportText = computed(() => [
   `${today.value} 经营日报：`,
-  `今日订单 ${todayOrders.value.length} 单，应收 ${formatMoney(todayReceivableAmount.value)}，已确认实收 ${formatMoney(todayPaidAmount.value)}，退款 ${formatMoney(todayRefundAmount.value)}，净实收 ${formatMoney(todayNetIncome.value)}。`,
+  `今日订单 ${todayOrders.value.length} 单，应收 ${formatMoney(todayReceivableAmount.value)}，系统确认交易 L1 ${formatMoney(todayPaidAmount.value)}，系统记录退款 R1 ${formatMoney(todayRefundAmount.value)}，系统记录净额 ${formatMoney(todayNetIncome.value)}。`,
   `待顾客付款 ${todayPendingPayOrders.value.length} 单，已标记付款 ${todayUnconfirmedOrders.value.length} 单；全部待确认收款 ${paymentConfirmingCount.value} 单，待接单 ${statusCount.value.received || 0} 单，履约中 ${statusCount.value.accepted || 0} 单。`,
   `当前热销商品：${topProduct.value}。`,
   `今日重点动作：${todayBrief.value.title}。`
 ].join('\n'))
 
-const fulfillmentQueue = computed(() => [
-  {
-    key: 'payment_confirming',
-    label: '确认收款',
-    value: `${paymentConfirmingCount.value} 单`,
-    hint: paymentConfirmingCount.value ? '核对到账后确认' : '暂无待确认收款',
-    tone: paymentConfirmingCount.value ? 'warning' : 'muted',
-    go: () => router.push('/merchant/orders?status=payment_confirming')
-  },
-  {
-    key: 'pay_issue',
-    label: '支付未完成',
-    value: `${paymentIssueCount.value} 单`,
-    hint: paymentIssueCount.value ? '顾客可继续支付，不计入实收' : '暂无支付异常',
-    tone: paymentIssueCount.value ? 'warning' : 'muted',
-    go: () => router.push('/merchant/orders?quick=pay_issue')
-  },
-  {
-    key: 'received',
-    label: '待接单',
-    value: `${statusCount.value.received || 0} 单`,
-    hint: statusCount.value.received ? '优先接单并打印小票' : '暂无待接单',
-    tone: statusCount.value.received ? 'primary' : 'muted',
-    go: () => router.push('/merchant/orders?status=received')
-  },
-  {
-    key: 'accepted',
-    label: '履约中',
-    value: `${statusCount.value.accepted || 0} 单`,
-    hint: statusCount.value.accepted ? '制作完成后及时标记' : '暂无履约中订单',
-    tone: statusCount.value.accepted ? 'success' : 'muted',
-    go: () => router.push('/merchant/orders?status=accepted')
-  },
-  {
-    key: 'refund',
-    label: '退款核对',
-    value: `${refundRiskCount.value} 单`,
-    hint: refundRiskCount.value ? '核对退款原因和净实收' : '暂无退款风险',
-    tone: refundRiskCount.value ? 'danger' : 'muted',
-    go: () => router.push('/merchant/orders?quick=refund')
-  }
+const dailyNarrative = computed(() => [
+  `今天共产生 ${todayOrders.value.length} 笔扫码订单，账面应收 ${formatMoney(todayReceivableAmount.value)}；其中系统确认交易 L1 ${formatMoney(todayPaidAmount.value)}（${paidTodayOrders.value.length} 单），客单价 ${paidTodayOrders.value.length ? formatMoney(todayAvgOrderAmount.value) : '暂无'}。`,
+  `收款链路：待顾客付款 ${todayPendingPayOrders.value.length} 单、已标记待核对 ${todayUnconfirmedOrders.value.length} 单；全部待确认收款 ${paymentConfirmingCount.value} 单、待接单 ${statusCount.value.received || 0} 单、履约中 ${statusCount.value.accepted || 0} 单。`,
+  `今日系统记录退款 R1 ${formatMoney(todayRefundAmount.value)}，系统记录净额 ${formatMoney(todayNetIncome.value)}。热销参考：${topProduct.value}。下一步：${todayBrief.value.title}。`
 ])
+const weekBars = computed(() => {
+  const daily = weekAnalytics.value?.daily || []
+  const max = Math.max(...daily.map((d) => Number(d.trade_cents || 0)), 0)
+  return daily.map((d) => ({ ...d, label: d.date === today.value ? '今天' : d.date.slice(5), height: max ? Math.max(4, Math.round(Number(d.trade_cents || 0) / max * 100)) : 4 }))
+})
+const weekProducts = computed(() => {
+  const rows = (weekAnalytics.value?.products || []).slice(0, 5)
+  const max = Math.max(...rows.map((r) => Number(r.amount_cents || 0)), 0)
+  return rows.map((r) => ({ ...r, width: max ? Math.round(Number(r.amount_cents || 0) / max * 100) : 0 }))
+})
+const hourBuckets = computed(() => {
+  const defs = [[0,5,'凌晨'],[6,10,'上午'],[11,14,'午市'],[15,17,'下午'],[18,21,'晚市'],[22,23,'夜里']]
+  const rows = defs.map(([a,b,label]) => ({ label, count: todayOrders.value.filter((o) => { const h = Number(String(o.created_at || '').slice(11,13)); return h >= a && h <= b }).length }))
+  const max = Math.max(...rows.map((r) => r.count), 0)
+  return rows.map((r) => ({ ...r, width: max ? Math.round(r.count / max * 100) : 0 }))
+})
+const statusBuckets = computed(() => {
+  const count = (list) => todayOrders.value.filter((o) => list.includes(o.status)).length
+  const rows = [
+    { key:'pending', label:'待付款', count:count(['pending','failed']), tone:'warn', go:() => router.push('/merchant/orders?quick=pay_issue') },
+    { key:'confirming', label:'待确认收款', count:count(['payment_confirming']), tone:'warn', go:() => router.push('/merchant/orders?status=payment_confirming') },
+    { key:'received', label:'待接单', count:count(['received','submitted']), tone:'', go:() => router.push('/merchant/orders?status=received') },
+    { key:'doing', label:'履约中', count:count(['accepted','preparing']), tone:'ok', go:() => router.push('/merchant/orders?status=accepted') },
+    { key:'done', label:'已完成', count:count(['completed']), tone:'ok', go:() => router.push('/merchant/orders?status=completed') },
+    { key:'closed', label:'已关闭', count:count(['closed']), tone:'muted', go:() => router.push('/merchant/orders') }
+  ]
+  const max = Math.max(...rows.map((r) => r.count), 0)
+  return rows.map((r) => ({ ...r, width: max ? Math.round(r.count / max * 100) : 0 }))
+})
 
 const paymentTip = computed(() => {
   if (paymentConfig.value.audit_status === 'approved') return '已通过'
@@ -594,7 +466,7 @@ const todayBrief = computed(() => {
   if (statusCount.value.received > 0) {
     return {
       title: `有 ${statusCount.value.received} 笔订单需要接单`,
-      content: `今日已产生 ${todayOrders.value.length} 笔订单，净实收 ${formatMoney(todayNetIncome.value)}。先处理待接单，能直接降低顾客等待和取消风险。`,
+      content: `今日已产生 ${todayOrders.value.length} 笔订单，系统记录净额 ${formatMoney(todayNetIncome.value)}。先处理待接单，能直接降低顾客等待和取消风险。`,
       button: '去接单',
       go: () => router.push('/merchant/orders?status=received')
     }
@@ -602,7 +474,7 @@ const todayBrief = computed(() => {
   if (todayRefundAmount.value > 0) {
     return {
       title: `今日退款 ${formatMoney(todayRefundAmount.value)}，建议复盘原因`,
-      content: `今日净实收 ${formatMoney(todayNetIncome.value)}，客单价 ${formatMoney(todayAvgOrderAmount.value)}。优先查看退款订单，找出商品描述、等待时间或沟通问题。`,
+      content: `今日系统记录净额 ${formatMoney(todayNetIncome.value)}，客单价 ${formatMoney(todayAvgOrderAmount.value)}。优先查看退款订单，找出商品描述、等待时间或沟通问题。`,
       button: '看财务',
       go: () => router.push(isBasicFree.value ? '/merchant/subscription' : '/merchant/finance')
     }
@@ -617,7 +489,7 @@ const todayBrief = computed(() => {
   }
   if (todayOrders.value.length > 0) {
     return {
-      title: `今日经营正常，净实收 ${formatMoney(todayNetIncome.value)}`,
+      title: `今日经营正常，系统记录净额 ${formatMoney(todayNetIncome.value)}`,
       content: `今日 ${todayOrders.value.length} 笔订单，客单价 ${formatMoney(todayAvgOrderAmount.value)}。可以继续优化热销商品和裂变海报，提高复购。`,
       button: '看商品',
       go: () => router.push('/merchant/stores')
@@ -777,14 +649,15 @@ const updateRefreshSnapshot = (nextOrders, notify) => {
 const load = async ({ silent = false, notify = false } = {}) => {
   if (!silent) loading.value = true
   try {
-    const [infoRes, aiRes, leadsRes, ordersRes, refundsRes, paymentRes, diagnosticsRes] = await Promise.all([
+    const [infoRes, aiRes, leadsRes, ordersRes, refundsRes, paymentRes, diagnosticsRes, weekRes] = await Promise.all([
       fetchMerchantInfo(),
       canUseGrowth.value ? fetchMerchantAIInsights().catch(() => ({ data: {} })) : Promise.resolve({ data: {} }),
       isBasicFree.value ? Promise.resolve({ data: { list: [] } }) : fetchMerchantLeads({ page: 1, page_size: 5 }),
       fetchMerchantOrders({ page: 1, page_size: 100 }),
       fetchMerchantRefunds(),
       fetchMerchantPaymentConfig(),
-      isBasicFree.value ? fetchMerchantBasicDiagnostics().catch(() => null) : Promise.resolve(null)
+      isBasicFree.value ? fetchMerchantBasicDiagnostics().catch(() => null) : Promise.resolve(null),
+      canUseGrowth.value ? fetchOpsAnalytics({ period: 'custom', start_date: weekStartDate(), end_date: today.value }).catch(() => null) : Promise.resolve(null)
     ])
 
     const merchant = infoRes.data?.merchant || infoRes.data || {}
@@ -801,6 +674,7 @@ const load = async ({ silent = false, notify = false } = {}) => {
     refunds.value = normalizeList(refundsRes.data)
     paymentConfig.value = paymentRes.data?.config || paymentRes.data || {}
     basicDiagnostics.value = diagnosticsRes?.data || null
+    weekAnalytics.value = weekRes?.data || null
     const hook = isBasicFree.value ? growthHookFromDiagnostics(basicDiagnostics.value) : null
     if (hook && !hookDismissedRecently(window.localStorage, hook.source)) recordMerchantAnalyticsEvent('hook_impression', hook.source)
     updateRefreshSnapshot(nextOrders, notify)
@@ -1471,4 +1345,29 @@ onUnmounted(() => {
 }
 .basic-diagnostic{margin:18px 0;padding:18px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff}.basic-diagnostic-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.basic-diagnostic-head span{color:#2563eb;font-size:11px;font-weight:800;letter-spacing:.12em}.basic-diagnostic-head strong{display:block;margin:4px 0;font-size:20px}.basic-diagnostic-head p{margin:0;color:#475569;line-height:1.6}.basic-diagnostic-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}.basic-diagnostic-grid div{padding:14px;border-radius:12px;background:#fff}.basic-diagnostic-grid span{color:#64748b;font-size:12px}.basic-diagnostic-grid strong{display:block;margin:6px 0;font-size:22px}.basic-diagnostic-grid small{color:#64748b;line-height:1.5}@media(max-width:900px){.basic-diagnostic-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.basic-diagnostic-head{display:grid}}
 .growth-hook{display:flex;gap:8px;margin:12px 0;padding:12px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff}.growth-hook-main{flex:1;text-align:left;border:0;background:transparent;display:grid;gap:4px;color:#1e3a8a;cursor:pointer}.growth-hook>button:last-child{border:0;background:transparent;font-size:18px;color:#64748b;cursor:pointer}
+
+.today-board{background:#fff;border:1px solid var(--border);border-radius:12px;padding:18px 20px}
+.today-board__head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:1px solid #eef2f7;padding-bottom:12px}
+.today-board__head span{color:#2563eb;font-size:12px;font-weight:600}.today-board__head strong{display:block;margin-top:4px;font-size:20px;color:#0f2747}.today-board__head p{margin:6px 0 0;color:#64748b;line-height:1.6}
+.sync-text{color:#64748b;font-size:12px}
+.today-board__grid{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:0}
+.chart-block{padding:16px 18px 4px}.chart-block+.chart-block{border-left:1px solid #eef2f7}
+.chart-title{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:12px}.chart-title strong{font-size:14px;color:#0f2747}.chart-title small{color:#94a3b8;font-size:12px;text-align:right}.chart-title--sub{margin-top:18px}
+.week-bars{display:flex;align-items:flex-end;gap:10px;height:190px;border-bottom:1px solid #e2e8f0;padding-top:8px}
+.week-bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:6px;color:#64748b;font-size:12px;min-width:0}
+.week-bar i{display:block;width:min(34px,80%);background:#93c5fd;border-radius:4px 4px 0 0}.week-bar i.today{background:#2563eb}
+.week-bar__value{font-size:11px;white-space:nowrap;color:#475569}
+.hbar-list{display:grid;gap:8px}.hbar-row{display:grid;grid-template-columns:76px 1fr 52px;gap:10px;align-items:center;font-size:13px;color:#475569}
+.hbar-row strong{text-align:right;color:#0f2747;font-weight:600}.hbar-track{height:10px;background:#eef2f7;border-radius:5px;overflow:hidden}.hbar-track i{display:block;height:100%;background:#2563eb;border-radius:5px}.hbar-track i.warn{background:#f59e0b}.hbar-track i.ok{background:#16a34a}.hbar-track i.muted{background:#94a3b8}.hbar-track i.prod{background:#0ea5e9}
+.hbar-row--btn{border:0;background:none;padding:2px 0;cursor:pointer;text-align:left;font:inherit}.hbar-row--btn:hover span{color:#2563eb}
+.hbar-row--prod span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chart-empty{color:#94a3b8;line-height:1.7;font-size:13px}
+.today-conclusion{margin-top:18px;border-top:1px solid #eef2f7;padding-top:12px}.today-conclusion span{color:#2563eb;font-size:12px;font-weight:600}.today-conclusion strong{display:block;margin-top:5px;color:#0f2747}.today-conclusion p{color:#64748b;line-height:1.65;margin:6px 0}
+.daily-readable{display:grid;grid-template-columns:1.1fr 1fr;gap:24px}
+.daily-narrative h3{margin:0 0 10px;font-size:17px;color:#0f2747}.daily-narrative p{color:#334155;line-height:1.85;margin:0 0 10px}.daily-narrative .daily-note{color:#94a3b8;font-size:12px;line-height:1.7;border-top:1px dashed #e2e8f0;padding-top:10px}
+.daily-ledger{margin:0;display:grid;grid-template-columns:1fr 1fr;column-gap:20px}
+.daily-ledger>div{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:8px 0;border-bottom:1px solid #eef2f7}
+.daily-ledger dt{color:#64748b;font-size:13px}.daily-ledger dd{margin:0;font-weight:700;color:#0f2747;text-align:right}.daily-ledger small{grid-column:1/-1;color:#94a3b8;line-height:1.5}
+@media(max-width:1100px){.today-board__grid{grid-template-columns:1fr}.chart-block+.chart-block{border-left:0;border-top:1px solid #eef2f7}.daily-readable{grid-template-columns:1fr}}
+@media(max-width:640px){.daily-ledger{grid-template-columns:1fr}.week-bar__value{display:none}}
 </style>
