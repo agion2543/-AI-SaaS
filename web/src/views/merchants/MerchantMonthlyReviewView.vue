@@ -33,10 +33,9 @@
           <div class="ops-section__head"><h3>近 6 个月走势</h3><small>交易金额 / 单量 / 客单价</small></div>
           <OpsTrendChart :labels="data.trend.map(p => p.month.slice(2))" :series="trendSeries" />
         </section>
-        <section class="ops-section">
+        <section v-if="data.actions?.length" class="ops-section">
           <div class="ops-section__head"><h3>本月要处理的事</h3><small>按优先级</small></div>
           <div v-for="a in data.actions" :key="a.title" class="ops-action"><el-tag size="small" :type="a.priority === 'P0' ? 'danger' : 'warning'">{{ a.priority }}</el-tag><div><strong>{{ a.title }}</strong><p>{{ a.action }}（{{ a.evidence }}）</p></div></div>
-          <p v-if="!data.actions?.length" class="ops-note">本月暂无需要优先处理的事，保持当前节奏。</p>
         </section>
       </div>
       <div class="ops-grid2">
@@ -48,7 +47,7 @@
         <section class="ops-section">
           <div class="ops-section__head"><h3>时段与菜品</h3><small>系统记录</small></div>
           <div class="ops-list">
-            <div v-for="s in data.time_slots" :key="s.label" class="ops-list__row"><span>{{ s.label }}</span><span>{{ formatCents(s.trade_cents) }} <small>{{ s.order_count }} 单</small></span></div>
+            <div v-for="s in data.time_slots.filter(x => x.trade_cents || x.order_count)" :key="s.label" class="ops-list__row"><span>{{ s.label }}</span><span>{{ formatCents(s.trade_cents) }} <small>{{ s.order_count }} 单</small></span></div>
           </div>
           <h4>卖得好的菜品</h4>
           <div class="ops-list">
@@ -61,14 +60,13 @@
           </template>
         </section>
       </div>
-      <section class="ops-section">
+      <section v-if="data.promotion_matches?.length" class="ops-section">
         <div class="ops-section__head"><h3>活动带来了多少订单</h3><small>按订单归因 · 团购为手工录入</small></div>
         <div class="ops-list">
           <div v-for="m in data.promotion_matches" :key="m.title" class="ops-list__row">
             <span>{{ m.title }} <small>{{ m.valid_from || '长期' }} ~ {{ m.valid_to || '长期' }} · {{ m.status }}</small></span>
             <span>{{ m.order_count }} 单 · {{ formatCents(m.trade_cents) }} <small>优惠 {{ formatCents(m.discount_cents) }}</small></span>
           </div>
-          <p v-if="!data.promotion_matches?.length" class="ops-note">本月无活动记录。</p>
         </div>
       </section>
     </template>

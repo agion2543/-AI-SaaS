@@ -1,6 +1,6 @@
 <template>
 <div class="ops-dashboard">
-<PageHeader description="用真实订单、商品、顾客和活动数据出日报、做复盘、给建议。数字只按系统记录与商家自填分开标注，未接入的外部数据不写成 0。">
+<PageHeader description="查原因的地方：时段、排行、证据分级和同环比都在这里，概览只看今天。">
 <template #actions>
 <el-button type="primary" @click="refreshDashboard">刷新</el-button>
 </template>
@@ -8,7 +8,7 @@
 
 <DiagnosisDisclaimer />
 
-<section class="health-check" aria-labelledby="health-check-title">
+<section v-if="healthCheck.items.length || healthPartialError" class="health-check" aria-labelledby="health-check-title">
 <header>
 <div><h2 id="health-check-title">本店体检 · Top3</h2><p>{{ healthCheck.conclusion }}</p></div>
 <div class="health-tools"><el-tag type="info">只和本店历史对比</el-tag><el-button size="small" :loading="healthCheckLoading" @click="loadHealthCheck">刷新体检</el-button></div>
@@ -53,7 +53,7 @@
 <el-tab-pane label="每日总结" name="daily">
 <section class="unified" aria-label="经营总览统一口径">
 <header>
-<div><h2>经营总览</h2><p>{{ analytics ? `${analytics.start_date} 至 ${analytics.end_date} · 系统记录，交易按确认收款时间、退款按退款记录时间` : '统一指标口径：L1=L2+L0（渠道验证未接入），R1=R1-M+R1-U' }}</p></div>
+<div><h2>经营分析</h2><p>{{ analytics ? `${analytics.start_date} 至 ${analytics.end_date} · 系统记录，交易按确认收款时间、退款按退款记录时间` : '统一指标口径：L1=L2+L0（渠道验证未接入），R1=R1-M+R1-U' }}</p></div>
 <div class="unified-tools">
 <el-radio-group v-model="analyticsPeriod" size="small" @change="loadAnalytics">
 <el-radio-button value="today">今日</el-radio-button>
@@ -92,7 +92,7 @@
 </div>
 </div>
 </template>
-<div v-else class="empty-state"><strong>经营总览暂未加载</strong><el-button type="primary" @click="loadAnalytics">重新加载</el-button></div>
+<div v-else class="empty-state"><strong>经营分析暂未加载</strong><el-button type="primary" @click="loadAnalytics">重新加载</el-button></div>
 </section>
 <div class="tab-tools">
 <el-date-picker v-model="dailyDate" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" @change="loadDaily" />
@@ -124,12 +124,6 @@
 </div>
 <p v-else class="empty-note">当日暂无渠道交易记录。</p>
 </div>
-<div class="daily-numbers">
-<div class="big-number"><span>系统确认交易金额</span><strong>{{ formatCents(animated.trade) }}</strong><small>来源：{{ daily.trade_source }}</small></div>
-<div class="big-number"><span>订单数</span><strong>{{ animated.orders }}</strong><small>有效交易（已收款且金额大于 0）</small></div>
-<div class="big-number"><span>退款</span><strong>{{ formatCents(animated.refund) }}</strong><small>系统记录净额 {{ formatCents(daily.net_amount_cents) }}</small></div>
-<div class="big-number"><span>新顾客</span><strong>{{ animated.customers }}</strong><small>当日首次有效交易的手机号</small></div>
-</div>
 </section>
 <section class="period-compare" aria-labelledby="period-compare-title">
 <header>
@@ -141,25 +135,17 @@
 <article v-for="period in periodComparisons.periods" :key="period.key" class="period-card">
 <header><strong>{{ period.label }}</strong><small>{{ period.current_start_date }} 至 {{ period.current_end_date }}<br>对比 {{ period.previous_start_date }} 至 {{ period.previous_end_date }}</small></header>
 <dl>
-<div><dt>系统确认交易金额</dt><dd>{{ formatCents(period.trade_amount_cents.current) }}</dd><small :class="opsPeriodComparisonTone(period.trade_amount_cents)">{{ opsPeriodComparisonText(period.trade_amount_cents) }}</small></div>
-<div><dt>系统记录净额</dt><dd>{{ formatCents(period.net_amount_cents.current) }}</dd><small :class="opsPeriodComparisonTone(period.net_amount_cents)">{{ opsPeriodComparisonText(period.net_amount_cents) }}</small></div>
-<div><dt>订单</dt><dd>{{ period.order_count.current }} 单</dd><small :class="opsPeriodComparisonTone(period.order_count)">{{ opsPeriodComparisonText(period.order_count) }}</small></div>
-<div><dt>新顾客</dt><dd>{{ period.new_customers.current }} 人</dd><small :class="opsPeriodComparisonTone(period.new_customers)">{{ opsPeriodComparisonText(period.new_customers) }}</small></div>
-<div><dt>退款</dt><dd>{{ formatCents(period.refund_amount_cents.current) }}</dd><small :class="opsPeriodComparisonTone(period.refund_amount_cents, { lowerIsBetter: true })">{{ opsPeriodComparisonText(period.refund_amount_cents) }}</small></div>
+<div><dt>系统确认交易金额</dt><small :class="opsPeriodComparisonTone(period.trade_amount_cents)">{{ opsPeriodComparisonText(period.trade_amount_cents) }}</small></div>
+<div><dt>系统记录净额</dt><small :class="opsPeriodComparisonTone(period.net_amount_cents)">{{ opsPeriodComparisonText(period.net_amount_cents) }}</small></div>
+<div><dt>订单</dt><small :class="opsPeriodComparisonTone(period.order_count)">{{ opsPeriodComparisonText(period.order_count) }}</small></div>
+<div><dt>新顾客</dt><small :class="opsPeriodComparisonTone(period.new_customers)">{{ opsPeriodComparisonText(period.new_customers) }}</small></div>
+<div><dt>退款</dt><small :class="opsPeriodComparisonTone(period.refund_amount_cents, { lowerIsBetter: true })">{{ opsPeriodComparisonText(period.refund_amount_cents) }}</small></div>
 </dl>
 </article>
 </div>
 <p v-else-if="!periodLoading" class="empty-note">同环比数据暂未加载，可点击重试。</p>
 </section>
-<el-table :data="daily.by_channel" style="width: 100%">
-<el-table-column prop="channel_name" label="渠道" />
-<el-table-column prop="order_count" label="订单数" width="100" />
-<el-table-column label="交易金额" width="160">
-<template #default="{ row }">{{ formatCents(row.amount_cents) }}</template>
-</el-table-column>
-<el-table-column prop="source" label="来源" width="120" />
-</el-table>
-<div class="manual-block">
+<div v-if="daily.manual_redemption_count || daily.manual_redemption_amount_cents" class="manual-block">
 <strong>抖音团购手工核销</strong>
 <span>核销 {{ daily.manual_redemption_count }} 笔 / {{ formatCents(daily.manual_redemption_amount_cents) }}</span>
 <small>来源：{{ daily.manual_redemption_source }}（来客核销后人工登记）</small>
@@ -558,7 +544,7 @@ params.start_date = analyticsRange.value[0]; params.end_date = analyticsRange.va
 }
 const res = await fetchOpsAnalytics(params)
 analytics.value = res?.data || null
-} catch (err) { fail(err, '加载经营总览失败') } finally { analyticsLoading.value = false }
+} catch (err) { fail(err, '加载经营分析失败') } finally { analyticsLoading.value = false }
 }
 const analyticsDayWidth = (d) => { const max = Math.max(...(analytics.value?.daily || []).map((x) => x.trade_cents), 0); return max ? Math.round((d.trade_cents / max) * 100) : 0 }
 const openAnalyticsDay = (date) => { dailyDate.value = date; loadDaily() }
