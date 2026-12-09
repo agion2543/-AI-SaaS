@@ -166,7 +166,7 @@ test('PageHeader titles live in route meta, not in per-page title props', async 
     ["path: 'platform-costs/time-logs', component: PlatformCostTimeLogsView", '时间成本'],
     ["path: 'platform-costs/income', component: PlatformCostIncomeView", '收入台账'],
     ["path: 'platform-costs/mrr', component: PlatformCostMrrView", 'MRR 与保本'],
-    ["path: 'ai', component: MerchantAIView", 'AI 经营分析'],
+    ["path: 'ai', component: MerchantAIView", 'AI 营销助手'],
     ["path: 'ops-dashboard', component: MerchantOpsDashboardView", '经营分析'],
     ["path: 'share/overview', component: ShareOverviewView", '裂变效果 · 看数'],
     ["path: 'share/settings', component: ShareSettingsView", '裂变效果 · 设置'],
@@ -185,4 +185,15 @@ test('PageHeader titles live in route meta, not in per-page title props', async 
     const source = await readFile(new URL(`../views/merchants/${view === 'ShareOverviewView' || view === 'ShareReviewView' || view === 'ShareSettingsView' ? 'share/' : ''}${view}.vue`, import.meta.url), 'utf8')
     assert.doesNotMatch(source, /<PageHeader[^>]*\btitle="/, `${view} still passes a static title prop`)
   }
+})
+
+test('P1-A merchant nav: monthly review folds into ops analysis, AI is marketing assistant', () => {
+  assert.doesNotMatch(pcMerchantLayout, /index="\/merchant\/monthly-review"/)
+  assert.ok(pcMerchantLayout.includes("ai: 'AI 营销助手'"))
+  assert.ok(pcMerchantLayout.includes("sectionActivity: '经营与营销'"))
+  assert.ok(pcRoutes.includes("path: 'monthly-review', redirect:"))
+  assert.ok(pcRoutes.includes("tab: 'monthly'"))
+  assert.ok(pcOpsDashboard.includes('<el-tab-pane label="月度复盘" name="monthly" lazy>'))
+  assert.ok(pcOpsDashboard.includes('<MerchantMonthlyReviewView embedded />'))
+  assert.ok(pcOpsDashboard.includes("'daily', 'monthly', 'postmortem'"))
 })

@@ -1,11 +1,18 @@
 <template>
   <div class="ops-report">
-    <PageHeader title="月度复盘" :description="data ? `${data.month} · 本店系统记录` : '本店系统记录'">
+    <PageHeader v-if="!embedded" title="月度复盘" :description="data ? `${data.month} · 本店系统记录` : '本店系统记录'">
       <template #actions>
         <el-date-picker v-model="month" type="month" value-format="YYYY-MM" placeholder="选择月份" @change="load" />
         <el-button type="primary" :loading="loading" @click="load">刷新</el-button>
       </template>
     </PageHeader>
+    <div v-else class="monthly-toolbar">
+      <span>{{ data ? `${data.month} · 本店系统记录` : '本店系统记录' }}</span>
+      <div>
+        <el-date-picker v-model="month" type="month" value-format="YYYY-MM" placeholder="选择月份" @change="load" />
+        <el-button type="primary" :loading="loading" @click="load">刷新</el-button>
+      </div>
+    </div>
     <template v-if="data">
       <section class="report-strip" aria-label="本月经营汇总">
         <div class="report-strip__main">
@@ -76,6 +83,7 @@ import OpsTrendChart from '../../components/design/OpsTrendChart.vue'
 import OpsCalendarHeat from '../../components/design/OpsCalendarHeat.vue'
 import { fetchOpsMonthlyReview } from '../../api/modules'
 import { formatCents } from '../../utils/aiCostControl'
+defineProps({ embedded: { type: Boolean, default: false } })
 const loading = ref(false); const data = ref(null); const month = ref('')
 const trendSeries = computed(() => [
   { name: '营业额', color: '#2563eb', values: (data.value?.trend || []).map(p => p.trade_cents), format: formatCents },
@@ -85,4 +93,4 @@ const trendSeries = computed(() => [
 const load = async () => { loading.value = true; try { const res = await fetchOpsMonthlyReview(month.value ? { month: month.value } : {}); data.value = res.data } catch (e) { ElMessage.error(e?.response?.data?.message || '月度复盘加载失败') } finally { loading.value = false } }
 onMounted(load)
 </script>
-<style scoped>h4 { margin: 16px 0 4px; font-size: 14px; }</style>
+<style scoped>h4 { margin: 16px 0 4px; font-size: 14px; } .monthly-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;color:#64748b;font-size:13px}.monthly-toolbar>div{display:flex;gap:8px;flex-wrap:wrap}</style>

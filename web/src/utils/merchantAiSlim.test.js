@@ -12,7 +12,7 @@ const routes = await readFile(new URL('../router/index.js', import.meta.url), 'u
 
 test('AI page is a generation-tools page: only poster draft and video script generators', () => {
   // Page title lives in route meta now, not a title prop on the view.
-  assert.ok(routes.includes("path: 'ai', component: MerchantAIView, meta: { requiresMerchantAuth: true, title: 'AI 经营分析' }"))
+  assert.ok(routes.includes("path: 'ai', component: MerchantAIView, meta: { requiresMerchantAuth: true, title: 'AI 营销助手' }"))
   assert.ok(aiView.includes('AI 裂变海报方案'))
   assert.ok(aiView.includes('AI 短视频营销脚本'))
   assert.ok(aiView.includes('generateMarketingCopy'))
@@ -53,9 +53,9 @@ test('effect entry links from dashboard, promotions and products go to the ops d
   assert.ok(productsView.includes("isBasicFree.value ? '/merchant/subscription' : '/merchant/ops-dashboard?tab=product'"))
 })
 
-test('ops dashboard honours ?tab= deep links to its nine tabs', () => {
+test('ops dashboard honours ?tab= deep links to its ten tabs', () => {
   assert.ok(opsView.includes('useRoute'))
-  assert.ok(opsView.includes("const opsTabs = ['customer-loop', 'daily', 'postmortem', 'product', 'dormant', 'content', 'campaign', 'anomaly', 'suggestions']"))
+  assert.ok(opsView.includes("const opsTabs = ['customer-loop', 'daily', 'monthly', 'postmortem', 'product', 'dormant', 'content', 'campaign', 'anomaly', 'suggestions']"))
   assert.ok(opsView.includes('route.query.tab'))
   assert.ok(opsView.includes('loadActiveTab()'))
 })

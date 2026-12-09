@@ -124,11 +124,11 @@ const ROUTE_CRUMBS = {
     { label: '桌台看板', to: '/merchant/table-board' }
   ],
   '/merchant/ai': [
-    { label: '活动与效果报告' },
-    { label: 'AI 经营分析', to: '/merchant/ai' }
+    { label: '经营与营销' },
+    { label: 'AI 营销助手', to: '/merchant/ai' }
   ],
   '/merchant/ops-dashboard': [
-    { label: '活动与效果报告' },
+    { label: '经营与营销' },
     { label: '经营分析', to: '/merchant/ops-dashboard' }
   ],
   '/merchant/share/overview': [

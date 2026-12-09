@@ -123,6 +123,10 @@
 </div>
 </el-tab-pane>
 
+<el-tab-pane label="月度复盘" name="monthly" lazy>
+<MerchantMonthlyReviewView embedded />
+</el-tab-pane>
+
 <el-tab-pane label="活动复盘" name="postmortem">
 <div v-if="postmortemLoading" class="skeleton-stack">
 <div class="motion-skeleton" style="height: 56px"></div>
@@ -423,6 +427,7 @@ import { formatLocalDate, formatLocalDateTime } from '../../utils/visibleDisplay
 import { animateCountUp } from '../../utils/countUp'
 import PageHeader from '../../components/design/PageHeader.vue'
 import DiagnosisDisclaimer from '../../components/design/DiagnosisDisclaimer.vue'
+import MerchantMonthlyReviewView from './MerchantMonthlyReviewView.vue'
 import { campaignPlanAudience, campaignPlanMetrics, campaignPlanSteps } from '../../utils/campaignPlanPresentation'
 import {
 opsDeviationText,
@@ -834,7 +839,7 @@ loadActiveTab()
 }
 
 const route = useRoute()
-const opsTabs = ['customer-loop', 'daily', 'postmortem', 'product', 'dormant', 'content', 'campaign', 'anomaly', 'suggestions']
+const opsTabs = ['customer-loop', 'daily', 'monthly', 'postmortem', 'product', 'dormant', 'content', 'campaign', 'anomaly', 'suggestions']
 
 onMounted(() => {
   const tab = String(route.query.tab || '')

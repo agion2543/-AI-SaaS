@@ -30,7 +30,6 @@
         <div v-if="!isStaff" class="menu-section">{{ text.sectionActivity }}</div>
         <el-menu-item v-if="!isStaff" index="/merchant/dashboard" :disabled="navigationLocked"><el-icon class="menu-icon"><Odometer /></el-icon><span>{{ text.dashboard }}</span></el-menu-item>
         <el-menu-item v-if="!isStaff" index="/merchant/ops-dashboard" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><DataBoard /></el-icon><span>{{ text.opsDashboard }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
-        <el-menu-item v-if="!isStaff" index="/merchant/monthly-review" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><DataBoard /></el-icon><span>月度复盘</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
         <el-menu-item v-if="!isStaff" index="/merchant/customers" :disabled="navigationLocked"><el-icon class="menu-icon"><User /></el-icon><span>{{ text.customers }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
         <el-menu-item v-if="!isStaff" index="/merchant/ai" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><DataAnalysis /></el-icon><span>{{ text.ai }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
         <el-menu-item v-if="!isStaff" index="/merchant/promotions" :disabled="navigationLocked"><el-icon class="menu-icon"><Promotion /></el-icon><span>{{ text.promotions }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
@@ -224,7 +223,7 @@ const text = {
   subtitle: '商家经营工作台',
   sectionOrders: '订单',
   sectionStores: '门店与商品',
-  sectionActivity: '活动与效果报告',
+  sectionActivity: '经营与营销',
   sectionSubscription: '订阅',
   tools: '经营工具',
   service: '服务与设置',
@@ -238,7 +237,7 @@ const text = {
   promotionCalculator: '促销测算',
   groupBuy: '外部团购跳转入口',
   coupons: '券包 / 核销',
-  ai: 'AI 经营分析',
+  ai: 'AI 营销助手',
   opsDashboard: '经营分析',
   customers: '顾客列表',
   announcements: '平台公告',
