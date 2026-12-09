@@ -64,12 +64,15 @@ test('product status labels and tag types', () => {
 
 test('suggestion status labels and legal next actions', () => {
   assert.equal(opsSuggestionStatusLabel('pending'), '待处理')
-  assert.equal(opsSuggestionStatusLabel('executed'), '已执行')
+  assert.equal(opsSuggestionStatusLabel('executed'), '已完成')
+  assert.equal(opsSuggestionStatusLabel('in_progress'), '执行中')
+  assert.equal(opsSuggestionStatusLabel('rejected'), '已拒绝')
   assert.deepEqual(opsNextSuggestionActions('pending'), [
     { status: 'adopted', label: '采纳' },
-    { status: 'ignored', label: '忽略' },
+    { status: 'rejected', label: '拒绝' },
   ])
-  assert.deepEqual(opsNextSuggestionActions('adopted'), [{ status: 'executed', label: '标记已执行' }])
+  assert.deepEqual(opsNextSuggestionActions('adopted'), [{ status: 'in_progress', label: '开始执行' }, { status: 'completed', label: '标记已完成' }])
+  assert.deepEqual(opsNextSuggestionActions('in_progress'), [{ status: 'completed', label: '标记已完成' }])
   assert.deepEqual(opsNextSuggestionActions('executed'), [])
   assert.deepEqual(opsNextSuggestionActions('ignored'), [])
 })

@@ -41,6 +41,9 @@
           <el-menu-item index="followUps">
             <div class="menu-item"><strong>跟进记录</strong><span>人工处理记录</span></div>
           </el-menu-item>
+          <el-menu-item index="suggestions">
+            <div class="menu-item"><strong>诊断建议</strong><span>审核后发布给商家</span></div>
+          </el-menu-item>
         </el-menu>
         <div class="detail-content">
           <div v-show="activeTab === 'overview'">
@@ -344,6 +347,39 @@
           </el-table>
           </div>
           </div>
+        <div v-show="activeTab === 'suggestions'">
+          <div class="toolbar settlement-toolbar">
+            <div>
+              <h3>经营诊断建议</h3>
+              <p>平台诊断默认内部待审核，人工核对证据后发布；内部备注不会下发商家。数据不足时不要编造建议。</p>
+            </div>
+            <el-button type="primary" @click="loadSuggestions">刷新建议</el-button>
+          </div>
+          <el-form label-width="92px" class="suggestion-form">
+            <el-form-item label="标题"><el-input v-model="suggestionForm.title" maxlength="200" placeholder="建议标题" /></el-form-item>
+            <el-form-item label="建议内容"><el-input v-model="suggestionForm.content_snapshot" type="textarea" :rows="3" maxlength="2000" placeholder="可执行动作" /></el-form-item>
+            <el-form-item label="数据证据"><el-input v-model="suggestionForm.evidence_snapshot" type="textarea" :rows="2" maxlength="2000" placeholder="系统记录依据；无证据写数据不足" /></el-form-item>
+            <el-form-item label="时间范围"><el-input v-model="suggestionForm.evidence_period" maxlength="120" placeholder="例如 近30天" /></el-form-item>
+            <el-form-item label="内部备注"><el-input v-model="suggestionForm.internal_note" maxlength="1000" placeholder="仅平台可见" /></el-form-item>
+            <el-form-item><el-button type="primary" :disabled="!suggestionForm.title.trim()" @click="createSuggestion">保存为待审核</el-button></el-form-item>
+          </el-form>
+          <div class="table-scroll">
+          <el-table :data="suggestions" empty-text="暂无诊断建议">
+            <el-table-column prop="title" label="标题" min-width="180" />
+            <el-table-column label="可见范围" width="130"><template #default="{ row }"><el-tag :type="row.visibility === 'merchant_visible' ? 'success' : 'warning'">{{ row.visibility === 'merchant_visible' ? '商家可见' : '内部待审核' }}</el-tag></template></el-table-column>
+            <el-table-column prop="status" label="状态" width="110" />
+            <el-table-column prop="evidence_snapshot" label="证据" min-width="220" show-overflow-tooltip />
+            <el-table-column prop="internal_note" label="内部备注" min-width="160" show-overflow-tooltip />
+            <el-table-column prop="merchant_feedback" label="商家反馈" min-width="160" show-overflow-tooltip />
+            <el-table-column label="操作" width="130" fixed="right">
+              <template #default="{ row }">
+                <el-button v-if="row.visibility !== 'merchant_visible'" size="small" text type="success" @click="publishSuggestion(row)">审核发布</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          </div>
+          </div>
+
         </div>
       </div>
     </section>
@@ -460,6 +496,7 @@ import {
   fetchAdminMerchantStores,
   fetchAdminMerchantSubscriptionOrders,
   fetchAuditLogs,
+  fetchAdminSuggestionExecutions,
   fetchMerchantDetail,
   fetchRefunds,
   markAdminMerchantSettlementPaid,
@@ -469,6 +506,8 @@ import {
   resumeMerchantSubscription,
   stopMerchantSubscription,
   updateAdminMerchantFollowUpStatus,
+  recordAdminSuggestionExecution,
+  updateAdminSuggestionExecution,
   updateMerchantStatus
 } from '../../api/modules'
 
@@ -492,6 +531,8 @@ const refunds = ref([])
 const auditLogs = ref([])
 const settlements = ref([])
 const followUps = ref([])
+const suggestions = ref([])
+const suggestionForm = reactive({ title: '', content_snapshot: '', evidence_snapshot: '', evidence_period: '', internal_note: '' })
 const settlementPrepare = ref({})
 const subscriptionDialogVisible = ref(false)
 const settlementDialogVisible = ref(false)
@@ -954,7 +995,27 @@ const formatTime = (value) => value ? String(value).replace('T', ' ').slice(0, 1
 const formatDate = (value) => value ? String(value).slice(0, 10) : '-'
 const dateValue = (value) => value ? new Date(value).getTime() || 0 : 0
 
-onMounted(load)
+const loadSuggestions = async () => {
+  try {
+    const res = await fetchAdminSuggestionExecutions({ merchant_id: merchantID(), page_size: 50 })
+    suggestions.value = res.data.rows || []
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || '诊断建议加载失败')
+  }
+}
+const createSuggestion = async () => {
+  await recordAdminSuggestionExecution(merchantID(), { source: 'ai_diagnosis', ...suggestionForm })
+  ElMessage.success('已保存为内部待审核，商家尚不可见')
+  Object.assign(suggestionForm, { title: '', content_snapshot: '', evidence_snapshot: '', evidence_period: '', internal_note: '' })
+  loadSuggestions()
+}
+const publishSuggestion = async (row) => {
+  await updateAdminSuggestionExecution(row.id, { status: row.status, visibility: 'merchant_visible' })
+  ElMessage.success('已审核发布给商家')
+  loadSuggestions()
+}
+
+onMounted(() => { load(); loadSuggestions() })
 </script>
 
 <style scoped>

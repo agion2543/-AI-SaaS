@@ -43,7 +43,7 @@
 <article><span>2 唤醒确认</span><strong>{{ customerLoop.wake.confirmed }} 次确认</strong><small>已自行联系 {{ customerLoop.wake.executed }} · 待确认 {{ customerLoop.wake.pending }} · 本轮忽略 {{ customerLoop.wake.ignored }}<br>系统不自动发送消息</small></article>
 <article><span>3 优惠券效果</span><strong>{{ opsCouponRedemptionText(customerLoop.coupons) }}</strong><small>发放 {{ customerLoop.coupons.issued }} · 已用 {{ customerLoop.coupons.used }} · 未用 {{ customerLoop.coupons.unused }}<br>优惠 {{ formatCents(customerLoop.coupons.discount_amount_cents) }} · 用券订单 {{ formatCents(customerLoop.coupons.used_order_amount_cents) }}</small></article>
 <article><span>4 活动目标与实际</span><strong>{{ customerLoop.campaign.latest_postmortem ? `${customerLoop.campaign.latest_postmortem.actual_orders} 单 / ${formatCents(customerLoop.campaign.latest_postmortem.actual_amount_cents)}` : '暂无复盘' }}</strong><small v-if="customerLoop.campaign.latest_target">目标 {{ customerLoop.campaign.latest_target.target_orders }} 单 / {{ formatCents(customerLoop.campaign.latest_target.target_amount_cents) }} / 新客 {{ customerLoop.campaign.latest_target.target_new_customers }} 人</small><small v-else>尚未设置活动目标</small></article>
-<article><span>5 建议执行结果</span><strong>{{ customerLoop.suggestions.executed }} 条已执行</strong><small>待处理 {{ customerLoop.suggestions.pending }} · 已采纳 {{ customerLoop.suggestions.adopted }} · 已忽略 {{ customerLoop.suggestions.ignored }}</small></article>
+<article><span>5 建议执行结果</span><strong>{{ customerLoop.suggestions.executed }} 条已完成</strong><small>待处理 {{ customerLoop.suggestions.pending }} · 已采纳 {{ customerLoop.suggestions.adopted }} · 已拒绝 {{ customerLoop.suggestions.ignored }}</small></article>
 </div>
 <section class="loop-records"><h3>最近唤醒记录</h3><p v-if="!customerLoop.wake.records?.length" class="empty-note">暂无记录，可到“沉睡顾客”页确认模板草稿。</p><div v-for="row in customerLoop.wake.records" :key="row.id" class="loop-record"><strong>{{ row.title }}</strong><el-tag size="small">{{ opsWakeStatusLabel(row.status) }}</el-tag><small>{{ formatLocalDateTime(row.updated_at) }}<span v-if="row.effect_note"> · {{ row.effect_note }}</span></small></div></section>
 <section class="loop-records"><h3>最近建议结果</h3><p v-if="!customerLoop.suggestions.results?.length" class="empty-note">暂无已执行建议。</p><div v-for="row in customerLoop.suggestions.results" :key="row.id" class="loop-record"><strong>{{ row.title }}</strong><small>{{ opsSourceLabel(row.source) }}<span v-if="row.effect_note"> · {{ row.effect_note }}</span></small></div></section>
@@ -402,7 +402,7 @@
 <p v-if="!anomalyReview.suggestion_reviews?.length" class="empty-note">暂无已执行建议。先到“建议执行”页采纳并执行一条建议，满7天后这里对比执行前后数字。</p>
 <article v-for="row in anomalyReview.suggestion_reviews" :key="row.id" class="anomaly-card">
 <header><strong>{{ row.title }}</strong><el-tag type="info">{{ row.verdict_name }}</el-tag></header>
-<small>执行前7天 {{ row.before_order_count }} 单 / 净额 {{ formatCents(row.before_net_amount_cents) }}；执行后{{ row.observation_days }}天 {{ row.after_order_count }} 单 / 净额 {{ formatCents(row.after_net_amount_cents) }}（{{ row.metrics_source }} · {{ row.analysis_source }}，只能说明同期变化）</small>
+<small>执行前7天 {{ row.before_order_count }} 单 / 净额 {{ formatCents(row.before_net_amount_cents) }}；执行后{{ row.observation_days }}天 {{ row.after_order_count }} 单 / 净额 {{ formatCents(row.after_net_amount_cents) }}（{{ row.metrics_source }} · {{ row.analysis_source }}，只能说明同期变化，不能认定为建议造成的因果结果）</small>
 <small v-if="row.effect_note">商家备注（{{ row.effect_note_source }}）：{{ row.effect_note }}</small>
 </article></section>
 </div>
@@ -427,13 +427,16 @@
 <article v-for="(row, index) in suggestions" :key="row.id" class="suggestion motion-stagger-item" :style="{ '--stagger-delay': Math.min(index, 4) * 50 + 'ms' }">
 <header>
 <strong>{{ row.title }}</strong>
-<el-tag :type="row.status === 'executed' ? 'success' : row.status === 'ignored' ? 'info' : row.status === 'adopted' ? '' : 'warning'">{{ opsSuggestionStatusLabel(row.status) }}</el-tag>
+<el-tag :type="['executed','completed'].includes(row.status) ? 'success' : ['ignored','rejected'].includes(row.status) ? 'info' : ['adopted','in_progress'].includes(row.status) ? '' : 'warning'">{{ opsSuggestionStatusLabel(row.status) }}</el-tag>
 </header>
 <p>{{ opsVisibleText(row.content_snapshot) }}</p>
+<small v-if="row.evidence_snapshot">证据：{{ row.evidence_snapshot }}<span v-if="row.evidence_period"> · 时间范围 {{ row.evidence_period }}</span></small>
+<small v-else>证据：数据不足或历史建议未保存证据快照，请结合本店数据核对。</small>
 <small>来源：{{ opsSourceLabel(row.source) }} · 生成时间 {{ formatLocalDateTime(row.created_at) }}</small>
-<div v-if="row.status === 'adopted'" class="effect-row">
-<el-input v-model="effectNotes[row.id]" placeholder="执行后填一句效果，例如：已上架第二件半价，三天多卖 12 单（效果由商家填写）" />
+<div v-if="['adopted','in_progress'].includes(row.status)" class="effect-row">
+<el-input v-model="effectNotes[row.id]" placeholder="执行记录/反馈：例如已上架第二件半价（由商家填写，不代表因果效果）" />
 </div>
+<small v-if="row.merchant_feedback">商家反馈：{{ row.merchant_feedback }}</small>
 <div class="suggestion-actions">
 <el-button
 v-for="action in opsNextSuggestionActions(row.status)"
@@ -853,7 +856,7 @@ try {
 const res = await generateOpsSuggestions()
 const created = res?.data?.created ?? 0
 const skipped = res?.data?.skipped ?? 0
-ElMessage.success(`已生成 ${created} 条建议，跳过 ${skipped} 条重复建议`)
+ElMessage.success(res?.data?.note || `已生成 ${created} 条建议，跳过 ${skipped} 条重复建议`)
 await loadSuggestions()
 } catch (err) {
 fail(err, '生成建议失败')
@@ -865,8 +868,9 @@ generatingSuggestions.value = false
 const updateSuggestion = async (row, status) => {
 try {
 const payload = { status }
-if (status === 'executed' && effectNotes[row.id]) {
+if (effectNotes[row.id]) {
 payload.effect_note = effectNotes[row.id]
+payload.merchant_feedback = effectNotes[row.id]
 }
 await updateMerchantSuggestionExecution(row.id, payload)
 ElMessage.success('已更新')

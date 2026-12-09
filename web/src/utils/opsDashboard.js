@@ -90,9 +90,14 @@ export function opsSuggestionStatusLabel(status) {
     case 'adopted':
       return '已采纳'
     case 'ignored':
-      return '已忽略'
+    case 'rejected':
+      return '已拒绝'
+    case 'in_progress':
+      return '执行中'
+    case 'completed':
+      return '已完成'
     case 'executed':
-      return '已执行'
+      return '已完成'
     default:
       return '未知'
   }
@@ -106,10 +111,15 @@ export function opsNextSuggestionActions(status) {
     case 'pending':
       return [
         { status: 'adopted', label: '采纳' },
-        { status: 'ignored', label: '忽略' },
+        { status: 'rejected', label: '拒绝' },
       ]
     case 'adopted':
-      return [{ status: 'executed', label: '标记已执行' }]
+      return [
+        { status: 'in_progress', label: '开始执行' },
+        { status: 'completed', label: '标记已完成' },
+      ]
+    case 'in_progress':
+      return [{ status: 'completed', label: '标记已完成' }]
     default:
       return []
   }

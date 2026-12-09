@@ -4,8 +4,8 @@ import { readFile } from 'node:fs/promises'
 
 const page = await readFile(new URL('../views/merchants/MerchantDetailView.vue', import.meta.url), 'utf8')
 
-test('UI V1 admin merchant detail contains six wide tables and responsive dialogs', () => {
-  assert.equal((page.match(/class="table-scroll"/g) || []).length, 6)
+test('UI V1 admin merchant detail contains seven wide tables and responsive dialogs', () => {
+  assert.equal((page.match(/class="table-scroll"/g) || []).length, 7)
   assert.ok(page.includes('.table-scroll {\n  max-width: 100%;\n  overflow-x: auto;\n}'))
   for (const width of ['760px', '520px', '560px']) {
     assert.ok(page.includes(`width="min(${width},calc(100vw-32px))"`))
