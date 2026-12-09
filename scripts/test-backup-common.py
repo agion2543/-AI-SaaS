@@ -6,6 +6,7 @@ import os
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location(
@@ -292,6 +293,172 @@ class StateTest(unittest.TestCase):
             a.to_phase = "FAILSAFE_TAKEOVER"; a.set = []
             with self.assertRaises(common.Fail):
                 common.cmd_state_transition(a)
+
+
+
+class CommitRecordTest(unittest.TestCase):
+    def paths(self, d):
+        return os.path.join(d, "latest.txt"), os.path.join(d, "drill.log")
+
+    def test_commit_ok_log_and_latest_agree(self):
+        with tempfile.TemporaryDirectory() as d:
+            latest, log = self.paths(d)
+            common._commit_latest(latest, "t result=passed batch=b", log=log)
+            self.assertIn("result=passed", open(latest).read())
+            self.assertIn("result=passed", open(log).read())
+
+    def test_replace_then_dir_fsync_failure_rolls_back(self):
+        with tempfile.TemporaryDirectory() as d:
+            latest, log = self.paths(d)
+            open(latest, "w").write("t result=incomplete batch=unknown detail=running\n")
+            real_fsync_dir = common._fsync_dir
+            calls = {"n": 0}
+            def flaky(path):
+                calls["n"] += 1
+                # log-dir fsync (1st) ok; post-replace fsync (2nd) fails;
+                # rollback fsync (3rd) ok.
+                if calls["n"] == 2:
+                    raise OSError("injected dir fsync failure")
+                return real_fsync_dir(path)
+            with mock.patch.object(common, "_fsync_dir", flaky):
+                with self.assertRaises(common.Fail):
+                    common._commit_latest(latest, "t result=passed batch=b", log=log)
+            self.assertNotIn("result=passed", open(latest).read())
+
+    def test_replace_failure_latest_unchanged(self):
+        with tempfile.TemporaryDirectory() as d:
+            latest, log = self.paths(d)
+            open(latest, "w").write("t result=incomplete batch=unknown\n")
+            with mock.patch.object(common.os, "replace",
+                                   side_effect=OSError("injected replace failure")):
+                with self.assertRaises(OSError):
+                    common._commit_latest(latest, "t result=passed batch=b", log=log)
+            self.assertNotIn("result=passed", open(latest).read())
+
+    def test_log_partial_write_never_advances_latest(self):
+        with tempfile.TemporaryDirectory() as d:
+            latest, log = self.paths(d)
+            open(latest, "w").write("t result=incomplete batch=unknown\n")
+            real_write = os.write
+            state = {"done": False}
+            def partial(fd, data):
+                if not state["done"] and len(data) > 4:
+                    state["done"] = True
+                    return real_write(fd, data[:4])
+                raise OSError("injected write failure")
+            # First _write_all is the temp latest file; make it succeed by
+            # only failing writes to the log fd (opened later, larger fd set
+            # is not reliable) -> instead fail every write after the first
+            # complete temp write by counting calls.
+            calls = {"n": 0}
+            def counting(fd, data):
+                calls["n"] += 1
+                if calls["n"] == 1:
+                    return real_write(fd, data)
+                if calls["n"] == 2:
+                    return real_write(fd, data[:4])
+                raise OSError("injected log write failure")
+            with mock.patch.object(common.os, "write", counting):
+                with self.assertRaises(OSError):
+                    common._commit_latest(latest, "t result=passed batch=b", log=log)
+            self.assertNotIn("result=passed", open(latest).read())
+
+    def test_log_fsync_failure_latest_unchanged(self):
+        with tempfile.TemporaryDirectory() as d:
+            latest, log = self.paths(d)
+            open(latest, "w").write("t result=incomplete batch=unknown\n")
+            real_fsync = os.fsync
+            calls = {"n": 0}
+            def flaky(fd):
+                calls["n"] += 1
+                if calls["n"] == 2:  # temp fsync ok, log fsync fails
+                    raise OSError("injected log fsync failure")
+                return real_fsync(fd)
+            with mock.patch.object(common.os, "fsync", flaky):
+                with self.assertRaises(OSError):
+                    common._commit_latest(latest, "t result=passed batch=b", log=log)
+            self.assertNotIn("result=passed", open(latest).read())
+
+    def test_rollback_impossible_leaves_marker_code5(self):
+        with tempfile.TemporaryDirectory() as d:
+            latest, log = self.paths(d)
+            open(latest, "w").write("t result=incomplete batch=unknown\n")
+            real_fsync_dir = common._fsync_dir
+            calls = {"n": 0}
+            def always_fail_after_first(path):
+                calls["n"] += 1
+                if calls["n"] >= 2:
+                    raise OSError("injected persistent dir fsync failure")
+                return real_fsync_dir(path)
+            with mock.patch.object(common, "_fsync_dir", always_fail_after_first):
+                with self.assertRaises(common.Fail) as ctx:
+                    common._commit_latest(latest, "t result=passed batch=b", log=log)
+            self.assertEqual(ctx.exception.code, 5)
+            self.assertTrue(os.path.exists(latest + ".commit-failed"))
+
+    def test_previous_passed_not_restored_on_rollback(self):
+        with tempfile.TemporaryDirectory() as d:
+            latest, log = self.paths(d)
+            open(latest, "w").write("old result=passed batch=old\n")
+            real_fsync_dir = common._fsync_dir
+            calls = {"n": 0}
+            def flaky(path):
+                calls["n"] += 1
+                if calls["n"] == 2:
+                    raise OSError("injected")
+                return real_fsync_dir(path)
+            with mock.patch.object(common, "_fsync_dir", flaky):
+                with self.assertRaises(common.Fail):
+                    common._commit_latest(latest, "new result=passed batch=new", log=log)
+            self.assertNotIn("result=passed", open(latest).read())
+
+
+class SnapshotCopyTest(unittest.TestCase):
+    class A: pass
+
+    def copy(self, src, dst, max_bytes):
+        a = self.A(); a.src = src; a.dst = dst; a.max_bytes = max_bytes
+        return common.cmd_snapshot_copy(a)
+
+    def test_fifo_rejected_without_blocking(self):
+        with tempfile.TemporaryDirectory() as d:
+            fifo = os.path.join(d, "fifo"); os.mkfifo(fifo)
+            with self.assertRaises(common.Fail):
+                self.copy(fifo, os.path.join(d, "out"), 1024)
+            self.assertFalse(os.path.exists(os.path.join(d, "out")))
+
+    def test_oversize_rejected_and_partial_removed(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "src"); open(src, "wb").write(b"x" * 2048)
+            with self.assertRaises(common.Fail):
+                self.copy(src, os.path.join(d, "out"), 1024)
+            self.assertFalse(os.path.exists(os.path.join(d, "out")))
+
+    def test_exact_size_ok(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "src"); open(src, "wb").write(b"x" * 1024)
+            self.assertEqual(self.copy(src, os.path.join(d, "out"), 1024), 0)
+            self.assertEqual(open(os.path.join(d, "out"), "rb").read(), b"x" * 1024)
+
+    def test_symlink_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "src"); open(src, "wb").write(b"x")
+            link = os.path.join(d, "link"); os.symlink(src, link)
+            with self.assertRaises(OSError):
+                self.copy(link, os.path.join(d, "out"), 1024)
+
+
+class InventoryLimitTest(unittest.TestCase):
+    def test_deep_path_rejected(self):
+        deep = "/".join(["d"] * (common.MAX_PATH_DEPTH + 1)) + "/f.txt"
+        with self.assertRaises(common.Fail):
+            common._validate_rel_path(deep)
+
+    def test_implicit_parents_count_toward_limit(self):
+        entries = {}
+        with self.assertRaises(common.Fail):
+            common._add_implicit_parents(entries, "a/b/c/d/f.txt", max_entries=2)
+        self.assertLessEqual(len(entries), 2)
 
 
 if __name__ == "__main__":

@@ -12,10 +12,12 @@ import fcntl
 import hashlib
 import os
 import re
+import shutil
 import struct
 import sys
 import tarfile
 import tempfile
+import time
 
 KEY_TABLES = [
     "app_schema_migrations", "admin_users", "merchant_plans", "merchants",
@@ -203,9 +205,17 @@ def _known_keys(version):
 
 
 # ---------- uploads inventory ----------
+MAX_PATH_DEPTH = 64
+MAX_PATH_BYTES = 1024
+
+
 def _validate_rel_path(path):
     if not path or path.startswith("/") or "\\" in path:
         raise Fail(f"illegal uploads path: {path!r}")
+    if len(path.encode("utf-8", "surrogateescape")) > MAX_PATH_BYTES:
+        raise Fail("uploads path exceeds length limit")
+    if len(path.split("/")) > MAX_PATH_DEPTH:
+        raise Fail("uploads path exceeds depth limit")
     try:
         raw = path.encode("utf-8", "strict")
         raw.decode("utf-8", "strict")
@@ -245,13 +255,18 @@ def _inventory_digest(entries):
     }
 
 
-def _add_implicit_parents(entries, path):
+def _add_implicit_parents(entries, path, max_entries=None):
     parts = path.split("/")
     for i in range(1, len(parts)):
         parent = "/".join(parts[:i])
         if parent in entries and not entries[parent][0]:
             raise Fail(f"path conflicts file/dir: {parent}")
-        entries.setdefault(parent, (True, 0, None))
+        if parent not in entries:
+            # Implicit parents count toward the entry budget: a deep path
+            # must not grow the in-memory inventory past max_entries.
+            if max_entries is not None and len(entries) >= max_entries:
+                raise Fail("uploads entry count exceeds limit (implicit parents)")
+            entries[parent] = (True, 0, None)
 
 
 def _hash_stream(fh, limit=None):
@@ -329,7 +344,7 @@ def inventory_tar(tar_path, extract_dir=None, max_entries=100000,
                     raise Fail(f"duplicate entry: {rel}")
                 if member.size != 0:
                     raise Fail(f"directory entry with payload rejected: {rel}")
-                _add_implicit_parents(entries, rel)
+                _add_implicit_parents(entries, rel, max_entries)
                 entries[rel] = (True, 0, b"explicit")
                 if extract_dir:
                     _ensure_dir_nofollow(extract_dir, ["uploads"] + rel.split("/"))
@@ -358,7 +373,7 @@ def inventory_tar(tar_path, extract_dir=None, max_entries=100000,
                 size, digest = _hash_stream(fh, max_file_bytes)
             if size != member.size:
                 raise Fail(f"archive entry size mismatch: {rel}")
-            _add_implicit_parents(entries, rel)
+            _add_implicit_parents(entries, rel, max_entries)
             entries[rel] = (False, size, digest)
     if root_seen != 1:
         raise Fail("uploads root entry must appear exactly once")
@@ -401,7 +416,9 @@ def inventory_dir(root, max_entries=100000, max_file_bytes=2 * 1024**3,
     entries = {}
     totals = {"bytes": 0}
 
-    def walk(dir_path, prefix):
+    def walk(dir_path, prefix, depth=0):
+        if depth > MAX_PATH_DEPTH:
+            raise Fail("uploads tree exceeds depth limit")
         with os.scandir(dir_path) as it:
             children = list(it)
         for child in children:
@@ -419,7 +436,7 @@ def inventory_dir(root, max_entries=100000, max_file_bytes=2 * 1024**3,
                 raise Fail(f"symlink rejected: {rel}")
             if statmod.S_ISDIR(st.st_mode):
                 entries[rel] = (True, 0, None)
-                walk(child.path, rel)
+                walk(child.path, rel, depth + 1)
             elif statmod.S_ISREG(st.st_mode):
                 if st.st_nlink > 1:
                     raise Fail(f"hard link rejected: {rel}")
@@ -506,87 +523,240 @@ def cmd_inventory_dir(args):
 
 
 def cmd_snapshot_copy(args):
-    """Copy a plain regular file (O_NOFOLLOW) to a new 600 file + fsync.
-    The copy is the only object later hashed/parsed/decrypted (TOCTOU)."""
-    flags = os.O_RDONLY
+    """Copy a plain regular file (O_NOFOLLOW|O_NONBLOCK) to a new 600 file
+    + fsync. The copy is the only object later hashed/parsed/decrypted
+    (TOCTOU). Hard size cap enforced before and during the copy; a FIFO or
+    other non-regular source fails immediately instead of blocking."""
+    max_bytes = getattr(args, "max_bytes", None)
+    if max_bytes is None:
+        max_bytes = 16 * 1024**3
+    if max_bytes < 0:
+        raise Fail("snapshot max-bytes invalid")
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
     src_fd = os.open(args.src, flags)
+    dst_created = False
     try:
         import stat as statmod
-        if not statmod.S_ISREG(os.fstat(src_fd).st_mode):
+        st = os.fstat(src_fd)
+        if not statmod.S_ISREG(st.st_mode):
             raise Fail("snapshot source is not a plain regular file")
-        dst_fd = os.open(args.dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        if st.st_size > max_bytes:
+            raise Fail("snapshot source exceeds size limit")
+        dst_dir = os.path.dirname(os.path.abspath(args.dst))
         try:
+            free = shutil.disk_usage(dst_dir).free
+        except OSError as exc:
+            raise Fail(f"cannot measure snapshot destination space: {exc}")
+        if free < st.st_size:
+            raise Fail("insufficient space for snapshot copy")
+        dst_fd = os.open(args.dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        dst_created = True
+        try:
+            copied = 0
             while True:
                 chunk = os.read(src_fd, 1024 * 1024)
                 if not chunk:
                     break
+                copied += len(chunk)
+                if copied > max_bytes:
+                    raise Fail("snapshot source grew past size limit during copy")
                 view = memoryview(chunk)
                 while view:
-                    view = view[os.write(dst_fd, view):]
+                    written = os.write(dst_fd, view)
+                    if written <= 0:
+                        raise Fail("snapshot copy write made no progress")
+                    view = view[written:]
+            if copied != st.st_size:
+                raise Fail("snapshot source changed size during copy")
             os.fsync(dst_fd)
         finally:
             os.close(dst_fd)
+    except BaseException:
+        if dst_created:
+            try:
+                os.unlink(args.dst)
+            except OSError:
+                pass
+        raise
     finally:
         os.close(src_fd)
     _fsync_dir(os.path.dirname(os.path.abspath(args.dst)))
     return 0
 
 
-def cmd_commit_record(args):
-    """Append log (fsync) first, then atomically rename latest (fsync dir).
-    Latest is the sole commit point: any earlier failure leaves the previous
-    (non-passed) latest untouched."""
-    directory = os.path.dirname(os.path.abspath(args.latest))
+def _write_all(fd, data):
+    view = memoryview(data)
+    while view:
+        written = os.write(fd, view)
+        if written <= 0:
+            raise OSError("write made no progress")
+        view = view[written:]
+
+
+def _read_previous_latest(latest):
+    """Return previous latest bytes, or None if absent. Symlink/non-regular
+    latest fails closed before anything is written."""
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    try:
+        fd = os.open(latest, flags)
+    except FileNotFoundError:
+        return None
+    try:
+        import stat as statmod
+        st = os.fstat(fd)
+        if not statmod.S_ISREG(st.st_mode):
+            raise Fail("latest record is not a plain regular file")
+        if st.st_size > 65536:
+            raise Fail("latest record exceeds size limit")
+        chunks = []
+        while True:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
+
+
+def _rollback_latest(latest, previous):
+    """Best-effort restore of a non-passed latest after a post-replace
+    failure. Returns True only if latest is verifiably non-passed on disk.
+    A previous record claiming passed is never restored: the failed commit
+    must not leave a passed latest behind."""
+    if previous and b"result=passed" not in previous:
+        content = previous
+    else:
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+        content = (f"{stamp} result=incomplete batch=unknown "
+                   "detail=commit_failed_manual_review_required\n").encode("ascii")
+    directory = os.path.dirname(os.path.abspath(latest))
+    # Attempt 1: atomic replace with the rollback content.
+    try:
+        fd, tmp = tempfile.mkstemp(dir=directory, prefix=".restore-drill-latest-")
+        try:
+            os.fchmod(fd, 0o600)
+            _write_all(fd, content)
+            os.fsync(fd)
+            os.close(fd)
+            fd = None
+            os.replace(tmp, latest)
+            tmp = None
+            _fsync_dir(directory)
+            return True
+        finally:
+            if fd is not None:
+                os.close(fd)
+            if tmp:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    # Attempt 2: in-place overwrite (different failure surface than rename).
+    try:
+        flags = os.O_WRONLY | os.O_TRUNC
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        fd = os.open(latest, flags, 0o600)
+        try:
+            _write_all(fd, content)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        _fsync_dir(directory)
+        return True
+    except OSError:
+        pass
+    # Rollback impossible: leave an explicit marker so no reader trusts
+    # latest; manual verification is required. Never pretend success.
+    try:
+        marker = latest + ".commit-failed"
+        fd = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            _write_all(fd, b"latest_untrusted_manual_review_required\n")
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        _fsync_dir(directory)
+    except OSError:
+        pass
+    return False
+
+
+def _commit_latest(latest, line, log=None):
+    """Log append (full write + fsync) first, then latest rename, then
+    directory fsync. If anything after the rename fails, latest is rolled
+    back to a non-passed record (or a commit-failed marker is left) and
+    Fail is raised: a nonzero exit never coexists with a fresh passed
+    latest that this call produced."""
+    directory = os.path.dirname(os.path.abspath(latest))
+    previous = _read_previous_latest(latest)
     fd, tmp = tempfile.mkstemp(dir=directory, prefix=".restore-drill-latest-")
+    replaced = False
     try:
         os.fchmod(fd, 0o600)
-        with os.fdopen(fd, "w", encoding="ascii") as fh:
-            fh.write(args.line + "\n")
-            fh.flush()
-            os.fsync(fh.fileno())
-        log_flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
-        if hasattr(os, "O_NOFOLLOW"):
-            log_flags |= os.O_NOFOLLOW
-        log_fd = os.open(args.log, log_flags, 0o600)
-        try:
-            os.fchmod(log_fd, 0o600)
-            os.write(log_fd, (args.line + "\n").encode("ascii"))
-            os.fsync(log_fd)
-        finally:
-            os.close(log_fd)
-        os.replace(tmp, args.latest)
+        _write_all(fd, (line + "\n").encode("ascii"))
+        os.fsync(fd)
+        os.close(fd)
+        fd = None
+        if log is not None:
+            log_flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
+            if hasattr(os, "O_NOFOLLOW"):
+                log_flags |= os.O_NOFOLLOW
+            log_fd = os.open(log, log_flags, 0o600)
+            try:
+                os.fchmod(log_fd, 0o600)
+                prefix = b""
+                size = os.fstat(log_fd).st_size
+                if size > 0:
+                    # Isolate a partial line left by an earlier failed append
+                    # so this record starts on its own line.
+                    if os.pread(log_fd, 1, size - 1) != b"\n":
+                        prefix = b"\n"
+                _write_all(log_fd, prefix + (line + "\n").encode("ascii"))
+                os.fsync(log_fd)
+            finally:
+                os.close(log_fd)
+            _fsync_dir(os.path.dirname(os.path.abspath(log)))
+        os.replace(tmp, latest)
         tmp = None
+        replaced = True
         _fsync_dir(directory)
+    except BaseException:
+        if replaced:
+            if not _rollback_latest(latest, previous):
+                raise Fail("record commit failed after latest replace and "
+                           "rollback failed; latest untrusted, manual "
+                           "review required", code=5)
+            raise Fail("record commit failed after latest replace; "
+                       "latest rolled back to non-passed record")
+        raise
     finally:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
         if tmp:
             try:
                 os.unlink(tmp)
             except OSError:
                 pass
     return 0
+
+
+def cmd_commit_record(args):
+    return _commit_latest(args.latest, args.line, log=args.log)
 
 
 def cmd_atomic_record(args):
-    directory = os.path.dirname(os.path.abspath(args.latest))
-    fd, tmp = tempfile.mkstemp(dir=directory, prefix=".restore-drill-latest-")
-    try:
-        os.fchmod(fd, 0o600)
-        with os.fdopen(fd, "w", encoding="ascii") as fh:
-            fh.write(args.line + "\n")
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.replace(tmp, args.latest)
-        tmp = None
-        _fsync_dir(directory)
-    finally:
-        if tmp:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-    return 0
+    return _commit_latest(args.latest, args.line)
 
 
 def cmd_create_tar(args):
@@ -944,7 +1114,7 @@ def main(argv=None):
     p.add_argument("--max-file-bytes", type=int, default=2 * 1024**3)
     p.add_argument("--max-total-bytes", type=int, default=10 * 1024**3)
     p.set_defaults(fn=cmd_inventory_dir)
-    p = sub.add_parser("snapshot-copy"); p.add_argument("src"); p.add_argument("dst"); p.set_defaults(fn=cmd_snapshot_copy)
+    p = sub.add_parser("snapshot-copy"); p.add_argument("src"); p.add_argument("dst"); p.add_argument("--max-bytes", type=int, default=16 * 1024**3); p.set_defaults(fn=cmd_snapshot_copy)
     p = sub.add_parser("commit-record"); p.add_argument("--latest", required=True); p.add_argument("--log", required=True); p.add_argument("--line", required=True); p.set_defaults(fn=cmd_commit_record)
     p = sub.add_parser("atomic-record"); p.add_argument("--latest", required=True); p.add_argument("--line", required=True); p.set_defaults(fn=cmd_atomic_record)
     p = sub.add_parser("create-uploads-tar"); p.add_argument("root"); p.add_argument("tar"); p.set_defaults(fn=cmd_create_tar)
