@@ -1,5 +1,5 @@
 export const merchantMobileHomeSections = (state) => {
-  const sections = ['orders', 'entries', 'tables']
+  const sections = ['orders', 'overview', 'entries', 'tables']
   if (state === 'active') sections.push('ai')
   return sections
 }

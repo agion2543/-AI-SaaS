@@ -6,8 +6,9 @@ import { normalizeMerchantFinanceMonthly } from './merchantAggregation.js'
 const home = readFileSync(new URL('../mobile/merchant/MerchantHome.vue', import.meta.url), 'utf8')
 const finance = readFileSync(new URL('../mobile/merchant/MerchantFinance.vue', import.meta.url), 'utf8')
 
-test('P1-C mobile home summary uses P1-B analytics口径', () => {
-  assert.ok(home.includes("fetchOpsAnalytics({ period: 'today' })"))
+test('mobile home overview uses backend overview口径, double-column core cards', () => {
+  assert.ok(home.includes('fetchMerchantOverview(params)'))
+  for (const label of ['经营概览','订单金额','有效订单数','系统记录退款','系统记录净额','overview-grid','grid-template-columns:repeat(2']) assert.ok(home.includes(label), label)
   assert.ok(home.includes('今日系统确认交易'))
   assert.ok(!home.includes('今日交易额'))
   assert.ok(home.includes('渠道验证未接入'))

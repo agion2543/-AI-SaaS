@@ -81,6 +81,51 @@
         </div>
       </section>
 
+      <section v-if="!isStaff" class="home-card" data-home-section="overview" aria-labelledby="home-overview-title">
+        <div class="card-head">
+          <h2 id="home-overview-title">经营概览</h2>
+          <button type="button" class="text-link" :disabled="overviewLoading" @click="loadOverview">刷新</button>
+        </div>
+        <div class="overview-filters">
+          <select v-model="overviewStoreId" aria-label="门店" @change="loadOverview">
+            <option :value="0">全部门店</option>
+            <option v-for="store in overviewStores" :key="store.id" :value="store.id">{{ store.name }}</option>
+          </select>
+          <div class="overview-periods" role="group" aria-label="日期">
+            <button v-for="opt in overviewPeriodOptions" :key="opt.value" type="button"
+              :class="{ active: overviewPeriod === opt.value }" @click="setOverviewPeriod(opt.value)">{{ opt.label }}</button>
+          </div>
+        </div>
+        <div v-if="overviewPeriod === 'custom'" class="overview-custom">
+          <input v-model="overviewStart" type="date" aria-label="开始日期" @change="loadOverview" />
+          <span>至</span>
+          <input v-model="overviewEnd" type="date" aria-label="结束日期" @change="loadOverview" />
+        </div>
+        <div v-if="overviewError" class="inline-error" role="alert"><span>{{ overviewError }}</span><button type="button" @click="loadOverview">重试</button></div>
+        <template v-else-if="overview">
+          <div class="overview-grid">
+            <div><span>订单金额</span><strong>{{ formatCents(overview.summary.trade_cents) }}</strong><small>系统确认交易 L1</small></div>
+            <div><span>有效订单数</span><strong>{{ overview.summary.order_count }} 单</strong><small>客单价 {{ overview.summary.order_count ? formatCents(overview.summary.avg_order_cents) : '暂无' }}</small></div>
+            <div><span>系统记录退款</span><strong>{{ formatCents(overview.summary.refund_cents) }}</strong><small>{{ overview.summary.refund_count }} 笔</small></div>
+            <div><span>系统记录净额</span><strong>{{ formatCents(overview.summary.net_cents) }}</strong><small>非渠道到账</small></div>
+          </div>
+          <div class="overview-trend" aria-label="近七日订单金额走势">
+            <div v-for="d in overviewTrendBars" :key="d.date" class="overview-bar" :title="`${d.date} ${formatCents(d.trade_cents)}`">
+              <i :style="{ height: d.height + '%' }"></i><span>{{ d.date.slice(5) }}</span>
+            </div>
+          </div>
+          <p v-if="!overviewTrendHasData" class="card-note">近 7 日暂无系统确认交易。</p>
+          <ul v-if="overview.reminders.length" class="overview-reminders">
+            <li v-for="r in overview.reminders" :key="r.key">
+              <span><strong>{{ r.title }} · {{ r.count }}</strong><small>{{ r.detail }}</small></span>
+              <button type="button" class="text-link" @click="goOverviewTarget(r.target)">去处理</button>
+            </li>
+          </ul>
+          <p v-if="overview.updated_at" class="card-note">更新于 {{ overview.updated_at.slice(11) }} · 渠道验证未接入</p>
+        </template>
+        <div v-else class="quiet-strip">正在读取经营概览...</div>
+      </section>
+
       <section class="home-card" data-home-section="entries" aria-labelledby="home-entries-title">
         <div class="card-head"><h2 id="home-entries-title">常用功能</h2></div>
         <div class="entry-grid">
@@ -141,7 +186,7 @@ import {
   acceptMerchantOrder,
   confirmMerchantOrderPayment,
   closeMerchantOrder,
-  fetchOpsAnalytics,
+  fetchMerchantOverview,
   fetchMerchantStores,
   fetchMerchantTableBoard
 } from '@/api/modules'
@@ -163,6 +208,21 @@ const subscription = ref(null)
 const orders = ref([])
 const orderSummaryStatus = ref('loading')
 const periodComparisons = ref(null)
+const overview = ref(null)
+const overviewLoading = ref(false)
+const overviewError = ref('')
+const overviewStores = ref([])
+const overviewStoreId = ref(0)
+const overviewPeriod = ref('today')
+const overviewStart = ref('')
+const overviewEnd = ref('')
+const overviewPeriodOptions = [{ label: '今日', value: 'today' }, { label: '昨日', value: 'yesterday' }, { label: '自定义', value: 'custom' }]
+const overviewTrendHasData = computed(() => (overview.value?.trend || []).some((d) => Number(d.trade_cents || 0) > 0))
+const overviewTrendBars = computed(() => {
+  const rows = overview.value?.trend || []
+  const max = Math.max(...rows.map((d) => Number(d.trade_cents || 0)), 1)
+  return rows.map((d) => ({ ...d, height: Math.max(4, Math.round(Number(d.trade_cents || 0) / max * 100)) }))
+})
 const periodLoading = ref(false)
 const periodError = ref('')
 const basicDiagnostics = ref(null)
@@ -188,7 +248,7 @@ const alertCategoryText = computed(() => [
 ].filter(Boolean).join(' · '))
 const occupiedTableCount = computed(() => Math.max(0, Number(tableCounts.value.all || 0) - Number(tableCounts.value.available || 0)))
 const aiSummaryText = computed(() => {
-  const a = periodComparisons.value
+  const a = overview.value?.summary
   return a ? `今日系统确认交易 ${formatCents(a.trade_cents)}（商家确认 ${formatCents(a.merchant_confirmed_cents)} · 来源未核实 ${formatCents(a.unverified_cents)} · 渠道验证未接入），点击查看分析与建议` : '查看经营分析、商品检查与活动建议'
 })
 const refreshAlerts = () => orderAlerts?.refresh?.()
@@ -310,26 +370,39 @@ async function confirmPayment(order) {
   }
 }
 
-async function loadPeriodComparisons() {
-  if (!canUseGrowth.value || periodLoading.value) return
-  periodLoading.value = true
+async function loadOverview() {
+  if (isStaff || overviewLoading.value) return
+  if (overviewPeriod.value === 'custom' && (!overviewStart.value || !overviewEnd.value)) return
+  overviewLoading.value = true
   try {
-    const res = await fetchOpsAnalytics({ period: 'today' })
-    periodComparisons.value = res?.data || null
+    const params = { period: overviewPeriod.value, store_id: overviewStoreId.value || undefined }
+    if (overviewPeriod.value === 'custom') { params.start_date = overviewStart.value; params.end_date = overviewEnd.value }
+    const res = await fetchMerchantOverview(params)
+    overview.value = res?.data || null
+    periodComparisons.value = overview.value?.summary || null
     if (periodComparisons.value) {
-      // Align home summary with PC analytics (paid_at basis, P1-B口径).
       stats.value.todayOrders = Number(periodComparisons.value.order_count || 0)
       stats.value.todayRevenue = Number(periodComparisons.value.trade_cents || 0)
     }
+    overviewError.value = ''
     periodError.value = ''
   } catch {
-    periodError.value = periodComparisons.value
-      ? '经营摘要刷新失败，当前显示上一次成功读取的数据，请检查网络后重试。'
-      : '经营摘要加载失败，请检查网络后重试。'
+    overviewError.value = overview.value ? '经营概览刷新失败，显示上一次数据。' : '经营概览加载失败，请重试。'
   } finally {
-    periodLoading.value = false
+    overviewLoading.value = false
   }
 }
+function setOverviewPeriod(value) {
+  overviewPeriod.value = value
+  if (value !== 'custom') loadOverview()
+}
+function goOverviewTarget(target) {
+  if (target === 'finance') router.push(isBasicFree.value ? '/m/merchant/subscription' : '/m/merchant/finance')
+  else if (target === 'payment') router.push('/m/merchant/quick-onboarding#payment')
+  else if (target === 'tables') router.push('/m/merchant/table-board')
+  else router.push('/m/merchant/orders')
+}
+const loadPeriodComparisons = loadOverview
 
 function rejectOrder(id) {
   currentRejectOrderId.value = id
@@ -441,6 +514,7 @@ async function loadTableOverview() {
   try {
     const storesRes = await fetchMerchantStores({ page: 1, page_size: 100 })
     const stores = (storesRes.data?.list || []).filter((store) => store.status !== 'disabled').slice(0, 20)
+    overviewStores.value = stores
     const boards = await Promise.allSettled(stores.map((store) => fetchMerchantTableBoard(store.id)))
     const tables = boards.flatMap((result) => result.status === 'fulfilled' ? (result.value.data?.tables || []) : [])
     if (stores.length && boards.every((result) => result.status === 'rejected')) throw new Error('table board unavailable')
@@ -530,4 +604,15 @@ onMounted(async () => {
 .ai-copy small { margin-top: 4px; color: #64748b; font-size: 12px; }
 @media (max-width: 360px) { .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .merchant-header .van-button { padding-inline: 8px; } }
 .growth-hook{display:flex;gap:8px;margin-top:10px;padding:12px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff}.growth-hook-main{flex:1;text-align:left;border:0;background:transparent;display:grid;gap:4px;color:#1e3a8a}.growth-hook>button:last-child{border:0;background:transparent;font-size:18px;color:#64748b}
+.overview-filters{display:flex;gap:8px;align-items:center}.overview-filters select{flex:1;min-width:0;height:34px;border:1px solid #e5eaf2;border-radius:10px;background:#fff;color:#334155;padding:0 8px}
+.overview-periods{display:flex;border:1px solid #e5eaf2;border-radius:10px;overflow:hidden}.overview-periods button{border:0;background:#fff;padding:8px 10px;color:#64748b;font-size:13px}.overview-periods button.active{background:#2563eb;color:#fff}
+.overview-custom{display:flex;gap:8px;align-items:center;margin-top:8px;color:#64748b}.overview-custom input{flex:1;min-width:0;height:34px;border:1px solid #e5eaf2;border-radius:10px;padding:0 8px;color:#334155}
+.overview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.overview-grid>div{padding:12px;border:1px solid #eef2f7;border-radius:12px;background:#fff;min-width:0}
+.overview-grid span,.overview-grid small{display:block;color:#64748b;font-size:12px}.overview-grid strong{display:block;margin:6px 0 4px;font-size:19px;color:#0f172a;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.overview-trend{display:flex;align-items:flex-end;gap:8px;height:92px;margin-top:14px;border-bottom:1px solid #e2e8f0}
+.overview-bar{flex:1;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;color:#94a3b8;font-size:10px;min-width:0}
+.overview-bar i{display:block;width:min(28px,80%);background:#93c5fd;border-radius:4px 4px 0 0}.overview-bar:last-child i{background:#2563eb}
+.overview-reminders{list-style:none;margin:10px 0 0;padding:0}.overview-reminders li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #eef2f7}
+.overview-reminders strong{display:block;font-size:14px;color:#0f172a}.overview-reminders small{color:#64748b}
 </style>
