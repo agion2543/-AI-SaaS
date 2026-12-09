@@ -268,7 +268,7 @@ type MerchantMonthlyReview struct {
 	Source             string              `json:"source"`
 }
 
-func (s *MerchantService) MonthlyReview(merchantID uint, month string) (*MerchantMonthlyReview, error) {
+func (s *MerchantService) MonthlyReview(merchantID uint, month string, storeIDs ...uint) (*MerchantMonthlyReview, error) {
 	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
 		return nil, err
 	}
@@ -279,11 +279,14 @@ func (s *MerchantService) MonthlyReview(merchantID uint, month string) (*Merchan
 	if err != nil {
 		return nil, err
 	}
-	orders, trade, err := tradeAgg(s.db, merchantID, 0, start, end)
+	var storeID uint
+	if len(storeIDs) > 0 { storeID = storeIDs[0] }
+	if err := s.validateOpsStore(merchantID, storeID); err != nil { return nil, err }
+	orders, trade, err := tradeAgg(s.db, merchantID, storeID, start, end)
 	if err != nil {
 		return nil, err
 	}
-	_, prevTrade, err := tradeAgg(s.db, merchantID, 0, start.AddDate(0, -1, 0), start)
+	_, prevTrade, err := tradeAgg(s.db, merchantID, storeID, start.AddDate(0, -1, 0), start)
 	if err != nil {
 		return nil, err
 	}
@@ -293,12 +296,12 @@ func (s *MerchantService) MonthlyReview(merchantID uint, month string) (*Merchan
 	s.db.Model(&model.CustomerProfile{}).Where("merchant_id = ? AND last_paid_at IS NOT NULL AND last_paid_at < ?", merchantID, dormantBefore).Count(&dormant)
 	s.db.Model(&model.CustomerProfile{}).Where("merchant_id = ? AND first_paid_at >= ? AND first_paid_at < ?", merchantID, start, end).Count(&newCustomers)
 	s.db.Model(&model.Promotion{}).Where("merchant_id = ? AND status = ?", merchantID, "active").Count(&promotions)
-	s.db.Model(&model.Order{}).Where("merchant_id = ? AND order_type = ? AND status = ?", merchantID, "store_order", "payment_confirming").Count(&pending)
+	s.db.Model(&model.Order{}).Where("merchant_id = ? AND order_type = ? AND status = ? AND (? = 0 OR store_id = ?)", merchantID, "store_order", "payment_confirming", storeID, storeID).Count(&pending)
 
 	trend := make([]MonthlyTrendPoint, 0, 6)
 	for i := 5; i >= 0; i-- {
 		ms := start.AddDate(0, -i, 0)
-		o, t, err := tradeAgg(s.db, merchantID, 0, ms, ms.AddDate(0, 1, 0))
+		o, t, err := tradeAgg(s.db, merchantID, storeID, ms, ms.AddDate(0, 1, 0))
 		if err != nil {
 			return nil, err
 		}
@@ -320,7 +323,7 @@ func (s *MerchantService) MonthlyReview(merchantID uint, month string) (*Merchan
 		row.TradeChangePercent = pct
 	}
 	actions := storeActions(row)
-	conclusion := fmt.Sprintf("本月营业额 ¥%.2f、%d 单", float64(trade)/100, orders)
+	conclusion := fmt.Sprintf("本月系统确认交易金额 ¥%.2f、%d 单", float64(trade)/100, orders)
 	if pct != nil {
 		conclusion += fmt.Sprintf("，环比 %+.1f%%", *pct)
 	}
@@ -329,7 +332,7 @@ func (s *MerchantService) MonthlyReview(merchantID uint, month string) (*Merchan
 	} else {
 		conclusion += "；暂无优先动作，保持当前节奏。"
 	}
-	daily, slots, topProducts, slowProducts, promotionMatches := s.monthlyDetail(merchantID, start, end)
+	daily, slots, topProducts, slowProducts, promotionMatches := s.monthlyDetail(merchantID, start, end, storeID)
 	return &MerchantMonthlyReview{
 		Month: start.Format("2006-01"), Conclusion: conclusion,
 		TradeCents: trade, PrevTradeCents: prevTrade, TradeChangePercent: pct,
@@ -338,6 +341,6 @@ func (s *MerchantService) MonthlyReview(merchantID uint, month string) (*Merchan
 		Trend:            trend, Actions: actions, Source: EvidenceSystemRecorded,
 		Daily: daily, TimeSlots: slots, TopProducts: topProducts, SlowProducts: slowProducts,
 		PromotionMatches: promotionMatches,
-		DetailNote:       "日历仅标注周末，未接入法定节假日日历源，不宣称节假日影响；活动匹配按订单 promotion_id 归因，团购为手工录入数（非平台验证核销），与营业额对照参考。",
+		DetailNote:       "日历仅标注周末，未接入法定节假日日历源，不宣称节假日影响；活动匹配按订单 promotion_id 归因，团购为手工录入数（非平台验证核销），与系统确认交易金额对照参考。",
 	}, nil
 }

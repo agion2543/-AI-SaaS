@@ -25,7 +25,7 @@ func (ctl *MerchantController) OpsDailySummary(c *gin.Context) {
 		utils.Error(c, http.StatusForbidden, "merchant context missing")
 		return
 	}
-	summary, err := ctl.merchant.OpsDailySummary(merchantID, c.Query("date"))
+	summary, err := ctl.merchant.OpsDailySummary(merchantID, c.Query("date"), uint(atoi(c.Query("store_id"))))
 	if err != nil {
 		utils.Error(c, http.StatusBadRequest, err.Error())
 		return
@@ -41,7 +41,7 @@ func (ctl *MerchantController) OpsPeriodComparisons(c *gin.Context) {
 		utils.Error(c, http.StatusForbidden, "merchant context missing")
 		return
 	}
-	comparisons, err := ctl.merchant.OpsPeriodComparisons(merchantID, c.Query("date"))
+	comparisons, err := ctl.merchant.OpsPeriodComparisons(merchantID, c.Query("date"), uint(atoi(c.Query("store_id"))))
 	if err != nil {
 		utils.Error(c, http.StatusBadRequest, err.Error())
 		return
@@ -57,7 +57,7 @@ func (ctl *MerchantController) OpsProductHealth(c *gin.Context) {
 		utils.Error(c, http.StatusForbidden, "merchant context missing")
 		return
 	}
-	health, err := ctl.merchant.OpsProductHealth(merchantID, atoi(c.Query("days")))
+	health, err := ctl.merchant.OpsProductHealth(merchantID, atoi(c.Query("days")), uint(atoi(c.Query("store_id"))))
 	if err != nil {
 		utils.Error(c, http.StatusBadRequest, err.Error())
 		return
@@ -299,10 +299,29 @@ func (ctl *MerchantController) MonthlyReview(c *gin.Context) {
 		utils.Error(c, http.StatusForbidden, "merchant context missing")
 		return
 	}
-	review, err := ctl.merchant.MonthlyReview(merchantID, c.Query("month"))
+	review, err := ctl.merchant.MonthlyReview(merchantID, c.Query("month"), uint(atoi(c.Query("store_id"))))
 	if err != nil {
 		utils.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
 	utils.Success(c, review)
+}
+
+// OpsAnalytics returns the P1-B unified analytics (overview/trade/refund/
+// product/daily) for one period+store filter under P0 evidence grading.
+func (ctl *MerchantController) OpsAnalytics(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	result, err := ctl.merchant.OpsAnalytics(merchantID, service.OpsAnalyticsFilter{
+		Period: c.Query("period"), StartDate: c.Query("start_date"), EndDate: c.Query("end_date"),
+		StoreID: uint(atoi(c.Query("store_id"))),
+	})
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, result)
 }

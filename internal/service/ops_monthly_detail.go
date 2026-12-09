@@ -67,7 +67,7 @@ func dailySkeleton(start, end time.Time) []OpsDailyPoint {
 	return out
 }
 
-func (s *MerchantService) monthlyDetail(merchantID uint, start, end time.Time) ([]OpsDailyPoint, []OpsTimeSlot, []OpsProductSales, []OpsProductSales, []OpsPromotionMatch) {
+func (s *MerchantService) monthlyDetail(merchantID uint, start, end time.Time, storeID uint) ([]OpsDailyPoint, []OpsTimeSlot, []OpsProductSales, []OpsProductSales, []OpsPromotionMatch) {
 	daily := dailySkeleton(start, end)
 	byDate := map[string]*OpsDailyPoint{}
 	for i := range daily {
@@ -75,8 +75,10 @@ func (s *MerchantService) monthlyDetail(merchantID uint, start, end time.Time) (
 	}
 	slots := []OpsTimeSlot{{Label: "午市 10–14时"}, {Label: "下午 14–17时"}, {Label: "晚市 17–21时"}, {Label: "其他时段"}}
 	var orders []model.Order
-	s.db.Where("merchant_id = ? AND order_type = ? AND "+ValidTradeAmountCondition+" AND paid_at >= ? AND paid_at < ?",
-		merchantID, "store_order", start, end).Find(&orders)
+	oq := s.db.Where("merchant_id = ? AND order_type = ? AND "+ValidTradeAmountCondition+" AND paid_at >= ? AND paid_at < ?",
+		merchantID, "store_order", start, end)
+	if storeID != 0 { oq = oq.Where("store_id = ?", storeID) }
+	oq.Find(&orders)
 	for _, o := range orders {
 		if o.PaidAt == nil {
 			continue
@@ -147,12 +149,13 @@ func (s *MerchantService) monthlyDetail(merchantID uint, start, end time.Time) (
 	}
 	// Product sales from order_items joined to valid trades.
 	var prodRows []OpsProductSales
-	s.db.Table("order_items").
+	pq := s.db.Table("order_items").
 		Select("order_items.product_name_snapshot AS name, SUM(order_items.quantity) AS quantity, SUM(order_items.amount) AS amount_cents").
 		Joins("JOIN orders ON orders.id = order_items.order_id").
 		Where("orders.merchant_id = ? AND orders.order_type = ? AND "+ValidTradeAmountConditionFor("orders")+" AND orders.paid_at >= ? AND orders.paid_at < ?",
-			merchantID, "store_order", start, end).
-		Group("order_items.product_name_snapshot").Scan(&prodRows)
+			merchantID, "store_order", start, end)
+	if storeID != 0 { pq = pq.Where("orders.store_id = ?", storeID) }
+	pq.Group("order_items.product_name_snapshot").Scan(&prodRows)
 	sort.Slice(prodRows, func(i, j int) bool { return prodRows[i].Quantity > prodRows[j].Quantity })
 	top := prodRows
 	if len(top) > 5 {
@@ -164,7 +167,9 @@ func (s *MerchantService) monthlyDetail(merchantID uint, start, end time.Time) (
 		sold[p.Name] = true
 	}
 	var storeIDs []uint
-	s.db.Model(&model.Store{}).Where("merchant_id = ?", merchantID).Pluck("id", &storeIDs)
+	sq := s.db.Model(&model.Store{}).Where("merchant_id = ?", merchantID)
+	if storeID != 0 { sq = sq.Where("id = ?", storeID) }
+	sq.Pluck("id", &storeIDs)
 	slow := []OpsProductSales{}
 	if len(storeIDs) > 0 {
 		var products []model.StoreProduct

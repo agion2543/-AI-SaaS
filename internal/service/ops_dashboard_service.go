@@ -75,7 +75,7 @@ type OpsDailySummary struct {
 // by created_at on the same date; new customers are phones whose first valid
 // trade fell on that date. Douyin redemptions are merchant-entered manual
 // numbers, reported separately and never merged into platform trade amount.
-func (s *MerchantService) OpsDailySummary(merchantID uint, dateValue string) (*OpsDailySummary, error) {
+func (s *MerchantService) OpsDailySummary(merchantID uint, dateValue string, storeIDs ...uint) (*OpsDailySummary, error) {
 	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
 		return nil, err
 	}
@@ -96,11 +96,16 @@ func (s *MerchantService) OpsDailySummary(merchantID uint, dateValue string) (*O
 	}
 	dayStart := day
 	dayEnd := day.AddDate(0, 0, 1)
+	var storeID uint
+	if len(storeIDs) > 0 { storeID = storeIDs[0] }
+	if err := s.validateOpsStore(merchantID, storeID); err != nil { return nil, err }
 
 	tradeQuery := func() *gorm.DB {
-		return s.db.Model(&model.Order{}).
+		q := s.db.Model(&model.Order{}).
 			Where("merchant_id =? AND order_type =? AND "+ValidTradeAmountCondition, merchantID, "store_order").
 			Where("paid_at >=? AND paid_at <?", dayStart, dayEnd)
+		if storeID != 0 { q = q.Where("store_id = ?", storeID) }
+		return q
 	}
 	var orderCount int64
 	if err := tradeQuery().Count(&orderCount).Error; err != nil {
@@ -111,9 +116,13 @@ func (s *MerchantService) OpsDailySummary(merchantID uint, dateValue string) (*O
 		return nil, err
 	}
 	var refundAmount int64
-	if err := s.db.Model(&model.RefundRecord{}).
-		Where("merchant_id =? AND status =? AND created_at >=? AND created_at <?", merchantID, "success", dayStart, dayEnd).
-		Select("COALESCE(SUM(amount),0)").Scan(&refundAmount).Error; err != nil {
+	refundQ := s.db.Model(&model.RefundRecord{}).
+		Where("merchant_id =? AND status =? AND created_at >=? AND created_at <?", merchantID, "success", dayStart, dayEnd)
+	if storeID != 0 {
+		refundQ = refundQ.Where("(store_id = ? OR (store_id IS NULL AND order_id IN (?)))", storeID,
+			s.db.Model(&model.Order{}).Select("id").Where("merchant_id = ? AND store_id = ?", merchantID, storeID))
+	}
+	if err := refundQ.Select("COALESCE(SUM(amount),0)").Scan(&refundAmount).Error; err != nil {
 		return nil, err
 	}
 	var newCustomers int64
@@ -122,6 +131,7 @@ func (s *MerchantService) OpsDailySummary(merchantID uint, dateValue string) (*O
 		Where("merchant_id =? AND order_type =? AND "+ValidTradeAmountCondition, merchantID, "store_order").
 		Where("paid_at >=? AND paid_at <?", dayStart, dayEnd).
 		Where("customer_phone <> ''").
+		Where("(? = 0 OR store_id = ?)", storeID, storeID).
 		Where("customer_phone NOT IN (?)", s.db.Model(&model.Order{}).
 			Select("DISTINCT customer_phone").
 			Where("merchant_id =? AND order_type =? AND "+ValidTradeAmountCondition, merchantID, "store_order").
@@ -232,12 +242,14 @@ func opsPeriodMetric(current, previous int64) OpsPeriodMetric {
 	return metric
 }
 
-func (s *MerchantService) opsPeriodTotals(merchantID uint, start, end time.Time) (opsPeriodTotals, error) {
+func (s *MerchantService) opsPeriodTotals(merchantID uint, start, end time.Time, storeID uint) (opsPeriodTotals, error) {
 	var totals opsPeriodTotals
 	tradeQuery := func() *gorm.DB {
-		return s.db.Model(&model.Order{}).
+		q := s.db.Model(&model.Order{}).
 			Where("merchant_id =? AND order_type =? AND "+ValidTradeAmountCondition, merchantID, "store_order").
 			Where("paid_at >=? AND paid_at <?", start, end)
+		if storeID != 0 { q = q.Where("store_id = ?", storeID) }
+		return q
 	}
 	if err := tradeQuery().Count(&totals.orderCount).Error; err != nil {
 		return totals, err
@@ -245,9 +257,13 @@ func (s *MerchantService) opsPeriodTotals(merchantID uint, start, end time.Time)
 	if err := tradeQuery().Select("COALESCE(SUM(total_amount),0)").Scan(&totals.tradeAmount).Error; err != nil {
 		return totals, err
 	}
-	if err := s.db.Model(&model.RefundRecord{}).
-		Where("merchant_id =? AND status =? AND created_at >=? AND created_at <?", merchantID, "success", start, end).
-		Select("COALESCE(SUM(amount),0)").Scan(&totals.refundAmount).Error; err != nil {
+	refundQ := s.db.Model(&model.RefundRecord{}).
+		Where("merchant_id =? AND status =? AND created_at >=? AND created_at <?", merchantID, "success", start, end)
+	if storeID != 0 {
+		refundQ = refundQ.Where("(store_id = ? OR (store_id IS NULL AND order_id IN (?)))", storeID,
+			s.db.Model(&model.Order{}).Select("id").Where("merchant_id = ? AND store_id = ?", merchantID, storeID))
+	}
+	if err := refundQ.Select("COALESCE(SUM(amount),0)").Scan(&totals.refundAmount).Error; err != nil {
 		return totals, err
 	}
 	if err := s.db.Model(&model.Order{}).
@@ -255,6 +271,7 @@ func (s *MerchantService) opsPeriodTotals(merchantID uint, start, end time.Time)
 		Where("merchant_id =? AND order_type =? AND "+ValidTradeAmountCondition, merchantID, "store_order").
 		Where("paid_at >=? AND paid_at <?", start, end).
 		Where("customer_phone <> ''").
+		Where("(? = 0 OR store_id = ?)", storeID, storeID).
 		Where("customer_phone NOT IN (?)", s.db.Model(&model.Order{}).
 			Select("DISTINCT customer_phone").
 			Where("merchant_id =? AND order_type =? AND "+ValidTradeAmountCondition, merchantID, "store_order").
@@ -269,7 +286,7 @@ func (s *MerchantService) opsPeriodTotals(merchantID uint, start, end time.Time)
 // OpsPeriodComparisons returns today / last 7 days / last 30 days ending on
 // the selected Beijing date, each against the immediately preceding
 // equal-length period.
-func (s *MerchantService) OpsPeriodComparisons(merchantID uint, dateValue string) (*OpsPeriodComparisons, error) {
+func (s *MerchantService) OpsPeriodComparisons(merchantID uint, dateValue string, storeIDs ...uint) (*OpsPeriodComparisons, error) {
 	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
 		return nil, err
 	}
@@ -288,6 +305,9 @@ func (s *MerchantService) OpsPeriodComparisons(merchantID uint, dateValue string
 			return nil, err
 		}
 	}
+	var storeID uint
+	if len(storeIDs) > 0 { storeID = storeIDs[0] }
+	if err := s.validateOpsStore(merchantID, storeID); err != nil { return nil, err }
 	definitions := []struct {
 		key   string
 		label string
@@ -303,11 +323,11 @@ func (s *MerchantService) OpsPeriodComparisons(merchantID uint, dateValue string
 		currentStart := currentEnd.AddDate(0, 0, -definition.days)
 		previousEnd := currentStart
 		previousStart := previousEnd.AddDate(0, 0, -definition.days)
-		current, err := s.opsPeriodTotals(merchantID, currentStart, currentEnd)
+		current, err := s.opsPeriodTotals(merchantID, currentStart, currentEnd, storeID)
 		if err != nil {
 			return nil, err
 		}
-		previous, err := s.opsPeriodTotals(merchantID, previousStart, previousEnd)
+		previous, err := s.opsPeriodTotals(merchantID, previousStart, previousEnd, storeID)
 		if err != nil {
 			return nil, err
 		}
@@ -325,7 +345,7 @@ func (s *MerchantService) OpsPeriodComparisons(merchantID uint, dateValue string
 	return &OpsPeriodComparisons{
 		MerchantID: merchantID, Date: day.Format("2006-01-02"), Periods: periods,
 		Source: EvidenceSystemRecorded,
-		Note:   "交易额、订单和新顾客按商家确认收款时间统计；退款按成功退款记录时间单列，净额=交易额-退款。上一周期为0时不计算涨跌百分比。",
+		Note:   "系统确认交易金额、订单和新顾客按确认收款时间统计；退款按成功退款记录时间单列，系统记录净额=L1-R1。上一周期为0时不计算涨跌百分比。",
 	}, nil
 }
 
@@ -377,7 +397,7 @@ type OpsProductHealth struct {
 // - 滞销：有销量，但窗口内只卖出 2 件及以下，或最后一次售出距窗口结束已超过 14 天；
 // - 正常：其余有销量的商品；
 // - 未动销：在售商品，窗口内 0 销量。
-func (s *MerchantService) OpsProductHealth(merchantID uint, days int) (*OpsProductHealth, error) {
+func (s *MerchantService) OpsProductHealth(merchantID uint, days int, storeIDs ...uint) (*OpsProductHealth, error) {
 	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
 		return nil, err
 	}
@@ -393,6 +413,9 @@ func (s *MerchantService) OpsProductHealth(merchantID uint, days int) (*OpsProdu
 	if days > 90 {
 		days = 90
 	}
+	var storeID uint
+	if len(storeIDs) > 0 { storeID = storeIDs[0] }
+	if err := s.validateOpsStore(merchantID, storeID); err != nil { return nil, err }
 	now := time.Now().In(beijingTimeZone)
 	windowEnd := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, beijingTimeZone).AddDate(0, 0, 1)
 	windowStart := windowEnd.AddDate(0, 0, -days)
@@ -409,12 +432,13 @@ func (s *MerchantService) OpsProductHealth(merchantID uint, days int) (*OpsProdu
 		PaidAt    time.Time `gorm:"column:paid_at"`
 	}
 	var itemRows []itemRow
-	if err := s.db.Table("order_items").
+	itemQ := s.db.Table("order_items").
 		Select("order_items.product_id AS product_id, order_items.product_name_snapshot AS name, order_items.quantity AS quantity, order_items.amount AS amount, order_items.order_id AS order_id, orders.paid_at AS paid_at").
 		Joins("JOIN orders ON orders.id = order_items.order_id").
 		Where("orders.merchant_id = ? AND orders.order_type = ? AND "+ValidTradeAmountConditionFor("orders"), merchantID, "store_order").
-		Where("orders.paid_at >= ? AND orders.paid_at < ?", windowStart, windowEnd).
-		Scan(&itemRows).Error; err != nil {
+		Where("orders.paid_at >= ? AND orders.paid_at < ?", windowStart, windowEnd)
+	if storeID != 0 { itemQ = itemQ.Where("orders.store_id = ?", storeID) }
+	if err := itemQ.Scan(&itemRows).Error; err != nil {
 		return nil, err
 	}
 	type itemAgg struct {
@@ -474,7 +498,9 @@ func (s *MerchantService) OpsProductHealth(merchantID uint, days int) (*OpsProdu
 	}
 	// 未动销：在售商品中窗口内无 order_items 行的。
 	var stores []model.Store
-	if err := s.db.Where("merchant_id =?", merchantID).Find(&stores).Error; err != nil {
+	storeQ := s.db.Where("merchant_id =?", merchantID)
+	if storeID != 0 { storeQ = storeQ.Where("id = ?", storeID) }
+	if err := storeQ.Find(&stores).Error; err != nil {
 		return nil, err
 	}
 	if len(stores) > 0 {

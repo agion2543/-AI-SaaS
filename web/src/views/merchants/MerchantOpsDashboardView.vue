@@ -26,6 +26,13 @@
 <small class="health-scope">{{ healthCheck.scopeNote }}</small>
 </section>
 
+<div class="store-filter">
+<span>门店</span>
+<el-select v-model="selectedStoreId" clearable placeholder="全部门店" style="width: 200px" @change="onStoreChange">
+<el-option v-for="st in stores" :key="st.id" :label="st.name" :value="st.id" />
+</el-select>
+<small>总览、日报、同环比、商品、月度复盘共用此筛选，后端校验门店归属。</small>
+</div>
 <el-tabs v-model="activeTab" class="page-card tabs" @tab-change="loadActiveTab">
 <el-tab-pane label="顾客经营闭环" name="customer-loop">
 <div v-if="customerLoopLoading" class="skeleton-stack"><div class="motion-skeleton" style="height: 120px"></div></div>
@@ -44,6 +51,49 @@
 <div v-else class="empty-state"><strong>顾客经营闭环暂未加载</strong><el-button type="primary" @click="loadCustomerLoop">重新加载</el-button></div>
 </el-tab-pane>
 <el-tab-pane label="每日总结" name="daily">
+<section class="unified" aria-label="经营总览统一口径">
+<header>
+<div><h2>经营总览</h2><p>{{ analytics ? `${analytics.start_date} 至 ${analytics.end_date} · 系统记录，交易按确认收款时间、退款按退款记录时间` : '统一指标口径：L1=L2+L0（渠道验证未接入），R1=R1-M+R1-U' }}</p></div>
+<div class="unified-tools">
+<el-radio-group v-model="analyticsPeriod" size="small" @change="loadAnalytics">
+<el-radio-button value="today">今日</el-radio-button>
+<el-radio-button value="week">本周</el-radio-button>
+<el-radio-button value="month">本月</el-radio-button>
+<el-radio-button value="custom">自定义</el-radio-button>
+</el-radio-group>
+<el-date-picker v-if="analyticsPeriod === 'custom'" v-model="analyticsRange" type="daterange" value-format="YYYY-MM-DD" start-placeholder="开始" end-placeholder="结束" style="width: 240px" @change="loadAnalytics" />
+</div>
+</header>
+<div v-if="analyticsLoading" class="skeleton-stack"><div class="motion-skeleton" style="height: 96px"></div></div>
+<template v-else-if="analytics">
+<div class="unified-grid">
+<article><span>系统确认交易金额 L1</span><strong>{{ formatCents(analytics.trade_cents) }}</strong><small>商家确认 L2 {{ formatCents(analytics.merchant_confirmed_cents) }} · 来源未核实 L0 {{ formatCents(analytics.unverified_cents) }} · 渠道验证 L3 未接入</small></article>
+<article><span>有效订单 / 客单价</span><strong>{{ analytics.order_count }} 单</strong><small>客单价 {{ analytics.order_count ? formatCents(analytics.avg_order_cents) : '暂无（无有效订单）' }} · 新顾客 {{ analytics.new_customers }} 人</small></article>
+<article><span>系统记录退款 R1</span><strong>{{ formatCents(analytics.refund_cents) }}</strong><small>{{ analytics.refund_count }} 笔 · 商家登记 {{ formatCents(analytics.manual_refund_cents) }} · 来源未核实 {{ formatCents(analytics.unverified_refund_cents) }} · 渠道确认未接入</small></article>
+<article><span>系统记录净额</span><strong>{{ formatCents(analytics.net_cents) }}</strong><small>L1−R1，不截断；非完整经营净收入、非计税凭证</small></article>
+</div>
+<p v-if="!analytics.order_count && !analytics.refund_count" class="empty-note">所选周期暂无有效交易与退款记录，数据不足，不以 0 推断经营情况。</p>
+<div class="unified-cols">
+<div>
+<h3>每日明细（点日期看当日总结）</h3>
+<div v-for="d in analytics.daily" :key="d.date" class="unified-day" @click="openAnalyticsDay(d.date)">
+<span>{{ d.date }}</span>
+<i :style="{ width: analyticsDayWidth(d) + '%' }"></i>
+<strong>{{ formatCents(d.trade_cents) }}</strong>
+<small>{{ d.order_count }} 单 · 退款 {{ formatCents(d.refund_cents) }} · 净额 {{ formatCents(d.net_cents) }}</small>
+</div>
+</div>
+<div>
+<h3>商品排行（同周期同门店）</h3>
+<div v-for="pr in analytics.products" :key="pr.name" class="unified-product">
+<span>{{ pr.name }}</span><strong>{{ formatCents(pr.amount_cents) }}</strong><small>{{ pr.quantity }} 份 · {{ pr.order_count }} 单</small>
+</div>
+<p v-if="!analytics.products?.length" class="empty-note">所选周期暂无商品销售明细。</p>
+</div>
+</div>
+</template>
+<div v-else class="empty-state"><strong>经营总览暂未加载</strong><el-button type="primary" @click="loadAnalytics">重新加载</el-button></div>
+</section>
 <div class="tab-tools">
 <el-date-picker v-model="dailyDate" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" @change="loadDaily" />
 <el-button @click="loadDaily">查询</el-button>
@@ -61,7 +111,7 @@
 <section class="daily-hero">
 <div class="daily-chart">
 <header>
-<h2>当日渠道交易额</h2>
+<h2>当日渠道交易金额</h2>
 <small>按渠道汇总，来源：系统记录</small>
 </header>
 <div v-if="daily.by_channel?.length" class="chart-bars">
@@ -75,9 +125,9 @@
 <p v-else class="empty-note">当日暂无渠道交易记录。</p>
 </div>
 <div class="daily-numbers">
-<div class="big-number"><span>交易额</span><strong>{{ formatCents(animated.trade) }}</strong><small>来源：{{ daily.trade_source }}</small></div>
+<div class="big-number"><span>系统确认交易金额</span><strong>{{ formatCents(animated.trade) }}</strong><small>来源：{{ daily.trade_source }}</small></div>
 <div class="big-number"><span>订单数</span><strong>{{ animated.orders }}</strong><small>有效交易（已收款且金额大于 0）</small></div>
-<div class="big-number"><span>退款</span><strong>{{ formatCents(animated.refund) }}</strong><small>净额 {{ formatCents(daily.net_amount_cents) }}</small></div>
+<div class="big-number"><span>退款</span><strong>{{ formatCents(animated.refund) }}</strong><small>系统记录净额 {{ formatCents(daily.net_amount_cents) }}</small></div>
 <div class="big-number"><span>新顾客</span><strong>{{ animated.customers }}</strong><small>当日首次有效交易的手机号</small></div>
 </div>
 </section>
@@ -91,8 +141,8 @@
 <article v-for="period in periodComparisons.periods" :key="period.key" class="period-card">
 <header><strong>{{ period.label }}</strong><small>{{ period.current_start_date }} 至 {{ period.current_end_date }}<br>对比 {{ period.previous_start_date }} 至 {{ period.previous_end_date }}</small></header>
 <dl>
-<div><dt>交易额</dt><dd>{{ formatCents(period.trade_amount_cents.current) }}</dd><small :class="opsPeriodComparisonTone(period.trade_amount_cents)">{{ opsPeriodComparisonText(period.trade_amount_cents) }}</small></div>
-<div><dt>净额（扣退款）</dt><dd>{{ formatCents(period.net_amount_cents.current) }}</dd><small :class="opsPeriodComparisonTone(period.net_amount_cents)">{{ opsPeriodComparisonText(period.net_amount_cents) }}</small></div>
+<div><dt>系统确认交易金额</dt><dd>{{ formatCents(period.trade_amount_cents.current) }}</dd><small :class="opsPeriodComparisonTone(period.trade_amount_cents)">{{ opsPeriodComparisonText(period.trade_amount_cents) }}</small></div>
+<div><dt>系统记录净额</dt><dd>{{ formatCents(period.net_amount_cents.current) }}</dd><small :class="opsPeriodComparisonTone(period.net_amount_cents)">{{ opsPeriodComparisonText(period.net_amount_cents) }}</small></div>
 <div><dt>订单</dt><dd>{{ period.order_count.current }} 单</dd><small :class="opsPeriodComparisonTone(period.order_count)">{{ opsPeriodComparisonText(period.order_count) }}</small></div>
 <div><dt>新顾客</dt><dd>{{ period.new_customers.current }} 人</dd><small :class="opsPeriodComparisonTone(period.new_customers)">{{ opsPeriodComparisonText(period.new_customers) }}</small></div>
 <div><dt>退款</dt><dd>{{ formatCents(period.refund_amount_cents.current) }}</dd><small :class="opsPeriodComparisonTone(period.refund_amount_cents, { lowerIsBetter: true })">{{ opsPeriodComparisonText(period.refund_amount_cents) }}</small></div>
@@ -104,7 +154,7 @@
 <el-table :data="daily.by_channel" style="width: 100%">
 <el-table-column prop="channel_name" label="渠道" />
 <el-table-column prop="order_count" label="订单数" width="100" />
-<el-table-column label="交易额" width="160">
+<el-table-column label="交易金额" width="160">
 <template #default="{ row }">{{ formatCents(row.amount_cents) }}</template>
 </el-table-column>
 <el-table-column prop="source" label="来源" width="120" />
@@ -124,7 +174,7 @@
 </el-tab-pane>
 
 <el-tab-pane label="月度复盘" name="monthly" lazy>
-<MerchantMonthlyReviewView embedded />
+<MerchantMonthlyReviewView embedded :store-id="selectedStoreId || 0" />
 </el-tab-pane>
 
 <el-tab-pane label="活动复盘" name="postmortem">
@@ -227,7 +277,7 @@
 <el-table v-else :data="health.rows" style="width: 100%">
 <el-table-column prop="product_name" label="商品" />
 <el-table-column prop="quantity" label="销量" width="80" />
-<el-table-column label="交易额" width="130">
+<el-table-column label="交易金额" width="130">
 <template #default="{ row }">{{ formatCents(row.amount_cents) }}</template>
 </el-table-column>
 <el-table-column label="最后售出" width="120"><template #default="{ row }">{{ formatLocalDate(row.last_sold_at, '暂无销售') }}</template></el-table-column>
@@ -406,6 +456,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
 fetchOpsDailySummary,
+fetchOpsAnalytics,
+fetchMerchantStores,
 fetchOpsPeriodComparisons,
 fetchOpsProductHealth,
 fetchOpsDormantCustomers,
@@ -485,6 +537,29 @@ const healthPeriodError = ref('')
 const campaignPlaybook = ref('')
 const campaignPlan = ref(null)
 const campaignLoading = ref(false)
+const stores = ref([])
+const selectedStoreId = ref(null)
+const analytics = ref(null)
+const analyticsLoading = ref(false)
+const analyticsPeriod = ref('month')
+const analyticsRange = ref([])
+const storeParams = () => (selectedStoreId.value ? { store_id: selectedStoreId.value } : {})
+const loadStores = async () => { try { const res = await fetchMerchantStores({ page: 1, page_size: 100 }); stores.value = res?.data?.list || [] } catch { stores.value = [] } }
+const loadAnalytics = async () => {
+analyticsLoading.value = true
+try {
+const params = { period: analyticsPeriod.value, ...storeParams() }
+if (analyticsPeriod.value === 'custom') {
+if (!analyticsRange.value?.length) { analyticsLoading.value = false; return }
+params.start_date = analyticsRange.value[0]; params.end_date = analyticsRange.value[1]
+}
+const res = await fetchOpsAnalytics(params)
+analytics.value = res?.data || null
+} catch (err) { fail(err, '加载经营总览失败') } finally { analyticsLoading.value = false }
+}
+const analyticsDayWidth = (d) => { const max = Math.max(...(analytics.value?.daily || []).map((x) => x.trade_cents), 0); return max ? Math.round((d.trade_cents / max) * 100) : 0 }
+const openAnalyticsDay = (date) => { dailyDate.value = date; loadDaily() }
+const onStoreChange = () => { loadAnalytics(); loadActiveTab() }
 const campaignPlaybookOptions = [
 { key: 'opening', title: '开业/上新' },
 { key: 'off_peak', title: '淡时引流' },
@@ -553,7 +628,7 @@ const fail = (err, fallback) => ElMessage.error(err?.response?.data?.message || 
 const loadPeriodComparisons = async () => {
 periodLoading.value = true
 try {
-const res = await fetchOpsPeriodComparisons({ date: dailyDate.value })
+const res = await fetchOpsPeriodComparisons({ date: dailyDate.value, ...storeParams() })
 periodComparisons.value = res?.data || null
 periodError.value = ''
 } catch (err) {
@@ -568,7 +643,7 @@ periodLoading.value = false
 const loadDaily = async () => {
 dailyLoading.value = true
 try {
-const res = await fetchOpsDailySummary({ date: dailyDate.value })
+const res = await fetchOpsDailySummary({ date: dailyDate.value, ...storeParams() })
 daily.value = res?.data || null
 } catch (err) {
 fail(err, '加载每日总结失败')
@@ -639,7 +714,7 @@ savingTarget.value = false
 const loadProductHealth = async () => {
 healthLoading.value = true
 try {
-const res = await fetchOpsProductHealth({ days: healthDays.value })
+const res = await fetchOpsProductHealth({ days: healthDays.value, ...storeParams() })
 health.value = res?.data || null
 } catch (err) {
 fail(err, '加载商品体检失败')
@@ -818,7 +893,7 @@ ElMessage.success('已复制')
 
 const loadActiveTab = () => {
 if (activeTab.value === 'customer-loop') loadCustomerLoop()
-else if (activeTab.value === 'daily') loadDaily()
+else if (activeTab.value === 'daily') { loadDaily(); loadAnalytics() }
 else if (activeTab.value === 'postmortem') loadPostmortems()
 else if (activeTab.value === 'product') loadProductHealth()
 else if (activeTab.value === 'dormant') loadDormant()
@@ -842,6 +917,7 @@ const route = useRoute()
 const opsTabs = ['customer-loop', 'daily', 'monthly', 'postmortem', 'product', 'dormant', 'content', 'campaign', 'anomaly', 'suggestions']
 
 onMounted(() => {
+  loadStores()
   const tab = String(route.query.tab || '')
   if (opsTabs.includes(tab)) activeTab.value = tab
   refreshDashboard()
@@ -876,6 +952,27 @@ onMounted(() => {
 .health-card footer { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
 .health-card footer small, .health-scope { color: #94a3b8; font-size: 12px; line-height: 1.6; overflow-wrap: break-word; }
 @media (max-width: 900px) { .health-grid { grid-template-columns: 1fr; } }
+.store-filter { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px 18px; border: 1px solid #dce8f5; border-radius: 12px; background: #fff; font-size: 13px; }
+.store-filter small { color: #94a3b8; font-size: 12px; }
+.unified { display: grid; gap: 12px; margin-bottom: 16px; padding: 20px; border: 1px solid #dce8f5; border-radius: 12px; background: #fff; }
+.unified > header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.unified h2 { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
+.unified header p { margin: 0; color: #64748b; font-size: 12px; }
+.unified-tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.unified-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.unified-grid article { display: grid; gap: 4px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 12px; background: #f8fafc; }
+.unified-grid span { color: #64748b; font-size: 13px; }
+.unified-grid strong { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.unified-grid small { color: #94a3b8; font-size: 12px; line-height: 1.6; }
+.unified-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.unified-cols h3 { margin: 0 0 8px; font-size: 14px; }
+.unified-day { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 6px 0; border-top: 1px solid #eef2f7; cursor: pointer; font-size: 13px; }
+.unified-day i { display: block; height: 8px; border-radius: 999px; background: #2563eb; min-width: 0; }
+.unified-day small { grid-column: 1 / -1; color: #94a3b8; font-size: 12px; }
+.unified-product { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-top: 1px solid #eef2f7; font-size: 13px; }
+.unified-product span { flex: 1; min-width: 0; }
+.unified-product small { color: #94a3b8; font-size: 12px; }
+@media (max-width: 900px) { .unified-grid, .unified-cols { grid-template-columns: 1fr; } }
 .tab-tools { display: flex; gap: 12px; align-items: center; margin: 8px 0 16px; flex-wrap: wrap; }
 .hint { color: #94a3b8; font-size: 12px; }
 .empty-state { display: grid; gap: 8px; justify-items: center; padding: 32px 16px; text-align: center; }

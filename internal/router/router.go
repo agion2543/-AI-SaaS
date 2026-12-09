@@ -525,6 +525,7 @@ func Register(engine *gin.Engine, db *gorm.DB, cfg *config.Config) {
 				merchantProtected.POST("/group-buy-manual-redemptions", merchantCtl.CreateGroupBuyManualRedemption)
 				merchantProtected.POST("/campaign-postmortems", merchantCtl.CreateCampaignPostmortem)
 				merchantProtected.GET("/ops-dashboard/daily", merchantCtl.OpsDailySummary)
+				merchantProtected.GET("/ops-dashboard/analytics", merchantCtl.OpsAnalytics)
 				merchantProtected.GET("/ops-dashboard/monthly-review", merchantCtl.MonthlyReview)
 				merchantProtected.GET("/ops-dashboard/period-comparisons", merchantCtl.OpsPeriodComparisons)
 				merchantProtected.GET("/ops-dashboard/product-health", merchantCtl.OpsProductHealth)

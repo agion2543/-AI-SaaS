@@ -194,6 +194,6 @@ test('P1-A merchant nav: monthly review folds into ops analysis, AI is marketing
   assert.ok(pcRoutes.includes("path: 'monthly-review', redirect:"))
   assert.ok(pcRoutes.includes("tab: 'monthly'"))
   assert.ok(pcOpsDashboard.includes('<el-tab-pane label="月度复盘" name="monthly" lazy>'))
-  assert.ok(pcOpsDashboard.includes('<MerchantMonthlyReviewView embedded />'))
+  assert.ok(pcOpsDashboard.includes('<MerchantMonthlyReviewView embedded :store-id='))
   assert.ok(pcOpsDashboard.includes("'daily', 'monthly', 'postmortem'"))
 })

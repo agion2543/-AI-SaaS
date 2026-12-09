@@ -16,21 +16,21 @@
     <template v-if="data">
       <section class="report-strip" aria-label="本月经营汇总">
         <div class="report-strip__main">
-          <span>本月营业额</span>
+          <span>本月系统确认交易金额</span>
           <strong>{{ formatCents(data.trade_cents) }}</strong>
           <small v-if="data.trade_change_percent != null">环比上月 {{ data.trade_change_percent >= 0 ? '+' : '' }}{{ data.trade_change_percent.toFixed(1) }}%</small>
           <small v-else>暂无可比上月数据</small>
         </div>
         <div class="report-strip__metrics">
           <div><span>订单</span><strong>{{ data.order_count }} 单</strong><small>已确认收款订单</small></div>
-          <div><span>客单价</span><strong>{{ formatCents(data.avg_order_cents) }}</strong><small>营业额 ÷ 订单数</small></div>
+          <div><span>客单价</span><strong>{{ formatCents(data.avg_order_cents) }}</strong><small>系统确认交易金额 ÷ 订单数</small></div>
           <div><span>新顾客</span><strong>{{ data.new_customers }} 人</strong><small>累计顾客 {{ data.customers }} 人</small></div>
           <div><span>沉睡顾客</span><strong>{{ data.dormant_customers }} 人</strong><small>进行中活动 {{ data.active_promotions }} 个</small></div>
         </div>
       </section>
       <div class="ops-grid2">
         <section class="ops-section">
-          <div class="ops-section__head"><h3>近 6 个月走势</h3><small>营业额 / 单量 / 客单价</small></div>
+          <div class="ops-section__head"><h3>近 6 个月走势</h3><small>交易金额 / 单量 / 客单价</small></div>
           <OpsTrendChart :labels="data.trend.map(p => p.month.slice(2))" :series="trendSeries" />
         </section>
         <section class="ops-section">
@@ -41,7 +41,7 @@
       </div>
       <div class="ops-grid2">
         <section class="ops-section">
-          <div class="ops-section__head"><h3>本月每天卖了多少</h3><small>颜色深浅 = 当天营业额，点日期看明细</small></div>
+          <div class="ops-section__head"><h3>本月每天卖了多少</h3><small>颜色深浅 = 当天系统确认交易金额，点日期看明细</small></div>
           <OpsCalendarHeat :daily="data.daily || []" :format="formatCents" />
           <p class="ops-note">{{ data.detail_note }}</p>
         </section>
@@ -76,21 +76,22 @@
   </div>
 </template>
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import PageHeader from '../../components/design/PageHeader.vue'
 import OpsTrendChart from '../../components/design/OpsTrendChart.vue'
 import OpsCalendarHeat from '../../components/design/OpsCalendarHeat.vue'
 import { fetchOpsMonthlyReview } from '../../api/modules'
 import { formatCents } from '../../utils/aiCostControl'
-defineProps({ embedded: { type: Boolean, default: false } })
+const props = defineProps({ embedded: { type: Boolean, default: false }, storeId: { type: Number, default: 0 } })
 const loading = ref(false); const data = ref(null); const month = ref('')
 const trendSeries = computed(() => [
-  { name: '营业额', color: '#2563eb', values: (data.value?.trend || []).map(p => p.trade_cents), format: formatCents },
+  { name: '系统确认交易金额', color: '#2563eb', values: (data.value?.trend || []).map(p => p.trade_cents), format: formatCents },
   { name: '单量', color: '#f97316', values: (data.value?.trend || []).map(p => p.order_count), format: v => `${v} 单` },
   { name: '客单价', color: '#06b6d4', values: (data.value?.trend || []).map(p => p.avg_order_cents), format: formatCents }
 ])
-const load = async () => { loading.value = true; try { const res = await fetchOpsMonthlyReview(month.value ? { month: month.value } : {}); data.value = res.data } catch (e) { ElMessage.error(e?.response?.data?.message || '月度复盘加载失败') } finally { loading.value = false } }
+const load = async () => { loading.value = true; try { const params = {}; if (month.value) params.month = month.value; if (props.storeId) params.store_id = props.storeId; const res = await fetchOpsMonthlyReview(params); data.value = res.data } catch (e) { ElMessage.error(e?.response?.data?.message || '月度复盘加载失败') } finally { loading.value = false } }
 onMounted(load)
+watch(() => props.storeId, load)
 </script>
 <style scoped>h4 { margin: 16px 0 4px; font-size: 14px; } .monthly-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;color:#64748b;font-size:13px}.monthly-toolbar>div{display:flex;gap:8px;flex-wrap:wrap}</style>

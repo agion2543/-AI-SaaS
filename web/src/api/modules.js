@@ -306,6 +306,7 @@ export const updateMerchantSuggestionExecution = (id, payload) => http.put(`/mer
 export const fetchMerchantManualRedemptions = (params) => http.get('/merchant/group-buy-manual-redemptions', { params })
 export const createMerchantManualRedemption = (payload) => http.post('/merchant/group-buy-manual-redemptions', payload)
 export const fetchOpsDailySummary = (params) => http.get('/merchant/ops-dashboard/daily', { params })
+export const fetchOpsAnalytics = (params) => http.get('/merchant/ops-dashboard/analytics', { params })
 export const fetchOpsMonthlyReview = (params) => http.get('/merchant/ops-dashboard/monthly-review', { params })
 export const fetchOpsPeriodComparisons = (params) => http.get('/merchant/ops-dashboard/period-comparisons', { params })
 export const fetchOpsProductHealth = (params) => http.get('/merchant/ops-dashboard/product-health', { params })
