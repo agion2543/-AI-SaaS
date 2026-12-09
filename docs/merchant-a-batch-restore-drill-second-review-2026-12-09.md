@@ -4,16 +4,16 @@
 
 ## 结论先行
 
-- **上一轮 P0、P1-1、P1-2、P1-4、P1-5、P2-1 代码层修复通过；P1-3、P1-6、P1-7、P1-8 主体修复但各留残余边界，其中两处构成新增/残余 P1。当前仍不具备进入真实环境验证的条件**，须先完成第 3 节最小修复清单并补故障注入测试。
-- **新增 P0：无。新增/残余 P1：两项**——(1) `cmd_commit_record()` 在 `os.replace()` 成功后 `_fsync_dir()` 失败时 latest 已指向新 `passed` 而进程报错退出，注释宣称的“latest 未推进”不成立；(2) `arm_watchdog()` 的 `watchdog_count` 写失败被 `|| true` 吞掉且 timer 照常武装，计数可永不增加，看门狗预算可被完全绕过、形成无界重试链。
-- 存在误导性 `passed` 保留路径（上述 P1-3 残余，触发需目录 fsync 失败，属窄窗口）；存在看门狗无界循环路径（上述 P1-8 残余，触发需状态更新持续失败而 systemd-run 成功）。未发现接管批次被发布、旧 helper 破坏新批次暂停、或 dump 跨库逃逸的代码路径。
+- **上一轮 P1-4、P1-5、P2-1 代码层修复通过；P0 因 mysql 客户端命令面未关闭而不能宣称修复，P1-1/P1-2 主体修复但有 DoS 残余，P1-3、P1-6、P1-7、P1-8 主体修复但各留残余边界。当前不具备进入真实环境验证的条件**，须先完成第 3 节最小修复清单并补故障注入测试。
+- **新增/残余 P0：一项**——dump 经 stdin 喂给以 root 运行的 mysql 客户端且未加 `--binary-mode`，dump 内 `system`/`\!`/`source`/`tee` 等客户端命令可绕过受限 DB 账号以 OS root 执行，P0 隔离不成立；且合法触发器 DEFINER 使真实带触发器备份大概率无法 passed。**新增/残余 P1：多项**——`cmd_commit_record` replace 后 fsync 失败 latest 已推进；`arm_watchdog` 计数写失败被吞可无界重试；跨批次 defer 武装失败仍 exit 0 断链；`backup_alive` 假阴性错误终态；在途 helper 无复检可扰新批次；快照复制无大小上限/FIFO 挂死；SHOW GRANTS 非精确集合校验。
+- 存在误导性 `passed` 保留路径（上述 P1-3 残余，触发需目录 fsync 失败，属窄窗口）；存在看门狗无界循环路径（上述 P1-8 残余，触发需状态更新持续失败而 systemd-run 成功）。未发现接管批次被发布路径；但存在旧 helper 在途扰动新批次、dump 经客户端命令逃逸的代码路径。
 - 合成测试 102 项通过只证明脚本逻辑自洽；fake MySQL/age/systemd 使真实授权语义、timer 触发、环境传递仍为零证明（第 5 节）。
 
 ## 1. 上一轮问题逐项复核
 
 | 项 | 结论 | 证据与说明 |
 |---|---|---|
-| P0 dump root 导入逃逸 | **通过（代码层）** | `shangqing-restore-drill.sh:238-267` 一次性用户 `sq_drill_*` 仅授本演练库显式权限集（无 FILE/SUPER/GRANT OPTION/ALL），导入前 `SHOW GRANTS` 逐行校验作用域与危险权限，导入与期望查询均用受限用户，清理删库删用户并复查；无锚同样隔离。跨库 USE/DROP、建用户、LOAD DATA/INTO OUTFILE（需 FILE）、SET GLOBAL（需 SUPER）、CREATE DEFINER=他人（需 SUPER/SET_USER_ID）、跨库外键（需对被引用表 REFERENCES）均应被真实 MySQL 拒绝；触发器/视图只能以自身为 definer 且随演练库删除。无 CREATE ROUTINE/EVENT/EXECUTE：含过程/事件的 dump 导入失败关闭，属可用性边界非安全漏洞。残余见 P2-A。 |
+| P0 dump root 导入逃逸 | **未通过** | SQL 层受限账号成立（见下），但 mysql 客户端命令面未关闭（N-P0-1），且合法触发器 DEFINER 使真实 passed 大概率不可达（N-P0-2）。 `shangqing-restore-drill.sh:238-267` 一次性用户 `sq_drill_*` 仅授本演练库显式权限集（无 FILE/SUPER/GRANT OPTION/ALL），导入前 `SHOW GRANTS` 逐行校验作用域与危险权限，导入与期望查询均用受限用户，清理删库删用户并复查；无锚同样隔离。跨库 USE/DROP、建用户、LOAD DATA/INTO OUTFILE（需 FILE）、SET GLOBAL（需 SUPER）、CREATE DEFINER=他人（需 SUPER/SET_USER_ID）、跨库外键（需对被引用表 REFERENCES）均应被真实 MySQL 拒绝；触发器/视图只能以自身为 definer 且随演练库删除。无 CREATE ROUTINE/EVENT/EXECUTE：含过程/事件的 dump 导入失败关闭，属可用性边界非安全漏洞。残余见 P2-A。 |
 | P1-1 锚 TOCTOU | **通过** | manifest 与两份密文及 `.sha256` 先 `snapshot-copy`（O_NOFOLLOW、独占创建、fsync）到 700 私有目录，只对副本哈希/解析/校验/解密（`shangqing-restore-drill.sh:158-205`、`common.py:509-534`）。源文件事后替换不影响已锚定副本。 |
 | P1-2 uploads 解压炸弹 | **通过** | 只接受未压缩 tar（`r:`），拒稀疏（pax 头与 GNUTYPE_SPARSE）、链接、特殊文件、穿越路径、重复条目；条目数/单文件/累计展开字节在清单与解压两阶段流式强制，v2 按 manifest 期望值、清单先比对后解压；磁盘测量失败关闭（`common.py:287-394`、`restore-drill.sh:310-345`）。残余见 P2-B。 |
 | P1-3 latest 先写 passed | **主体修复，残余 P1** | 日志追加+fsync 在前、latest 改名为提交点，日志失败时 latest 不推进。但 `os.replace()` 后 `_fsync_dir()` 失败时 latest 已是新记录（第 2 节 N-P1-1）；日志 `os.write` 未循环写满，部分写入后仍提交 latest。 |
@@ -50,11 +50,33 @@
 
 - `_ensure_dir_nofollow` 为路径式 mkdir+lstat 后按路径 open，检查与打开间换链接的 TOCTOU 未用 openat(dir_fd) 绑定；新鲜 700 临时目录使触发需本地并发写者。清单全量驻留内存、递归深度无界（条目/字节上限已强制，深层目录 RecursionError 失败关闭）。隐含父目录入账不计入条目上限，极端深路径下 entries 字典可超 max_entries 数倍，内存有界性弱于宣称。
 
+### N-P0-1 mysql 客户端命令绕过受限账号以 OS root 执行；合法触发器 DEFINER 阻断 passed
+
+- 位置：`shangqing-restore-drill.sh:265` 导入未加 `--binary-mode`/`--local-infile=0`；`backup-mysql.sh:56-57` `--routines --triggers` 不剥离 DEFINER。
+- 触发：dump 含 `system <cmd>`、`\!`、`source`、`tee`、`pager` 客户端命令（MySQL 文档：`--binary-mode` 才在非交互输入禁用除 charset/delimiter 外客户端命令）；无锚/v1 封顶 incomplete 仍执行导入。`LOAD DATA LOCAL INFILE` 在 local_infile 开启时可读本地文件入演练表。
+- 后果：OS root 命令执行，可读 identity/配置、改记录，受限账号与 grants 校验全被绕过。另一面：真实触发器 `DEFINER=\`root\`@\`localhost\`` 以受限用户导入被拒（1227），真实演练恒 failed；授 SET_USER_ID/SUPER 又形成持久化逃逸，不可。
+- 测试：fake 只正则识别跨库 SQL，无客户端命令/DEFINER 用例。
+- 修复：导入加 `--binary-mode --local-infile=0`；私有明文副本上安全改写/剥离 DEFINER（不得误改字符串数据）或 dump 端处理；真实 MySQL 验证客户端命令不执行、带触发器全链路 passed。GTID 开启时 `SET @@GLOBAL.GTID_PURGED` 亦须核（`--set-gtid-purged=OFF` 未设）。
+
+### N-P1-3 看门狗 defer 断链、backup_alive 假阴性、在途 helper 无复检
+
+- defer 路径 `arm_watchdog || true; exit 0`（failsafe:148-153）：武装失败/预算耗尽无后继，旧批次停非终态永久堵 gate 且退出码 0 掩盖。预算耗尽分支不写 `watchdog_arm_failed`。
+- `backup_alive`（failsafe:53-59）：starttime=unknown/读失败即判死，helper 恢复后错误终态 FAILED，pending watchdog 见终态 no-op，备份随后停 app/开只读再死则无人恢复。
+- 在途 helper 只查一次 other_active_batch（无锁 sed）后直接恢复，阻塞期间新批次进入 PAUSED 可被其关只读/启 app；check_paused 保完整性但备份丢失、服务扰动。
+- 修复：defer 武装失败非零退出并留标记；判死须确证（unknown 按存活处理并靠预算）；恢复动作前在状态锁内复检 phase 与 other 批次。补交错故障注入测试。
+
+### N-P1-4 快照复制 DoS 与 grants 非精确校验
+
+- 快照复制无大小上限且在磁盘预检前，超大/稀疏源文件可填满临时盘；`-f` 检查后换 FIFO，`O_RDONLY` 无 O_NONBLOCK 打开挂死持锁，unit 无超时。
+- SHOW GRANTS：USAGE 行不查 `WITH GRANT OPTION` 尾巴；演练库作用域只黑名单四项，CREATE ROUTINE/EVENT/EXECUTE 可通过；不校验精确集合与 grantee。应改精确集合比对并补测。
+- uploads 隐式父目录不受条目上限（深路径 entries 可远超 max_entries），无路径深度上限，v2 前已耗内存。
+
 ## 3. 最小必要修复清单（真实验证前）
 
-1. N-P1-1：commit-record replace 后 fsync 失败回滚/改写非 passed，日志循环写满；补两项故障注入测试。
-2. N-P1-2：watchdog 计数更新失败即武装失败（不建 timer、置标记、告警）；补状态更新失败与并发双 helper 测试。
-3. 上述修复后重新独立审查该两处，再进入受控真实验证。
+1. N-P0-1：导入 `--binary-mode --local-infile=0`，DEFINER 安全改写，真实 MySQL 客户端命令与触发器矩阵验证。
+2. N-P1-1/N-P1-2：commit-record 回滚与日志写满；watchdog 计数失败即武装失败；补故障注入。
+3. N-P1-3/N-P1-4：defer 断链、判死确证、恢复前复检；快照上限/O_NONBLOCK、grants 精确集合、unit 超时。
+4. 修复后重新独立审查，再进入受控真实验证。
 
 ## 4. 上轮 P2-2~P2-10 与 P3 现状
 
