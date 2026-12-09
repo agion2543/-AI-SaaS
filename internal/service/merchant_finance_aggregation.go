@@ -71,9 +71,27 @@ func merchantFinanceChannelCondition(channel string) (string, []interface{}, err
 	}
 }
 
+var ErrStoreNotOwned = errors.New("store does not belong to merchant")
+
+func (s *OrderService) validateMerchantStore(merchantID uint, storeID *uint) error {
+	if storeID == nil {
+		return nil
+	}
+	var n int64
+	if err := s.db.Model(&model.Store{}).Where("id=? AND merchant_id=?", *storeID, merchantID).Count(&n).Error; err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrStoreNotOwned
+	}
+	return nil
+}
 func (s *OrderService) merchantFinanceOrderQuery(merchantID uint, filter MerchantFinanceFilter) (*gorm.DB, error) {
 	if merchantID == 0 {
 		return nil, errors.New("merchant id is required")
+	}
+	if err := s.validateMerchantStore(merchantID, filter.StoreID); err != nil {
+		return nil, err
 	}
 	rng, err := parseMerchantFinanceRange(filter)
 	if err != nil {
@@ -261,6 +279,9 @@ func (s *OrderService) MerchantFinanceOrders(merchantID uint, filter MerchantFin
 func (s *OrderService) MerchantRefundsPage(merchantID uint, filter MerchantFinanceFilter, page, pageSize int) ([]model.RefundRecord, int64, error) {
 	if merchantID == 0 {
 		return nil, 0, errors.New("merchant id is required")
+	}
+	if err := s.validateMerchantStore(merchantID, filter.StoreID); err != nil {
+		return nil, 0, err
 	}
 	rng, err := parseMerchantFinanceRange(filter)
 	if err != nil {

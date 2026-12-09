@@ -144,6 +144,9 @@ func (s *OrderService) MerchantFinanceReconciliation(merchantID uint, req Mercha
 	if merchantID == 0 {
 		return nil, errors.New("merchant id is required")
 	}
+	if err := s.validateMerchantStore(merchantID, req.StoreID); err != nil {
+		return nil, err
+	}
 	period, start, endExclusive, err := resolveMerchantFinanceReconciliationRange(req, time.Now())
 	if err != nil {
 		return nil, err
