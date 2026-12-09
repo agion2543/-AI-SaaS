@@ -4,8 +4,8 @@
 
 ## 已落地
 
-- `shangqing-backup.timer`：每日 03:17 以写入暂停方式（停应用 + `super_read_only` 屏障 + 全程复核，失效保护 transient timer 兜底恢复）生成 age 加密数据库备份和 uploads 加密归档，保留 14 天且至少保留最新一份，文件权限 600；生成 manifest v2（批次、一致性、期望行数、schema 账本/表/触发器摘要、uploads 聚合清单，不含私钥/凭据），manifest 最终文件名出现为唯一提交点，latest 原子切换。备份期间应用短暂停机，健康检查会告警，属预期噪声。
-- `shangqing-restore-drill.timer`：每周日 04:17 按 latest manifest 演练（无机外锚，最高 `incomplete`，只是结构健康检查）；带锚人工演练用 `--manifest` + `--manifest-sha256`（机外独立保存的 manifest 摘要）。`passed` 要求 manifest v2、锚一致、密文 SHA/大小、解密导入、schema 摘要、关键表期望行数、孤儿为零、跨租户计数相等、uploads 聚合三方相等、清理复查全部通过；旧 v1 最高 `incomplete`，清理失败强制 `failed`。结果三态 `failed`/`incomplete`/`passed` 写入 `restore-drill.log` 与 `restore-drill-latest.txt`，开始即覆盖旧记录。
+- `shangqing-backup.timer`：每日 03:17 以写入暂停方式（停应用 + `super_read_only` 屏障 + 全程复核，失效保护 transient timer 与看门狗兜底恢复，存在非终态旧批次时新备份拒绝进入暂停）生成 age 加密数据库备份和 uploads 加密归档，保留 14 天且至少保留最新一份，文件权限 600；生成 manifest v2（批次、一致性、期望行数、schema 账本/表/触发器摘要、uploads 聚合清单，不含私钥/凭据），manifest 最终文件名出现为唯一提交点，latest 原子切换。备份期间应用短暂停机，健康检查会告警，属预期噪声。
+- `shangqing-restore-drill.timer`：每周日 04:17 按 latest manifest 演练（无机外锚，最高 `incomplete`，只是结构健康检查）；带锚人工演练用 `--manifest` + `--manifest-sha256`（机外独立保存的 manifest 摘要）。`passed` 要求 manifest v2、锚一致、密文 SHA/大小、解密导入、schema 摘要、关键表期望行数、孤儿为零、跨租户计数相等、uploads 聚合三方相等、清理复查全部通过；旧 v1 最高 `incomplete`，清理失败强制 `failed`。dump 只以一次性受限用户（仅本演练库授权）导入，manifest 与密文先快照到私有目录再校验解密，uploads 解压有展开上限且先与 manifest 比对；定时无锚演练退出码 3（`incomplete`）为预期结果，unit 以 `SuccessExitStatus=3` 接受。结果三态 `failed`/`incomplete`/`passed` 写入 `restore-drill.log` 与 `restore-drill-latest.txt`，开始即覆盖旧记录。
 - `shangqing-healthcheck.timer`：每 5 分钟检查 `/health`、`/ready`、后端/Nginx/MySQL、磁盘 85% 阈值、备份 36 小时新鲜度。失败与恢复写入本机 `/var/lib/shangqing-ops/alert.log` 和 journal，`ALERT` 文件保留当前失败；同一失败签名不重复写日志、不重复发 webhook，签名变化或恢复才再记一条。
 - 可选告警：在服务器 `/etc/shangqing-ops.env`（600）设置 `ALERT_WEBHOOK_URL` 后，失败签名变化和恢复各发一条。日志明确标注 `webhook=not_configured`（未配置，不算外部告警）、`sent` 或 `send_failed`；配置了地址不等于送达，须实测接收端收到。
 
