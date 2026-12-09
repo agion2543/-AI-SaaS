@@ -66,7 +66,7 @@ for state_path in "$STATE_DIR"/*.state; do
     fail "prior non-terminal backup batch blocks new pause: $(basename "$state_path") phase=$phase" 2;;
   esac
 done
-mysql_admin() { "$MYSQL_BIN" -u "$MYSQL_ADMIN_USER" --batch --skip-column-names "$@" 9>&-; }
+mysql_admin() { "$MYSQL_BIN" -u "$MYSQL_ADMIN_USER" --batch --skip-column-names --binary-mode --local-infile=0 "$@" 9>&-; }
 app_active=0; "$SYSTEMCTL_BIN" is-active --quiet "$APP_SERVICE" 9>&- 2>/dev/null && app_active=1
 orig_ro="$(mysql_admin -e 'SELECT @@global.super_read_only;' 2>/dev/null | tr -d '[:space:]')"
 [[ "$orig_ro" == "0" || "$orig_ro" == "1" ]] || fail "cannot read super_read_only state" 2
@@ -182,7 +182,7 @@ check_paused() {
 }
 capture_expectations() {
   "$PYTHON_BIN" "$COMMON" expectation-sql 9>&- > "$STAGING_DIR/.tmp-exp.sql" || return 1
-  MYSQL_PWD="$DB_PASSWORD" "$MYSQL_BIN" -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --batch --skip-column-names "$DB_NAME" 9>&- < "$STAGING_DIR/.tmp-exp.sql" > "$STAGING_DIR/.tmp-exp.tsv" || return 1
+  MYSQL_PWD="$DB_PASSWORD" "$MYSQL_BIN" -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --batch --skip-column-names --binary-mode --local-infile=0 "$DB_NAME" 9>&- < "$STAGING_DIR/.tmp-exp.sql" > "$STAGING_DIR/.tmp-exp.tsv" || return 1
   "$PYTHON_BIN" "$COMMON" summarize-expectations 9>&- < "$STAGING_DIR/.tmp-exp.tsv" > "$1" || return 1
   rm -f -- "$STAGING_DIR/.tmp-exp.sql" "$STAGING_DIR/.tmp-exp.tsv"
 }

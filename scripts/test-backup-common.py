@@ -307,6 +307,14 @@ class CommitRecordTest(unittest.TestCase):
             self.assertIn("result=passed", open(latest).read())
             self.assertIn("result=passed", open(log).read())
 
+    def test_second_commit_appends_existing_log(self):
+        with tempfile.TemporaryDirectory() as d:
+            latest, log = self.paths(d)
+            common._commit_latest(latest, "t result=passed batch=a", log=log)
+            common._commit_latest(latest, "t result=incomplete batch=b", log=log)
+            self.assertIn("batch=b", open(latest).read())
+            self.assertEqual(len(open(log).read().splitlines()), 2)
+
     def test_replace_then_dir_fsync_failure_rolls_back(self):
         with tempfile.TemporaryDirectory() as d:
             latest, log = self.paths(d)

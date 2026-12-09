@@ -22,6 +22,9 @@ fi
 
 mkdir -p "$BACKUP_DIR"
 STAMP="$(date +%Y%m%d-%H%M%S)"
+# --set-gtid-purged=OFF: GTID_PURGED needs SUPER at import and must
+# never be required by the restricted restore drill. Trigger/view
+# DEFINER clauses are normalised on the drill's private copy.
 # Caller (shangqing-backup.sh) may pin the staging directory (BACKUP_DIR) and
 # the exact batch filename; dump/encryption logic is unchanged.
 if [[ -n "${BACKUP_BASENAME:-}" ]]; then
@@ -55,6 +58,7 @@ MYSQLDUMP=(
   --single-transaction
   --routines
   --triggers
+  --set-gtid-purged=OFF
   "$DB_NAME"
 )
 DUMP_STATUS=0

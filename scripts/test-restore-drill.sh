@@ -137,6 +137,8 @@ else:
 user = args[args.index("-u") + 1] if "-u" in args else ""
 with open(os.path.join(state, "mysql_calls.log"), "a") as fh:
     fh.write(f"user={user} sql={sql[:120]!r}\n")
+with open(os.path.join(state, "mysql_args.log"), "a") as fh:
+    fh.write(" ".join(args) + "\n")
 # Restricted drill user lifecycle (P0)
 m = re.search(r"CREATE USER '([^']+)'@'localhost'", sql)
 if m:
@@ -152,8 +154,10 @@ if m:
     if os.environ.get("FAKE_GRANTS_DANGEROUS"):
         print(f"GRANT ALL PRIVILEGES ON *.* TO '{m.group(1)}'@'localhost' WITH GRANT OPTION")
     else:
-        print(f"GRANT USAGE ON *.* TO '{m.group(1)}'@'localhost'")
-        print(f"GRANT {privs} ON `{db}`.* TO '{m.group(1)}'@'localhost'")
+        usage_tail = " WITH GRANT OPTION" if os.environ.get("FAKE_GRANTS_USAGE_TAIL") else ""
+        extra = ", CREATE ROUTINE" if os.environ.get("FAKE_GRANTS_EXTRA") else ""
+        print(f"GRANT USAGE ON *.* TO `{m.group(1)}`@`localhost`{usage_tail}")
+        print(f"GRANT {privs}{extra} ON `{db}`.* TO `{m.group(1)}`@`localhost`")
     sys.exit(0)
 m = re.search(r"DROP USER IF EXISTS '([^']+)'@'localhost'", sql)
 if m:
@@ -178,7 +182,15 @@ if "__section__" in sql:
     if count >= 2 and os.environ.get("FAKE_EXPECTATIONS_2"):
         fixture = os.environ["FAKE_EXPECTATIONS_2"]
     sys.stdout.write(open(fixture).read()); sys.exit(0)
+if re.search(r"(?mi)^(system|source|tee|pager)\s|^\\!", sql):
+    # mysql client command in stdin: --binary-mode turns it into a SQL
+    # error (no execution); without it the client would execute as OS user.
+    if "--binary-mode" in args:
+        sys.exit(1)
+    write("sentinel_client_command", "1")
+    sys.exit(0)
 if "CREATE TABLE" in sql:
+    write("imported.sql", sql)
     if os.environ.get("FAKE_IMPORT_FAIL"): sys.exit(1)
     # Cross-database / dangerous dump content: a restricted drill user is
     # denied (sentinel untouched); root would have executed it.
@@ -270,7 +282,7 @@ setup_env() { # name
   unset FAKE_DUMP_SLEEP FAKE_DUMP_FAIL FAKE_OTHER_CONN FAKE_EXPECTATIONS_2 FAKE_TIMER_STOP_NOOP \
         FAKE_ARM_FAIL FAKE_SHOW_FAIL FAKE_RO_FAIL_ON FAKE_RO_FAIL_OFF FAKE_APP_START_FAIL \
         FAKE_HEALTH_FAIL FAKE_IMPORT_FAIL FAKE_DROP_FAIL FAKE_EXP_QUERY_FAIL FAKE_DF_AVAIL_KB \
-        FAKE_RESIDUAL_QUERY_FAIL FAKE_GRANTS_DANGEROUS FAKE_APP_START_SLEEP
+        FAKE_RESIDUAL_QUERY_FAIL FAKE_GRANTS_DANGEROUS FAKE_APP_START_SLEEP FAKE_GRANTS_EXTRA FAKE_GRANTS_USAGE_TAIL
   ENV_DIR="$dir"
 }
 run_backup() { bash "$SCRIPT_DIR/shangqing-backup.sh" > "$ENV_DIR/backup.out" 2>&1; echo $?; }
@@ -458,6 +470,60 @@ MANIFEST="$(latest_manifest)"
 rc="$(run_drill --manifest "$MANIFEST" --manifest-sha256 "$(sha256sum "$MANIFEST" | cut -d' ' -f1)")"
 assert_eq "$rc" 0 "empty uploads anchored drill passed"
 assert_contains "$OPS_STATE_DIR/restore-drill-latest.txt" "result=passed" "empty uploads latest passed"
+
+# ---------- third-round: client commands / DEFINER / grants exact ----------
+replace_db_cipher() { # sql_file; rewrites manifest sha/bytes for database cipher
+  local name sha bytes
+  name="$(grep '^database_backup=' "$MANIFEST" | cut -d= -f2)"
+  "$FAKEBIN/age" -R "$AGE_RECIPIENTS_FILE" "$1" > "$BACKUP_DIR/$name"
+  sha="$(sha256sum "$BACKUP_DIR/$name" | cut -d' ' -f1)"; bytes="$(stat -c %s "$BACKUP_DIR/$name")"
+  printf '%s  %s\n' "$sha" "$name" > "$BACKUP_DIR/$name.sha256"
+  sed -i "s/^database_backup_sha256=.*/database_backup_sha256=$sha/; s/^database_backup_bytes=.*/database_backup_bytes=$bytes/" "$MANIFEST"
+}
+setup_env clientcmd; rc="$(run_backup)"; assert_eq "$rc" 0 "clientcmd setup backup"
+MANIFEST="$(latest_manifest)"
+printf -- 'CREATE TABLE merchants (id bigint);\nsystem touch %s/pwned\n' "$ENV_DIR" > "$ENV_DIR/evil.sql"
+replace_db_cipher "$ENV_DIR/evil.sql"
+rc="$(run_drill --manifest "$MANIFEST" --manifest-sha256 "$(sha256sum "$MANIFEST" | cut -d' ' -f1)")"
+assert_eq "$rc" 1 "client-command dump rejected"
+[[ ! -e "$FAKE_STATE/sentinel_client_command" && ! -e "$ENV_DIR/pwned" ]] && ok "client command not executed" || bad "client command not executed"
+assert_contains "$FAKE_STATE/mysql_args.log" "--binary-mode" "import uses binary-mode"
+assert_contains "$FAKE_STATE/mysql_args.log" "--local-infile=0" "import disables local infile"
+assert_not_contains "$OPS_STATE_DIR/restore-drill-latest.txt" "result=passed" "clientcmd not passed"
+# DEFINER/GTID dump: normalised private copy imports and passes anchored
+setup_env definer; rc="$(run_backup)"; assert_eq "$rc" 0 "definer setup backup"
+MANIFEST="$(latest_manifest)"
+cat > "$ENV_DIR/definer.sql" <<'SQL'
+SET @MYSQLDUMP_TEMP_LOG_BIN = @@SESSION.SQL_LOG_BIN;
+SET @@SESSION.SQL_LOG_BIN= 0;
+SET @@GLOBAL.GTID_PURGED=/*!80000 '+'*/ 'uuid:1-5';
+CREATE TABLE merchants (id bigint, note varchar(99));
+INSERT INTO merchants VALUES (1,'DEFINER=`root`@`localhost`');
+/*!50003 CREATE*/ /*!50017 DEFINER=`root`@`localhost`*/ /*!50003 TRIGGER trg BEFORE INSERT ON merchants FOR EACH ROW SET NEW.id=NEW.id */;;
+SQL
+replace_db_cipher "$ENV_DIR/definer.sql"
+rc="$(run_drill --manifest "$MANIFEST" --manifest-sha256 "$(sha256sum "$MANIFEST" | cut -d' ' -f1)")"
+assert_eq "$rc" 0 "definer/gtid anchored drill passed"
+assert_not_contains "$FAKE_STATE/imported.sql" "GTID_PURGED" "gtid purged stripped before import"
+assert_not_contains "$FAKE_STATE/imported.sql" "50017 DEFINER" "trigger definer stripped before import"
+assert_contains "$FAKE_STATE/imported.sql" "DEFINER=\`root\`@\`localhost\`" "string literal definer preserved"
+# grants exact-set: extra privilege and USAGE tail rejected
+setup_env grants_exact; rc="$(run_backup)"; assert_eq "$rc" 0 "grants-exact setup backup"
+MANIFEST="$(latest_manifest)"; ANCHOR="$(sha256sum "$MANIFEST" | cut -d' ' -f1)"
+export FAKE_GRANTS_EXTRA=1
+rc="$(run_drill --manifest "$MANIFEST" --manifest-sha256 "$ANCHOR")"
+assert_eq "$rc" 1 "extra CREATE ROUTINE grant rejected"
+unset FAKE_GRANTS_EXTRA; export FAKE_GRANTS_USAGE_TAIL=1
+rc="$(run_drill --manifest "$MANIFEST" --manifest-sha256 "$ANCHOR")"
+assert_eq "$rc" 1 "usage grant-option tail rejected"
+unset FAKE_GRANTS_USAGE_TAIL
+# oversize cipher snapshot rejected by declared cap
+setup_env snapcap; rc="$(run_backup)"; assert_eq "$rc" 0 "snapcap setup backup"
+MANIFEST="$(latest_manifest)"
+DB_NAME_FILE="$(grep '^database_backup=' "$MANIFEST" | cut -d= -f2)"
+printf 'padding-padding-padding' >> "$BACKUP_DIR/$DB_NAME_FILE"
+rc="$(run_drill --manifest "$MANIFEST" --manifest-sha256 "$(sha256sum "$MANIFEST" | cut -d' ' -f1)")"
+assert_eq "$rc" 1 "oversize cipher snapshot rejected"
 
 # ---------- backup failure modes ----------
 setup_env stopped; echo 0 > "$FAKE_STATE/app_active"

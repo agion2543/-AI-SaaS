@@ -54,7 +54,9 @@ if ! flock -n 9; then
 fi
 chmod 600 "$LOCK_FILE" 2>/dev/null || true
 
-mysql_admin() { "$MYSQL_BIN" -u "$MYSQL_ADMIN_USER" --batch --skip-column-names "$@" 9>&-; }
+# --binary-mode disables mysql client commands (system/source/tee/pager)
+# in stdin input; --local-infile=0 forbids reading server local files.
+mysql_admin() { "$MYSQL_BIN" -u "$MYSQL_ADMIN_USER" --batch --skip-column-names --binary-mode --local-infile=0 "$@" 9>&-; }
 
 atomic_record() { # text; fsynced temp + rename, latest is commit point
   "$PYTHON_BIN" "$COMMON" atomic-record --latest "$DRILL_LATEST" --line "$1" 9>&- >/dev/null 2>&1
@@ -156,7 +158,7 @@ printf 'batch=unknown started=%s\n' "$(date -Is)" > "$tmp_dir/.marker"; chmod 60
 install -d -m 700 "$tmp_dir/snapshot"
 # Snapshot binding: only the private copies are hashed, parsed and decrypted,
 # so swapping the source files afterwards cannot change what is verified.
-"$PYTHON_BIN" "$COMMON" snapshot-copy "$MANIFEST" "$tmp_dir/snapshot/manifest.txt" 9>&- \
+"$PYTHON_BIN" "$COMMON" snapshot-copy "$MANIFEST" "$tmp_dir/snapshot/manifest.txt" --max-bytes 1048576 9>&- \
   || fail_drill "manifest_snapshot_failed" "cannot snapshot manifest" 1
 MANIFEST_SNAPSHOT="$tmp_dir/snapshot/manifest.txt"
 manifest_sha="$(sha256sum "$MANIFEST_SNAPSHOT" | cut -d' ' -f1)"
@@ -178,13 +180,14 @@ batch_id="$(mf_get batch_id)"; [[ -n "$batch_id" ]] || batch_id="legacy-v1"
 [[ "$manifest_version" == "1" ]] && cap_incomplete=1
 
 db_name_file="$(mf_get database_backup)"; uploads_name_file="$(mf_get uploads_backup)"
-snapshot_cipher() { # source_name label -> sets SNAPSHOT_PATH
-  local src="$manifest_dir/$1" label="$2"
+snapshot_cipher() { # source_name label declared_bytes -> sets SNAPSHOT_PATH
+  local src="$manifest_dir/$1" label="$2" declared="$3"
+  [[ "$declared" =~ ^[0-9]+$ ]] || fail_drill "${label}_declared_bytes_invalid" "$label declared bytes invalid" 1
   [[ -f "$src" && ! -L "$src" ]] || fail_drill "${label}_missing" "$label ciphertext missing" 1
   [[ -f "$src.sha256" && ! -L "$src.sha256" ]] || fail_drill "${label}_sha_file_missing" "$label .sha256 file missing" 1
-  "$PYTHON_BIN" "$COMMON" snapshot-copy "$src" "$tmp_dir/snapshot/$1" 9>&- \
+  "$PYTHON_BIN" "$COMMON" snapshot-copy "$src" "$tmp_dir/snapshot/$1" --max-bytes "$declared" 9>&- \
     || fail_drill "${label}_snapshot_failed" "cannot snapshot $label ciphertext" 1
-  "$PYTHON_BIN" "$COMMON" snapshot-copy "$src.sha256" "$tmp_dir/snapshot/$1.sha256" 9>&- \
+  "$PYTHON_BIN" "$COMMON" snapshot-copy "$src.sha256" "$tmp_dir/snapshot/$1.sha256" --max-bytes 4096 9>&- \
     || fail_drill "${label}_snapshot_failed" "cannot snapshot $label .sha256" 1
   SNAPSHOT_PATH="$tmp_dir/snapshot/$1"
 }
@@ -196,15 +199,15 @@ verify_cipher() { # path bytes sha label (private snapshot copy only)
   recorded="$(cut -d' ' -f1 "$path.sha256")"
   [[ "$recorded" == "$sha" ]] || fail_drill "${label}_sha_file_mismatch" "$label .sha256 file does not match manifest" 1
 }
-snapshot_cipher "$db_name_file" "database"; db_cipher="$SNAPSHOT_PATH"
-snapshot_cipher "$uploads_name_file" "uploads"; uploads_cipher="$SNAPSHOT_PATH"
-verify_cipher "$db_cipher" "$(mf_get database_backup_bytes)" "$(mf_get database_backup_sha256)" "database"
-verify_cipher "$uploads_cipher" "$(mf_get uploads_backup_bytes)" "$(mf_get uploads_backup_sha256)" "uploads"
-
-# Disk space precheck before decrypt; any failure to measure fails closed.
-cipher_total=$(( $(stat -c %s "$db_cipher") + $(stat -c %s "$uploads_cipher") ))
+# Disk space precheck BEFORE snapshotting ciphertext, from declared sizes;
+# snapshot-copy additionally enforces per-file caps and destination space.
+db_declared="$(mf_get database_backup_bytes)"; uploads_declared="$(mf_get uploads_backup_bytes)"
+[[ "$db_declared" =~ ^[0-9]+$ && "$uploads_declared" =~ ^[0-9]+$ ]] \
+  || fail_drill "declared_bytes_invalid" "manifest declared bytes invalid" 1
+cipher_total=$(( db_declared + uploads_declared ))
 uploads_expanded=0
 [[ "$manifest_version" == "2" ]] && uploads_expanded="$(mf_get uploads_total_bytes)"
+[[ "$uploads_expanded" =~ ^[0-9]+$ ]] || fail_drill "uploads_expanded_invalid" "uploads expanded size invalid" 1
 avail_kb="$(df -Pk "$TMP_BASE" 9>&- 2>/dev/null | awk 'NR==2 {print $4}')"
 if [[ ! "$avail_kb" =~ ^[0-9]+$ ]]; then
   fail_drill "disk_space_unknown" "cannot measure temp disk space; not decrypting" 1
@@ -212,12 +215,22 @@ fi
 if (( avail_kb * 1024 < cipher_total * 4 + uploads_expanded )); then
   fail_drill "disk_space_insufficient" "insufficient temp disk space; not decrypting" 1
 fi
+snapshot_cipher "$db_name_file" "database" "$db_declared"; db_cipher="$SNAPSHOT_PATH"
+snapshot_cipher "$uploads_name_file" "uploads" "$uploads_declared"; uploads_cipher="$SNAPSHOT_PATH"
+verify_cipher "$db_cipher" "$db_declared" "$(mf_get database_backup_sha256)" "database"
+verify_cipher "$uploads_cipher" "$uploads_declared" "$(mf_get uploads_backup_sha256)" "uploads"
 printf 'batch=%s started=%s\n' "$batch_id" "$(date -Is)" > "$tmp_dir/.marker"; chmod 600 "$tmp_dir/.marker"
 
 "$AGE_BIN" -d -i "$IDENTITY_FILE" -o "$tmp_dir/database.sql" "$db_cipher" 9>&- \
   || fail_drill "database_decrypt_failed" "database age decrypt failed" 1
 [[ -s "$tmp_dir/database.sql" ]] || fail_drill "database_plaintext_empty" "decrypted database dump is empty" 1
-grep -q "CREATE TABLE" "$tmp_dir/database.sql" || fail_drill "database_dump_structure_missing" "decrypted dump has no CREATE TABLE" 1
+# Private-copy normalisation: strip DEFINER clauses and GTID/SQL_LOG_BIN
+# privileged SETs (token-aware; string data untouched), reject mysql
+# client commands. Unrecognised DEFINER contexts fail closed here.
+normalize_out="$("$PYTHON_BIN" "$COMMON" normalize-dump "$tmp_dir/database.sql" "$tmp_dir/database.normalized.sql" 9>&-)" \
+  || fail_drill "database_normalize_failed" "dump normalisation failed; not importing" 1
+echo "dump_normalisation $normalize_out" | tr '\n' ' '; echo
+grep -q "CREATE TABLE" "$tmp_dir/database.normalized.sql" || fail_drill "database_dump_structure_missing" "decrypted dump has no CREATE TABLE" 1
 "$AGE_BIN" -d -i "$IDENTITY_FILE" -o "$tmp_dir/uploads.tar" "$uploads_cipher" 9>&- \
   || fail_drill "uploads_decrypt_failed" "uploads age decrypt failed" 1
 [[ -s "$tmp_dir/uploads.tar" ]] || fail_drill "uploads_plaintext_empty" "decrypted uploads archive is empty" 1
@@ -238,31 +251,22 @@ existing_user="$(mysql_admin -e "SELECT COUNT(*) FROM mysql.user WHERE User='$dr
 [[ "$existing_user" == "0" ]] || fail_drill "drill_user_already_exists" "drill user already exists; refusing" 1
 drill_password="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
 [[ "$drill_password" =~ ^[0-9a-f]{48}$ ]] || fail_drill "drill_password_invalid" "cannot generate drill password" 2
+DRILL_PRIVILEGES="SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, ALTER, INDEX, REFERENCES, TRIGGER, CREATE TEMPORARY TABLES, LOCK TABLES, CREATE VIEW, SHOW VIEW"
 mysql_admin >/dev/null 2>&1 <<SQL || fail_drill "drill_user_create_failed" "cannot create restricted drill user" 1
 CREATE USER '$drill_user'@'localhost' IDENTIFIED BY '$drill_password';
-GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, ALTER, INDEX, REFERENCES,
-  TRIGGER, CREATE TEMPORARY TABLES, LOCK TABLES, CREATE VIEW, SHOW VIEW
+GRANT $DRILL_PRIVILEGES
   ON \`$drill_db\`.* TO '$drill_user'@'localhost';
 SQL
 drill_user_created=1
 grants="$(mysql_admin -e "SHOW GRANTS FOR '$drill_user'@'localhost';" 2>/dev/null)" \
   || fail_drill "drill_grants_unreadable" "cannot verify drill user grants" 1
-# Every grant line must be USAGE or scoped to exactly this drill database,
-# with no dangerous privilege.
-while IFS= read -r grant_line; do
-  [[ -n "$grant_line" ]] || continue
-  case "$grant_line" in
-    "GRANT USAGE ON *.* TO "*) ;;
-    "GRANT "*" ON \`$drill_db\`.* TO "*)
-      case "$grant_line" in
-        *" FILE"*|*" SUPER"*|*"GRANT OPTION"*|*"ALL PRIVILEGES"*)
-          fail_drill "drill_grants_dangerous" "drill user holds a dangerous privilege" 1 ;;
-      esac ;;
-    *) fail_drill "drill_grants_unexpected" "drill user grant outside drill database" 1 ;;
-  esac
-done <<< "$grants"
-mysql_drill() { MYSQL_PWD="$drill_password" "$MYSQL_BIN" -u "$drill_user" --batch --skip-column-names "$@" 9>&-; }
-MYSQL_PWD="$drill_password" "$MYSQL_BIN" -u "$drill_user" "$drill_db" 9>&- < "$tmp_dir/database.sql" \
+# Exact-set validation: one USAGE line + one drill-db line whose privilege
+# set equals DRILL_PRIVILEGES, exact grantee, no WITH GRANT OPTION tail.
+printf '%s\n' "$grants" | "$PYTHON_BIN" "$COMMON" validate-drill-grants \
+  --db "$drill_db" --user "$drill_user" --privileges "$DRILL_PRIVILEGES" 9>&- >/dev/null \
+  || fail_drill "drill_grants_not_exact" "drill user grants are not the exact restricted set" 1
+mysql_drill() { MYSQL_PWD="$drill_password" "$MYSQL_BIN" -u "$drill_user" --batch --skip-column-names --binary-mode --local-infile=0 "$@" 9>&-; }
+MYSQL_PWD="$drill_password" "$MYSQL_BIN" -u "$drill_user" --binary-mode --local-infile=0 "$drill_db" 9>&- < "$tmp_dir/database.normalized.sql" \
   || fail_drill "database_import_failed" "database import into drill db failed" 1
 
 "$PYTHON_BIN" "$COMMON" expectation-sql 9>&- > "$tmp_dir/expectations.sql" || fail_drill "expectation_sql_failed" "cannot build expectation queries" 1

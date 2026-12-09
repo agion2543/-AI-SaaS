@@ -706,7 +706,7 @@ def _commit_latest(latest, line, log=None):
         os.close(fd)
         fd = None
         if log is not None:
-            log_flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
+            log_flags = os.O_RDWR | os.O_CREAT | os.O_APPEND  # RDWR: pread last byte
             if hasattr(os, "O_NOFOLLOW"):
                 log_flags |= os.O_NOFOLLOW
             log_fd = os.open(log, log_flags, 0o600)
