@@ -87,6 +87,8 @@ func opsAnalyticsRange(f OpsAnalyticsFilter, now time.Time) (time.Time, time.Tim
 	switch strings.TrimSpace(f.Period) {
 	case "", "today":
 		return today, today.AddDate(0, 0, 1), "today", nil
+	case "yesterday":
+		return today.AddDate(0, 0, -1), today, "yesterday", nil
 	case "week": // natural week Monday..today
 		offset := (int(today.Weekday()) + 6) % 7
 		return today.AddDate(0, 0, -offset), today.AddDate(0, 0, 1), "week", nil
@@ -118,6 +120,13 @@ func (s *MerchantService) OpsAnalytics(merchantID uint, f OpsAnalyticsFilter) (*
 	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
 		return nil, err
 	}
+	return s.opsAnalytics(merchantID, f)
+}
+
+// opsAnalytics is the shared P0-graded core. Merchant overview reuses it
+// without the growth-plan gate (overview is basic functionality); the
+// analytics page keeps its own gate in OpsAnalytics above.
+func (s *MerchantService) opsAnalytics(merchantID uint, f OpsAnalyticsFilter) (*OpsAnalytics, error) {
 	if s == nil || s.db == nil || merchantID == 0 {
 		return nil, errors.New("经营数据暂不可用")
 	}

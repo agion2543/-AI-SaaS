@@ -48,7 +48,6 @@ test('effect entry links from dashboard, promotions and products go to the ops d
     assert.doesNotMatch(view, /\/merchant\/ai\?scenario=(daily_report|promotion_review|product_optimize|refund_review|finance_review)/)
   }
   assert.ok(dashboardView.includes("router.push('/merchant/ops-dashboard?tab=daily')"))
-  assert.ok(dashboardView.includes("router.push('/merchant/ops-dashboard?tab=dormant')"))
   assert.ok(promotionsView.includes("router.push('/merchant/ops-dashboard?tab=postmortem')"))
   assert.ok(productsView.includes("isBasicFree.value ? '/merchant/subscription' : '/merchant/ops-dashboard?tab=product'"))
 })

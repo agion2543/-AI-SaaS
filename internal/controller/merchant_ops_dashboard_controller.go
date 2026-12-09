@@ -325,3 +325,22 @@ func (ctl *MerchantController) OpsAnalytics(c *gin.Context) {
 	}
 	utils.Success(c, result)
 }
+
+// MerchantOverview returns the daily cockpit summary (basic functionality,
+// P0 grading via the shared analytics core).
+func (ctl *MerchantController) MerchantOverview(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	result, err := ctl.merchant.MerchantOverview(merchantID, service.OpsAnalyticsFilter{
+		Period: c.Query("period"), StartDate: c.Query("start_date"), EndDate: c.Query("end_date"),
+		StoreID: uint(atoi(c.Query("store_id"))),
+	})
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, result)
+}

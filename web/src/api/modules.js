@@ -51,6 +51,7 @@ export const updateMerchantStaffStatus = (id, status) => http.put(`/merchant/sta
 export const resetMerchantStaffPassword = (id, password) => http.put(`/merchant/staff/${id}/password`, { password })
 export const fetchMerchantQuickOnboarding = () => http.get('/merchant/quick-onboarding')
 export const fetchMerchantBasicDiagnostics = () => http.get('/merchant/basic-diagnostics')
+export const fetchMerchantOverview = (params) => http.get('/merchant/overview', { params })
 export const recordMerchantAnalyticsEvent = (event, source = '') => http.post('/merchant/analytics/events', { event, source }).catch(() => null)
 export const fetchMerchantTurnover = (params) => http.get('/merchant/turnover', { params })
 export const fetchMerchantMaintenanceNotice = () => http.get('/merchant/maintenance-notice')

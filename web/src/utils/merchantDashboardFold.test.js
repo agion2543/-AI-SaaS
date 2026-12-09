@@ -6,12 +6,10 @@ const view = await readFile(new URL('../views/merchants/MerchantDashboardView.vu
 const ops = await readFile(new URL('../views/merchants/MerchantOpsDashboardView.vue', import.meta.url), 'utf8')
 const monthly = await readFile(new URL('../views/merchants/MerchantMonthlyReviewView.vue', import.meta.url), 'utf8')
 
-test('overview answers only today: four numbers, week bars, one-sentence daily, max three todos', () => {
-  for (const label of ['今日系统确认交易', '今日订单', '待确认收款', '待处理订单', '近 7 日走势', '今日日报', 'dailySentence', 'overviewTodos', 'list.slice(0, 3)']) assert.ok(view.includes(label), label)
-  for (const gone of ['今日下单时段', '今日订单状态', '近 7 日商品排行', '今日应收', '今日系统记录净额', 'daily-ledger', '顾客经营资产', '热销商品', '最近订单', '最近线索', 'priority-notice']) assert.ok(!view.slice(0, view.indexOf('<script setup>')).includes(gone), gone)
-  assert.ok(view.includes('看时段、排行与证据分级'))
+test('overview cockpit: five zones, four core cards, trend, operations, reminders', () => {
+  for (const label of ['经营概览', '实时了解门店经营情况', '全部门店', '今日', '昨日', '自定义', '订单金额', '有效订单数', '系统记录退款金额', '系统记录净额', '客单价', '近 7 日订单金额走势', '查看经营分析', '门店运营状态', '使用中桌台', '待处理订单', '经营提醒', '近期动态', 'fetchMerchantOverview']) assert.ok(view.includes(label), label)
+  for (const gone of ['库存预警', '今日下单时段', '商品排行', '最近订单列表', 'linear-gradient']) assert.ok(!view.includes(gone), gone)
   assert.ok(view.includes("router.push('/merchant/ops-dashboard?tab=daily')"))
-  assert.ok(view.includes("router.push('/merchant/ops-dashboard?tab=dormant')"))
 })
 
 test('overview first load shows a skeleton', () => {
