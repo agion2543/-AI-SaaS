@@ -80,6 +80,7 @@ if cmd == "stop":
         write("app_active", "0")
     sys.exit(0)
 if cmd == "start":
+    if os.environ.get("FAKE_APP_START_SLEEP"): __import__("time").sleep(float(os.environ["FAKE_APP_START_SLEEP"]))
     if os.environ.get("FAKE_APP_START_FAIL"): sys.exit(1)
     write("app_active", "1"); sys.exit(0)
 if cmd == "show":
@@ -133,6 +134,42 @@ if "-e" in args:
     sql = args[args.index("-e") + 1]
 else:
     sql = sys.stdin.read()
+user = args[args.index("-u") + 1] if "-u" in args else ""
+with open(os.path.join(state, "mysql_calls.log"), "a") as fh:
+    fh.write(f"user={user} sql={sql[:120]!r}\n")
+# Restricted drill user lifecycle (P0)
+m = re.search(r"CREATE USER '([^']+)'@'localhost'", sql)
+if m:
+    write("user_"+m.group(1), "created")
+    g = re.search(r"GRANT (.+?) ON `([^`]+)`\.\*", sql, re.S)
+    write("grants_"+m.group(1), (g.group(1).replace("\n", " ") + "|" + g.group(2)) if g else "")
+    sys.exit(0)
+m = re.search(r"SHOW GRANTS FOR '([^']+)'@'localhost'", sql)
+if m:
+    rec = read("grants_"+m.group(1))
+    if not rec: sys.exit(1)
+    privs, db = rec.rsplit("|", 1)
+    if os.environ.get("FAKE_GRANTS_DANGEROUS"):
+        print(f"GRANT ALL PRIVILEGES ON *.* TO '{m.group(1)}'@'localhost' WITH GRANT OPTION")
+    else:
+        print(f"GRANT USAGE ON *.* TO '{m.group(1)}'@'localhost'")
+        print(f"GRANT {privs} ON `{db}`.* TO '{m.group(1)}'@'localhost'")
+    sys.exit(0)
+m = re.search(r"DROP USER IF EXISTS '([^']+)'@'localhost'", sql)
+if m:
+    for prefix in ("user_", "grants_"):
+        try: os.unlink(os.path.join(state, prefix+m.group(1)))
+        except OSError: pass
+    sys.exit(0)
+m = re.search(r"FROM mysql\.user WHERE User LIKE 'sq_drill_%'", sql)
+if m:
+    if os.environ.get("FAKE_RESIDUAL_QUERY_FAIL"): sys.exit(1)
+    for name in sorted(os.listdir(state)):
+        if name.startswith("user_sq_drill_"): print(name[5:])
+    sys.exit(0)
+m = re.search(r"FROM mysql\.user WHERE User='([^']+)'", sql)
+if m:
+    print("1" if os.path.exists(os.path.join(state, "user_"+m.group(1))) else "0"); sys.exit(0)
 if "__section__" in sql:
     if os.environ.get("FAKE_EXP_QUERY_FAIL"): sys.exit(1)
     count = int(read("exp_count", "0")) + 1
@@ -143,6 +180,13 @@ if "__section__" in sql:
     sys.stdout.write(open(fixture).read()); sys.exit(0)
 if "CREATE TABLE" in sql:
     if os.environ.get("FAKE_IMPORT_FAIL"): sys.exit(1)
+    # Cross-database / dangerous dump content: a restricted drill user is
+    # denied (sentinel untouched); root would have executed it.
+    if re.search(r"(?i)(DROP\s+DATABASE\s+`?saas_billing|USE\s+`?saas_billing|CREATE\s+USER|GRANT\s|INTO\s+(OUTFILE|DUMPFILE))", sql):
+        if user.startswith("sq_drill_"):
+            sys.exit(1)
+        write("sentinel_destroyed", "1")
+    write("import_user", user)
     sys.exit(0)
 if "super_read_only" in sql and "SET GLOBAL" in sql:
     if "ON" in sql:
@@ -158,6 +202,7 @@ if "PROCESSLIST" in sql:
     print(f"{os.environ.get('FAKE_OTHER_CONN','0')}\t0\t0"); sys.exit(0)
 m = re.search(r"SCHEMA_NAME LIKE 'saas_restore_drill_%'", sql)
 if m:
+    if os.environ.get("FAKE_RESIDUAL_QUERY_FAIL"): sys.exit(1)
     for name in sorted(os.listdir(state)):
         if name.startswith("db_"): print(name[3:])
     sys.exit(0)
@@ -224,7 +269,8 @@ setup_env() { # name
   export BACKUP_PAUSE_WAIT_SECONDS=0 RESTORE_DRILL_TMP_BASE="$dir/tmp"
   unset FAKE_DUMP_SLEEP FAKE_DUMP_FAIL FAKE_OTHER_CONN FAKE_EXPECTATIONS_2 FAKE_TIMER_STOP_NOOP \
         FAKE_ARM_FAIL FAKE_SHOW_FAIL FAKE_RO_FAIL_ON FAKE_RO_FAIL_OFF FAKE_APP_START_FAIL \
-        FAKE_HEALTH_FAIL FAKE_IMPORT_FAIL FAKE_DROP_FAIL FAKE_EXP_QUERY_FAIL FAKE_DF_AVAIL_KB
+        FAKE_HEALTH_FAIL FAKE_IMPORT_FAIL FAKE_DROP_FAIL FAKE_EXP_QUERY_FAIL FAKE_DF_AVAIL_KB \
+        FAKE_RESIDUAL_QUERY_FAIL FAKE_GRANTS_DANGEROUS FAKE_APP_START_SLEEP
   ENV_DIR="$dir"
 }
 run_backup() { bash "$SCRIPT_DIR/shangqing-backup.sh" > "$ENV_DIR/backup.out" 2>&1; echo $?; }
@@ -244,6 +290,8 @@ rc="$(run_drill --manifest "$MANIFEST" --manifest-sha256 "$ANCHOR")"
 assert_eq "$rc" 0 "restore with anchor passed"
 assert_contains "$OPS_STATE_DIR/restore-drill-latest.txt" "result=passed" "latest passed"
 assert_contains "$OPS_STATE_DIR/restore-drill-latest.txt" "cleanup=verified" "cleanup verified in record"
+case "$(cat "$FAKE_STATE/import_user")" in sq_drill_*) ok "dump imported as restricted drill user";; *) bad "dump imported as restricted drill user";; esac
+ls "$FAKE_STATE"/user_sq_drill_* >/dev/null 2>&1 && bad "drill user dropped after drill" || ok "drill user dropped after drill"
 rc="$(run_drill --manifest "$MANIFEST")"
 assert_eq "$rc" 3 "restore without anchor incomplete"
 assert_contains "$OPS_STATE_DIR/restore-drill-latest.txt" "result=incomplete" "no-anchor capped"
@@ -318,6 +366,99 @@ sed -i "s/^uploads_backup_sha256=.*/uploads_backup_sha256=$NEW_SHA/; s/^uploads_
 rc="$(run_drill --manifest "$MANIFEST" --manifest-sha256 "$(sha256sum "$MANIFEST" | cut -d' ' -f1)")"
 assert_eq "$rc" 1 "uploads inventory mismatch failed despite recomputed sha"
 
+
+# ---------- review-fix scenarios: P0/P1-1..P1-4/P2-1 ----------
+# P0: cross-database dump denied for restricted user, sentinel intact
+setup_env crossdb; rc="$(run_backup)"; assert_eq "$rc" 0 "crossdb setup backup"
+MANIFEST="$(latest_manifest)"
+printf -- '-- evil\nCREATE TABLE merchants (id bigint);\nDROP DATABASE `saas_billing`;\nCREATE USER evil;\n' > "$ENV_DIR/evil.sql"
+DB_NAME_FILE="$(grep '^database_backup=' "$MANIFEST" | cut -d= -f2)"
+"$FAKEBIN/age" -R "$AGE_RECIPIENTS_FILE" "$ENV_DIR/evil.sql" > "$BACKUP_DIR/$DB_NAME_FILE"
+NEW_SHA="$(sha256sum "$BACKUP_DIR/$DB_NAME_FILE" | cut -d' ' -f1)"; NEW_BYTES="$(stat -c %s "$BACKUP_DIR/$DB_NAME_FILE")"
+printf '%s  %s\n' "$NEW_SHA" "$DB_NAME_FILE" > "$BACKUP_DIR/$DB_NAME_FILE.sha256"
+sed -i "s/^database_backup_sha256=.*/database_backup_sha256=$NEW_SHA/; s/^database_backup_bytes=.*/database_backup_bytes=$NEW_BYTES/" "$MANIFEST"
+rc="$(run_drill --manifest "$MANIFEST" --manifest-sha256 "$(sha256sum "$MANIFEST" | cut -d' ' -f1)")"
+assert_eq "$rc" 1 "cross-database dump import denied"
+[[ ! -e "$FAKE_STATE/sentinel_destroyed" ]] && ok "production sentinel intact" || bad "production sentinel intact"
+assert_not_contains "$OPS_STATE_DIR/restore-drill-latest.txt" "result=passed" "crossdb not passed"
+# P0: dangerous grants detected before import
+setup_env grants; rc="$(run_backup)"; assert_eq "$rc" 0 "grants setup backup"
+MANIFEST="$(latest_manifest)"; export FAKE_GRANTS_DANGEROUS=1
+rc="$(run_drill --manifest "$MANIFEST" --manifest-sha256 "$(sha256sum "$MANIFEST" | cut -d' ' -f1)")"
+assert_eq "$rc" 1 "dangerous drill grants rejected"
+unset FAKE_GRANTS_DANGEROUS
+# P1-1: swapping source manifest/cipher after snapshot has no effect
+setup_env toctou; rc="$(run_backup)"; assert_eq "$rc" 0 "toctou setup backup"
+MANIFEST="$(latest_manifest)"; ANCHOR="$(sha256sum "$MANIFEST" | cut -d' ' -f1)"
+cat > "$ENV_DIR/common-wrapper.py" <<PYEOF
+#!/usr/bin/env python3
+import os, subprocess, sys
+args = sys.argv[1:]
+if len(args) > 2 and args[0] == "snapshot-copy" and "database-" in args[1]:
+    rc = subprocess.call([sys.executable, os.environ["REAL_COMMON"]] + args)
+    # Attacker swaps the SOURCE files after the drill snapshotted them.
+    with open(os.environ["TOCTOU_MANIFEST"], "a") as fh: fh.write("evil=1\n")
+    with open(os.environ["TOCTOU_DB_CIPHER"], "wb") as fh:
+        fh.write(b"AGEFAKE1\nCREATE TABLE evil (id bigint);\n")
+    sys.exit(rc)
+os.execv(sys.executable, [sys.executable, os.environ["REAL_COMMON"]] + args)
+PYEOF
+export TOCTOU_MANIFEST="$MANIFEST" TOCTOU_DB_CIPHER="$BACKUP_DIR/$(grep '^database_backup=' "$MANIFEST" | cut -d= -f2)"
+export REAL_COMMON="$SCRIPT_DIR/shangqing-backup-common.py" SHANGQING_BACKUP_COMMON="$ENV_DIR/common-wrapper.py"
+rc="$(run_drill --manifest "$MANIFEST" --manifest-sha256 "$ANCHOR")"
+assert_eq "$rc" 0 "source swap after snapshot does not affect anchored drill"
+unset SHANGQING_BACKUP_COMMON TOCTOU_MANIFEST TOCTOU_DB_CIPHER REAL_COMMON
+# P1-2: gzip tar and oversized/sparse uploads rejected pre-extract
+setup_env bomb; rc="$(run_backup)"; assert_eq "$rc" 0 "bomb setup backup"
+MANIFEST="$(latest_manifest)"
+UP_NAME="$(grep '^uploads_backup=' "$MANIFEST" | cut -d= -f2)"
+cp "$BACKUP_DIR/$UP_NAME" "$ENV_DIR/uploads-cipher.bak"; cp "$BACKUP_DIR/$UP_NAME.sha256" "$ENV_DIR/uploads-cipher.sha256.bak"
+python3 - "$ENV_DIR" <<'PYEOF'
+import gzip, io, os, sys, tarfile
+d = sys.argv[1]
+with tarfile.open(os.path.join(d, "bomb.tar.gz"), "w:gz") as tf:
+    info = tarfile.TarInfo("uploads"); info.type = tarfile.DIRTYPE; tf.addfile(info)
+    data = b"\0" * (5 * 1024 * 1024)
+    info = tarfile.TarInfo("uploads/big.bin"); info.size = len(data)
+    tf.addfile(info, io.BytesIO(data))
+with tarfile.open(os.path.join(d, "sparse.tar"), "w", format=tarfile.PAX_FORMAT) as tf:
+    info = tarfile.TarInfo("uploads"); info.type = tarfile.DIRTYPE; tf.addfile(info)
+    info = tarfile.TarInfo("uploads/sparse.bin"); info.size = 1024
+    info.pax_headers = {"GNU.sparse.major": "1", "GNU.sparse.minor": "0",
+                        "GNU.sparse.name": "uploads/sparse.bin", "GNU.sparse.realsize": "1073741824"}
+    tf.addfile(info, io.BytesIO(b"\0" * 1024))
+PYEOF
+for bomb in bomb.tar.gz sparse.tar; do
+  "$FAKEBIN/age" -R "$AGE_RECIPIENTS_FILE" "$ENV_DIR/$bomb" > "$BACKUP_DIR/$UP_NAME"
+  NEW_SHA="$(sha256sum "$BACKUP_DIR/$UP_NAME" | cut -d' ' -f1)"; NEW_BYTES="$(stat -c %s "$BACKUP_DIR/$UP_NAME")"
+  printf '%s  %s\n' "$NEW_SHA" "$UP_NAME" > "$BACKUP_DIR/$UP_NAME.sha256"
+  cp "$MANIFEST" "$ENV_DIR/manifest.bak"
+  sed -i "s/^uploads_backup_sha256=.*/uploads_backup_sha256=$NEW_SHA/; s/^uploads_backup_bytes=.*/uploads_backup_bytes=$NEW_BYTES/" "$MANIFEST"
+  rc="$(run_drill --manifest "$MANIFEST" --manifest-sha256 "$(sha256sum "$MANIFEST" | cut -d' ' -f1)")"
+  assert_eq "$rc" 1 "uploads bomb rejected: $bomb"
+  cp "$ENV_DIR/manifest.bak" "$MANIFEST"
+done
+cp "$ENV_DIR/uploads-cipher.bak" "$BACKUP_DIR/$UP_NAME"; cp "$ENV_DIR/uploads-cipher.sha256.bak" "$BACKUP_DIR/$UP_NAME.sha256"
+# P1-4: residual query failure caps at incomplete
+export FAKE_RESIDUAL_QUERY_FAIL=1
+rc="$(run_drill --manifest "$MANIFEST" --manifest-sha256 "$(sha256sum "$MANIFEST" | cut -d' ' -f1)")"
+assert_eq "$rc" 3 "residual query failure caps incomplete"
+unset FAKE_RESIDUAL_QUERY_FAIL
+# P1-3: log write failure never advances latest to passed
+rm -f "$OPS_STATE_DIR/restore-drill.log"; mkdir "$OPS_STATE_DIR/restore-drill.log"
+rc="$(run_drill --manifest "$MANIFEST" --manifest-sha256 "$(sha256sum "$MANIFEST" | cut -d' ' -f1)")"
+assert_eq "$rc" 1 "record log failure nonzero exit"
+assert_not_contains "$OPS_STATE_DIR/restore-drill-latest.txt" "result=passed" "latest not passed when log fails"
+rmdir "$OPS_STATE_DIR/restore-drill.log"
+# P2-1: empty uploads anchored drill passes
+setup_env emptyup
+rm -rf "$APP_DIR/uploads/sub" "$APP_DIR/uploads/empty" "$APP_DIR/uploads/a.txt"
+rc="$(run_backup)"; assert_eq "$rc" 0 "empty uploads backup"
+MANIFEST="$(latest_manifest)"
+rc="$(run_drill --manifest "$MANIFEST" --manifest-sha256 "$(sha256sum "$MANIFEST" | cut -d' ' -f1)")"
+assert_eq "$rc" 0 "empty uploads anchored drill passed"
+assert_contains "$OPS_STATE_DIR/restore-drill-latest.txt" "result=passed" "empty uploads latest passed"
+
 # ---------- backup failure modes ----------
 setup_env stopped; echo 0 > "$FAKE_STATE/app_active"
 rc="$(run_backup)"; [[ "$rc" != 0 ]] && ok "originally stopped app abort" || bad "originally stopped app abort"
@@ -362,7 +503,7 @@ assert_eq "$?" 0 "failsafe takeover recovery"
 wait "$backup_pid"; rc=$?
 [[ "$rc" != 0 ]] && ok "taken-over backup fails" || bad "taken-over backup fails"
 [[ -z "$(latest_manifest)" ]] && ok "taken-over batch not published" || bad "taken-over batch not published"
-assert_eq "$(state_phase)" "FAILSAFE_TAKEOVER" "takeover state recorded"
+assert_eq "$(state_phase)" "FAILED" "takeover batch terminalised unpublished"
 assert_eq "$(cat "$FAKE_STATE/app_active")" 1 "app recovered by helper"
 assert_eq "$(cat "$FAKE_STATE/super_read_only")" 0 "read-only lifted by helper"
 bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$batch" "$nonce" >/dev/null 2>&1
@@ -391,6 +532,99 @@ bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$batch" "$nonce" > "$ENV_DIR/he
 assert_eq "$?" 0 "failsafe recovers after SIGKILL"
 assert_eq "$(cat "$FAKE_STATE/app_active")" 1 "SIGKILL app recovered by failsafe"
 [[ -z "$(latest_manifest)" ]] && ok "SIGKILL batch not published" || bad "SIGKILL batch not published"
+
+
+# ---------- review-fix scenarios: P1-6/P1-7/P1-8 ----------
+make_state() { # batch nonce phase intent_stop intent_ro backup_pid
+  mkdir -p "$OPS_STATE_DIR/failsafe"
+  python3 "$SCRIPT_DIR/shangqing-backup-common.py" state-create \
+    --state "$OPS_STATE_DIR/failsafe/$1.state" --lock "$OPS_STATE_DIR/failsafe/state.lock" \
+    --set "batch_id=$1" --set "nonce=$2" --set "phase=$3" \
+    --set "orig_app_active=active" --set "orig_super_read_only=off" \
+    --set "intent_stop_app=$4" --set "intent_set_read_only=$5" \
+    --set "app_service=saas-server" --set "health_url=http://127.0.0.1/health" \
+    --set "deadline_epoch=9999999999" --set "retry_count=0" \
+    --set "backup_pid=$6" --set "backup_starttime=unknown" \
+    --set "watchdog_count=0" --set "watchdog_arm_failed=false" >/dev/null
+}
+NONCE1="$(printf 'a%.0s' {1..32})"; NONCE2="$(printf 'b%.0s' {1..32})"
+# P1-7 gate: old RECOVERY_FAILED blocks a new backup pause
+setup_env gate_old
+make_state "20261209-010101-aaaa1111" "$NONCE1" "RECOVERY_FAILED" "true" "true" "999999"
+rc="$(run_backup)"; [[ "$rc" != 0 ]] && ok "old recovery-failed blocks new backup" || bad "old recovery-failed blocks new backup"
+assert_eq "$(cat "$FAKE_STATE/app_active")" 1 "gate leaves app running"
+[[ -z "$(latest_manifest)" ]] && ok "gate publishes nothing" || bad "gate publishes nothing"
+# P1-7 defence: old helper defers while a newer batch is PAUSED
+setup_env defer_old
+make_state "20261209-010101-aaaa1111" "$NONCE1" "FAILSAFE_TAKEOVER" "true" "true" "999999"
+make_state "20261209-020202-bbbb2222" "$NONCE2" "PAUSED" "true" "true" "999998"
+echo 0 > "$FAKE_STATE/app_active"; echo 1 > "$FAKE_STATE/super_read_only"
+bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "20261209-010101-aaaa1111" "$NONCE1" > "$ENV_DIR/helper.out" 2>&1
+assert_eq "$?" 0 "old helper defers to newer pause"
+assert_eq "$(cat "$FAKE_STATE/app_active")" 0 "old helper does not start app during new pause"
+assert_eq "$(cat "$FAKE_STATE/super_read_only")" 1 "old helper does not lift read-only during new pause"
+# P1-6: helper recovers, backup then stops app and dies; watchdog re-recovers
+setup_env pause_race
+make_state "20261209-010101-aaaa1111" "$NONCE1" "ARMED" "true" "false" "$$"
+# backup_pid is this test shell (alive) but starttime unknown -> treated dead;
+# use a live sleep as the backup process for the first helper pass.
+sleep 30 & fake_backup_pid=$!
+sed -i "s/^backup_pid=.*/backup_pid=$fake_backup_pid/; s/^backup_starttime=.*/backup_starttime=$(awk '{print $22}' /proc/$fake_backup_pid/stat)/" \
+  "$OPS_STATE_DIR/failsafe/20261209-010101-aaaa1111.state"
+bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "20261209-010101-aaaa1111" "$NONCE1" > "$ENV_DIR/helper.out" 2>&1
+assert_eq "$?" 0 "helper first recovery in pause race"
+assert_contains "$FAKE_STATE/armed" "watchdog" "watchdog armed before backup acts"
+echo 0 > "$FAKE_STATE/app_active"   # backup stops app after helper recovery
+kill -KILL "$fake_backup_pid" 2>/dev/null; wait "$fake_backup_pid" 2>/dev/null
+bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "20261209-010101-aaaa1111" "$NONCE1" > "$ENV_DIR/helper2.out" 2>&1
+assert_eq "$?" 0 "watchdog re-recovery after backup death"
+assert_eq "$(cat "$FAKE_STATE/app_active")" 1 "app restored by watchdog"
+assert_eq "$(sed -n 's/^phase=//p' "$OPS_STATE_DIR/failsafe/20261209-010101-aaaa1111.state")" "FAILED" "pause-race batch terminal unpublished"
+# P1-8: helper killed during recovery; watchdog invocation resumes
+setup_env helper_killed
+make_state "20261209-010101-aaaa1111" "$NONCE1" "PAUSED" "true" "true" "999999"
+echo 0 > "$FAKE_STATE/app_active"; echo 1 > "$FAKE_STATE/super_read_only"
+export FAKE_APP_START_SLEEP=5
+setsid bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "20261209-010101-aaaa1111" "$NONCE1" > "$ENV_DIR/helper.out" 2>&1 & helper_pid=$!
+sleep 1
+assert_contains "$FAKE_STATE/armed" "watchdog" "watchdog armed before helper recovery"
+kill -KILL -- "-$helper_pid" 2>/dev/null; wait "$helper_pid" 2>/dev/null
+unset FAKE_APP_START_SLEEP
+bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "20261209-010101-aaaa1111" "$NONCE1" > "$ENV_DIR/helper2.out" 2>&1
+assert_eq "$?" 0 "watchdog resumes after helper killed"
+assert_eq "$(cat "$FAKE_STATE/app_active")" 1 "app restored after helper killed"
+assert_eq "$(cat "$FAKE_STATE/super_read_only")" 0 "read-only lifted after helper killed"
+# P1-8: watchdog arm failure leaves blocking marker
+setup_env arm_fail
+make_state "20261209-010101-aaaa1111" "$NONCE1" "PAUSED" "true" "false" "999999"
+echo 0 > "$FAKE_STATE/app_active"
+export FAKE_ARM_FAIL=1
+bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "20261209-010101-aaaa1111" "$NONCE1" > "$ENV_DIR/helper.out" 2>&1
+[[ "$?" != 0 ]] && ok "watchdog arm failure reported nonzero" || bad "watchdog arm failure reported nonzero"
+unset FAKE_ARM_FAIL
+assert_eq "$(cat "$FAKE_STATE/app_active")" 1 "recovery still attempted when arm fails"
+assert_eq "$(sed -n 's/^phase=//p' "$OPS_STATE_DIR/failsafe/20261209-010101-aaaa1111.state")" "FAILSAFE_TAKEOVER" "arm-failure marker retained"
+rc="$(run_backup)"; [[ "$rc" != 0 ]] && ok "arm-failure marker blocks new backup" || bad "arm-failure marker blocks new backup"
+
+
+# ---------- P1-5: install accepts drill incomplete (exit 3) ----------
+setup_env install_ops
+mkdir -p "$ENV_DIR/install-app/scripts" "$ENV_DIR/install-app/deploy/trial" "$ENV_DIR/units"
+for f in shangqing-backup.sh shangqing-backup-failsafe.sh shangqing-backup-common.py shangqing-healthcheck.sh shangqing-restore-drill.sh; do
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$ENV_DIR/install-app/scripts/$f"
+done
+printf '#!/usr/bin/env bash\necho drill-ran >> "%s/install.log"\nexit 3\n' "$ENV_DIR" > "$ENV_DIR/install-app/scripts/shangqing-restore-drill.sh"
+printf '#!/usr/bin/env bash\necho health-ran >> "%s/install.log"\nexit 0\n' "$ENV_DIR" > "$ENV_DIR/install-app/scripts/shangqing-healthcheck.sh"
+for u in shangqing-backup.service shangqing-backup.timer shangqing-healthcheck.service shangqing-healthcheck.timer shangqing-restore-drill.service shangqing-restore-drill.timer; do
+  cp "$(dirname "$SCRIPT_DIR")/deploy/trial/$u" "$ENV_DIR/install-app/deploy/trial/$u"
+done
+APP_DIR="$ENV_DIR/install-app" SYSTEMD_UNIT_DIR="$ENV_DIR/units" \
+BACKUP_DIR="$ENV_DIR/backups" OPS_STATE_DIR="$ENV_DIR/ops" \
+AGE_CONFIG_DIR="$ENV_DIR/agecfg" OPS_ENV_FILE="$ENV_DIR/ops.env" \
+  bash "$SCRIPT_DIR/install-trial-ops.sh" > "$ENV_DIR/install.out" 2>&1
+assert_eq "$?" 0 "install completes with drill incomplete"
+assert_contains "$ENV_DIR/install.log" "health-ran" "healthcheck runs after incomplete drill"
+assert_contains "$ENV_DIR/units/shangqing-restore-drill.service" "SuccessExitStatus=3" "drill unit accepts exit 3"
 
 echo "passed=$PASS failed=$FAIL"
 [[ $FAIL -eq 0 ]]

@@ -6,3 +6,5 @@ Requires=mysql.service
 [Service]
 Type=oneshot
 ExecStart=/opt/ai-saas/scripts/shangqing-restore-drill.sh
+# Exit 3 = incomplete (expected for the scheduled no-anchor drill).
+SuccessExitStatus=3
