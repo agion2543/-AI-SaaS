@@ -569,5 +569,82 @@ class DrillGrantsTest(unittest.TestCase):
                 self.grants(), self.DB, self.USER, "SELECT, SUPER")
 
 
+
+class StateIncrementGateGuardTest(unittest.TestCase):
+    def make_state(self, d, batch=BATCH, phase="FAILSAFE_TAKEOVER", count="0"):
+        state = os.path.join(d, batch + ".state"); lock = os.path.join(d, "s.lock")
+        nonce = "b" * 32
+        class A: pass
+        a = A(); a.state = state; a.lock = lock; a.nonce = nonce; a.gate_dir = ""
+        a.set = [f"batch_id={batch}", f"nonce={nonce}", f"phase={phase}",
+                 f"watchdog_count={count}", "watchdog_arm_failed=false"]
+        common.cmd_state_create(a)
+        return a, state, lock, nonce
+
+    def increment(self, state, lock, nonce, max_value=3):
+        class A: pass
+        a = A(); a.state = state; a.lock = lock; a.nonce = nonce
+        a.from_phase = "FAILSAFE_TAKEOVER,RECOVERY_FAILED"
+        a.key = "watchdog_count"; a.max_value = max_value
+        return common.cmd_state_increment(a)
+
+    def test_increment_and_budget_marker(self):
+        with tempfile.TemporaryDirectory() as d:
+            _, state, lock, nonce = self.make_state(d, count="2")
+            self.assertEqual(self.increment(state, lock, nonce, 3), 0)
+            self.assertEqual(common.parse_kv_file(state)["watchdog_count"], "3")
+            self.assertEqual(self.increment(state, lock, nonce, 3), 5)
+            fields = common.parse_kv_file(state)
+            self.assertEqual(fields["watchdog_count"], "3")
+            self.assertEqual(fields["watchdog_arm_failed"], "true")
+
+    def test_increment_phase_mismatch_no_count(self):
+        with tempfile.TemporaryDirectory() as d:
+            _, state, lock, nonce = self.make_state(d, phase="PAUSED")
+            self.assertEqual(self.increment(state, lock, nonce), 3)
+            self.assertEqual(common.parse_kv_file(state)["watchdog_count"], "0")
+
+    def test_concurrent_increments_unique(self):
+        import multiprocessing as mp
+        with tempfile.TemporaryDirectory() as d:
+            _, state, lock, nonce = self.make_state(d)
+            def worker(q):
+                try:
+                    q.put(self.increment(state, lock, nonce, 100))
+                except Exception as exc:  # noqa
+                    q.put(str(exc))
+            ctx = mp.get_context("fork")
+            q = ctx.Queue()
+            procs = [ctx.Process(target=worker, args=(q,)) for _ in range(10)]
+            for pr in procs: pr.start()
+            results = [q.get() for _ in procs]
+            for pr in procs: pr.join()
+            self.assertEqual(results, [0] * 10)
+            self.assertEqual(common.parse_kv_file(state)["watchdog_count"], "10")
+
+    def test_gated_create_blocks_nonterminal(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.make_state(d, phase="RECOVERY_FAILED")
+            class A: pass
+            a = A(); a.lock = os.path.join(d, "s.lock"); a.nonce = "c" * 32
+            a.state = os.path.join(d, "20261209-999999-cccc3333.state")
+            a.gate_dir = d
+            a.set = ["batch_id=20261209-999999-cccc3333",
+                     f"nonce={'c' * 32}", "phase=ARMING"]
+            with self.assertRaises(common.Fail) as ctx:
+                common.cmd_state_create(a)
+            self.assertEqual(ctx.exception.code, 6)
+            self.assertFalse(os.path.exists(a.state))
+
+    def test_guard_other_active_and_ok(self):
+        with tempfile.TemporaryDirectory() as d:
+            _, state, lock, nonce = self.make_state(d)
+            class A: pass
+            a = A(); a.state = state; a.lock = lock; a.nonce = nonce; a.state_dir = d
+            self.assertEqual(common.cmd_state_guard_recovery(a), 0)
+            self.make_state(d, batch="20261209-020202-bbbb2222", phase="PAUSED")
+            self.assertEqual(common.cmd_state_guard_recovery(a), 6)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

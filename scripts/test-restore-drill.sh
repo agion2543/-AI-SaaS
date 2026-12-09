@@ -673,6 +673,98 @@ assert_eq "$(sed -n 's/^phase=//p' "$OPS_STATE_DIR/failsafe/20261209-010101-aaaa
 rc="$(run_backup)"; [[ "$rc" != 0 ]] && ok "arm-failure marker blocks new backup" || bad "arm-failure marker blocks new backup"
 
 
+# ---------- third-round: watchdog count / defer / alive tri-state ----------
+# count update failure: no timer created, marker persisted, nonzero exit
+setup_env wd_count_fail
+make_state "20261209-010101-aaaa1111" "$NONCE1" "PAUSED" "true" "false" "999999"
+echo 0 > "$FAKE_STATE/app_active"
+cat > "$ENV_DIR/common-fail-increment.py" <<PYEOF
+#!/usr/bin/env python3
+import os, sys
+if len(sys.argv) > 1 and sys.argv[1] == "state-increment":
+    sys.exit(1)
+os.execv(sys.executable, [sys.executable, os.environ["REAL_COMMON"]] + sys.argv[1:])
+PYEOF
+SHANGQING_BACKUP_COMMON="$ENV_DIR/common-fail-increment.py" REAL_COMMON="$SCRIPT_DIR/shangqing-backup-common.py" \
+  bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "20261209-010101-aaaa1111" "$NONCE1" > "$ENV_DIR/helper.out" 2>&1
+[[ "$?" != 0 ]] && ok "watchdog count failure nonzero" || bad "watchdog count failure nonzero"
+[[ ! -f "$FAKE_STATE/armed" ]] && ok "count failure creates no timer" || bad "count failure creates no timer"
+assert_eq "$(sed -n 's/^watchdog_arm_failed=//p' "$OPS_STATE_DIR/failsafe/20261209-010101-aaaa1111.state")" "true" "count failure marker persisted"
+assert_eq "$(sed -n 's/^watchdog_count=//p' "$OPS_STATE_DIR/failsafe/20261209-010101-aaaa1111.state")" "0" "count not consumed on update failure"
+# budget exhausted: marker, no timer, nonzero
+setup_env wd_budget
+make_state "20261209-010101-aaaa1111" "$NONCE1" "PAUSED" "true" "false" "999999"
+sed -i 's/^watchdog_count=.*/watchdog_count=1/' "$OPS_STATE_DIR/failsafe/20261209-010101-aaaa1111.state"
+echo 0 > "$FAKE_STATE/app_active"
+FAILSAFE_MAX_WATCHDOG=1 bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "20261209-010101-aaaa1111" "$NONCE1" > "$ENV_DIR/helper.out" 2>&1
+[[ "$?" != 0 ]] && ok "watchdog budget exhausted nonzero" || bad "watchdog budget exhausted nonzero"
+[[ ! -f "$FAKE_STATE/armed" ]] && ok "budget exhausted creates no timer" || bad "budget exhausted creates no timer"
+assert_eq "$(sed -n 's/^watchdog_arm_failed=//p' "$OPS_STATE_DIR/failsafe/20261209-010101-aaaa1111.state")" "true" "budget marker persisted"
+# defer arm failure: nonzero, marker, service untouched
+setup_env defer_arm_fail
+make_state "20261209-010101-aaaa1111" "$NONCE1" "FAILSAFE_TAKEOVER" "true" "true" "999999"
+make_state "20261209-020202-bbbb2222" "$NONCE2" "PAUSED" "true" "true" "999998"
+echo 0 > "$FAKE_STATE/app_active"; echo 1 > "$FAKE_STATE/super_read_only"
+export FAKE_ARM_FAIL=1
+bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "20261209-010101-aaaa1111" "$NONCE1" > "$ENV_DIR/helper.out" 2>&1
+[[ "$?" != 0 ]] && ok "defer arm failure nonzero" || bad "defer arm failure nonzero"
+unset FAKE_ARM_FAIL
+assert_eq "$(cat "$FAKE_STATE/app_active")" 0 "defer arm failure leaves app stopped"
+assert_eq "$(cat "$FAKE_STATE/super_read_only")" 1 "defer arm failure leaves read-only"
+assert_eq "$(sed -n 's/^watchdog_arm_failed=//p' "$OPS_STATE_DIR/failsafe/20261209-010101-aaaa1111.state")" "true" "defer arm failure marker"
+# alive unknown (live pid, unknown starttime): no terminalise, watchdog armed
+setup_env alive_unknown
+sleep 30 & unknown_pid=$!
+make_state "20261209-010101-aaaa1111" "$NONCE1" "PAUSED" "true" "false" "$unknown_pid"
+echo 0 > "$FAKE_STATE/app_active"
+bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "20261209-010101-aaaa1111" "$NONCE1" > "$ENV_DIR/helper.out" 2>&1
+assert_eq "$?" 0 "alive-unknown helper recovers and monitors"
+assert_eq "$(cat "$FAKE_STATE/app_active")" 1 "alive-unknown app restored"
+assert_eq "$(sed -n 's/^phase=//p' "$OPS_STATE_DIR/failsafe/20261209-010101-aaaa1111.state")" "FAILSAFE_TAKEOVER" "alive-unknown not terminalised"
+kill -KILL "$unknown_pid" 2>/dev/null; wait "$unknown_pid" 2>/dev/null
+bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "20261209-010101-aaaa1111" "$NONCE1" > "$ENV_DIR/helper2.out" 2>&1
+assert_eq "$?" 0 "confirmed-dead helper terminalises"
+assert_eq "$(sed -n 's/^phase=//p' "$OPS_STATE_DIR/failsafe/20261209-010101-aaaa1111.state")" "FAILED" "confirmed-dead terminal"
+# concurrent helpers: exactly one watchdog chain armed
+setup_env helper_concurrent
+make_state "20261209-010101-aaaa1111" "$NONCE1" "PAUSED" "true" "false" "999999"
+echo 0 > "$FAKE_STATE/app_active"
+export FAKE_APP_START_SLEEP=3
+bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "20261209-010101-aaaa1111" "$NONCE1" > "$ENV_DIR/helper1.out" 2>&1 & h1=$!
+bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "20261209-010101-aaaa1111" "$NONCE1" > "$ENV_DIR/helper2.out" 2>&1 & h2=$!
+wait "$h1"; rc1=$?; wait "$h2"; rc2=$?
+unset FAKE_APP_START_SLEEP
+assert_eq "$(grep -c watchdog "$FAKE_STATE/armed")" 1 "concurrent helpers arm one watchdog"
+assert_eq "$(cat "$FAKE_STATE/app_active")" 1 "concurrent helpers app restored"
+# guard recheck: other batch appears after initial guard, before RO lift
+setup_env guard_recheck
+make_state "20261209-010101-aaaa1111" "$NONCE1" "PAUSED" "true" "true" "999999"
+echo 0 > "$FAKE_STATE/app_active"; echo 1 > "$FAKE_STATE/super_read_only"
+cat > "$ENV_DIR/common-guard-inject.py" <<PYEOF
+#!/usr/bin/env python3
+import os, subprocess, sys
+args = sys.argv[1:]
+if args and args[0] == "state-guard-recovery":
+    counter = os.environ["GUARD_COUNTER"]
+    n = int(open(counter).read()) if os.path.exists(counter) else 0
+    open(counter, "w").write(str(n + 1))
+    if n == 1:
+        # A newer batch enters PAUSED between initial guard and action.
+        state_dir = os.environ["OPS_STATE_DIR"] + "/failsafe"
+        subprocess.call([sys.executable, os.environ["REAL_COMMON"], "state-create",
+            "--state", state_dir + "/20261209-020202-bbbb2222.state",
+            "--lock", state_dir + "/state.lock",
+            "--set", "batch_id=20261209-020202-bbbb2222",
+            "--set", "nonce=" + "b" * 32, "--set", "phase=PAUSED"])
+os.execv(sys.executable, [sys.executable, os.environ["REAL_COMMON"]] + args)
+PYEOF
+SHANGQING_BACKUP_COMMON="$ENV_DIR/common-guard-inject.py" REAL_COMMON="$SCRIPT_DIR/shangqing-backup-common.py" \
+GUARD_COUNTER="$ENV_DIR/guard-count" \
+  bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "20261209-010101-aaaa1111" "$NONCE1" > "$ENV_DIR/helper.out" 2>&1
+assert_eq "$?" 0 "guard recheck defers with watchdog"
+assert_eq "$(cat "$FAKE_STATE/super_read_only")" 1 "guard recheck does not lift read-only"
+assert_eq "$(cat "$FAKE_STATE/app_active")" 0 "guard recheck does not start app"
+
 # ---------- P1-5: install accepts drill incomplete (exit 3) ----------
 setup_env install_ops
 mkdir -p "$ENV_DIR/install-app/scripts" "$ENV_DIR/install-app/deploy/trial" "$ENV_DIR/units"

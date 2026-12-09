@@ -51,40 +51,55 @@ state_get() { # key -> value (locked read via common)
 }
 
 backup_alive() {
+  # Tri-state: 0 = confirmed alive (pid + starttime match),
+  # 1 = confirmed dead (no such pid, or pid reused with other starttime),
+  # 2 = unknown (pid/starttime unreadable) -> callers fail closed and
+  # never terminalise on unknown.
   local pid start current
   pid="$(state_get backup_pid)"; start="$(state_get backup_starttime)"
-  [[ "$pid" =~ ^[0-9]+$ && -r "/proc/$pid/stat" ]] || return 1
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 2
+  [[ -d "/proc/$pid" ]] || return 1
+  [[ "$start" =~ ^[0-9]+$ ]] || return 2
   current="$(awk '{print $22}' "/proc/$pid/stat" 2>/dev/null)"
-  [[ -n "$start" && "$start" != "unknown" && "$current" == "$start" ]]
-}
-other_active_batch() {
-  local f phase batch
-  for f in "$STATE_DIR"/*.state; do
-    [[ -e "$f" && "$f" != "$STATE_FILE" ]] || continue
-    phase="$(sed -n 's/^phase=//p' "$f" | head -n 1)"
-    case "$phase" in ARMING|ARMED|PAUSED|STAGED|RESTORING)
-      batch="$(sed -n 's/^batch_id=//p' "$f" | head -n 1)"
-      echo "$batch:$phase"; return 0 ;;
-    esac
-  done
+  [[ "$current" =~ ^[0-9]+$ ]] || return 2
+  [[ "$current" == "$start" ]] && return 0
   return 1
+}
+guard_recovery() {
+  # Locked recheck: own phase still takeover AND no other active pause.
+  # rc: 0 ok, 6 other active batch, 3 own phase moved on, other = error.
+  "$PYTHON_BIN" "$COMMON" state-guard-recovery --state "$STATE_FILE" \
+    --lock "$STATE_LOCK" --nonce "$NONCE" --state-dir "$STATE_DIR" >/dev/null 2>&1
 }
 watchdog_armed=0
 arm_watchdog() {
   # Arm the next helper invocation BEFORE recovery, so this helper being
   # killed (P1-8) or the backup acting after our recovery (P1-6) is covered.
-  local count next unit
-  count="$(state_get watchdog_count)"; count="${count:-0}"
-  [[ "$count" =~ ^[0-9]+$ ]] || count=0
-  if (( count >= MAX_WATCHDOG )); then
-    alert "watchdog_budget_exhausted count=$count manual_review_required"
+  # The budget count is atomically incremented and persisted FIRST: if the
+  # increment fails or the budget is exhausted, NO timer is created, the
+  # watchdog_arm_failed marker is persisted, and the caller must not report
+  # success. A timer therefore never exists without consuming budget, and
+  # concurrent helpers cannot read the same count.
+  local out rc next unit
+  out="$("$PYTHON_BIN" "$COMMON" state-increment --state "$STATE_FILE" \
+    --lock "$STATE_LOCK" --nonce "$NONCE" \
+    --from FAILSAFE_TAKEOVER,RECOVERY_FAILED \
+    --key watchdog_count --max "$MAX_WATCHDOG" 2>/dev/null)"; rc=$?
+  if [[ $rc -eq 5 ]]; then
+    alert "watchdog_budget_exhausted manual_review_required marker_retained"
     return 1
   fi
-  next=$((count + 1))
-  "$PYTHON_BIN" "$COMMON" state-update --state "$STATE_FILE" --lock "$STATE_LOCK" \
-    --nonce "$NONCE" --from FAILSAFE_TAKEOVER,RECOVERY_FAILED \
-    --set "watchdog_count=$next" >/dev/null 2>&1 || true
-  unit="shangqing-backup-failsafe-${BATCH_ID}-watchdog${next}-$$"
+  if [[ $rc -ne 0 ]]; then
+    alert "watchdog_count_update_failed rc=$rc no_timer_created"
+    "$PYTHON_BIN" "$COMMON" state-update --state "$STATE_FILE" --lock "$STATE_LOCK" \
+      --nonce "$NONCE" --from FAILSAFE_TAKEOVER,RECOVERY_FAILED \
+      --set "watchdog_arm_failed=true" >/dev/null 2>&1 \
+      || alert "watchdog_marker_write_failed manual_review_required"
+    return 1
+  fi
+  next="$(printf '%s\n' "$out" | sed -n 's/^watchdog_count=//p' | head -n 1)"
+  [[ "$next" =~ ^[0-9]+$ ]] || { alert "watchdog_count_unparseable no_timer_created"; return 1; }
+  unit="shangqing-backup-failsafe-${BATCH_ID}-watchdog${next}"
   local envs=(--setenv="OPS_STATE_DIR=$OPS_STATE_DIR" --setenv="FAILSAFE_STATE_DIR=$STATE_DIR"
     --setenv="MYSQL_ADMIN_USER=$MYSQL_ADMIN_USER" --setenv="PATH=$PATH"
     --setenv="SYSTEMCTL_BIN=$SYSTEMCTL_BIN" --setenv="MYSQL_BIN=$MYSQL_BIN"
@@ -100,13 +115,28 @@ arm_watchdog() {
       "${envs[@]}" "$FAILSAFE_SCRIPT" "$BATCH_ID" "$NONCE" >/dev/null 2>&1; then
     watchdog_armed=1
     log "watchdog_armed unit=$unit count=$next"
+    "$PYTHON_BIN" "$COMMON" state-update --state "$STATE_FILE" --lock "$STATE_LOCK" \
+      --nonce "$NONCE" --from FAILSAFE_TAKEOVER,RECOVERY_FAILED \
+      --set "watchdog_arm_failed=false" >/dev/null 2>&1 \
+      || alert "watchdog_marker_clear_failed timer_armed marker_retained"
     return 0
   fi
   alert "watchdog_arm_failed count=$next"
   "$PYTHON_BIN" "$COMMON" state-update --state "$STATE_FILE" --lock "$STATE_LOCK" \
     --nonce "$NONCE" --from FAILSAFE_TAKEOVER,RECOVERY_FAILED \
-    --set "watchdog_arm_failed=true" >/dev/null 2>&1 || true
+    --set "watchdog_arm_failed=true" >/dev/null 2>&1 \
+    || alert "watchdog_marker_write_failed manual_review_required"
   return 1
+}
+defer_to_other_batch() {
+  # Another batch owns the pause: never touch service state. Deferral is
+  # only a success if a watchdog successor is actually armed.
+  alert "deferred_other_active_batch"
+  if arm_watchdog; then
+    exit 0
+  fi
+  alert "defer_watchdog_arm_failed manual_review_required"
+  exit 1
 }
 
 if [[ ! -f "$STATE_FILE" ]]; then
@@ -145,11 +175,23 @@ else
   log "takeover_claimed"
 fi
 
-if other="$(other_active_batch)"; then
-  # P1-7 defence: never touch service state owned by a newer active pause.
-  alert "deferred_other_active_batch=$other"
-  arm_watchdog || true
+# Per-batch recovery lock: exactly one helper recovers/arms at a time.
+# A second helper exits without arming; the holder armed a watchdog before
+# recovery and re-arms at the end whenever monitoring must continue.
+exec 8>"$STATE_DIR/$BATCH_ID.recovery.lock"
+if ! flock -n 8; then
+  log "another_helper_recovering no_action"
   exit 0
+fi
+guard_recovery; guard_rc=$?
+if [[ $guard_rc -eq 6 ]]; then
+  defer_to_other_batch
+elif [[ $guard_rc -eq 3 ]]; then
+  log "own_phase_moved_on no_action"
+  exit 0
+elif [[ $guard_rc -ne 0 ]]; then
+  alert "recovery_guard_failed rc=$guard_rc no_service_action"
+  exit 1
 fi
 arm_watchdog || true
 APP_SERVICE="$(state_get app_service)"; APP_SERVICE="${APP_SERVICE:-saas-server}"
@@ -159,11 +201,18 @@ orig_ro="$(state_get orig_super_read_only)"
 intent_stop="$(state_get intent_stop_app)"
 intent_ro="$(state_get intent_set_read_only)"
 
-mysql_admin() { "$MYSQL_BIN" -u "$MYSQL_ADMIN_USER" --batch --skip-column-names "$@"; }
+mysql_admin() { "$MYSQL_BIN" -u "$MYSQL_ADMIN_USER" --batch --skip-column-names --binary-mode --local-infile=0 "$@"; }
 
 recovery_ok=1
+recheck_guard() {
+  guard_recovery; local rc=$?
+  if [[ $rc -eq 6 ]]; then defer_to_other_batch; fi
+  if [[ $rc -eq 3 ]]; then log "own_phase_moved_on_before_action no_action"; exit 0; fi
+  if [[ $rc -ne 0 ]]; then alert "recovery_guard_recheck_failed rc=$rc no_service_action"; exit 1; fi
+}
 # 1) Undo super_read_only only if this batch set it and it was originally OFF.
 if [[ "$intent_ro" == "true" && "$orig_ro" == "off" ]]; then
+  recheck_guard
   current_ro="$(mysql_admin -e 'SELECT @@global.super_read_only;' 2>/dev/null | tr -d '[:space:]')"
   if [[ "$current_ro" == "1" ]]; then
     mysql_admin -e 'SET GLOBAL super_read_only=OFF;' >/dev/null 2>&1 || recovery_ok=0
@@ -175,6 +224,7 @@ if [[ "$intent_ro" == "true" && "$orig_ro" == "off" ]]; then
 fi
 # 2) Start the app only if this batch stopped an originally-active service.
 if [[ "$intent_stop" == "true" && "$orig_app" == "active" ]]; then
+  recheck_guard
   if ! "$SYSTEMCTL_BIN" is-active --quiet "$APP_SERVICE" 2>/dev/null; then
     "$SYSTEMCTL_BIN" start "$APP_SERVICE" >/dev/null 2>&1 || recovery_ok=0
   fi
@@ -193,15 +243,18 @@ fi
 if [[ $recovery_ok -eq 1 ]]; then
   "$PYTHON_BIN" "$COMMON" state-update --state "$STATE_FILE" --lock "$STATE_LOCK" \
     --nonce "$NONCE" --from FAILSAFE_TAKEOVER,RECOVERY_FAILED \
-    --set "recovery_done=true" --set "updated_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >/dev/null 2>&1 || true
-  if backup_alive; then
-    # Backup may still act on recorded intent; watchdog (armed above) will
-    # re-verify until the backup terminalises the batch or dies.
-    if [[ $watchdog_armed -eq 1 ]]; then
-      log "takeover_recovery_complete backup_alive watchdog_monitoring"
+    --set "recovery_done=true" --set "updated_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >/dev/null 2>&1 \
+    || alert "recovery_done_record_failed"
+  backup_alive; alive_rc=$?
+  if [[ $alive_rc -ne 1 ]]; then
+    # Alive or unknown: never terminalise. Re-arm here (not only before
+    # recovery) so monitoring continues even if the pre-armed watchdog
+    # already fired and exited on the recovery lock during this recovery.
+    if arm_watchdog; then
+      log "takeover_recovery_complete backup_alive_or_unknown=$alive_rc watchdog_monitoring"
       exit 0
     fi
-    alert "takeover_recovery_complete backup_alive watchdog_arm_failed manual_review_required"
+    alert "takeover_recovery_complete backup_alive_or_unknown=$alive_rc watchdog_arm_failed manual_review_required"
     exit 1
   fi
   if [[ $watchdog_armed -eq 0 && "$(state_get watchdog_arm_failed)" == "true" ]]; then
@@ -226,11 +279,11 @@ retry="$(state_get retry_count)"; retry="${retry:-0}"
   --set "result=recovery_failed" --set "retry_count=$retry" \
   --set "updated_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >/dev/null 2>&1 || true
 alert "recovery_failed retry=$retry watchdog_armed=$watchdog_armed"
-if [[ $retry -lt $MAX_RETRIES ]]; then
-  next=$((retry + 1))
-  "$PYTHON_BIN" "$COMMON" state-update --state "$STATE_FILE" --lock "$STATE_LOCK" \
-    --nonce "$NONCE" --from RECOVERY_FAILED --set "retry_count=$next" >/dev/null 2>&1 || true
-  # Watchdog armed before recovery is the retry; re-arm only if that failed.
-  [[ $watchdog_armed -eq 1 ]] || arm_watchdog || alert "retry_timer_arm_failed marker_retained"
-fi
+next=$((retry + 1))
+"$PYTHON_BIN" "$COMMON" state-update --state "$STATE_FILE" --lock "$STATE_LOCK" \
+  --nonce "$NONCE" --from RECOVERY_FAILED --set "retry_count=$next" >/dev/null 2>&1 \
+  || alert "retry_count_record_failed"
+# Always re-arm at the end: the pre-recovery watchdog may already have
+# fired and exited on the recovery lock. Budget bounds total arms.
+arm_watchdog || alert "retry_timer_arm_failed marker_retained manual_review_required"
 exit 1

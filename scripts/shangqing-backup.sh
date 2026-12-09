@@ -133,13 +133,15 @@ on_exit() {
   exit "$rc"
 }
 trap on_exit EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
-"$PYTHON_BIN" "$COMMON" state-create --state "$STATE_FILE" --lock "$STATE_LOCK" \
+backup_starttime="$(awk '{print $22}' "/proc/$$/stat" 2>/dev/null || true)"
+[[ "$backup_starttime" =~ ^[0-9]+$ ]] || fail "cannot read own process starttime; failsafe could not verify liveness" 2
+"$PYTHON_BIN" "$COMMON" state-create --state "$STATE_FILE" --lock "$STATE_LOCK" --gate-dir "$STATE_DIR" \
   --set "batch_id=$BATCH_ID" --set "nonce=$NONCE" --set "phase=ARMING" \
   --set "orig_app_active=active" --set "orig_super_read_only=off" \
   --set "intent_stop_app=false" --set "intent_set_read_only=false" \
   --set "app_service=$APP_SERVICE" --set "health_url=$HEALTH_URL" \
   --set "deadline_epoch=$DEADLINE_EPOCH" --set "retry_count=0" \
-  --set "backup_pid=$$" --set "backup_starttime=$(awk '{print $22}' "/proc/$$/stat" 2>/dev/null || echo unknown)" \
+  --set "backup_pid=$$" --set "backup_starttime=$backup_starttime" \
   --set "watchdog_count=0" --set "watchdog_arm_failed=false" \
   --set "updated_at=$(utc_now)" 9>&- >/dev/null || fail "cannot create failsafe state"
 run_env=(--setenv="OPS_STATE_DIR=$OPS_STATE_DIR" --setenv="FAILSAFE_STATE_DIR=$STATE_DIR" --setenv="MYSQL_ADMIN_USER=$MYSQL_ADMIN_USER"

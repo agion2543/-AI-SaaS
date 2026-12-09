@@ -1336,6 +1336,31 @@ def _parse_updates(items):
     return out
 
 
+NONTERMINAL_PHASES = {"ARMING", "ARMED", "PAUSED", "STAGED", "RESTORING",
+                      "COMPLETING", "FAILSAFE_TAKEOVER", "RECOVERY_FAILED"}
+ACTIVE_PAUSE_PHASES = {"ARMING", "ARMED", "PAUSED", "STAGED", "RESTORING"}
+
+
+def _scan_state_dir(state_dir, exclude_path=None):
+    """Parse every *.state in state_dir under the caller's state lock.
+    Unparseable state fails closed."""
+    out = []
+    try:
+        names = sorted(os.listdir(state_dir))
+    except FileNotFoundError:
+        return out
+    for name in names:
+        if not name.endswith(".state"):
+            continue
+        path = os.path.join(state_dir, name)
+        if exclude_path and os.path.abspath(path) == os.path.abspath(exclude_path):
+            continue
+        fields = parse_kv_file(path)
+        _validate_state(fields)
+        out.append(fields)
+    return out
+
+
 def cmd_state_create(args):
     fields = _parse_updates(args.set)
     fields.setdefault("phase", "ARMING")
@@ -1343,9 +1368,74 @@ def cmd_state_create(args):
     with _StateLock(args.lock):
         if os.path.exists(args.state):
             raise Fail("state file already exists")
+        gate_dir = getattr(args, "gate_dir", "")
+        if gate_dir:
+            # Atomic gate+create: a failsafe helper holding a non-terminal
+            # batch and a new backup can never both enter the pause.
+            for other in _scan_state_dir(gate_dir, exclude_path=args.state):
+                if other["phase"] in NONTERMINAL_PHASES:
+                    raise Fail(
+                        f"prior non-terminal batch {other['batch_id']} "
+                        f"phase={other['phase']} blocks new pause", code=6)
         _atomic_write(args.state, _state_text(fields))
     _print_kv(fields)
     return 0
+
+
+def cmd_state_increment(args):
+    """Atomically increment a numeric state counter under the state lock.
+    Exit 5 (marker watchdog_arm_failed=true persisted) when the budget is
+    exhausted; exit 3 on phase mismatch; exit 4 on nonce mismatch. The
+    count is persisted BEFORE any timer is created, so a timer can never
+    exist without consuming budget."""
+    if args.key != "watchdog_count":
+        raise Fail("state-increment only supports watchdog_count")
+    with _StateLock(args.lock):
+        fields = parse_kv_file(args.state)
+        _validate_state(fields)
+        if args.nonce and fields["nonce"] != args.nonce:
+            raise Fail("state nonce mismatch", code=4)
+        if args.from_phase and fields["phase"] not in args.from_phase.split(","):
+            print(f"phase={fields['phase']}")
+            return 3
+        current_raw = fields.get("watchdog_count", "")
+        if not re.fullmatch(r"0|[1-9][0-9]*", current_raw):
+            raise Fail("watchdog_count in state is not a canonical integer")
+        current = int(current_raw)
+        if current >= args.max_value:
+            fields["watchdog_arm_failed"] = "true"
+            _validate_state(fields)
+            _atomic_write(args.state, _state_text(fields))
+            print(f"watchdog_count={current}")
+            print("watchdog_budget_exhausted=true")
+            return 5
+        fields["watchdog_count"] = str(current + 1)
+        _validate_state(fields)
+        _atomic_write(args.state, _state_text(fields))
+        print(f"watchdog_count={current + 1}")
+        return 0
+
+
+def cmd_state_guard_recovery(args):
+    """Under the state lock: own batch must still be in a takeover phase
+    and no other batch may be in an active pause phase. Exit 6 when another
+    active batch owns the service state; exit 3 when own phase moved on.
+    Combined with gated state-create this makes helper recovery and new
+    backup pause mutually exclusive."""
+    with _StateLock(args.lock):
+        fields = parse_kv_file(args.state)
+        _validate_state(fields)
+        if args.nonce and fields["nonce"] != args.nonce:
+            raise Fail("state nonce mismatch", code=4)
+        if fields["phase"] not in ("FAILSAFE_TAKEOVER", "RECOVERY_FAILED"):
+            print(f"phase={fields['phase']}")
+            return 3
+        for other in _scan_state_dir(args.state_dir, exclude_path=args.state):
+            if other["phase"] in ACTIVE_PAUSE_PHASES:
+                print(f"other_active_batch={other['batch_id']}:{other['phase']}")
+                return 6
+        print("guard=ok")
+        return 0
 
 
 def cmd_state_read(args):
@@ -1463,12 +1553,23 @@ def main(argv=None):
         p.add_argument("--lock", required=True)
         p.add_argument("--nonce", default="")
         p.add_argument("--set", action="append", default=[])
+        if name == "state-create":
+            p.add_argument("--gate-dir", default="")
         if name == "state-transition":
             p.add_argument("--from", dest="from_phase", required=True)
             p.add_argument("--to", dest="to_phase", required=True)
         if name == "state-update":
             p.add_argument("--from", dest="from_phase", default="")
         p.set_defaults(fn=fn)
+    p = sub.add_parser("state-increment"); p.add_argument("--state", required=True)
+    p.add_argument("--lock", required=True); p.add_argument("--nonce", default="")
+    p.add_argument("--from", dest="from_phase", default="")
+    p.add_argument("--key", default="watchdog_count")
+    p.add_argument("--max", dest="max_value", type=int, required=True)
+    p.set_defaults(fn=cmd_state_increment)
+    p = sub.add_parser("state-guard-recovery"); p.add_argument("--state", required=True)
+    p.add_argument("--lock", required=True); p.add_argument("--nonce", default="")
+    p.add_argument("--state-dir", required=True); p.set_defaults(fn=cmd_state_guard_recovery)
     p = sub.add_parser("publish-link"); p.add_argument("src"); p.add_argument("dst"); p.set_defaults(fn=cmd_publish_link)
     p = sub.add_parser("replace-link"); p.add_argument("src"); p.add_argument("dst"); p.set_defaults(fn=cmd_replace_link)
     p = sub.add_parser("fsync"); p.add_argument("paths", nargs="+"); p.set_defaults(fn=cmd_fsync)
