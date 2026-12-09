@@ -6,7 +6,7 @@
 
 - 仓库：`~/workspace/ai-saas-dev-work`，HEAD `d140b41`（与任务一致，工作区干净）
 - 范围：商家 PC 路由页 24 个组件（`web/src/views/merchants/**` 中挂在 `/merchant/*` MerchantLayout 下者；不含同目录的超管页 `MerchantsView/MerchantDetailView`、登录/注册页，另行注明）、`layout/MerchantLayout.vue`、`router/index.js`、`utils/navigation.js`、`components/design/*`、`styles/main.css`、`DESIGN.md`、相关 store/utils；权限一致性抽查后端 `internal/middleware/auth.go` 兜底。
-- 方法：静态 grep 引用计数 + 源码阅读，未运行、未改代码、未提交。行数为文件总行数（含模板/脚本/样式）。
+- 方法：静态 grep 引用计数 + 源码阅读，本架构报告未运行浏览器、未改代码。行数为文件总行数（含模板/脚本/样式）。实际浏览器截图验证见总体报告，范围为 1440×900 共 12 页、1280×800 与 1024×768 各 4 页；本报告的组件复用与规范结论为静态分析，不以截图为据。
 
 ## 结论摘要
 
