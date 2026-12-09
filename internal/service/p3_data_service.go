@@ -341,17 +341,32 @@ func (s *AdminService) RecordAISuggestionExecution(merchantID uint, req dto.Reco
 	if merchantID == 0 {
 		return nil, errors.New("merchant id is required")
 	}
+	// 平台/人工诊断默认内部待审核，人工审核发布后商家才可见；显式
+	// merchant_visible 视为已审核发布并留发布时间/发布人。
+	visibility := strings.TrimSpace(req.Visibility)
+	if visibility == "" {
+		visibility = model.SuggestionVisibilityInternalPendingReview
+	}
 	entry := &model.AISuggestionExecution{
-		MerchantID:      merchantID,
-		StoreID:         req.StoreID,
-		Source:          strings.TrimSpace(req.Source),
-		Title:           strings.TrimSpace(req.Title),
-		ContentSnapshot: strings.TrimSpace(req.ContentSnapshot),
-		Status:          model.SuggestionExecutionPending,
-		UpdatedBy:       actor.ID,
+		MerchantID:       merchantID,
+		StoreID:          req.StoreID,
+		Source:           strings.TrimSpace(req.Source),
+		Title:            strings.TrimSpace(req.Title),
+		ContentSnapshot:  strings.TrimSpace(req.ContentSnapshot),
+		EvidenceSnapshot: strings.TrimSpace(req.EvidenceSnapshot),
+		EvidencePeriod:   strings.TrimSpace(req.EvidencePeriod),
+		InternalNote:     strings.TrimSpace(req.InternalNote),
+		Visibility:       visibility,
+		Status:           model.SuggestionExecutionPending,
+		UpdatedBy:        actor.ID,
 	}
 	if entry.Source == "" || entry.Title == "" {
 		return nil, errors.New("建议来源与标题不能为空")
+	}
+	if visibility == model.SuggestionVisibilityMerchantVisible {
+		now := time.Now()
+		entry.PublishedAt = &now
+		entry.PublishedBy = actor.ID
 	}
 	if err := s.db.Create(entry).Error; err != nil {
 		return nil, err
@@ -393,6 +408,39 @@ func (s *AdminService) ListAISuggestionExecutions(merchantID uint, status string
 	return rows, nil
 }
 
+// ListMerchantSuggestionExecutions lists only merchant-visible suggestions
+// (legacy rows with empty visibility were historically visible and stay so)
+// and strips internal notes so platform remarks never reach merchants.
+func (s *AdminService) ListMerchantSuggestionExecutions(merchantID uint, status string, limit, offset int) ([]model.AISuggestionExecution, error) {
+	if s == nil || s.db == nil {
+		return nil, errors.New("suggestion database is unavailable")
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	query := s.db.Model(&model.AISuggestionExecution{}).
+		Where("merchant_id = ? AND (visibility = ? OR visibility = '' OR visibility IS NULL)", merchantID, model.SuggestionVisibilityMerchantVisible)
+	if status != "" {
+		query = query.Where("status = ?", status)
+	}
+	var rows []model.AISuggestionExecution
+	if err := query.Order("id DESC").Limit(limit).Offset(offset).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for i := range rows {
+		rows[i].InternalNote = ""
+	}
+	return rows, nil
+}
+
+// SuggestionMerchantVisible reports whether a row may be shown to merchants.
+func SuggestionMerchantVisible(row model.AISuggestionExecution) bool {
+	return row.Visibility == "" || row.Visibility == model.SuggestionVisibilityMerchantVisible
+}
+
 // UpdateAISuggestionExecution moves a suggestion along pending → adopted /
 // ignored, adopted → executed. Executed and ignored are terminal. Executing
 // stamps executed_at and may link the order / coupon the suggestion produced.
@@ -407,21 +455,47 @@ func (s *AdminService) UpdateAISuggestionExecution(id uint, req dto.UpdateAISugg
 		if err := tx.First(&entry, id).Error; err != nil {
 			return err
 		}
-		switch entry.Status {
-		case model.SuggestionExecutionPending:
-			if target != model.SuggestionExecutionAdopted && target != model.SuggestionExecutionIgnored {
-				return fmt.Errorf("待处理建议只能改为已采纳或已忽略，不能改为 %s", target)
+		// 同状态更新用于补商家反馈/效果备注，不改变状态机位置。
+		if target != entry.Status {
+			switch entry.Status {
+			case model.SuggestionExecutionPending:
+				if target != model.SuggestionExecutionAdopted && target != model.SuggestionExecutionRejected && target != model.SuggestionExecutionIgnored {
+					return fmt.Errorf("待处理建议只能改为已采纳或已拒绝，不能改为 %s", target)
+				}
+			case model.SuggestionExecutionAdopted:
+				if target != model.SuggestionExecutionInProgress && target != model.SuggestionExecutionCompleted && target != model.SuggestionExecutionExecuted {
+					return fmt.Errorf("已采纳建议只能改为执行中或已完成，不能改为 %s", target)
+				}
+			case model.SuggestionExecutionInProgress:
+				if target != model.SuggestionExecutionCompleted && target != model.SuggestionExecutionExecuted {
+					return fmt.Errorf("执行中建议只能改为已完成，不能改为 %s", target)
+				}
+			default:
+				return fmt.Errorf("已%s的建议不可再改", entry.Status)
 			}
-		case model.SuggestionExecutionAdopted:
-			if target != model.SuggestionExecutionExecuted {
-				return fmt.Errorf("已采纳建议只能改为已执行，不能改为 %s", target)
-			}
-		default:
-			return fmt.Errorf("已%s的建议不可再改", entry.Status)
 		}
 		entry.Status = target
-		if target == model.SuggestionExecutionExecuted {
+		if target == model.SuggestionExecutionAdopted && entry.AdoptedAt == nil {
+			entry.AdoptedAt = &now
+		}
+		if (target == model.SuggestionExecutionInProgress || target == model.SuggestionExecutionCompleted || target == model.SuggestionExecutionExecuted) && entry.ExecutedAt == nil {
 			entry.ExecutedAt = &now
+		}
+		if target == model.SuggestionExecutionCompleted && entry.CompletedAt == nil {
+			entry.CompletedAt = &now
+		}
+		if v := strings.TrimSpace(req.Visibility); v != "" && v != entry.Visibility {
+			entry.Visibility = v
+			if v == model.SuggestionVisibilityMerchantVisible {
+				entry.PublishedAt = &now
+				entry.PublishedBy = actor.ID
+			}
+		}
+		if note := strings.TrimSpace(req.InternalNote); note != "" {
+			entry.InternalNote = note
+		}
+		if feedback := strings.TrimSpace(req.MerchantFeedback); feedback != "" {
+			entry.MerchantFeedback = feedback
 		}
 		if req.RelatedOrderID != nil {
 			entry.RelatedOrderID = req.RelatedOrderID

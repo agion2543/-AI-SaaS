@@ -280,8 +280,12 @@ func (s *MerchantService) MonthlyReview(merchantID uint, month string, storeIDs 
 		return nil, err
 	}
 	var storeID uint
-	if len(storeIDs) > 0 { storeID = storeIDs[0] }
-	if err := s.validateOpsStore(merchantID, storeID); err != nil { return nil, err }
+	if len(storeIDs) > 0 {
+		storeID = storeIDs[0]
+	}
+	if err := s.validateOpsStore(merchantID, storeID); err != nil {
+		return nil, err
+	}
 	orders, trade, err := tradeAgg(s.db, merchantID, storeID, start, end)
 	if err != nil {
 		return nil, err
@@ -338,7 +342,7 @@ func (s *MerchantService) MonthlyReview(merchantID uint, month string, storeIDs 
 		TradeCents: trade, PrevTradeCents: prevTrade, TradeChangePercent: pct,
 		OrderCount: orders, AvgOrderCents: avg, NewCustomers: newCustomers,
 		Customers: customers, DormantCustomers: dormant, ActivePromotions: promotions,
-		Trend:            trend, Actions: actions, Source: EvidenceSystemRecorded,
+		Trend: trend, Actions: actions, Source: EvidenceSystemRecorded,
 		Daily: daily, TimeSlots: slots, TopProducts: topProducts, SlowProducts: slowProducts,
 		PromotionMatches: promotionMatches,
 		DetailNote:       "日历仅标注周末，未接入法定节假日日历源，不宣称节假日影响；活动匹配按订单 promotion_id 归因，团购为手工录入数（非平台验证核销），与系统确认交易金额对照参考。",

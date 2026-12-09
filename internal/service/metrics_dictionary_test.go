@@ -73,7 +73,7 @@ func TestBasicDiagnosticsDormantMatchesTierDefinition(t *testing.T) {
 	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, beijingTimeZone)
 	paid31 := todayStart.AddDate(0, 0, -31).Add(23 * time.Hour) // 31个自然日前晚间：沉睡
 	paid30 := todayStart.AddDate(0, 0, -30).Add(time.Hour)      // 30个自然日前：不沉睡
-	paidZero := todayStart.AddDate(0, 0, -90)                    // 0元已付：非有效交易
+	paidZero := todayStart.AddDate(0, 0, -90)                   // 0元已付：非有效交易
 	orders := []model.Order{
 		{OrderNo: "DORM-31", OrderType: "store_order", MerchantID: &merchant.ID, CustomerPhone: "13800000021", TotalAmount: 100, PaidAt: &paid31, Status: "completed"},
 		{OrderNo: "DORM-30", OrderType: "store_order", MerchantID: &merchant.ID, CustomerPhone: "13800000022", TotalAmount: 100, PaidAt: &paid30, Status: "completed"},

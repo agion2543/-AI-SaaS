@@ -128,7 +128,7 @@ func (s *MerchantService) ExecuteDataExit(ticketID uint, confirmText string, exp
 		for _, u := range users {
 			if err := tx.Model(&model.User{}).Where("id = ?", u.ID).Updates(map[string]interface{}{
 				"status": "disabled", "phone": fmt.Sprintf("deleted-%d", u.ID),
-				"email": fmt.Sprintf("deleted-%d@deleted.invalid", u.ID),
+				"email":        fmt.Sprintf("deleted-%d@deleted.invalid", u.ID),
 				"display_name": "", "password_hash": "", "reset_token": "", "bound_devices": "",
 			}).Error; err != nil {
 				return err

@@ -97,14 +97,20 @@ func (s *MerchantService) OpsDailySummary(merchantID uint, dateValue string, sto
 	dayStart := day
 	dayEnd := day.AddDate(0, 0, 1)
 	var storeID uint
-	if len(storeIDs) > 0 { storeID = storeIDs[0] }
-	if err := s.validateOpsStore(merchantID, storeID); err != nil { return nil, err }
+	if len(storeIDs) > 0 {
+		storeID = storeIDs[0]
+	}
+	if err := s.validateOpsStore(merchantID, storeID); err != nil {
+		return nil, err
+	}
 
 	tradeQuery := func() *gorm.DB {
 		q := s.db.Model(&model.Order{}).
 			Where("merchant_id =? AND order_type =? AND "+ValidTradeAmountCondition, merchantID, "store_order").
 			Where("paid_at >=? AND paid_at <?", dayStart, dayEnd)
-		if storeID != 0 { q = q.Where("store_id = ?", storeID) }
+		if storeID != 0 {
+			q = q.Where("store_id = ?", storeID)
+		}
 		return q
 	}
 	var orderCount int64
@@ -248,7 +254,9 @@ func (s *MerchantService) opsPeriodTotals(merchantID uint, start, end time.Time,
 		q := s.db.Model(&model.Order{}).
 			Where("merchant_id =? AND order_type =? AND "+ValidTradeAmountCondition, merchantID, "store_order").
 			Where("paid_at >=? AND paid_at <?", start, end)
-		if storeID != 0 { q = q.Where("store_id = ?", storeID) }
+		if storeID != 0 {
+			q = q.Where("store_id = ?", storeID)
+		}
 		return q
 	}
 	if err := tradeQuery().Count(&totals.orderCount).Error; err != nil {
@@ -306,8 +314,12 @@ func (s *MerchantService) OpsPeriodComparisons(merchantID uint, dateValue string
 		}
 	}
 	var storeID uint
-	if len(storeIDs) > 0 { storeID = storeIDs[0] }
-	if err := s.validateOpsStore(merchantID, storeID); err != nil { return nil, err }
+	if len(storeIDs) > 0 {
+		storeID = storeIDs[0]
+	}
+	if err := s.validateOpsStore(merchantID, storeID); err != nil {
+		return nil, err
+	}
 	definitions := []struct {
 		key   string
 		label string
@@ -414,8 +426,12 @@ func (s *MerchantService) OpsProductHealth(merchantID uint, days int, storeIDs .
 		days = 90
 	}
 	var storeID uint
-	if len(storeIDs) > 0 { storeID = storeIDs[0] }
-	if err := s.validateOpsStore(merchantID, storeID); err != nil { return nil, err }
+	if len(storeIDs) > 0 {
+		storeID = storeIDs[0]
+	}
+	if err := s.validateOpsStore(merchantID, storeID); err != nil {
+		return nil, err
+	}
 	now := time.Now().In(beijingTimeZone)
 	windowEnd := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, beijingTimeZone).AddDate(0, 0, 1)
 	windowStart := windowEnd.AddDate(0, 0, -days)
@@ -437,7 +453,9 @@ func (s *MerchantService) OpsProductHealth(merchantID uint, days int, storeIDs .
 		Joins("JOIN orders ON orders.id = order_items.order_id").
 		Where("orders.merchant_id = ? AND orders.order_type = ? AND "+ValidTradeAmountConditionFor("orders"), merchantID, "store_order").
 		Where("orders.paid_at >= ? AND orders.paid_at < ?", windowStart, windowEnd)
-	if storeID != 0 { itemQ = itemQ.Where("orders.store_id = ?", storeID) }
+	if storeID != 0 {
+		itemQ = itemQ.Where("orders.store_id = ?", storeID)
+	}
 	if err := itemQ.Scan(&itemRows).Error; err != nil {
 		return nil, err
 	}
@@ -499,7 +517,9 @@ func (s *MerchantService) OpsProductHealth(merchantID uint, days int, storeIDs .
 	// 未动销：在售商品中窗口内无 order_items 行的。
 	var stores []model.Store
 	storeQ := s.db.Where("merchant_id =?", merchantID)
-	if storeID != 0 { storeQ = storeQ.Where("id = ?", storeID) }
+	if storeID != 0 {
+		storeQ = storeQ.Where("id = ?", storeID)
+	}
 	if err := storeQ.Find(&stores).Error; err != nil {
 		return nil, err
 	}
@@ -845,6 +865,8 @@ type GenerateOpsSuggestionsResult struct {
 	Created int                           `json:"created"`
 	Skipped int                           `json:"skipped"`
 	Rows    []model.AISuggestionExecution `json:"rows"`
+	// Note 数据不足/无可生成建议时明示，绝不编造建议凑数。
+	Note string `json:"note"`
 }
 
 // GenerateOpsSuggestions derives actionable suggestions from the merchant's
@@ -864,7 +886,7 @@ func (s *MerchantService) GenerateOpsSuggestions(merchantID uint) (*GenerateOpsS
 		return nil, errors.New("merchant id is required")
 	}
 	result := &GenerateOpsSuggestionsResult{Rows: []model.AISuggestionExecution{}}
-	record := func(source, title, content string) {
+	record := func(source, title, content, evidence, period string) {
 		var existing model.AISuggestionExecution
 		err := s.db.Where("merchant_id =? AND source =? AND title =? AND status =?",
 			merchantID, source, title, model.SuggestionExecutionPending).First(&existing).Error
@@ -879,6 +901,9 @@ func (s *MerchantService) GenerateOpsSuggestions(merchantID uint) (*GenerateOpsS
 		entry := model.AISuggestionExecution{
 			MerchantID: merchantID, Source: source, Title: title,
 			ContentSnapshot: content, Status: model.SuggestionExecutionPending,
+			// 商家自己触发的规则建议生成即商家可见，证据随卡保存。
+			Visibility:       model.SuggestionVisibilityMerchantVisible,
+			EvidenceSnapshot: evidence, EvidencePeriod: period,
 		}
 		if err := s.db.Create(&entry).Error; err != nil {
 			result.Skipped++
@@ -901,7 +926,8 @@ func (s *MerchantService) GenerateOpsSuggestions(merchantID uint) (*GenerateOpsS
 			n++
 			record(model.SuggestionGeneratedBySystem,
 				fmt.Sprintf("处理%s商品：%s", row.StatusName, row.ProductName),
-				fmt.Sprintf("近 30 天销量 %d 件、交易额 %s。%s（依据：系统记录的订单商品明细）", row.Quantity, formatCentsCNY(row.AmountCents), row.Suggestion))
+				fmt.Sprintf("近 30 天销量 %d 件、交易额 %s。%s（依据：系统记录的订单商品明细）", row.Quantity, formatCentsCNY(row.AmountCents), row.Suggestion),
+				fmt.Sprintf("系统记录：近30天销量 %d 件、交易额 %s（订单商品明细）", row.Quantity, formatCentsCNY(row.AmountCents)), "近30天")
 		}
 	}
 	// 2. 沉睡顾客：每层有人就给一条唤醒建议。
@@ -912,7 +938,8 @@ func (s *MerchantService) GenerateOpsSuggestions(merchantID uint) (*GenerateOpsS
 			}
 			record(model.SuggestionGeneratedBySystem,
 				fmt.Sprintf("唤醒%s顾客（%d 人）", tier.TierName, tier.Count),
-				fmt.Sprintf("%s，共 %d 人。草稿：%s（依据：系统记录的顾客最后交易时间；草稿为模板，权益由商家填写）", tier.TierName, tier.Count, tier.Draft))
+				fmt.Sprintf("%s，共 %d 人。草稿：%s（依据：系统记录的顾客最后交易时间；草稿为模板，权益由商家填写）", tier.TierName, tier.Count, tier.Draft),
+				fmt.Sprintf("系统记录：%s共 %d 人（顾客最后交易时间分层）", tier.TierName, tier.Count), "当前分层")
 		}
 	}
 	// 3. 最新活动复盘：实际交易额低于目标 80% 时跟进。
@@ -924,8 +951,13 @@ func (s *MerchantService) GenerateOpsSuggestions(merchantID uint) (*GenerateOpsS
 				fmt.Sprintf("周期 %s 至 %s，目标交易额 %s，实际 %s（完成率 %d%%）。建议：对照复盘结论调整下一轮活动目标或权益，再跑一轮小范围验证。（依据：系统记录的活动复盘）",
 					latest.PeriodStart, latest.PeriodEnd,
 					formatCentsCNY(latest.TargetAmountCents), formatCentsCNY(latest.ActualAmountCents),
-					latest.ActualAmountCents*100/latest.TargetAmountCents))
+					latest.ActualAmountCents*100/latest.TargetAmountCents),
+				fmt.Sprintf("系统记录：活动复盘目标 %s、实际 %s", formatCentsCNY(latest.TargetAmountCents), formatCentsCNY(latest.ActualAmountCents)),
+				fmt.Sprintf("%s 至 %s", latest.PeriodStart, latest.PeriodEnd))
 		}
+	}
+	if result.Created == 0 && result.Skipped == 0 {
+		result.Note = "数据不足：当前没有达到生成条件的商品、沉睡顾客或活动复盘记录，未生成建议。"
 	}
 	return result, nil
 }

@@ -264,7 +264,6 @@ func verifyManagedSchemaV26(ctx context.Context, conn *sql.Conn, objects schemaO
 	return nil
 }
 
-
 func verifyPlatformMatrixV26Tables(ctx context.Context, conn *sql.Conn) error {
 	want := map[string][][3]string{
 		"platform_matrix_entries": {

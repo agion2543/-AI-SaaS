@@ -52,17 +52,24 @@ type CreateCampaignPostmortemRequest struct {
 }
 
 type RecordAISuggestionExecutionRequest struct {
-	StoreID         *uint  `json:"store_id"`
-	Source          string `json:"source" binding:"required,max=80"`
-	Title           string `json:"title" binding:"required,max=200"`
-	ContentSnapshot string `json:"content_snapshot" binding:"max=2000"`
+	StoreID          *uint  `json:"store_id"`
+	Source           string `json:"source" binding:"required,max=80"`
+	Title            string `json:"title" binding:"required,max=200"`
+	ContentSnapshot  string `json:"content_snapshot" binding:"max=2000"`
+	EvidenceSnapshot string `json:"evidence_snapshot" binding:"max=2000"`
+	EvidencePeriod   string `json:"evidence_period" binding:"max=120"`
+	InternalNote     string `json:"internal_note" binding:"max=1000"`
+	Visibility       string `json:"visibility" binding:"omitempty,oneof=merchant_visible internal_pending_review"`
 }
 
 type UpdateAISuggestionExecutionRequest struct {
-	Status          string `json:"status" binding:"required,oneof=adopted ignored executed"`
-	EffectNote      string `json:"effect_note" binding:"max=1000"`
-	RelatedOrderID  *uint  `json:"related_order_id"`
-	RelatedCouponID *uint  `json:"related_coupon_id"`
+	Status           string `json:"status" binding:"required,oneof=pending adopted in_progress completed rejected ignored executed"`
+	EffectNote       string `json:"effect_note" binding:"max=1000"`
+	MerchantFeedback string `json:"merchant_feedback" binding:"max=1000"`
+	InternalNote     string `json:"internal_note" binding:"max=1000"`
+	Visibility       string `json:"visibility" binding:"omitempty,oneof=merchant_visible internal_pending_review"`
+	RelatedOrderID   *uint  `json:"related_order_id"`
+	RelatedCouponID  *uint  `json:"related_coupon_id"`
 }
 
 type RecordCustomerWakeConfirmationRequest struct {

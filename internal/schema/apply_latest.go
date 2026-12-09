@@ -13,7 +13,7 @@ import (
 // LatestVersion is the newest managed schema version ApplyLatest can
 // install. Keep it in step with the last entry of the steps list in
 // ApplyLatest so operator output never prints a stale version.
-const LatestVersion = PlatformMatrixV26Version
+const LatestVersion = SuggestionActionV27Version
 
 // ApplyLatest installs v1 into a genuinely empty schema, then appends the
 // subscription manual-review v2, administrator auth-version v3, phone OTP
@@ -34,7 +34,8 @@ const LatestVersion = PlatformMatrixV26Version
 // indexes v24 (composite indexes for audit/order/coupon/customer lists)
 // and dynamic payment v25 (owner channel configs + payment intents)
 // and platform matrix v26 (manual-entry platform snapshots + content
-// schedule) migrations.
+// schedule) and suggestion action v27 (visibility/evidence/feedback)
+// migrations.
 // Existing schemas are accepted only when they are exact
 // managed versions; legacy and unknown databases stay fail-closed.
 func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
@@ -68,6 +69,7 @@ func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
 		{QueryIndexesV24Version, ApplyQueryIndexesV24},
 		{DynamicPaymentV25Version, ApplyDynamicPaymentV25},
 		{PlatformMatrixV26Version, ApplyPlatformMatrixV26},
+		{SuggestionActionV27Version, ApplySuggestionActionV27},
 	}
 	continueFrom := func(version string, prior Result) (Result, error) {
 		current := -1
@@ -107,6 +109,7 @@ func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
 	// source schema before it can write, so failed probes leave the database
 	// untouched; a successful probe is then advanced through every later step.
 	probes := []migrationStep{
+		{SuggestionActionV27Version, ApplySuggestionActionV27},
 		{PlatformMatrixV26Version, ApplyPlatformMatrixV26},
 		{DynamicPaymentV25Version, ApplyDynamicPaymentV25},
 		{QueryIndexesV24Version, ApplyQueryIndexesV24},

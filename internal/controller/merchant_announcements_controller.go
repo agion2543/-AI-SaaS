@@ -139,7 +139,7 @@ func (ctl *MerchantController) ListAISuggestionExecutions(c *gin.Context) {
 		return
 	}
 	page, pageSize := utils.NormalizePage(atoi(c.Query("page")), atoi(c.Query("page_size")))
-	rows, err := ctl.admin.ListAISuggestionExecutions(merchantID, c.Query("status"), pageSize, (page-1)*pageSize)
+	rows, err := ctl.admin.ListMerchantSuggestionExecutions(merchantID, c.Query("status"), pageSize, (page-1)*pageSize)
 	if err != nil {
 		utils.Error(c, http.StatusInternalServerError, "建议执行记录暂不可用")
 		return
@@ -162,7 +162,7 @@ func (ctl *MerchantController) UpdateAISuggestionExecution(c *gin.Context) {
 		utils.Error(c, http.StatusNotFound, "建议记录不存在")
 		return
 	}
-	if existing.MerchantID != merchantID {
+	if existing.MerchantID != merchantID || !service.SuggestionMerchantVisible(*existing) {
 		utils.Error(c, http.StatusForbidden, "无权修改他人的建议记录")
 		return
 	}
@@ -171,11 +171,15 @@ func (ctl *MerchantController) UpdateAISuggestionExecution(c *gin.Context) {
 		utils.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
+	// 商家不能改可见范围或内部备注。
+	req.Visibility = ""
+	req.InternalNote = ""
 	row, err := ctl.admin.UpdateAISuggestionExecution(id, req, service.AuditActorFromContext(c))
 	if err != nil {
 		utils.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
+	row.InternalNote = ""
 	utils.Success(c, row)
 }
 

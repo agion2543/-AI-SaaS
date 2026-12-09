@@ -13,7 +13,7 @@ func TestQueryIndexesV24DefinitionIsChecksumPinned(t *testing.T) {
 	if QueryIndexesV24Version != "schema-v24-query-indexes-20261206" {
 		t.Fatalf("v24 version=%q", QueryIndexesV24Version)
 	}
-	if LatestVersion != PlatformMatrixV26Version {
+	if LatestVersion != SuggestionActionV27Version {
 		t.Fatalf("LatestVersion=%q, want %q", LatestVersion, QueryIndexesV24Version)
 	}
 	if len(queryIndexesV24Statements) != 10 {

@@ -67,7 +67,7 @@ var customerProfilesV16Statements = []string{
 
 // customerProfilesV16Backfill rebuilds the table from historical orders with
 // the exact old GROUP BY definition (order_type='store_order',
-// customer_phone<>'', paid_at IS NOT NULL AND total_amount > 0), so a
+// customer_phone<>”, paid_at IS NOT NULL AND total_amount > 0), so a
 // pre-v16 database gets the same profiles the live aggregation used to
 // compute. last_status uses the same GROUP_CONCAT trick as the old read;
 // last_store_id / last_store_name come from the latest order by

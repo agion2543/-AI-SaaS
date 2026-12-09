@@ -479,6 +479,47 @@ func TestSuggestionExecutionTracking(t *testing.T) {
 	}
 }
 
+func TestSuggestionVisibilityReviewAndStates(t *testing.T) {
+	s := newAnnouncementsTestService(t)
+	actor := AuditActor{ID: 7, Type: "admin"}
+	merchantID, _ := seedP2Merchant(t, s)
+	rec, err := s.RecordAISuggestionExecution(merchantID, dto.RecordAISuggestionExecutionRequest{
+		Source: "ai_diagnosis", Title: "诊断建议", ContentSnapshot: "内容",
+		EvidenceSnapshot: "系统记录：近30天订单 3 单", EvidencePeriod: "近30天", InternalNote: "内部备注",
+	}, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Visibility != model.SuggestionVisibilityInternalPendingReview {
+		t.Fatalf("platform diagnosis must default internal pending review: %q", rec.Visibility)
+	}
+	rows, err := s.ListMerchantSuggestionExecutions(merchantID, "", 20, 0)
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("pending review must not reach merchant: %v %d", err, len(rows))
+	}
+	pub, err := s.UpdateAISuggestionExecution(rec.ID, dto.UpdateAISuggestionExecutionRequest{Status: "pending", Visibility: "merchant_visible"}, actor)
+	if err != nil || pub.PublishedAt == nil || pub.PublishedBy != 7 {
+		t.Fatalf("publish: %+v %v", pub, err)
+	}
+	rows, _ = s.ListMerchantSuggestionExecutions(merchantID, "", 20, 0)
+	if len(rows) != 1 || rows[0].InternalNote != "" || rows[0].EvidenceSnapshot == "" {
+		t.Fatalf("merchant rows must strip internal note keep evidence: %+v", rows)
+	}
+	for _, st := range []string{"adopted", "in_progress", "completed"} {
+		rec, err = s.UpdateAISuggestionExecution(rec.ID, dto.UpdateAISuggestionExecutionRequest{Status: st, MerchantFeedback: "已跟进"}, actor)
+		if err != nil {
+			t.Fatalf("%s: %v", st, err)
+		}
+	}
+	if rec.CompletedAt == nil || rec.AdoptedAt == nil || rec.ExecutedAt == nil || rec.MerchantFeedback == "" {
+		t.Fatalf("timestamps/feedback: %+v", rec)
+	}
+	rec2, _ := s.RecordAISuggestionExecution(merchantID, dto.RecordAISuggestionExecutionRequest{Source: "ai_diagnosis", Title: "另一条", Visibility: "merchant_visible"}, actor)
+	if _, err := s.UpdateAISuggestionExecution(rec2.ID, dto.UpdateAISuggestionExecutionRequest{Status: "rejected"}, actor); err != nil {
+		t.Fatalf("reject: %v", err)
+	}
+}
+
 func TestGroupBuyManualRedemption(t *testing.T) {
 	s := newAnnouncementsTestService(t)
 	actor := AuditActor{ID: 7, Type: "admin"}

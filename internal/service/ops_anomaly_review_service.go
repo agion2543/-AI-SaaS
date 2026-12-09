@@ -300,7 +300,7 @@ func (s *MerchantService) OpsAnomalyReview(ctx context.Context, merchantID uint,
 
 	// 5. 建议执行后效果复盘：执行前后各7天同口径对比。
 	var executed []model.AISuggestionExecution
-	if err := s.db.Where("merchant_id = ? AND status = ? AND executed_at IS NOT NULL", merchantID, model.SuggestionExecutionExecuted).
+	if err := s.db.Where("merchant_id = ? AND status IN ? AND executed_at IS NOT NULL AND (visibility = ? OR visibility = '' OR visibility IS NULL)", merchantID, []string{model.SuggestionExecutionExecuted, model.SuggestionExecutionCompleted, model.SuggestionExecutionInProgress}, model.SuggestionVisibilityMerchantVisible).
 		Order("executed_at DESC, id DESC").Limit(10).Find(&executed).Error; err != nil {
 		return nil, err
 	}

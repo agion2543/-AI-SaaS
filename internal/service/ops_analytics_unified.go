@@ -48,7 +48,7 @@ type OpsAnalytics struct {
 	StartDate  string `json:"start_date"`
 	EndDate    string `json:"end_date"` // inclusive
 	// Trade evidence grading (cents). L3 nil = channel verification not connected.
-	TradeCents             int64  `json:"trade_cents"` // L1
+	TradeCents             int64  `json:"trade_cents"`              // L1
 	MerchantConfirmedCents int64  `json:"merchant_confirmed_cents"` // L2
 	ChannelVerifiedCents   *int64 `json:"channel_verified_cents"`   // L3, null when not connected
 	UnverifiedCents        int64  `json:"unverified_cents"`         // L0
@@ -56,16 +56,16 @@ type OpsAnalytics struct {
 	AvgOrderCents          int64  `json:"avg_order_cents"`
 	NewCustomers           int64  `json:"new_customers"`
 	// Refund evidence grading (cents). R2 nil = channel refund not connected.
-	RefundCents            int64  `json:"refund_cents"` // R1
-	RefundCount            int64  `json:"refund_count"`
-	ManualRefundCents      int64  `json:"manual_refund_cents"`      // R1-M
-	ChannelRefundCents     *int64 `json:"channel_refund_cents"`     // R2, null when not connected
-	UnverifiedRefundCents  int64  `json:"unverified_refund_cents"`  // R1-U
-	NetCents               int64  `json:"net_cents"`                // L1-R1, may be negative
-	Daily                  []OpsAnalyticsDay     `json:"daily"`
-	Products               []OpsAnalyticsProduct `json:"products"`
-	Source                 string            `json:"source"`
-	Definitions            map[string]string `json:"definitions"`
+	RefundCents           int64                 `json:"refund_cents"` // R1
+	RefundCount           int64                 `json:"refund_count"`
+	ManualRefundCents     int64                 `json:"manual_refund_cents"`     // R1-M
+	ChannelRefundCents    *int64                `json:"channel_refund_cents"`    // R2, null when not connected
+	UnverifiedRefundCents int64                 `json:"unverified_refund_cents"` // R1-U
+	NetCents              int64                 `json:"net_cents"`               // L1-R1, may be negative
+	Daily                 []OpsAnalyticsDay     `json:"daily"`
+	Products              []OpsAnalyticsProduct `json:"products"`
+	Source                string                `json:"source"`
+	Definitions           map[string]string     `json:"definitions"`
 }
 
 func (s *MerchantService) validateOpsStore(merchantID, storeID uint) error {
@@ -247,15 +247,15 @@ func (s *MerchantService) OpsAnalytics(merchantID uint, f OpsAnalyticsFilter) (*
 		RefundCents: refund.Amount, RefundCount: refund.Count,
 		ManualRefundCents: refund.Manual, UnverifiedRefundCents: refund.Unver,
 		NetCents: trade.Amount - refund.Amount,
-		Daily: daily, Products: products, Source: EvidenceSystemRecorded,
+		Daily:    daily, Products: products, Source: EvidenceSystemRecorded,
 		Definitions: map[string]string{
-			"trade_cents":              "系统确认交易金额 L1=商家确认 L2+渠道验证 L3+来源未核实 L0，按 paid_at 归集，不等于渠道到账/营业额",
-			"channel_verified_cents":   "渠道验证到账 L3 未接入，返回 null 不显示 0",
-			"refund_cents":             "系统记录退款 R1=商家登记 R1-M+渠道确认 R2+来源未核实 R1-U，按退款创建时间归集",
-			"channel_refund_cents":     "渠道确认退款 R2 未接入，返回 null 不显示 0",
-			"net_cents":                "系统记录净额=L1-R1，不截断可为负，非完整经营净收入、非计税凭证",
-			"avg_order_cents":          "系统确认客单价=L1/有效订单数，分母为 0 时为 0 且页面显示暂无",
-			"products":                 "有效交易 order_items 明细聚合，退款不回冲商品销量/金额",
+			"trade_cents":            "系统确认交易金额 L1=商家确认 L2+渠道验证 L3+来源未核实 L0，按 paid_at 归集，不等于渠道到账/营业额",
+			"channel_verified_cents": "渠道验证到账 L3 未接入，返回 null 不显示 0",
+			"refund_cents":           "系统记录退款 R1=商家登记 R1-M+渠道确认 R2+来源未核实 R1-U，按退款创建时间归集",
+			"channel_refund_cents":   "渠道确认退款 R2 未接入，返回 null 不显示 0",
+			"net_cents":              "系统记录净额=L1-R1，不截断可为负，非完整经营净收入、非计税凭证",
+			"avg_order_cents":        "系统确认客单价=L1/有效订单数，分母为 0 时为 0 且页面显示暂无",
+			"products":               "有效交易 order_items 明细聚合，退款不回冲商品销量/金额",
 		},
 	}
 	if out.OrderCount > 0 {

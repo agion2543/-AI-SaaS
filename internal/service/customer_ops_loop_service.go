@@ -158,7 +158,7 @@ func (s *MerchantService) CustomerOpsLoop(merchantID uint) (*CustomerOpsLoop, er
 	}
 
 	var executions []model.AISuggestionExecution
-	if err := s.db.Where("merchant_id = ?", merchantID).Order("updated_at DESC, id DESC").Find(&executions).Error; err != nil {
+	if err := s.db.Where("merchant_id = ? AND (visibility = ? OR visibility = '' OR visibility IS NULL)", merchantID, model.SuggestionVisibilityMerchantVisible).Order("updated_at DESC, id DESC").Find(&executions).Error; err != nil {
 		return nil, err
 	}
 	for _, row := range executions {
@@ -167,9 +167,11 @@ func (s *MerchantService) CustomerOpsLoop(merchantID uint) (*CustomerOpsLoop, er
 			result.Suggestions.Pending++
 		case model.SuggestionExecutionAdopted:
 			result.Suggestions.Adopted++
-		case model.SuggestionExecutionIgnored:
+		case model.SuggestionExecutionIgnored, model.SuggestionExecutionRejected:
 			result.Suggestions.Ignored++
-		case model.SuggestionExecutionExecuted:
+		case model.SuggestionExecutionInProgress:
+			result.Suggestions.Adopted++
+		case model.SuggestionExecutionExecuted, model.SuggestionExecutionCompleted:
 			result.Suggestions.Executed++
 			if len(result.Suggestions.Results) < 5 {
 				result.Suggestions.Results = append(result.Suggestions.Results, CustomerOpsSuggestionResult{

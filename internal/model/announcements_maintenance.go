@@ -50,6 +50,17 @@ const (
 	SuggestionExecutionIgnored = "ignored"
 	// SuggestionExecutionExecuted 已执行：商家已执行，效果待复盘。
 	SuggestionExecutionExecuted = "executed"
+	// SuggestionExecutionInProgress 执行中。
+	SuggestionExecutionInProgress = "in_progress"
+	// SuggestionExecutionCompleted 已完成。
+	SuggestionExecutionCompleted = "completed"
+	// SuggestionExecutionRejected 已拒绝：商家明确不采纳。
+	SuggestionExecutionRejected = "rejected"
+
+	// SuggestionVisibilityMerchantVisible 商家可见（存量行默认，保持原展示）。
+	SuggestionVisibilityMerchantVisible = "merchant_visible"
+	// SuggestionVisibilityInternalPendingReview 平台内部待审核，商家不可见。
+	SuggestionVisibilityInternalPendingReview = "internal_pending_review"
 
 	// SuggestionGeneratedBySystem 系统定时生成。
 	SuggestionGeneratedBySystem = "system"
@@ -63,16 +74,16 @@ const (
 // 准；EffectiveFrom/EffectiveTo 为空表示不限制生效期。
 type Announcement struct {
 	BaseModel
-	Type         string     `gorm:"size:24;not null;index:idx_announcements_type" json:"type"`
-	Title        string     `gorm:"size:200;not null" json:"title"`
-	Body         string     `gorm:"size:5000;not null;default:''" json:"body"`
-	Status       string     `gorm:"size:16;not null;default:draft;index:idx_announcements_status_publish,priority:1" json:"status"`
-	PublishAt    *time.Time `json:"publish_at"`
+	Type          string     `gorm:"size:24;not null;index:idx_announcements_type" json:"type"`
+	Title         string     `gorm:"size:200;not null" json:"title"`
+	Body          string     `gorm:"size:5000;not null;default:''" json:"body"`
+	Status        string     `gorm:"size:16;not null;default:draft;index:idx_announcements_status_publish,priority:1" json:"status"`
+	PublishAt     *time.Time `json:"publish_at"`
 	EffectiveFrom *time.Time `json:"effective_from"`
-	EffectiveTo  *time.Time `json:"effective_to"`
-	CreatedBy    uint       `gorm:"not null" json:"created_by"`
-	PublishedBy  uint       `gorm:"not null;default:0" json:"published_by"`
-	PublishedAt  *time.Time `gorm:"index:idx_announcements_status_publish,priority:2" json:"published_at"`
+	EffectiveTo   *time.Time `json:"effective_to"`
+	CreatedBy     uint       `gorm:"not null" json:"created_by"`
+	PublishedBy   uint       `gorm:"not null;default:0" json:"published_by"`
+	PublishedAt   *time.Time `gorm:"index:idx_announcements_status_publish,priority:2" json:"published_at"`
 }
 
 func (Announcement) TableName() string { return "announcements" }
@@ -83,14 +94,14 @@ func (Announcement) TableName() string { return "announcements" }
 // 新下单按受影响模块拦截，在途订单/支付/退款继续完成。
 type MaintenancePlan struct {
 	BaseModel
-	Title           string `gorm:"size:200;not null" json:"title"`
+	Title           string    `gorm:"size:200;not null" json:"title"`
 	WindowStart     time.Time `gorm:"not null;index:idx_maintenance_plans_status_window,priority:2" json:"window_start"`
 	WindowEnd       time.Time `gorm:"not null" json:"window_end"`
-	AffectedModules string `gorm:"size:200;not null;default:all" json:"affected_modules"`
-	Status          string `gorm:"size:16;not null;default:draft;index:idx_maintenance_plans_status_window,priority:1" json:"status"`
-	AnnouncementID  *uint  `gorm:"index:idx_maintenance_plans_announcement" json:"announcement_id"`
-	CreatedBy       uint   `gorm:"not null" json:"created_by"`
-	UpdatedBy       uint   `gorm:"not null;default:0" json:"updated_by"`
+	AffectedModules string    `gorm:"size:200;not null;default:all" json:"affected_modules"`
+	Status          string    `gorm:"size:16;not null;default:draft;index:idx_maintenance_plans_status_window,priority:1" json:"status"`
+	AnnouncementID  *uint     `gorm:"index:idx_maintenance_plans_announcement" json:"announcement_id"`
+	CreatedBy       uint      `gorm:"not null" json:"created_by"`
+	UpdatedBy       uint      `gorm:"not null;default:0" json:"updated_by"`
 }
 
 func (MaintenancePlan) TableName() string { return "maintenance_plans" }
@@ -139,17 +150,27 @@ func (CampaignPostmortem) TableName() string { return "campaign_postmortems" }
 // P3 的“建议 → 执行 → 效果”闭环就没有数据。
 type AISuggestionExecution struct {
 	BaseModel
-	MerchantID      uint   `gorm:"not null;index:idx_ai_suggestion_executions_merchant" json:"merchant_id"`
-	StoreID         *uint  `json:"store_id"`
-	Source          string `gorm:"size:80;not null;index:idx_ai_suggestion_executions_source" json:"source"`
-	Title           string `gorm:"size:200;not null" json:"title"`
-	ContentSnapshot string `gorm:"size:2000;not null;default:''" json:"content_snapshot"`
-	Status          string `gorm:"size:16;not null;default:pending;index:idx_ai_suggestion_executions_status" json:"status"`
+	MerchantID      uint       `gorm:"not null;index:idx_ai_suggestion_executions_merchant" json:"merchant_id"`
+	StoreID         *uint      `json:"store_id"`
+	Source          string     `gorm:"size:80;not null;index:idx_ai_suggestion_executions_source" json:"source"`
+	Title           string     `gorm:"size:200;not null" json:"title"`
+	ContentSnapshot string     `gorm:"size:2000;not null;default:''" json:"content_snapshot"`
+	Status          string     `gorm:"size:16;not null;default:pending;index:idx_ai_suggestion_executions_status" json:"status"`
 	ExecutedAt      *time.Time `json:"executed_at"`
-	RelatedOrderID  *uint  `json:"related_order_id"`
-	RelatedCouponID *uint  `json:"related_coupon_id"`
-	EffectNote      string `gorm:"size:1000;not null;default:''" json:"effect_note"`
-	UpdatedBy       uint   `gorm:"not null;default:0" json:"updated_by"`
+	RelatedOrderID  *uint      `json:"related_order_id"`
+	RelatedCouponID *uint      `json:"related_coupon_id"`
+	EffectNote      string     `gorm:"size:1000;not null;default:''" json:"effect_note"`
+	// Visibility 商家可见范围；InternalNote 仅平台可见，商家接口必须剥离。
+	Visibility       string     `gorm:"size:32;not null;default:merchant_visible" json:"visibility"`
+	EvidenceSnapshot string     `gorm:"size:2000;not null;default:''" json:"evidence_snapshot"`
+	EvidencePeriod   string     `gorm:"size:120;not null;default:''" json:"evidence_period"`
+	InternalNote     string     `gorm:"size:1000;not null;default:''" json:"internal_note"`
+	MerchantFeedback string     `gorm:"size:1000;not null;default:''" json:"merchant_feedback"`
+	PublishedAt      *time.Time `json:"published_at"`
+	PublishedBy      uint       `gorm:"not null;default:0" json:"published_by"`
+	AdoptedAt        *time.Time `json:"adopted_at"`
+	CompletedAt      *time.Time `json:"completed_at"`
+	UpdatedBy        uint       `gorm:"not null;default:0" json:"updated_by"`
 }
 
 func (AISuggestionExecution) TableName() string { return "ai_suggestion_executions" }
