@@ -1,8 +1,8 @@
 <template>
   <div class="orders-page">
-    <PageHeader :description="canWrite ? '顾客扫码点单订单 · 接单、确认收款与售后处理' : '订阅到期，仅查看历史扫码点单订单'">
+    <PageHeader :description="canWrite ? (pageActions.isStaff ? '顾客扫码点单订单 · 接单与确认收款' : '顾客扫码点单订单 · 接单、确认收款与售后处理') : '订阅到期，仅查看历史扫码点单订单'">
       <template #actions>
-        <el-button plain @click="router.push('/merchant/finance')">财务对账</el-button>
+        <el-button v-if="pageActions.orders.financeEntry" plain @click="router.push('/merchant/finance')">财务对账</el-button>
         <el-button plain @click="router.push('/merchant/orders?quick=pay_issue')">支付异常</el-button>
         <el-button type="primary" :loading="loading" @click="reload">刷新</el-button>
       </template>
@@ -63,7 +63,7 @@
       </div>
       <div class="handoff-actions">
         <el-button type="primary" @click="setQuickMode(cashierHandoff.quick)">{{ cashierHandoff.button }}</el-button>
-        <el-button plain @click="router.push('/merchant/finance')">去财务对账</el-button>
+        <el-button v-if="pageActions.orders.financeEntry" plain @click="router.push('/merchant/finance')">去财务对账</el-button>
       </div>
     </section>
 
@@ -293,9 +293,9 @@
               <el-button v-if="canWrite && row.status === 'payment_confirming'" size="small" type="warning" :loading="confirmingPaymentIds.has(row.id)" :disabled="confirmingPaymentIds.has(row.id)" @click="confirmPayment(row)">确认收款</el-button>
               <el-button v-if="canWrite && ['submitted', 'received'].includes(row.status)" size="small" type="primary" @click="acceptAndPrint(row)">接单并打印</el-button>
               <el-button v-if="canWrite && ['preparing', 'accepted'].includes(row.status)" size="small" type="success" @click="complete(row)">完成</el-button>
-              <el-button v-if="hasRefundRisk(row)" size="small" type="warning" plain @click="goDetail(row)">售后</el-button>
+              <el-button v-if="pageActions.orders.afterSalesEntry && hasRefundRisk(row)" size="small" type="warning" plain @click="goDetail(row)">售后</el-button>
               <el-popconfirm
-                v-if="canWrite && canClose(row)"
+                v-if="pageActions.orders.closeOrder && canClose(row)"
                 title="确认关闭这笔订单吗？关闭后不再计入待接单。"
                 confirm-button-text="关闭"
                 cancel-button-text="取消"
@@ -305,7 +305,7 @@
                   <el-button size="small" type="danger" plain>关闭</el-button>
                 </template>
               </el-popconfirm>
-              <el-button v-if="canWrite" size="small" @click="openNote(row)">备注</el-button>
+              <el-button v-if="pageActions.orders.noteEdit" size="small" @click="openNote(row)">备注</el-button>
               <el-button size="small" plain @click="printReceipt(row)">打印</el-button>
             </div>
           </template>
@@ -345,7 +345,8 @@
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
-import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
+import { merchantCanWriteBusiness, merchantRoleFromToken } from '../../utils/merchantSubscriptionState'
+import { merchantPcActionVisibility } from '../../utils/merchantStaff'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -371,6 +372,7 @@ const route = useRoute()
 const router = useRouter()
 const authStore = useMerchantAuthStore()
 const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
+const pageActions = computed(() => merchantPcActionVisibility(merchantRoleFromToken(authStore.token), canWrite.value))
 const initialOrderRouteState = normalizeMerchantOrderRouteState(route.query)
 const orders = ref([])
 const stores = ref([])

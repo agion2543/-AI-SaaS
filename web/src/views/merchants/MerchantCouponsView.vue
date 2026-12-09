@@ -2,7 +2,7 @@
   <div class="coupon-page">
     <PageHeader
       title="券包 / 核销管理"
-      :description="`集中查看 AI 裂变海报、好友下单和复购奖励产生的券，${canWrite ? '支持按手机号查询、手动核销、作废和追溯来源订单。' : '订阅到期后仅可查询券包和追溯来源订单，核销与作废需续费后恢复。'}`"
+      :description="couponDescription"
     >
       <template #actions>
         <el-button type="primary" @click="loadCoupons">刷新券包</el-button>
@@ -106,7 +106,7 @@
               手动核销
             </el-button>
             <el-button
-              v-if="canWrite && row.status === 'unused'"
+              v-if="pageActions.coupons.voidCoupon && row.status === 'unused'"
               size="small"
               type="danger"
               plain
@@ -139,7 +139,8 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
-import { merchantCanWriteBusiness } from '../../utils/merchantSubscriptionState'
+import { merchantCanWriteBusiness, merchantRoleFromToken } from '../../utils/merchantSubscriptionState'
+import { merchantPcActionVisibility } from '../../utils/merchantStaff'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '../../components/design/PageHeader.vue'
 import {
@@ -152,6 +153,11 @@ import {
 const router = useRouter()
 const authStore = useMerchantAuthStore()
 const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
+const pageActions = computed(() => merchantPcActionVisibility(merchantRoleFromToken(authStore.token), canWrite.value))
+const couponDescription = computed(() => {
+  if (pageActions.value.isStaff && canWrite.value) return '集中查看 AI 裂变海报、好友下单和复购奖励产生的券，支持按手机号查询、手动核销和追溯来源订单。'
+  return `集中查看 AI 裂变海报、好友下单和复购奖励产生的券，${canWrite.value ? '支持按手机号查询、手动核销、作废和追溯来源订单。' : '订阅到期后仅可查询券包和追溯来源订单，核销与作废需续费后恢复。'}`
+})
 const loading = ref(false)
 const coupons = ref([])
 const stores = ref([])

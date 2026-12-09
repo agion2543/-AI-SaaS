@@ -9,7 +9,7 @@
           @change="handleSoundToggle"
         />
         <el-button plain :loading="loading || refreshing" @click="loadBoard({ manual: true })">立即刷新</el-button>
-        <el-button plain @click="router.push('/merchant/stores')">配置桌台</el-button>
+        <el-button v-if="pageActions.tableBoard.configureTables" plain @click="router.push('/merchant/stores')">配置桌台</el-button>
       </template>
     </PageHeader>
 
@@ -64,9 +64,9 @@
 
     <el-empty
       v-else-if="!stores.length"
-      :description="canWrite ? '暂无门店。请先创建门店，再配置桌台二维码。' : '暂无可查看门店，续费后可创建门店并配置桌台。'"
+      :description="pageActions.isStaff ? '暂无可查看门店。' : canWrite ? '暂无门店。请先创建门店，再配置桌台二维码。' : '暂无可查看门店，续费后可创建门店并配置桌台。'"
     >
-      <el-button v-if="canWrite" type="primary" @click="router.push('/merchant/stores')">去创建门店</el-button>
+      <el-button v-if="pageActions.tableBoard.createStore" type="primary" @click="router.push('/merchant/stores')">去创建门店</el-button>
     </el-empty>
 
     <template v-else>
@@ -111,9 +111,9 @@
 
       <el-empty
         v-if="!board.tables?.length"
-        description="当前门店尚未配置桌台。请先设置桌台数量并打印桌码。"
+        :description="pageActions.isStaff ? '当前门店尚未配置桌台，请联系商家管理员配置。' : '当前门店尚未配置桌台。请先设置桌台数量并打印桌码。'"
       >
-        <el-button type="primary" @click="router.push('/merchant/stores')">去配置桌台</el-button>
+        <el-button v-if="pageActions.tableBoard.configureTables" type="primary" @click="router.push('/merchant/stores')">去配置桌台</el-button>
       </el-empty>
       <el-empty
         v-else-if="!visibleTables.length"
@@ -347,7 +347,9 @@ import {
 } from '../../api/modules'
 import { formatCents } from '../../utils/productPricing'
 import { orderReceiptPrintability, printStoreOrderReceipt } from '../../utils/orderReceipt'
-import { merchantSubscriptionAccessState } from '../../utils/merchantSubscriptionState'
+import { merchantRoleFromToken, merchantSubscriptionAccessState } from '../../utils/merchantSubscriptionState'
+import { merchantPcActionVisibility } from '../../utils/merchantStaff'
+import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import {
   TABLE_BOARD_STATUSES,
   filterTableBoardTables,
@@ -398,6 +400,8 @@ const selectedOrders = computed(() => tableBoardOrders(selectedTable.value))
 const priorityOrder = computed(() => tableBoardPriorityOrder(selectedTable.value))
 const viewedOrder = computed(() => selectedOrders.value.find((order) => order.id === selectedOrderId.value) || priorityOrder.value)
 const canWrite = computed(() => merchantSubscriptionAccessState(merchant.value) !== 'expired')
+const authStore = useMerchantAuthStore()
+const pageActions = computed(() => merchantPcActionVisibility(merchantRoleFromToken(authStore.token), canWrite.value))
 const lastUpdatedText = computed(() => board.value.generated_at ? formatDateTime(board.value.generated_at) : '')
 
 const statusTone = (status) => {

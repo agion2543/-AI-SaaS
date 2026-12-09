@@ -45,3 +45,96 @@ test('staff subscription summary is read-only plan status and expiry', () => {
   assert.match(mine, /merchantStaffSubscriptionSummary\(merchant\.value\)\.summaryText/)
   assert.match(mine, /v-if="!isStaff" size="small" plain type="primary" @click="router\.push\('\/m\/merchant\/subscription'\)"/)
 })
+
+// A-2: four-page action visibility matrix (c9886ad). canWrite mirrors the
+// page subscription gate: free/active writable, expired read-only.
+import { merchantPcActionVisibility } from './merchantStaff.js'
+import { merchantRoleFromToken } from './merchantSubscriptionState.js'
+
+const tokenForRole = (role) => `x.${Buffer.from(JSON.stringify({ role })).toString('base64url')}.y`
+
+test('A-2 action matrix: staff hides admin-only, keeps legal actions, admin unchanged', () => {
+  for (const canWrite of [true, false]) {
+    const admin = merchantPcActionVisibility(merchantRoleFromToken(tokenForRole('merchant_admin')), canWrite)
+    const staff = merchantPcActionVisibility(merchantRoleFromToken(tokenForRole('merchant_staff')), canWrite)
+    // Admin: finance/configure entries always visible (no scope expansion);
+    // write actions follow subscription exactly as before A-2.
+    assert.equal(admin.orders.financeEntry, true)
+    assert.equal(admin.orders.afterSalesEntry, true)
+    assert.equal(admin.orders.closeOrder, canWrite)
+    assert.equal(admin.orders.noteEdit, canWrite)
+    assert.equal(admin.orderDetail.refundEntry, canWrite)
+    assert.equal(admin.orderDetail.manualRefundRecord, canWrite)
+    assert.equal(admin.coupons.voidCoupon, canWrite)
+    assert.equal(admin.tableBoard.configureTables, true)
+    assert.equal(admin.tableBoard.createStore, canWrite)
+    // Staff: admin-only hidden in every subscription state.
+    for (const key of ['financeEntry', 'afterSalesEntry', 'closeOrder', 'noteEdit']) assert.equal(staff.orders[key], false, key)
+    for (const key of ['refundEntry', 'refundAdvice', 'manualRefundRecord', 'closeOrder', 'noteEdit']) assert.equal(staff.orderDetail[key], false, key)
+    assert.equal(staff.coupons.voidCoupon, false)
+    assert.equal(staff.tableBoard.configureTables, false)
+    assert.equal(staff.tableBoard.createStore, false)
+    // Staff legal actions retained; subscription gate unchanged.
+    assert.equal(staff.orders.confirmPayment, canWrite)
+    assert.equal(staff.orders.batchAccept, canWrite)
+    assert.equal(staff.orders.batchComplete, canWrite)
+    assert.equal(staff.orders.print, true)
+    assert.equal(staff.orderDetail.contactCustomer, true)
+    assert.equal(staff.orderDetail.print, true)
+    assert.equal(staff.orderDetail.refundRecordsView, true)
+    assert.equal(staff.coupons.redeem, canWrite)
+    assert.equal(staff.tableBoard.tableStatusActions, true)
+    assert.equal(staff.tableBoard.print, true)
+  }
+  // Unknown role: no admin-only actions.
+  const unknown = merchantPcActionVisibility('', true)
+  assert.equal(unknown.orders.financeEntry, false)
+  assert.equal(unknown.coupons.voidCoupon, false)
+})
+
+test('A-2 templates gate admin-only actions and keep staff legal actions ungated', () => {
+  const read = (name) => readFileSync(new URL(`../views/merchants/${name}`, import.meta.url), 'utf8')
+  const orders = read('MerchantOrdersView.vue')
+  const detail = read('MerchantOrderDetailView.vue')
+  const coupons = read('MerchantCouponsView.vue')
+  const board = read('MerchantTableBoardView.vue')
+  for (const src of [orders, detail, coupons, board]) {
+    assert.match(src, /merchantPcActionVisibility\(merchantRoleFromToken\(authStore\.token\), canWrite\.value\)/)
+    assert.doesNotMatch(src, /isMerchantStaff\(localStorage\)/)
+  }
+  // Admin-only gated
+  assert.match(orders, /v-if="pageActions\.orders\.financeEntry"[^>]*>财务对账/)
+  assert.match(orders, /v-if="pageActions\.orders\.financeEntry"[^>]*>去财务对账/)
+  assert.match(orders, /pageActions\.orders\.afterSalesEntry && hasRefundRisk/)
+  assert.match(orders, /pageActions\.orders\.closeOrder && canClose/)
+  assert.match(orders, /v-if="pageActions\.orders\.noteEdit"[^>]*@click="openNote\(row\)"/)
+  assert.match(detail, /v-if="pageActions\.orderDetail\.refundEntry"[^>]*@click="openRefund">售后退款/)
+  assert.match(detail, /v-if="pageActions\.orderDetail\.refundAdvice"/)
+  assert.match(detail, /v-if="pageActions\.orderDetail\.manualRefundRecord"/)
+  assert.match(detail, /pageActions\.orderDetail\.closeOrder && canClose/)
+  assert.match(detail, /v-if="pageActions\.orderDetail\.noteEdit"[^>]*@click="openNote"/)
+  assert.match(coupons, /pageActions\.coupons\.voidCoupon && row\.status === 'unused'/)
+  assert.match(board, /v-if="pageActions\.tableBoard\.configureTables"[^>]*>配置桌台/)
+  assert.match(board, /v-if="pageActions\.tableBoard\.createStore"[^>]*>去创建门店/)
+  assert.match(board, /v-if="pageActions\.tableBoard\.configureTables"[^>]*>去配置桌台/)
+  // Staff legal actions keep their original conditions (no staff gate added)
+  assert.match(orders, /v-if="canWrite && row\.status === 'payment_confirming'"[^>]*@click="confirmPayment\(row\)">确认收款/)
+  assert.match(orders, /批量接单/)
+  assert.match(orders, /批量完成/)
+  assert.match(detail, /@click="callCustomer">联系顾客/)
+  assert.match(coupons, /v-if="canWrite && row\.status === 'unused'"[\s\S]{0,120}@click="redeem\(row\)"/)
+  assert.match(board, /mark_left|顾客已离店/)
+  assert.match(board, /finish_cleaning|清台完成/)
+  // Copy narrowing for staff
+  assert.match(coupons, /pageActions\.value\.isStaff && canWrite\.value/)
+  assert.match(detail, /pageActions\.value\.isStaff/)
+})
+
+test('A-2 leaves shared merchantStaff exports and mobile callers unchanged', () => {
+  const util = readFileSync(new URL('./merchantStaff.js', import.meta.url), 'utf8')
+  assert.match(util, /export const isMerchantStaff = \(storage\) => merchantProfileRole\(storage\) === 'merchant_staff'/)
+  assert.match(util, /export const merchantStaffMobileAllowed/)
+  assert.match(util, /export const merchantStaffSubscriptionSummary/)
+  const mobileRouter = readFileSync(new URL('../router/mobile.js', import.meta.url), 'utf8')
+  assert.match(mobileRouter, /merchantStaffMobileAllowed\(to\.path\)/)
+})

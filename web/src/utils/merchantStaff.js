@@ -64,3 +64,57 @@ export const merchantStaffSubscriptionSummary = (merchant, now = Date.now()) => 
   if (expiryText) parts.push(expiryText)
   return { planText, statusText, expiryText, summaryText: parts.join(' · ') }
 }
+
+// A-2: merchant PC in-page action visibility for the four staff-reachable
+// pages (orders, order detail, coupons, table board). Role must come from
+// merchantRoleFromToken (A-1); canWrite is the page's existing subscription
+// write gate. This only mirrors the backend staff whitelist for display:
+// admin-only actions are hidden from staff, staff legal actions stay open.
+// Existing exports above keep their semantics for mobile callers.
+export const merchantPcActionVisibility = (role = '', canWrite = true) => {
+  const isStaff = role === 'merchant_staff'
+  const isAdmin = role === 'merchant_admin'
+  const adminWrite = isAdmin && canWrite
+  return {
+    isStaff,
+    isAdmin,
+    orders: {
+      financeEntry: isAdmin,
+      afterSalesEntry: isAdmin,
+      closeOrder: adminWrite,
+      noteEdit: adminWrite,
+      confirmPayment: canWrite,
+      accept: canWrite,
+      complete: canWrite,
+      batchAccept: canWrite,
+      batchComplete: canWrite,
+      print: true
+    },
+    orderDetail: {
+      refundEntry: adminWrite,
+      refundAdvice: adminWrite,
+      manualRefundRecord: adminWrite,
+      closeOrder: adminWrite,
+      noteEdit: adminWrite,
+      confirmPayment: canWrite,
+      accept: canWrite,
+      complete: canWrite,
+      print: true,
+      contactCustomer: true,
+      refundRecordsView: true
+    },
+    coupons: {
+      redeem: canWrite,
+      voidCoupon: adminWrite
+    },
+    tableBoard: {
+      configureTables: isAdmin,
+      createStore: adminWrite,
+      tableStatusActions: true,
+      confirmPayment: true,
+      accept: true,
+      complete: true,
+      print: true
+    }
+  }
+}
