@@ -4,6 +4,8 @@ import (
 	"errors"
 	"time"
 
+	"gorm.io/gorm"
+
 	"go-web-gin-health/internal/model"
 )
 
@@ -20,9 +22,20 @@ type PlatformReportTrendPoint struct {
 	Label                 string `json:"label"`
 	NewMerchants          int64  `json:"new_merchants"`
 	SubscriptionPaidCents int64  `json:"subscription_paid_cents"`
+	SubscriptionPaidCount int64  `json:"subscription_paid_count"`
 	AICostCents           int64  `json:"ai_estimated_cost_cents"`
 	StoreTradeCents       int64  `json:"store_trade_cents"`
 	StoreOrders           int64  `json:"store_orders"`
+}
+
+// PlatformPlanSale is paid subscription orders grouped by plan tier
+// (name + price snapshot) in the period: platform's own sales, never
+// mixed with merchant store trade.
+type PlatformPlanSale struct {
+	PlanName   string `json:"plan_name"`
+	PriceCents int64  `json:"price_cents"`
+	PaidCount  int64  `json:"paid_count"`
+	PaidCents  int64  `json:"paid_cents"`
 }
 
 type PlatformOpsReport struct {
@@ -61,6 +74,7 @@ type PlatformOpsReport struct {
 	HealthHealthy int64                      `json:"health_healthy"`
 	HealthStable  int64                      `json:"health_stable"`
 	HealthWatch   int64                      `json:"health_watch"`
+	PlanSales     []PlatformPlanSale         `json:"plan_sales"`
 	Trend         []PlatformReportTrendPoint `json:"trend"`
 	Daily         []OpsDailyPoint            `json:"daily"`
 }
@@ -123,6 +137,7 @@ func (s *AdminService) PlatformOpsReport(period, date string) (*PlatformOpsRepor
 	s.db.Model(&model.Order{}).Select("COUNT(*) AS cnt, COALESCE(SUM(total_amount),0) AS amount").
 		Where("order_type = ? AND paid_at >= ? AND paid_at < ? AND total_amount > 0", "merchant_subscription", start, end).Scan(&paid)
 	r.SubscriptionPaidCount, r.SubscriptionPaidCents = paid.Count, paid.Amount
+	r.PlanSales = platformPlanSales(s.db, start, end)
 
 	r.StoreOrders, r.StoreTradeCents, _ = tradeAgg(s.db, 0, 0, start, end)
 	var active struct {
@@ -194,11 +209,13 @@ func (s *AdminService) PlatformOpsReport(period, date string) (*PlatformOpsRepor
 		point := PlatformReportTrendPoint{Label: plabel}
 		point.NewMerchants = count(&model.Merchant{}, "created_at >= ? AND created_at < ?", ps, pe)
 		var p struct {
+			Count  int64 `gorm:"column:cnt"`
 			Amount int64 `gorm:"column:amount"`
 		}
-		s.db.Model(&model.Order{}).Select("COALESCE(SUM(total_amount),0) AS amount").
+		s.db.Model(&model.Order{}).Select("COUNT(*) AS cnt, COALESCE(SUM(total_amount),0) AS amount").
 			Where("order_type = ? AND paid_at >= ? AND paid_at < ? AND total_amount > 0", "merchant_subscription", ps, pe).Scan(&p)
 		point.SubscriptionPaidCents = p.Amount
+		point.SubscriptionPaidCount = p.Count
 		var c struct {
 			Cost int64 `gorm:"column:cost"`
 		}
@@ -214,4 +231,18 @@ func (s *AdminService) PlatformOpsReport(period, date string) (*PlatformOpsRepor
 		r.Daily = []OpsDailyPoint{}
 	}
 	return r, nil
+}
+
+// platformPlanSales aggregates paid subscription orders by plan tier in a
+// single-table query (no JOIN, so no row fan-out double-count). Orders
+// without a plan snapshot group under 未标注套餐 instead of disappearing.
+func platformPlanSales(db *gorm.DB, start, end time.Time) []PlatformPlanSale {
+	rows := []PlatformPlanSale{}
+	db.Model(&model.Order{}).
+		Select(`COALESCE(NULLIF(merchant_plan_name_snapshot,''),'未标注套餐') AS plan_name,
+			COALESCE(merchant_plan_price_cents_snapshot,0) AS price_cents,
+			COUNT(*) AS paid_count, COALESCE(SUM(total_amount),0) AS paid_cents`).
+		Where("order_type = ? AND paid_at >= ? AND paid_at < ? AND total_amount > 0", "merchant_subscription", start, end).
+		Group("plan_name, price_cents").Order("paid_cents DESC").Scan(&rows)
+	return rows
 }

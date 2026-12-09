@@ -18,7 +18,7 @@
         <div class="report-strip__metrics">
           <div><span>订阅中</span><strong>{{ data.active_subscriptions }} 家</strong><small>免费版 {{ data.free_merchants }} 家</small></div>
           <div><span>活跃商家</span><strong>{{ data.active_merchants }} 家</strong><small>有订单或用过 AI</small></div>
-          <div><span>订阅已付</span><strong>{{ formatCents(data.subscription_paid_cents) }}</strong><small>{{ data.subscription_paid_count }} 单，含人工确认</small></div>
+          <div><span>平台订阅付费</span><strong>{{ formatCents(data.subscription_paid_cents) }}</strong><small>{{ data.subscription_paid_count }} 单，含人工确认，非渠道到账</small></div>
           <div><span>待处理</span><strong>{{ data.pending_confirm_orders + data.open_support_tickets }} 项</strong><small>待确认付款与未结工单</small></div>
         </div>
       </section>
@@ -45,15 +45,18 @@
           <div class="ops-section__head"><h3>本期明细</h3><small>系统记录</small></div>
           <div class="report-rows">
             <div class="ops-list__row"><span>新增订阅单</span><strong>{{ data.subscription_orders_created }} 单</strong></div>
-            <div class="ops-list__row"><span>门店订单 / 营业额</span><strong>{{ data.store_orders }} 单 · {{ formatCents(data.store_trade_cents) }}</strong></div>
+            <div class="ops-list__row"><span>全平台商家订单 / 系统确认交易（非平台收入）</span><strong>{{ data.store_orders }} 单 · {{ formatCents(data.store_trade_cents) }}</strong></div>
             <div class="ops-list__row"><span>升级提示曝光 → 点击</span><strong>{{ data.hook_impression_merchants }} → {{ data.hook_click_merchants }} 家</strong></div>
             <div class="ops-list__row"><span>提示点击率 / 关闭</span><strong>{{ data.hook_click_rate.toFixed(1) }}% · {{ data.hook_dismiss_merchants }} 家</strong></div>
             <div class="ops-list__row"><span>AI 调用 / 失败</span><strong>{{ data.ai_calls }} / {{ data.ai_failed_calls }} 次</strong></div>
+            <template v-if="data.plan_sales?.length">
+              <div class="ops-list__row" v-for="plan in data.plan_sales" :key="plan.plan_name + plan.price_cents"><span>套餐档位 · {{ plan.plan_name }}<template v-if="plan.price_cents">（{{ formatCents(plan.price_cents) }}）</template></span><strong>{{ plan.paid_count }} 单 · {{ formatCents(plan.paid_cents) }}</strong></div>
+            </template>
             <div class="ops-list__row"><span>AI 用量 / 估算成本</span><strong>{{ data.ai_tokens }} Token · {{ formatCents(data.ai_estimated_cost_cents) }}</strong></div>
           </div>
         </section>
         <section class="ops-section" v-if="period === 'month' && data.daily?.length">
-          <div class="ops-section__head"><h3>本月每天的门店营业额</h3><small>颜色深浅 = 当天合计</small></div>
+          <div class="ops-section__head"><h3>本月每天全平台商家系统确认交易</h3><small>颜色深浅 = 当天商家交易合计，非平台订阅收入；点日期看当天订阅付费</small></div>
           <OpsCalendarHeat :daily="data.daily" :format="formatCents" />
         </section>
         <section class="ops-section" v-else>
@@ -75,9 +78,9 @@ import { fetchAdminPlatformReport } from '../../api/modules'
 import { formatCents } from '../../utils/aiCostControl'
 const statusPct = (n) => { const total = (data.value?.health_healthy || 0) + (data.value?.health_stable || 0) + (data.value?.health_watch || 0); return total ? n / total * 100 : 0 }
 const trendSeries = computed(() => [
-  { name: '门店营业额', color: '#2563eb', values: (data.value?.trend || []).map(p => p.store_trade_cents), format: formatCents },
+  { name: '全平台商家系统确认交易', color: '#2563eb', values: (data.value?.trend || []).map(p => p.store_trade_cents), format: formatCents },
   { name: '新增注册', color: '#f97316', values: (data.value?.trend || []).map(p => p.new_merchants), format: v => `${v} 家` },
-  { name: '订阅已付', color: '#22c55e', values: (data.value?.trend || []).map(p => p.subscription_paid_cents), format: formatCents },
+  { name: '平台订阅付费（含人工确认）', color: '#22c55e', values: (data.value?.trend || []).map(p => p.subscription_paid_cents), format: formatCents },
   { name: 'AI 估算成本', color: '#06b6d4', values: (data.value?.trend || []).map(p => p.ai_estimated_cost_cents), format: formatCents }
 ])
 const loading = ref(false); const data = ref(null); const period = ref('day'); const date = ref('')

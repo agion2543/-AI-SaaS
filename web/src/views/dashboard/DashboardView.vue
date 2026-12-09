@@ -23,9 +23,9 @@
     <template v-else>
     <section class="summary-strip admin-summary-strip" aria-label="平台运营汇总">
       <article class="summary-strip__item summary-strip__item--hero">
-        <div class="summary-strip__label">时间段净额</div>
+        <div class="summary-strip__label">时间段流水净额（商家交易+订阅）</div>
         <strong class="summary-strip__value">{{ formatMoney(heroNetDisplay) }}</strong>
-        <p class="summary-strip__hint">当前筛选时间段收入净额 · {{ rangeText }}</p>
+        <p class="summary-strip__hint">商家交易与平台订阅混合口径，仅作流水参考 · {{ rangeText }}</p>
       </article>
       <article v-for="item in cards" :key="item.label" class="summary-strip__item">
         <div class="summary-strip__label">{{ item.label }}</div>
@@ -33,6 +33,57 @@
         <p class="summary-strip__hint">{{ item.hint }}</p>
       </article>
     </section>
+
+
+    <DataPanel title="平台销售（SaaS 自身）" description="只统计平台订阅销售，与全平台商家系统确认交易严格分开；订阅付费含人工确认，不等于渠道验收到账。">
+      <template #actions>
+        <el-radio-group v-model="salesPeriod" size="small" @change="loadPlatformSales">
+          <el-radio-button value="day">今日</el-radio-button>
+          <el-radio-button value="month">本月</el-radio-button>
+        </el-radio-group>
+      </template>
+      <template v-if="platformSales">
+        <section class="summary-strip" aria-label="平台销售汇总">
+          <article class="summary-strip__item summary-strip__item--hero">
+            <div class="summary-strip__label">{{ salesPeriod === 'day' ? '今日' : '本月' }}订阅付费额</div>
+            <strong class="summary-strip__value">{{ formatMoney(platformSales.subscription_paid_cents) }}</strong>
+            <p class="summary-strip__hint">{{ platformSales.subscription_paid_count }} 单付费 · 含人工确认，非渠道到账</p>
+          </article>
+          <article class="summary-strip__item"><div class="summary-strip__label">新增商家</div><strong class="summary-strip__value">{{ platformSales.new_merchants }} 家</strong><p class="summary-strip__hint">商家总数 {{ platformSales.total_merchants }} 家</p></article>
+          <article class="summary-strip__item"><div class="summary-strip__label">订阅中商家</div><strong class="summary-strip__value">{{ platformSales.active_subscriptions }} 家</strong><p class="summary-strip__hint">免费版 {{ platformSales.free_merchants }} 家</p></article>
+          <article class="summary-strip__item"><div class="summary-strip__label">新增订阅单</div><strong class="summary-strip__value">{{ platformSales.subscription_orders_created }} 单</strong><p class="summary-strip__hint">含未付费订单</p></article>
+        </section>
+        <section class="chart-grid">
+          <div>
+            <h4 class="sales-subtitle">套餐档位销售占比（{{ salesPeriod === 'day' ? '今日' : '本月' }}付费额）</h4>
+            <div class="donut-wrap">
+              <div class="donut" :style="{ background: planDonutGradient }">
+                <div class="donut-hole"><strong>{{ formatMoney(platformSales.subscription_paid_cents) }}</strong><span>订阅付费额</span></div>
+              </div>
+              <div class="legend-list">
+                <p v-if="!planSalesRows.length" class="empty-note">本期暂无订阅付费</p>
+                <div v-for="item in planSalesRows" :key="item.plan_name + item.price_cents" class="legend-item">
+                  <i :style="{ background: item.color }"></i>
+                  <span>{{ item.plan_name }}<template v-if="item.price_cents">（{{ formatMoney(item.price_cents) }}）</template></span>
+                  <strong>{{ item.paid_count }} 单 · {{ formatMoney(item.paid_cents) }}</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <h4 class="sales-subtitle">{{ salesPeriod === 'day' ? '近 14 天' : '近 6 个月' }}订阅付费与新增商家</h4>
+            <OpsTrendChart :labels="(platformSales.trend || []).map(p => p.label)" :series="salesTrendSeries" />
+            <div class="sales-bars" aria-label="订阅付费额柱状图">
+              <div v-for="point in platformSales.trend || []" :key="point.label" class="sales-bar" :title="`${point.label} 订阅付费 ${formatMoney(point.subscription_paid_cents)}（${point.subscription_paid_count || 0} 单）· 新增商家 ${point.new_merchants} 家`">
+                <div class="sales-bar__fill" :style="{ height: `${salesBarHeight(point)}%` }"></div>
+                <small>{{ point.label }}</small>
+              </div>
+            </div>
+          </div>
+        </section>
+      </template>
+      <el-empty v-else description="平台销售数据加载中或暂不可用" />
+    </DataPanel>
 
     <DataPanel title="商家转化漏斗" description="系统记录的商家数与上一阶段转化率；无数据时显示 0，不估算。">
       <div v-if="funnelStages.length" class="funnel-grid">
@@ -83,7 +134,7 @@
     </section>
 
     <section class="chart-grid">
-      <DataPanel title="平台收入结构" :description="`当前统计周期：${rangeText}`">
+      <DataPanel title="流水结构（商家交易与平台订阅分开列示）" :description="`当前统计周期：${rangeText}`">
         <div class="donut-wrap">
           <div class="donut" :style="{ background: revenueDonutGradient }">
             <div class="donut-hole">
@@ -112,7 +163,7 @@
         </div>
       </DataPanel>
 
-      <DataPanel title="收入趋势" description="按日展示商家订阅收入与顾客扫码交易流水趋势。">
+      <DataPanel title="流水趋势" description="按日分开堆叠平台订阅付费与全平台商家系统确认交易，两者不是同一笔钱。">
         <div class="bar-chart">
           <div v-for="item in trendBars" :key="item.date" class="bar-item">
             <div class="bar-value">{{ formatCompactMoney(item.total) }}</div>
@@ -295,7 +346,8 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { fetchAdminConversionFunnel, fetchDashboard } from '../../api/modules'
+import { fetchAdminConversionFunnel, fetchAdminPlatformReport, fetchDashboard } from '../../api/modules'
+import OpsTrendChart from '../../components/design/OpsTrendChart.vue'
 import ActionCard from '../../components/design/ActionCard.vue'
 import DataPanel from '../../components/design/DataPanel.vue'
 import PageHeader from '../../components/design/PageHeader.vue'
@@ -311,6 +363,8 @@ const dateRange = ref([today, today])
 const dashboard = ref({})
 const funnelStages = ref([])
 const hookSources = ref([])
+const salesPeriod = ref('day')
+const platformSales = ref(null)
 const colors = ['#2563eb', '#16a34a', '#f97316', '#9333ea']
 // 主卡数字 Count Up 入场（300ms，复用 utils/countUp.js）。
 const heroNetDisplay = ref(0)
@@ -333,6 +387,7 @@ const load = async () => {
     dashboard.value = res.data || {}
     try { const funnel = (await fetchAdminConversionFunnel()).data || {}; funnelStages.value = funnel.stages || []; hookSources.value = funnel.hook_sources || [] } catch { funnelStages.value = []; hookSources.value = [] }
     animateHeroNet()
+    loadPlatformSales()
   } catch {
     loadError.value = true
   } finally {
@@ -340,6 +395,25 @@ const load = async () => {
   }
 }
 
+const loadPlatformSales = async () => {
+  try { platformSales.value = (await fetchAdminPlatformReport({ period: salesPeriod.value })).data || null } catch { platformSales.value = null }
+}
+const planSalesRows = computed(() => (platformSales.value?.plan_sales || []).map((item, index) => ({ ...item, color: colors[index % colors.length] })))
+const planDonutGradient = computed(() => {
+  const total = planSalesRows.value.reduce((sum, item) => sum + Number(item.paid_cents || 0), 0)
+  if (!total) return 'conic-gradient(#e2e8f0 0 100%)'
+  let cursor = 0
+  return `conic-gradient(${planSalesRows.value.map((item) => { const start = cursor; const size = (Number(item.paid_cents || 0) / total) * 100; cursor += size; return `${item.color} ${start}% ${cursor}%` }).join(', ')})`
+})
+const salesTrendSeries = computed(() => [
+  { name: '平台订阅付费额（含人工确认）', color: '#22c55e', values: (platformSales.value?.trend || []).map(p => p.subscription_paid_cents), format: formatMoney },
+  { name: '新增商家', color: '#f97316', values: (platformSales.value?.trend || []).map(p => p.new_merchants), format: v => `${v} 家` }
+])
+const salesBarHeight = (point) => {
+  const max = Math.max(...(platformSales.value?.trend || []).map(p => Number(p.subscription_paid_cents || 0)), 1)
+  const v = Number(point.subscription_paid_cents || 0)
+  return v > 0 ? Math.max(6, Math.round(v / max * 100)) : 2
+}
 const useToday = () => {
   dateRange.value = [today, today]
   load()
@@ -364,8 +438,8 @@ const rangeNetRevenue = computed(() => Number(dashboard.value.range_revenue || 0
 
 const cards = computed(() => [
   { label: '商家总数', value: dashboard.value.merchant_count || 0, hint: '平台入驻商家规模' },
-  { label: '平台订阅收入', value: formatMoney(dashboard.value.platform_subscription_revenue), hint: '商家 SaaS 月付/年付收入' },
-  { label: '顾客交易流水', value: formatMoney(dashboard.value.customer_trade_revenue), hint: '顾客扫码点单支付流水' },
+  { label: '平台订阅收入', value: formatMoney(dashboard.value.platform_subscription_revenue), hint: '含人工确认，非渠道到账' },
+  { label: '全平台商家系统确认交易', value: formatMoney(dashboard.value.customer_trade_revenue), hint: '商家自身交易，非平台收入' },
   { label: '累计退款金额', value: formatMoney(dashboard.value.total_refund_amount), hint: '售后退款留痕金额' },
   { label: '顾客交易净额', value: formatMoney(dashboard.value.customer_trade_net), hint: '顾客流水 - 退款金额' }
 ])
@@ -406,8 +480,8 @@ const settlementPatrolRows = computed(() => dashboard.value.settlement_patrol ||
 
 const revenueMixRows = computed(() => {
   const labelMap = {
-    merchant_subscription: '商家订阅收入',
-    store_order: '顾客交易流水',
+    merchant_subscription: '平台订阅付费（含人工确认）',
+    store_order: '全平台商家系统确认交易（非平台收入）',
     user_membership: '用户会员充值'
   }
   return (dashboard.value.revenue_mix || []).map((item, index) => ({
@@ -811,4 +885,10 @@ onMounted(load)
 .dashboard-page :deep(.el-table){width:100%}
 .empty-note{margin:0;color:#64748b;font-size:13px}
 @media(max-width:860px){.admin-summary-strip .summary-strip__item{flex-basis:42%}.admin-summary-strip .summary-strip__item--hero{flex-basis:100%}}
+
+.sales-subtitle { margin: 4px 0 10px; font-size: 14px; }
+.sales-bars { display: flex; align-items: flex-end; gap: 4px; height: 92px; margin-top: 12px; }
+.sales-bar { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; }
+.sales-bar__fill { width: min(22px, 100%); border-radius: 5px 5px 2px 2px; background: #22c55e; }
+.sales-bar small { color: #94a3b8; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 </style>
