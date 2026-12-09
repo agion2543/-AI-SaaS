@@ -70,6 +70,7 @@ type Config struct {
 	OpsRestoreDrillPath    string
 	OpsHealthStatePath     string
 	OpsAlertActivePath     string
+	OpsFailsafeStatusPath  string
 	// Wechat mini-program skeleton: empty until the operating subject lands
 	// and a real AppID/secret exist. Empty means login/JSAPI stay disabled.
 	WechatMPAppID     string
@@ -126,6 +127,7 @@ func Load() (*Config, error) {
 		OpsRestoreDrillPath:            getEnv("OPS_RESTORE_DRILL_PATH", "/var/lib/shangqing-ops/restore-drill-latest.txt"),
 		OpsHealthStatePath:             getEnv("OPS_HEALTH_STATE_PATH", "/var/lib/shangqing-ops/health-state"),
 		OpsAlertActivePath:             getEnv("OPS_ALERT_ACTIVE_PATH", "/var/lib/shangqing-ops/ALERT"),
+		OpsFailsafeStatusPath:          getEnv("OPS_FAILSAFE_STATUS_PATH", "/var/lib/shangqing-ops/backup-failsafe-status"),
 		WechatMPAppID:                  getEnv("WECHAT_MP_APP_ID", ""),
 		WechatMPAppSecret:              getEnv("WECHAT_MP_APP_SECRET", ""),
 	}

@@ -123,3 +123,24 @@ func TestRestoreDrillCommitFailedMarkerIsUntrusted(t *testing.T) {
 		t.Fatalf("marker present must be untrusted, got %+v", got)
 	}
 }
+
+func TestFailsafeStatusStates(t *testing.T) {
+	now := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	manual := writeStatusFile(t, "failsafe.txt",
+		"status=manual_review\nreason=preclaim_budget_exhausted\nphase=FAILSAFE_TAKEOVER\nbatch_id=x\nupdated_at=2026-12-09T23:00:00Z\n")
+	got := failsafeStatus(manual, now)
+	if got.Status != "manual_review" || got.Reason != "preclaim_budget_exhausted" || got.Phase != "FAILSAFE_TAKEOVER" {
+		t.Fatalf("manual_review = %+v", got)
+	}
+	okFile := writeStatusFile(t, "failsafe-ok.txt", "status=ok\nreason=recovered\nphase=FAILED\nupdated_at=2026-12-09T23:00:00Z\n")
+	if got := failsafeStatus(okFile, now); got.Status != "ok" {
+		t.Fatalf("ok = %+v", got)
+	}
+	bad := writeStatusFile(t, "failsafe-bad.txt", "status=passed\nreason=<script>\nphase=NOPE\n")
+	if got := failsafeStatus(bad, now); got.Status != "unknown" || got.Reason != "" || got.Phase != "" {
+		t.Fatalf("unknown enum must degrade, got %+v", got)
+	}
+	if got := failsafeStatus(filepath.Join(t.TempDir(), "missing"), now); got.Status != "unavailable" {
+		t.Fatalf("missing = %+v", got)
+	}
+}

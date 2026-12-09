@@ -19,6 +19,7 @@ type OpsPaths struct {
 	RestoreDrillPath   string
 	HealthStatePath    string
 	AlertActivePath    string
+	FailsafeStatusPath string
 }
 
 const (
@@ -64,6 +65,15 @@ type HealthcheckStatus struct {
 	Note        string `json:"note"`
 }
 
+type FailsafeStatus struct {
+	Status    string     `json:"status"` // ok | takeover | recovery_failed | manual_review | unknown | unavailable
+	Reason    string     `json:"reason,omitempty"`
+	Phase     string     `json:"phase,omitempty"`
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+	AgeHours  float64    `json:"age_hours,omitempty"`
+	Note      string     `json:"note"`
+}
+
 type RuntimeStatus struct {
 	GeneratedAt  time.Time          `json:"generated_at"`
 	Requests     Snapshot           `json:"requests"`
@@ -71,6 +81,7 @@ type RuntimeStatus struct {
 	Backup       BackupStatus       `json:"backup"`
 	RestoreDrill RestoreDrillStatus `json:"restore_drill"`
 	Healthcheck  HealthcheckStatus  `json:"healthcheck"`
+	Failsafe     FailsafeStatus     `json:"failsafe"`
 }
 
 // BuildStatus assembles the runtime summary. Every section degrades to an
@@ -85,6 +96,7 @@ func BuildStatus(collector *Collector, db *gorm.DB, paths OpsPaths) RuntimeStatu
 	status.Backup = backupStatus(paths.BackupManifestPath, now)
 	status.RestoreDrill = restoreDrillStatus(paths.RestoreDrillPath, now)
 	status.Healthcheck = healthcheckStatus(paths.HealthStatePath, paths.AlertActivePath)
+	status.Failsafe = failsafeStatus(paths.FailsafeStatusPath, now)
 	return status
 }
 
@@ -250,4 +262,50 @@ func parseNonNegativeInt(value string) int64 {
 		return 0
 	}
 	return n
+}
+
+// failsafeStatus reads the backup failsafe summary written by the helper
+// (status/reason/phase/updated_at only; the state file with its nonce is
+// never read here). Unknown enum values degrade to "unknown", a missing
+// file to "unavailable" -- neither is ever reported as ok.
+func failsafeStatus(path string, now time.Time) FailsafeStatus {
+	note := "来自备份失效保护助手的摘要状态；manual_review 表示需要人工处置，takeover/recovery_failed 表示恢复未终态化。"
+	content, ok := readStatusFile(path)
+	if !ok {
+		return FailsafeStatus{Status: "unavailable", Note: note}
+	}
+	fields := parseKeyValueLines(content)
+	status := fields["status"]
+	switch status {
+	case "ok", "takeover", "recovery_failed", "manual_review":
+	default:
+		return FailsafeStatus{Status: "unknown", Note: note}
+	}
+	out := FailsafeStatus{Status: status, Note: note}
+	if reason := fields["reason"]; len(reason) <= 64 && reason != "" {
+		valid := true
+		for _, r := range reason {
+			if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_') {
+				valid = false
+				break
+			}
+		}
+		if valid {
+			out.Reason = reason
+		}
+	}
+	switch fields["phase"] {
+	case "ARMING", "ARMED", "PAUSED", "STAGED", "RESTORING", "COMPLETING",
+		"FAILSAFE_TAKEOVER", "RECOVERY_FAILED", "FAILED", "PUBLISHED":
+		out.Phase = fields["phase"]
+	}
+	if updatedAt, err := time.Parse(time.RFC3339, fields["updated_at"]); err == nil {
+		out.UpdatedAt = &updatedAt
+		age := now.Sub(updatedAt)
+		if age < 0 {
+			age = 0
+		}
+		out.AgeHours = age.Hours()
+	}
+	return out
 }

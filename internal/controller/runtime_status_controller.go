@@ -27,6 +27,7 @@ func NewRuntimeStatusController(collector *observability.Collector, db *gorm.DB,
 			RestoreDrillPath:   cfg.OpsRestoreDrillPath,
 			HealthStatePath:    cfg.OpsHealthStatePath,
 			AlertActivePath:    cfg.OpsAlertActivePath,
+			FailsafeStatusPath: cfg.OpsFailsafeStatusPath,
 		}
 	}
 	return &RuntimeStatusController{collector: collector, db: db, paths: paths}
