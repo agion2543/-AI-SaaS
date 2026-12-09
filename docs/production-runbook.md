@@ -41,6 +41,19 @@
 
 如需本地复跑 Bash 加密备份的合成恢复演练，在 Linux 非 root 环境执行 `bash scripts/test-backup-restore-age.sh`。它要求本地已有 `age`、`age-keygen`、MySQL 8.x（`mysqld`、`mysql`、`mysqladmin`）、`ss`、`ps` 及常见 Linux 命令行工具，不会联网、下载或安装工具；流程使用 mock `mysqldump`、合成 SQL、临时 age 密钥和仅 Unix socket 的临时 MySQL。该测试不读取现有/生产备份，也不证明生产密钥、异地副本或 Windows PowerShell 恢复可用，不能替代生产恢复验证。
 
+### 备份失效保护预算耗尽 / manual_review 人工终态化
+
+当健康状态出现 `backup-failsafe:manual-review`，或 `/var/lib/shangqing-ops/backup-failsafe-status` 为 `status=manual_review`，或 failsafe 目录出现 `<batch>.manual-review` 标记时，按以下顺序人工处置（全程记录操作者、时间、批次号与每步结果）：
+
+1. **确认批次身份**：读标记与 `<batch>.state` 的 `batch_id/phase/result/watchdog_count/watchdog_arm_failed`，与 `backup-failsafe-alert.log`、journal 中同批次记录核对；批次号不一致时停止处置，先查清来源。
+2. **确认备份进程状态**：按 state 中 `backup_pid/backup_starttime` 核对 `/proc/<pid>/stat` 启动时间；进程仍存活或无法确认时不得终态化，等其退出或先按事故流程处置备份进程。
+3. **确认数据库状态**：以管理员只读查询 `SELECT @@global.super_read_only;`。仅当 state 记录本批次 `intent_set_read_only=true` 且 `orig_super_read_only=off`、当前为 ON 时，才可执行 `SET GLOBAL super_read_only=OFF;` 并复查为 OFF；原本就是 ON 的不得解除。
+4. **确认应用健康**：仅当 state 记录本批次 `intent_stop_app=true` 且 `orig_app_active=active` 时才启动应用服务，随后核对服务 active 且本机 `/health` 成功；原本停机的不得擅自启动。
+5. **终态化**：上述全部验证通过后，用状态工具而非手改文件完成转换（nonce 从 state 文件读取，不外传）：
+   `python3 scripts/shangqing-backup-common.py state-transition --state /var/lib/shangqing-ops/failsafe/<batch>.state --lock /var/lib/shangqing-ops/failsafe/state.lock --nonce <state中的nonce> --from FAILSAFE_TAKEOVER,RECOVERY_FAILED --to FAILED --set result=failsafe_takeover --set recovery_done=true --set watchdog_arm_failed=false`
+   转换成功后停止该批次全部 failsafe timer 并逐个确认 inactive，再删除 `<batch>.manual-review` 标记；摘要状态由下一次 helper/备份运行刷新，人工处置记录保留在运维日志中。
+6. **禁止事项**：不得直接删除锁文件、state 文件、preclaim 计数或 manual-review 标记来绕过保护；不得手改 state 的 `phase/watchdog_count`；不得在未验证数据库只读与应用健康前终态化；不得把该批次备份当作已发布（接管批次永不发布 manifest，需重新跑一次完整备份并做机外锚记录）。
+
 ## 4. 数据库迁移规则
 
 `docker-compose.prod.yml` 保留现有 `mysql_prod_data` 卷键，但命名卷带项目名前缀；切换时沿用旧部署相同的 `-p` 项目名，若旧命令未指定 `-p`，则从同一项目目录执行。不再挂载 `sql/init.sql` 或历史 SQL；Compose 先等待 MySQL healthy，再运行 `/app/schema-migrate`，只有迁移成功后才启动 API，并显式关闭 `DB_AUTO_MIGRATE` 与 `INITIAL_DATA_SEED_ENABLED`。运行前确认 `.env.production` 的 `MYSQL_DSN` 指向此 Compose 的 `mysql:3306/saas_billing`，密码与 `MYSQL_APP_PASSWORD` 相同；生产与全新安装 Compose 都要求 `MYSQL_ROOT_PASSWORD`、`MYSQL_APP_PASSWORD` 非空，否则拒绝启动。独立 MySQL 使用 `docker-compose.managed.yml`。迁移器只接受真正空 schema（安装 v1→v24）、精确受管 v1–v23（升级至 v24）或精确受管 v24（no-op）；未知历史库、部分初始化或结构漂移会拒绝，backend 不会启动，也不会回退到 GORM `AutoMigrate`。全新安装请使用 `docker-compose.new-install.yml`，不要同时运行两条路径：它使用独立专用卷，从版本化 v1 基线安装，并保留初始管理员和默认套餐种子。v1 候选来源为 HEAD `15274c8` 加 2026-11-13 生成时的本地未提交模型改动，仅批准用于全新安装，不适用于历史库。
