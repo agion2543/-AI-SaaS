@@ -765,6 +765,342 @@ def cmd_create_tar(args):
     return 0
 
 
+# ---------- dump normalisation (DEFINER / GTID / client commands) ----------
+_CLIENT_COMMANDS = {b"SYSTEM", b"SOURCE", b"TEE", b"PAGER", b"EDIT",
+                    b"EXIT", b"QUIT", b"CONNECT", b"REHASH", b"STATUS"}
+_OBJECT_WORDS = {b"TABLE": "create_table", b"VIEW": "create_view",
+                 b"TRIGGER": "create_trigger", b"PROCEDURE": "create_procedure",
+                 b"FUNCTION": "create_function", b"EVENT": "create_event"}
+
+
+def _sql_tokens(data):
+    """Tokenise a mysqldump byte stream. Strings, quoted identifiers and
+    plain comments are single verbatim tokens, so rewrites can never touch
+    string data or routine bodies' literals. Conditional comments
+    /*!NNNNN ... */ yield open/close markers with executable SQL inside."""
+    tokens = []
+    i, n = 0, len(data)
+    cond_depth = 0
+    while i < n:
+        c = data[i:i + 1]
+        if c in b" \t\r\n":
+            j = i
+            while j < n and data[j:j + 1] in b" \t\r\n":
+                j += 1
+            tokens.append(("space", data[i:j])); i = j; continue
+        if data.startswith(b"--", i) and (i + 2 >= n or data[i + 2:i + 3] in b" \t\r\n"):
+            j = data.find(b"\n", i)
+            j = n if j < 0 else j
+            tokens.append(("comment", data[i:j])); i = j; continue
+        if c == b"#":
+            j = data.find(b"\n", i)
+            j = n if j < 0 else j
+            tokens.append(("comment", data[i:j])); i = j; continue
+        if data.startswith(b"/*!", i):
+            j = i + 3
+            while j < n and data[j:j + 1].isdigit():
+                j += 1
+            tokens.append(("cond_open", data[i:j])); cond_depth += 1; i = j; continue
+        if data.startswith(b"/*", i):
+            j = data.find(b"*/", i + 2)
+            if j < 0:
+                raise Fail("unterminated comment in dump")
+            tokens.append(("comment", data[i:j + 2])); i = j + 2; continue
+        if cond_depth and data.startswith(b"*/", i):
+            tokens.append(("cond_close", b"*/")); cond_depth -= 1; i += 2; continue
+        if c in (b"'", b'"'):
+            quote = c; j = i + 1
+            while j < n:
+                ch = data[j:j + 1]
+                if ch == b"\\":
+                    j += 2; continue
+                if ch == quote:
+                    if data[j + 1:j + 2] == quote:
+                        j += 2; continue
+                    j += 1; break
+                j += 1
+            else:
+                raise Fail("unterminated string literal in dump")
+            tokens.append(("string", data[i:j])); i = j; continue
+        if c == b"`":
+            j = i + 1
+            while j < n:
+                if data[j:j + 1] == b"`":
+                    if data[j + 1:j + 2] == b"`":
+                        j += 2; continue
+                    j += 1; break
+                j += 1
+            else:
+                raise Fail("unterminated quoted identifier in dump")
+            tokens.append(("ident", data[i:j])); i = j; continue
+        if c.isalnum() or c in (b"_", b"$") or data[i] >= 0x80:
+            j = i
+            while j < n and (data[j:j + 1].isalnum() or data[j:j + 1] in (b"_", b"$")
+                             or data[j] >= 0x80):
+                j += 1
+            tokens.append(("word", data[i:j])); i = j; continue
+        tokens.append(("symbol", c)); i += 1
+    if cond_depth:
+        raise Fail("unterminated conditional comment in dump")
+    return tokens
+
+
+def _sig(tokens, idx):
+    """Index of next significant (non-space/comment) token at/after idx."""
+    while idx < len(tokens) and tokens[idx][0] in ("space", "comment"):
+        idx += 1
+    return idx
+
+
+def _definer_clause_end(tokens, idx):
+    """tokens[idx] is word DEFINER. If followed by = user@host (or
+    CURRENT_USER), return end index (exclusive); if no '=', return None;
+    malformed clause raises Fail (never guess)."""
+    j = _sig(tokens, idx + 1)
+    if j >= len(tokens) or tokens[j] != ("symbol", b"="):
+        return None
+    j = _sig(tokens, j + 1)
+    if j >= len(tokens):
+        raise Fail("malformed DEFINER clause in dump")
+    kind, text = tokens[j]
+    if kind == "word" and text.upper() == b"CURRENT_USER":
+        j += 1
+        k = _sig(tokens, j)
+        if k < len(tokens) and tokens[k] == ("symbol", b"("):
+            k = _sig(tokens, k + 1)
+            if k >= len(tokens) or tokens[k] != ("symbol", b")"):
+                raise Fail("malformed DEFINER=CURRENT_USER() in dump")
+            j = k + 1
+        return j
+    if kind not in ("ident", "string", "word"):
+        raise Fail("malformed DEFINER account in dump")
+    j = _sig(tokens, j + 1)
+    if j >= len(tokens) or tokens[j] != ("symbol", b"@"):
+        raise Fail("malformed DEFINER account in dump (missing @host)")
+    j = _sig(tokens, j + 1)
+    if j >= len(tokens) or tokens[j][0] not in ("ident", "string", "word"):
+        raise Fail("malformed DEFINER host in dump")
+    return j + 1
+
+
+def _is_privileged_set(tokens, idx):
+    """tokens[idx] is statement-initial SET. Classify GTID_PURGED /
+    SQL_LOG_BIN assignments that a restricted drill user cannot execute."""
+    seq = []
+    j = idx
+    while len(seq) < 8:
+        j = _sig(tokens, j + 1)
+        if j >= len(tokens):
+            break
+        kind, text = tokens[j]
+        if kind == "word":
+            seq.append(text.upper())
+        elif kind == "symbol" and text in (b"@", b"."):
+            seq.append(text)
+        else:
+            break
+    if seq[:5] == [b"@", b"@", b"GLOBAL", b".", b"GTID_PURGED"]:
+        return "gtid"
+    if seq[:5] == [b"@", b"@", b"SESSION", b".", b"SQL_LOG_BIN"]:
+        return "sql_log_bin"
+    if seq[:2] == [b"@", b"MYSQLDUMP_TEMP_LOG_BIN"]:
+        return "sql_log_bin"
+    return None
+
+
+def _count_objects(tokens):
+    counts = {v: 0 for v in _OBJECT_WORDS.values()}
+    words = []
+    i = 0
+    while i < len(tokens):
+        kind, text = tokens[i]
+        if kind == "word":
+            upper = text.upper()
+            if upper == b"DEFINER":
+                end = _definer_clause_end(tokens, i)
+                if end is not None:
+                    i = end; continue
+            words.append(upper)
+            if upper in _OBJECT_WORDS and b"CREATE" in words[-6:]:
+                # CREATE [TEMPORARY|OR REPLACE] <object>, allowing the
+                # conditional-comment split CREATE*/ /*!...*/ TRIGGER.
+                window = [w for w in words[-6:-1]
+                          if w in (b"CREATE", b"TEMPORARY", b"OR", b"REPLACE")]
+                if window and window[-1] in (b"CREATE", b"TEMPORARY", b"REPLACE"):
+                    counts[_OBJECT_WORDS[upper]] += 1
+        elif kind == "symbol" and text == b";":
+            words = []
+        i += 1
+    return counts
+
+
+def normalize_dump(data):
+    """Strip DEFINER clauses and GTID/SQL_LOG_BIN privileged SETs from a
+    private dump copy; reject statement-initial mysql client commands.
+    String literals and comments are copied byte-for-byte. Object counts
+    must be identical before/after or Fail is raised."""
+    tokens = _sql_tokens(data)
+    before = _count_objects(tokens)
+    out = []
+    stats = {"definer_removed": 0, "gtid_statements_removed": 0,
+             "sql_log_bin_statements_removed": 0}
+    stmt_words = []
+    prev_sig = None
+    i = 0
+    while i < len(tokens):
+        kind, text = tokens[i]
+        if kind == "word":
+            upper = text.upper()
+            if not stmt_words and upper in _CLIENT_COMMANDS:
+                raise Fail(f"mysql client command in dump rejected: {upper.decode()}")
+            if upper == b"DEFINER":
+                end = _definer_clause_end(tokens, i)
+                if end is not None:
+                    if b"CREATE" not in stmt_words and b"ALTER" not in stmt_words \
+                            and prev_sig != "cond_open":
+                        raise Fail("DEFINER clause outside CREATE context; "
+                                   "refusing to guess")
+                    out.append(b" ")
+                    stats["definer_removed"] += 1
+                    prev_sig = "word"
+                    i = end
+                    continue
+            if upper == b"SET" and not stmt_words:
+                privileged = _is_privileged_set(tokens, i)
+                if privileged:
+                    j = i
+                    while j < len(tokens) and tokens[j] != ("symbol", b";"):
+                        j += 1
+                    if j >= len(tokens):
+                        raise Fail("unterminated privileged SET in dump")
+                    stats["gtid_statements_removed" if privileged == "gtid"
+                          else "sql_log_bin_statements_removed"] += 1
+                    prev_sig = "symbol"
+                    i = j + 1
+                    continue
+            stmt_words.append(upper)
+            out.append(text); prev_sig = "word"; i += 1; continue
+        if kind == "symbol":
+            if text == b";":
+                stmt_words = []
+            elif text == b"\\":
+                nxt = tokens[i + 1][1] if i + 1 < len(tokens) else b""
+                if nxt == b"!":
+                    raise Fail("mysql client command in dump rejected: \\!")
+            out.append(text); prev_sig = "symbol"; i += 1; continue
+        out.append(text)
+        if kind not in ("space", "comment"):
+            prev_sig = kind
+        i += 1
+    result = b"".join(out)
+    after = _count_objects(_sql_tokens(result))
+    if before != after:
+        raise Fail(f"dump object counts changed by normalisation: {before} -> {after}")
+    for key, value in before.items():
+        stats[key + "_count"] = value
+    return result, stats
+
+
+def cmd_normalize_dump(args):
+    max_bytes = getattr(args, "max_bytes", None) or 1024**3
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    fd = os.open(args.src, flags)
+    try:
+        import stat as statmod
+        st = os.fstat(fd)
+        if not statmod.S_ISREG(st.st_mode):
+            raise Fail("dump source is not a plain regular file")
+        if st.st_size > max_bytes:
+            raise Fail("dump exceeds normalisation size limit")
+        chunks, total = [], 0
+        while True:
+            chunk = os.read(fd, 1024 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise Fail("dump grew past normalisation size limit")
+            chunks.append(chunk)
+    finally:
+        os.close(fd)
+    result, stats = normalize_dump(b"".join(chunks))
+    dst_fd = os.open(args.dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        _write_all(dst_fd, result)
+        os.fsync(dst_fd)
+    except BaseException:
+        os.close(dst_fd)
+        try:
+            os.unlink(args.dst)
+        except OSError:
+            pass
+        raise
+    os.close(dst_fd)
+    _print_kv({k: str(v) for k, v in stats.items()})
+    return 0
+
+
+# ---------- drill grants exact validation ----------
+DRILL_PRIVILEGE_UNIVERSE = {
+    "SELECT", "INSERT", "UPDATE", "DELETE", "CREATE", "DROP", "ALTER",
+    "INDEX", "REFERENCES", "TRIGGER", "CREATE TEMPORARY TABLES",
+    "LOCK TABLES", "CREATE VIEW", "SHOW VIEW",
+}
+
+
+def validate_drill_grants(text, db, user, privileges_csv):
+    """Exact-set SHOW GRANTS validation: exactly one USAGE line and one
+    drill-database line whose privilege set equals the granted set, exact
+    grantee, no WITH GRANT OPTION or any other tail. Anything else fails
+    closed (real MySQL output format still needs server verification)."""
+    if not re.fullmatch(r"saas_restore_drill_[A-Za-z0-9_]+", db or ""):
+        raise Fail("drill database name invalid for grants check")
+    if not re.fullmatch(r"sq_drill_[0-9a-f]{12}", user or ""):
+        raise Fail("drill user name invalid for grants check")
+    expected = {p.strip().upper() for p in privileges_csv.split(",") if p.strip()}
+    if not expected or not expected <= DRILL_PRIVILEGE_UNIVERSE:
+        raise Fail("requested drill privileges outside allowed universe")
+    try:
+        raw = text.encode("ascii") if isinstance(text, str) else text
+        body = raw.decode("ascii")
+    except (UnicodeDecodeError, UnicodeEncodeError):
+        raise Fail("SHOW GRANTS output is not ASCII")
+    lines = [ln.strip() for ln in body.splitlines() if ln.strip()]
+    if len(lines) != 2:
+        raise Fail(f"SHOW GRANTS must have exactly 2 lines, got {len(lines)}")
+    usage_seen = drill_seen = False
+    for line in lines:
+        m = re.fullmatch(
+            r"GRANT (.+) ON (\*\.\*|`" + re.escape(db) + r"`\.\*) TO `"
+            + re.escape(user) + r"`@`localhost`", line)
+        if not m:
+            raise Fail("SHOW GRANTS line outside exact expected shape")
+        privs = [p.strip().upper() for p in m.group(1).split(",")]
+        if len(privs) != len(set(privs)) or any(
+                not re.fullmatch(r"[A-Z ]+", p) for p in privs):
+            raise Fail("SHOW GRANTS privilege list malformed")
+        if m.group(2) == "*.*":
+            if privs != ["USAGE"] or usage_seen:
+                raise Fail("unexpected global grant line")
+            usage_seen = True
+        else:
+            if set(privs) != expected or drill_seen:
+                raise Fail("drill grant set does not exactly match granted set")
+            drill_seen = True
+    if not (usage_seen and drill_seen):
+        raise Fail("SHOW GRANTS missing USAGE or drill-database line")
+    return True
+
+
+def cmd_validate_drill_grants(args):
+    text = sys.stdin.read(65536)
+    validate_drill_grants(text, args.db, args.user, args.privileges)
+    print("grants=exact")
+    return 0
+
+
 # ---------- expectations ----------
 def expectation_sql():
     counts = []
@@ -1136,6 +1472,11 @@ def main(argv=None):
     p = sub.add_parser("publish-link"); p.add_argument("src"); p.add_argument("dst"); p.set_defaults(fn=cmd_publish_link)
     p = sub.add_parser("replace-link"); p.add_argument("src"); p.add_argument("dst"); p.set_defaults(fn=cmd_replace_link)
     p = sub.add_parser("fsync"); p.add_argument("paths", nargs="+"); p.set_defaults(fn=cmd_fsync)
+    p = sub.add_parser("normalize-dump"); p.add_argument("src"); p.add_argument("dst")
+    p.add_argument("--max-bytes", type=int, default=1024**3); p.set_defaults(fn=cmd_normalize_dump)
+    p = sub.add_parser("validate-drill-grants"); p.add_argument("--db", required=True)
+    p.add_argument("--user", required=True); p.add_argument("--privileges", required=True)
+    p.set_defaults(fn=cmd_validate_drill_grants)
     args = parser.parse_args(argv)
     try:
         return args.fn(args)

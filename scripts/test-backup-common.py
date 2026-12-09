@@ -461,5 +461,105 @@ class InventoryLimitTest(unittest.TestCase):
         self.assertLessEqual(len(entries), 2)
 
 
+
+class NormalizeDumpTest(unittest.TestCase):
+    DUMP = (b"SET @MYSQLDUMP_TEMP_LOG_BIN = @@SESSION.SQL_LOG_BIN;\n"
+            b"SET @@SESSION.SQL_LOG_BIN= 0;\n"
+            b"SET @@GLOBAL.GTID_PURGED=/*!80000 '+'*/ 'uuid:1-5';\n"
+            b"CREATE TABLE t (id bigint, note varchar(99));\n"
+            b"INSERT INTO t VALUES (1,'DEFINER=`root`@`localhost` system id');\n"
+            b"/*!50003 CREATE*/ /*!50017 DEFINER=`root`@`localhost`*/ "
+            b"/*!50003 TRIGGER trg BEFORE INSERT ON t FOR EACH ROW SET NEW.id=NEW.id */;;\n"
+            b"CREATE DEFINER='app'@'%' PROCEDURE p() BEGIN SELECT 'x;DEFINER=`a`@`b`'; END ;;\n"
+            b"/*!50013 DEFINER=`root`@`localhost` SQL SECURITY DEFINER */\n")
+
+    def test_definer_gtid_stripped_strings_preserved(self):
+        out, stats = common.normalize_dump(self.DUMP)
+        self.assertEqual(stats["definer_removed"], 3)
+        self.assertEqual(stats["gtid_statements_removed"], 1)
+        self.assertEqual(stats["sql_log_bin_statements_removed"], 2)
+        self.assertEqual(stats["create_table_count"], 1)
+        self.assertEqual(stats["create_trigger_count"], 1)
+        self.assertEqual(stats["create_procedure_count"], 1)
+        self.assertIn(b"'DEFINER=`root`@`localhost` system id'", out)
+        self.assertIn(b"'x;DEFINER=`a`@`b`'", out)
+        self.assertNotIn(b"GTID_PURGED", out)
+        self.assertIn(b"SQL SECURITY DEFINER", out)
+
+    def test_client_commands_rejected(self):
+        for bad in (b"system id\n", b"\\! id\n", b"source /etc/passwd\n",
+                    b"CREATE TABLE t (id int); tee /tmp/x\n",
+                    b"pager cat\n", b"CREATE TABLE t (id int);\npager less\n"):
+            with self.assertRaises(common.Fail, msg=bad):
+                common.normalize_dump(bad)
+
+    def test_definer_outside_create_rejected(self):
+        with self.assertRaises(common.Fail):
+            common.normalize_dump(b"SELECT DEFINER=`root`@`localhost`;")
+
+    def test_malformed_definer_rejected(self):
+        with self.assertRaises(common.Fail):
+            common.normalize_dump(b"CREATE DEFINER=root TRIGGER trg BEFORE INSERT ON t FOR EACH ROW SET @x=1;")
+
+    def test_sql_security_definer_kept(self):
+        out, stats = common.normalize_dump(
+            b"CREATE SQL SECURITY DEFINER VIEW v AS SELECT 1;")
+        self.assertEqual(stats["definer_removed"], 0)
+        self.assertIn(b"SQL SECURITY DEFINER", out)
+
+
+class DrillGrantsTest(unittest.TestCase):
+    DB = "saas_restore_drill_20261209_1_2"
+    USER = "sq_drill_0123456789ab"
+    PRIVS = "SELECT, INSERT, CREATE, TRIGGER"
+
+    def grants(self, privs=None, tail="", usage_tail="", extra=""):
+        return (f"GRANT USAGE ON *.* TO `{self.USER}`@`localhost`{usage_tail}\n"
+                f"GRANT {privs or self.PRIVS} ON `{self.DB}`.* TO "
+                f"`{self.USER}`@`localhost`{tail}\n" + extra)
+
+    def test_exact_ok_any_order(self):
+        self.assertTrue(common.validate_drill_grants(
+            self.grants("TRIGGER, CREATE, INSERT, SELECT"),
+            self.DB, self.USER, self.PRIVS))
+
+    def test_extra_privilege_rejected(self):
+        for privs in ("SELECT, INSERT, CREATE, TRIGGER, CREATE ROUTINE",
+                      "SELECT, INSERT, CREATE, TRIGGER, EVENT",
+                      "SELECT, INSERT, CREATE, TRIGGER, EXECUTE",
+                      "SELECT, INSERT, CREATE, TRIGGER, FILE",
+                      "ALL PRIVILEGES"):
+            with self.assertRaises(common.Fail, msg=privs):
+                common.validate_drill_grants(
+                    self.grants(privs), self.DB, self.USER, self.PRIVS)
+
+    def test_missing_privilege_rejected(self):
+        with self.assertRaises(common.Fail):
+            common.validate_drill_grants(
+                self.grants("SELECT, INSERT, CREATE"), self.DB, self.USER, self.PRIVS)
+
+    def test_grant_option_tail_rejected(self):
+        with self.assertRaises(common.Fail):
+            common.validate_drill_grants(
+                self.grants(tail=" WITH GRANT OPTION"), self.DB, self.USER, self.PRIVS)
+        with self.assertRaises(common.Fail):
+            common.validate_drill_grants(
+                self.grants(usage_tail=" WITH GRANT OPTION"), self.DB, self.USER, self.PRIVS)
+
+    def test_wrong_grantee_and_extra_line_rejected(self):
+        bad = self.grants().replace(self.USER, "sq_drill_ffffffffffff")
+        with self.assertRaises(common.Fail):
+            common.validate_drill_grants(bad, self.DB, self.USER, self.PRIVS)
+        with self.assertRaises(common.Fail):
+            common.validate_drill_grants(
+                self.grants(extra="GRANT SELECT ON `other`.* TO `x`@`localhost`\n"),
+                self.DB, self.USER, self.PRIVS)
+
+    def test_dangerous_requested_privilege_rejected(self):
+        with self.assertRaises(common.Fail):
+            common.validate_drill_grants(
+                self.grants(), self.DB, self.USER, "SELECT, SUPER")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
