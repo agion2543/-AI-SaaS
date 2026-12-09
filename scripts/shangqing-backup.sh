@@ -55,11 +55,16 @@ if [[ ! -s "$IDENTITY_FILE" ]]; then
 fi
 "$AGE_KEYGEN_BIN" -y "$IDENTITY_FILE" > "$RECIPIENTS_FILE.tmp" 9>&- || fail "cannot derive age recipient"
 chmod 600 "$RECIPIENTS_FILE.tmp"; mv "$RECIPIENTS_FILE.tmp" "$RECIPIENTS_FILE"
+# P1-7 gate: any non-terminal prior batch (incl. failsafe takeover / recovery
+# failed with a pending retry) blocks a new pause, so an old helper can never
+# break this batch's barrier. Manual review required; never auto-cleared.
 for state_path in "$STATE_DIR"/*.state; do
   [[ -e "$state_path" ]] || continue
   phase="$(sed -n 's/^phase=//p' "$state_path" | head -n 1)"
-  case "$phase" in ARMING|ARMED|PAUSED|STAGED|RESTORING|COMPLETING)
-    alert "residual_nonterminal_batch state=$(basename "$state_path") phase=$phase manual_review_required";; esac
+  case "$phase" in ARMING|ARMED|PAUSED|STAGED|RESTORING|COMPLETING|FAILSAFE_TAKEOVER|RECOVERY_FAILED)
+    alert "residual_nonterminal_batch state=$(basename "$state_path") phase=$phase manual_review_required"
+    fail "prior non-terminal backup batch blocks new pause: $(basename "$state_path") phase=$phase" 2;;
+  esac
 done
 mysql_admin() { "$MYSQL_BIN" -u "$MYSQL_ADMIN_USER" --batch --skip-column-names "$@" 9>&-; }
 app_active=0; "$SYSTEMCTL_BIN" is-active --quiet "$APP_SERVICE" 9>&- 2>/dev/null && app_active=1
@@ -115,6 +120,11 @@ on_exit() {
     fi
     if state_transition "ARMING,ARMED,PAUSED,STAGED,RESTORING" "FAILED" "result=failed" "updated_at=$(utc_now)"; then
       [[ $timer_armed -eq 1 ]] && "$SYSTEMCTL_BIN" stop "$TIMER_UNIT" 9>&- >/dev/null 2>&1 || true
+    elif state_transition "FAILSAFE_TAKEOVER,RECOVERY_FAILED" "FAILED" "result=failsafe_takeover" "recovery_done=true" "updated_at=$(utc_now)"; then
+      # Service verified recovered above; terminalise so the helper watchdog
+      # and the next-batch gate see a finished (unpublished) batch.
+      alert "batch=$BATCH_ID failsafe_takeover batch_not_published service_recovered"
+      [[ $timer_armed -eq 1 ]] && "$SYSTEMCTL_BIN" stop "$TIMER_UNIT" 9>&- >/dev/null 2>&1 || true
     else alert "batch=$BATCH_ID failsafe_takeover batch_not_published"; fi
   elif [[ $timer_armed -eq 1 ]]; then
     state_transition "ARMING,ARMED" "FAILED" "result=failed" "updated_at=$(utc_now)" || true
@@ -129,13 +139,15 @@ trap on_exit EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
   --set "intent_stop_app=false" --set "intent_set_read_only=false" \
   --set "app_service=$APP_SERVICE" --set "health_url=$HEALTH_URL" \
   --set "deadline_epoch=$DEADLINE_EPOCH" --set "retry_count=0" \
+  --set "backup_pid=$$" --set "backup_starttime=$(awk '{print $22}' "/proc/$$/stat" 2>/dev/null || echo unknown)" \
+  --set "watchdog_count=0" --set "watchdog_arm_failed=false" \
   --set "updated_at=$(utc_now)" 9>&- >/dev/null || fail "cannot create failsafe state"
-run_env=(--setenv="OPS_STATE_DIR=$OPS_STATE_DIR" --setenv="FAILSAFE_STATE_DIR=$STATE_DIR" --setenv="MYSQL_ADMIN_USER=$MYSQL_ADMIN_USER")
-if [[ "${SHANGQING_TEST_MODE:-}" == "1" ]]; then
-  run_env+=(--setenv="SHANGQING_TEST_MODE=1" --setenv="PATH=$PATH" --setenv="SYSTEMCTL_BIN=$SYSTEMCTL_BIN"
-    --setenv="MYSQL_BIN=$MYSQL_BIN" --setenv="CURL_BIN=$CURL_BIN" --setenv="SYSTEMD_RUN_BIN=$SYSTEMD_RUN_BIN"
-    --setenv="PYTHON_BIN=$PYTHON_BIN" --setenv="FAILSAFE_SCRIPT=$FAILSAFE_SCRIPT" --setenv="HEALTH_RETRY_SLEEP=${HEALTH_RETRY_SLEEP:-0}")
-fi
+run_env=(--setenv="OPS_STATE_DIR=$OPS_STATE_DIR" --setenv="FAILSAFE_STATE_DIR=$STATE_DIR" --setenv="MYSQL_ADMIN_USER=$MYSQL_ADMIN_USER"
+  --setenv="PATH=$PATH" --setenv="SYSTEMCTL_BIN=$SYSTEMCTL_BIN" --setenv="MYSQL_BIN=$MYSQL_BIN"
+  --setenv="CURL_BIN=$CURL_BIN" --setenv="SYSTEMD_RUN_BIN=$SYSTEMD_RUN_BIN" --setenv="PYTHON_BIN=$PYTHON_BIN"
+  --setenv="FAILSAFE_SCRIPT=$FAILSAFE_SCRIPT" --setenv="SHANGQING_BACKUP_COMMON=$COMMON"
+  --setenv="HEALTH_RETRY_SLEEP=${HEALTH_RETRY_SLEEP:-2}")
+[[ "${SHANGQING_TEST_MODE:-}" == "1" ]] && run_env+=(--setenv="SHANGQING_TEST_MODE=1")
 "$SYSTEMD_RUN_BIN" --unit="shangqing-backup-failsafe-$BATCH_ID" --on-active="${HARD_SECONDS}s" \
   --timer-property=AccuracySec=1s --timer-property=RemainAfterElapse=yes "${run_env[@]}" \
   "$FAILSAFE_SCRIPT" "$BATCH_ID" "$NONCE" 9>&- >/dev/null 2>&1 || fail "cannot arm failsafe timer; not entering pause"
@@ -145,6 +157,7 @@ timer_state="$("$SYSTEMCTL_BIN" show -p ActiveState --value "$TIMER_UNIT" 9>&- 2
 state_transition "ARMING" "ARMED" "updated_at=$(utc_now)" || fail "state transition to ARMED failed"
 pause_started_at="$(utc_now)"
 state_update "ARMED" "intent_stop_app=true" || fail "cannot record stop intent"; intent_stop=1
+[[ "$(state_phase)" == "ARMED" ]] || fail "failsafe takeover before stop; not stopping app"
 "$SYSTEMCTL_BIN" stop "$APP_SERVICE" 9>&- >/dev/null 2>&1 || fail "cannot stop app service"
 "$SYSTEMCTL_BIN" is-active --quiet "$APP_SERVICE" 9>&- 2>/dev/null && fail "app service still active after stop"
 waited=0
@@ -156,6 +169,7 @@ while :; do
   sleep 2; waited=$((waited + 2))
 done
 state_update "ARMED" "intent_set_read_only=true" || fail "cannot record read-only intent"; intent_ro=1
+[[ "$(state_phase)" == "ARMED" ]] || fail "failsafe takeover before read-only; not enabling barrier"
 mysql_admin -e 'SET GLOBAL super_read_only=ON;' >/dev/null 2>&1 || fail "cannot enable super_read_only; not claiming write_paused"
 [[ "$(mysql_admin -e 'SELECT @@global.super_read_only;' 2>/dev/null | tr -d '[:space:]')" == "1" ]] || fail "super_read_only did not verify ON"
 state_transition "ARMED" "PAUSED" "updated_at=$(utc_now)" || fail "state transition to PAUSED failed"
