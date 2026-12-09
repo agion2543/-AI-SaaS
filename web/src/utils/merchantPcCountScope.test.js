@@ -6,7 +6,11 @@ import {
   PRODUCT_QUALITY_SCOPE_NOTE,
   buildMerchantProductListParams,
   createLatestRequestTracker,
-  merchantProductPageMetrics
+  createMerchantProductListLoader,
+  filterMerchantProductsByQuality,
+  merchantProductEmptyDescription,
+  merchantProductPageMetrics,
+  merchantProductServerFilterChange
 } from './merchantPcCountScope.js'
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
@@ -58,7 +62,7 @@ test('A-6 product page metrics are current-page only', () => {
 
 test('A-6 products page wires server search, scheme-a numbers, quality scope', () => {
   assert.match(products, /buildMerchantProductListParams\(filters, page\.value, pageSize\)/)
-  assert.match(products, /serverCategories\.value = Array\.isArray\(res\.data\.categories\)/)
+  assert.match(products, /serverCategories\.value = productLoader\.state\.categories/)
   // Filter changes reset page + clear selection; keyword debounced.
   assert.match(products, /watch\(\(\) => filters\.keyword/)
   assert.match(products, /watch\(\(\) => \[filters\.category, filters\.status\]/)
@@ -76,7 +80,9 @@ test('A-6 products page wires server search, scheme-a numbers, quality scope', (
   }
   // Failure is surfaced, empty-filter state is distinct, quality stays local.
   assert.match(products, /商品加载失败，请稍后重试/)
-  assert.match(products, /当前筛选无结果，清空搜索条件后可恢复列表/)
+  assert.equal(
+    merchantProductEmptyDescription({ hasServerFilter: true }),
+    '当前筛选无结果，清空搜索条件后可恢复列表')
   assert.match(products, /keyword\/category\/status are server-side filters; quality stays page-local/)
 })
 
@@ -98,4 +104,122 @@ test('A-6 orders page: unified scope note, tab counts stay page vs filtered tota
   assert.doesNotMatch(orders, /当前筛选范围/)
   // Amount formulas untouched.
   assert.match(orders, /Math\.max\(orderAmount\(row\) - Number\(row\.refunded_amount \|\| 0\), 0\)/)
+})
+
+const deferred = () => {
+  let resolve
+  let reject
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej })
+  return { promise, resolve, reject }
+}
+const pageResponse = (list, total, categories = []) => ({ data: { list, total, categories } })
+
+test('A-6 fix load failure clears old products/total instead of posing as new result', async () => {
+  const first = deferred()
+  const second = deferred()
+  const queue = [first, second]
+  const queued = createMerchantProductListLoader(() => queue.shift().promise)
+  const okLoad = queued.load({ keyword: '串' })
+  first.resolve(pageResponse([{ id: 1, name: '羊肉串' }], 30, ['烧烤']))
+  const ok = await okLoad
+  assert.equal(ok.committed, true)
+  assert.equal(queued.state.total, 30)
+  assert.equal(queued.state.products.length, 1)
+  assert.equal(queued.state.loadFailed, false)
+
+  const failLoad = queued.load({ keyword: '不存在' })
+  second.reject(Object.assign(new Error('boom'), { response: { data: { message: '搜索失败' } } }))
+  const failed = await failLoad
+  assert.equal(failed.committed, true)
+  assert.equal(failed.ok, false)
+  assert.deepEqual(queued.state.products, [])
+  assert.equal(queued.state.total, 0)
+  assert.deepEqual(queued.state.categories, [])
+  assert.equal(queued.state.loadFailed, true)
+  assert.equal(queued.state.errorMessage, '搜索失败')
+  assert.equal(queued.state.loading, false)
+  // Failure wording is distinct from server-empty and quality-empty.
+  assert.equal(
+    merchantProductEmptyDescription({ loadFailed: true, quality: 'missing_image', pageCount: 0, hasServerFilter: true }),
+    '商品加载失败，当前筛选结果不可用，请重试')
+})
+
+test('A-6 fix real Promise race: slow earlier response never overwrites newer', async () => {
+  const slow = deferred()
+  const fast = deferred()
+  const queue = [slow, fast]
+  const loader = createMerchantProductListLoader(() => queue.shift().promise)
+  const slowLoad = loader.load({ keyword: '旧' })
+  const fastLoad = loader.load({ keyword: '新' })
+  fast.resolve(pageResponse([{ id: 2, name: '新结果' }], 1))
+  const fastResult = await fastLoad
+  assert.equal(fastResult.committed, true)
+  assert.equal(loader.state.products[0].name, '新结果')
+  // Earlier request resolves afterwards: dropped, state untouched.
+  slow.resolve(pageResponse([{ id: 1, name: '旧结果' }], 99))
+  const slowResult = await slowLoad
+  assert.equal(slowResult.committed, false)
+  assert.equal(loader.state.products[0].name, '新结果')
+  assert.equal(loader.state.total, 1)
+  assert.equal(loader.state.loading, false)
+
+  // Stale failure likewise must not clear the newer success.
+  const staleFail = deferred()
+  const fresh = deferred()
+  const queue2 = [staleFail, fresh]
+  const loader2 = createMerchantProductListLoader(() => queue2.shift().promise)
+  const staleLoad = loader2.load({ keyword: '旧' })
+  const freshLoad = loader2.load({ keyword: '新' })
+  fresh.resolve(pageResponse([{ id: 3 }], 5))
+  await freshLoad
+  staleFail.reject(new Error('late failure'))
+  const staleResult = await staleLoad
+  assert.equal(staleResult.committed, false)
+  assert.equal(loader2.state.total, 5)
+  assert.equal(loader2.state.loadFailed, false)
+})
+
+test('A-6 fix quality filter is page-local, cleared on server-filter change', () => {
+  const rows = [
+    { id: 1, image_url: 'a.png', description: 'x', sort: 10 },
+    { id: 2, image_url: '', description: '', sort: 120 }
+  ]
+  assert.deepEqual(filterMerchantProductsByQuality(rows, 'missing_image').map((r) => r.id), [2])
+  assert.deepEqual(filterMerchantProductsByQuality(rows, 'missing_description').map((r) => r.id), [2])
+  assert.deepEqual(filterMerchantProductsByQuality(rows, 'sort_late').map((r) => r.id), [2])
+  assert.deepEqual(filterMerchantProductsByQuality(rows, '').map((r) => r.id), [1, 2])
+  // Quality alone with no page match: accurate page-scoped wording.
+  assert.equal(
+    merchantProductEmptyDescription({ quality: 'missing_image', pageCount: 2 }),
+    '当前页没有符合该运营问题的商品')
+  // Server-filter empty (no page rows) is not blamed on quality.
+  assert.equal(
+    merchantProductEmptyDescription({ quality: 'missing_image', pageCount: 0, hasServerFilter: true }),
+    '当前筛选无结果，清空搜索条件后可恢复列表')
+  // keyword/category/status change: page resets, selection and quality cleared.
+  assert.deepEqual(
+    merchantProductServerFilterChange({ quality: 'missing_image' }),
+    { page: 1, selected: [], quality: '' })
+  // Ops-card path (set quality + clear status together) preserves quality.
+  assert.deepEqual(
+    merchantProductServerFilterChange({ preserveQuality: true, quality: 'missing_image' }),
+    { page: 1, selected: [], quality: 'missing_image' })
+  // Combined server params never carry the page-local quality filter.
+  assert.deepEqual(
+    buildMerchantProductListParams({ keyword: '串', category: '烧烤', status: 'active', quality: 'missing_image' }, 1, 20),
+    { page: 1, page_size: 20, keyword: '串', category: '烧烤', status: 'active' })
+})
+
+test('A-6 fix products page wiring: failure state, quality clearing, empty wording', () => {
+  assert.match(products, /createMerchantProductListLoader/)
+  assert.match(products, /loadFailed\.value = productLoader\.state\.loadFailed/)
+  assert.match(products, /加载失败，结果不可用/)
+  assert.match(products, /:description="emptyDescription"/)
+  assert.match(products, /v-if="loadFailed"[^>]*@click="load">重新加载/)
+  // Server-filter watchers clear quality via the shared change helper.
+  assert.match(products, /applyServerFilterChange\(\)/)
+  assert.match(products, /applyServerFilterChange\(preserveQuality\)/)
+  assert.match(products, /merchantProductServerFilterChange\(\{ preserveQuality, quality: filters\.quality \}\)/)
+  assert.match(products, /watch\(\(\) => filters\.quality/)
+  assert.match(products, /filterMerchantProductsByQuality\(products\.value, filters\.quality\)/)
 })

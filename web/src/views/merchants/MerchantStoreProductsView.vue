@@ -13,8 +13,8 @@
     <section class="products-strip" aria-label="商品汇总">
       <div class="strip-main">
         <span>当前筛选结果</span>
-        <strong>{{ total }}<small> 件</small></strong>
-        <small>服务端筛选结果总数</small>
+        <strong>{{ loadFailed ? '—' : total }}<small> 件</small></strong>
+        <small>{{ loadFailed ? '加载失败，结果不可用' : '服务端筛选结果总数' }}</small>
       </div>
       <div class="strip-metrics">
         <div><span>本页上架</span><strong>{{ activeCount }}<small> 件</small></strong><small>仅当前页已加载商品</small></div>
@@ -153,8 +153,9 @@
         @selection-change="handleSelectionChange"
       >
         <template #empty>
-          <el-empty :description="hasActiveServerFilter ? '当前筛选无结果，清空搜索条件后可恢复列表' : canWrite ? '暂无商品，先新增一个商品，顾客扫码页会实时同步展示' : '暂无可查看商品，续费后可新增商品'">
-            <el-button v-if="canWrite" type="primary" @click="openCreate">新增商品</el-button>
+          <el-empty :description="emptyDescription">
+            <el-button v-if="loadFailed" type="primary" @click="load">重新加载</el-button>
+            <el-button v-else-if="canWrite && !filters.quality && !hasActiveServerFilter" type="primary" @click="openCreate">新增商品</el-button>
           </el-empty>
         </template>
         <el-table-column v-if="canWrite" type="selection" width="44" />
@@ -460,7 +461,7 @@ import {
 import DataPanel from '../../components/design/DataPanel.vue'
 import PageHeader from '../../components/design/PageHeader.vue'
 import { productImportTemplateCsv, validateProductImportFile } from '../../utils/productImport'
-import { buildMerchantProductListParams, createLatestRequestTracker, merchantProductPageMetrics, PRODUCT_QUALITY_SCOPE_NOTE } from '../../utils/merchantPcCountScope'
+import { buildMerchantProductListParams, createMerchantProductListLoader, filterMerchantProductsByQuality, merchantProductEmptyDescription, merchantProductPageMetrics, merchantProductServerFilterChange, PRODUCT_QUALITY_SCOPE_NOTE } from '../../utils/merchantPcCountScope'
 
 const route = useRoute()
 const router = useRouter()
@@ -475,6 +476,8 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = 20
 const loading = ref(false)
+const loadFailed = ref(false)
+const loadErrorMessage = ref('')
 const saving = ref(false)
 const uploading = ref(false)
 const dialogVisible = ref(false)
@@ -543,6 +546,7 @@ const launchTone = computed(() => {
   return 'danger'
 })
 const launchBrief = computed(() => {
+  if (loadFailed.value) return { title: '商品加载失败', text: '当前筛选结果不可用，旧数据已清除，请重新加载后再判断菜单状态。' }
   if (!canWrite.value) return { title: '商品仅供只读查看', text: '订阅到期后不能新增、编辑、上下架或调整排序；续费后恢复商品维护。' }
   if (!products.value.length) {
     return { title: '还没有商品，先建立可扫码下单的基础菜单', text: '建议先录入 8-15 个常卖商品，至少覆盖热销、套餐、饮品或服务项目。' }
@@ -624,6 +628,13 @@ const categoryOptions = computed(() => {
   return Array.from(set)
 })
 const hasActiveServerFilter = computed(() => Boolean(filters.keyword.trim() || filters.category || filters.status))
+const emptyDescription = computed(() => merchantProductEmptyDescription({
+  loadFailed: loadFailed.value,
+  quality: filters.quality,
+  pageCount: products.value.length,
+  hasServerFilter: hasActiveServerFilter.value,
+  canWrite: canWrite.value
+}))
 const categoryStats = computed(() => categoryOptions.value.map((name) => {
   const rows = products.value.filter((item) => normalizeCategory(item.category) === name)
   return {
@@ -635,7 +646,7 @@ const categoryStats = computed(() => categoryOptions.value.map((name) => {
 const productPublishChecks = computed(() => buildProductPublishChecks())
 const visibleProducts = computed(() => {
   // keyword/category/status are server-side filters; quality stays page-local.
-  const rows = products.value.filter((item) => !filters.quality || matchesQuality(item, filters.quality))
+  const rows = filterMerchantProductsByQuality(products.value, filters.quality)
   return [...rows].sort((a, b) => {
     if (filters.sort === 'price_asc') return Number(a.price || 0) - Number(b.price || 0)
     if (filters.sort === 'price_desc') return Number(b.price || 0) - Number(a.price || 0)
@@ -645,12 +656,6 @@ const visibleProducts = computed(() => {
 })
 
 const normalizeCategory = (value) => value || defaultCategory
-const matchesQuality = (item, quality) => {
-  if (quality === 'missing_image') return !String(item.image_url || '').trim()
-  if (quality === 'missing_description') return !String(item.description || '').trim()
-  if (quality === 'sort_late') return Number(item.sort || 100) >= 100
-  return true
-}
 const productQualityTags = (item) => {
   const tags = []
   if (!String(item.image_url || '').trim()) tags.push({ label: '缺图', type: 'warning' })
@@ -676,9 +681,13 @@ const displayHint = (row) => {
 const handleSelectionChange = (rows) => {
   selectedProducts.value = rows
 }
+let preserveQualityOnStatusClear = false
 const setQualityFilter = (quality) => {
   selectedProducts.value = []
   filters.quality = quality
+  // Clearing status below triggers the server-filter watcher; that one
+  // change must not drop the quality filter just chosen here.
+  preserveQualityOnStatusClear = Boolean(filters.status)
   filters.status = ''
 }
 const setStatusFilter = (status) => {
@@ -714,41 +723,54 @@ const isValidImageUrl = (value) => {
   }
 }
 
-const productLoadTracker = createLatestRequestTracker()
+const productLoader = createMerchantProductListLoader(
+  (params) => fetchMerchantStoreProducts(storeId, params)
+)
 const load = async () => {
-  const token = productLoadTracker.begin()
   loading.value = true
-  try {
-    const res = await fetchMerchantStoreProducts(storeId, buildMerchantProductListParams(filters, page.value, pageSize))
-    if (!productLoadTracker.isLatest(token)) return
-    products.value = res.data.list || []
-    total.value = res.data.total || 0
-    serverCategories.value = Array.isArray(res.data.categories) ? res.data.categories : []
-    selectedProducts.value = []
+  const result = await productLoader.load(buildMerchantProductListParams(filters, page.value, pageSize))
+  // Stale response: a newer request owns the state, do not touch it.
+  if (!result.committed) return
+  products.value = productLoader.state.products
+  total.value = productLoader.state.total
+  serverCategories.value = productLoader.state.categories
+  loadFailed.value = productLoader.state.loadFailed
+  loadErrorMessage.value = productLoader.state.errorMessage
+  selectedProducts.value = []
+  loading.value = false
+  if (result.ok) {
     applyAIProductDraft()
-  } catch (err) {
-    if (!productLoadTracker.isLatest(token)) return
-    ElMessage.error(err.response?.data?.message || '商品加载失败，请稍后重试')
-  } finally {
-    if (productLoadTracker.isLatest(token)) loading.value = false
+  } else {
+    ElMessage.error(loadErrorMessage.value || '商品加载失败，请稍后重试')
   }
 }
 
 // Server-filter changes reset to page 1, clear stale selection, refetch.
 // Keyword is debounced so fast typing does not fire a request per keystroke.
+const applyServerFilterChange = (preserveQuality = false) => {
+  const next = merchantProductServerFilterChange({ preserveQuality, quality: filters.quality })
+  page.value = next.page
+  selectedProducts.value = next.selected
+  filters.quality = next.quality
+}
 let keywordTimer = null
 watch(() => filters.keyword, () => {
+  // Drop the old page-local quality filter as soon as the server
+  // keyword changes, not after the debounce fires.
+  applyServerFilterChange()
   clearTimeout(keywordTimer)
   keywordTimer = setTimeout(() => {
-    page.value = 1
-    selectedProducts.value = []
     load()
   }, 300)
 })
 watch(() => [filters.category, filters.status], () => {
-  page.value = 1
-  selectedProducts.value = []
+  const preserveQuality = preserveQualityOnStatusClear
+  preserveQualityOnStatusClear = false
+  applyServerFilterChange(preserveQuality)
   load()
+})
+watch(() => filters.quality, () => {
+  selectedProducts.value = []
 })
 
 const resetForm = () => {
