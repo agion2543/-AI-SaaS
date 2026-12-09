@@ -134,3 +134,21 @@ export const merchantCouponDescription = (isStaff = false, canWrite = true) => {
   }
   return `集中查看 AI 裂变海报、好友下单和复购奖励产生的券，${canWrite ? '支持按手机号查询、手动核销、作废和追溯来源订单。' : '订阅到期后仅可查询券包和追溯来源订单，核销与作废需续费后恢复。'}`
 }
+
+// A-3: shared disable-confirmation for the staff page and the legacy
+// settings drawer. Disabling requires confirmDisable to resolve; a
+// rejection (user cancel/close) must not call the status API. Enabling
+// keeps the original one-click behaviour.
+export const toggleMerchantStaffStatusWithConfirmation = async ({ staff, confirmDisable, updateStatus }) => {
+  const disabling = staff?.status === 'active'
+  if (disabling) {
+    try {
+      await confirmDisable(staff)
+    } catch {
+      return { changed: false, cancelled: true }
+    }
+  }
+  const status = disabling ? 'disabled' : 'active'
+  await updateStatus(staff.id, status)
+  return { changed: true, cancelled: false, status }
+}

@@ -64,6 +64,8 @@ const GROWTH = {
 }
 const PAUSED = { ...GROWTH, subscription_status: 'paused' }
 const PENDING = { status: 'pending', subscription_status: 'free' }
+const EXPIRED = { status: 'active', subscription_status: 'active', subscription_expire_at: new Date(Date.now() - 86400000).toISOString() }
+const UNAVAILABLE = { status: 'active', subscription_status: 'inactive' }
 
 let vite, router, store
 // mode: { merchant } for success, { status, message } for HTTP error,
@@ -211,6 +213,33 @@ test('A-1 runtime guard integration', { timeout: 120000 }, async (t) => {
     store.logout()
     loginAs('merchant_admin', FREE)
     assert.equal((await go('/merchant/profile')).path, '/merchant/profile')
+  })
+
+  await t.test('A-3 staff page deep link: free/active admin only', async () => {
+    loginAs('merchant_admin', FREE)
+    assert.equal((await go('/merchant/staff')).path, '/merchant/staff')
+    loginAs('merchant_admin', GROWTH)
+    await go('/merchant/dashboard')
+    assert.equal((await go('/merchant/staff')).path, '/merchant/staff')
+    // Expired admin: denied to subscription, never read-only staff page.
+    loginAs('merchant_admin', EXPIRED)
+    await go('/merchant/dashboard')
+    const expired = await go('/merchant/staff')
+    assert.equal(expired.path, '/merchant/subscription')
+    assert.equal(expired.query.redirect, '/merchant/staff')
+    // Staff can never enter, free or growth.
+    loginAs('merchant_staff', FREE)
+    assert.equal((await go('/merchant/staff')).path, '/merchant/orders')
+    loginAs('merchant_staff', GROWTH)
+    await go('/merchant/coupons')
+    assert.equal((await go('/merchant/staff')).path, '/merchant/orders')
+    // Paused/unavailable/pending follow existing guard rules.
+    loginAs('merchant_admin', PAUSED)
+    assert.equal((await go('/merchant/staff')).path, '/merchant/subscription')
+    loginAs('merchant_admin', PENDING)
+    assert.equal((await go('/merchant/staff')).path, '/merchant/profile')
+    loginAs('merchant_admin', UNAVAILABLE)
+    assert.equal((await go('/merchant/staff')).path, '/merchant/subscription')
   })
 
   await t.test('paused/pending states land without redirect loops', async () => {

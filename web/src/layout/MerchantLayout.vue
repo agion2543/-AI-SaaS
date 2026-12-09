@@ -155,7 +155,7 @@
         <button type="button" class="settings-link" @click="goSettings('/merchant/profile')">商家信息<span>›</span></button>
         <button type="button" class="settings-link" @click="goSettings('/merchant/quick-onboarding')">快速开通<span>›</span></button>
       </section>
-      <section v-if="!isStaff" class="settings-group">
+      <section v-if="!isStaff && !subscriptionExpired" class="settings-group">
         <h3>店员账号</h3>
         <p class="settings-note">店员只能处理订单、桌台与核销，用手机号和初始密码登录；看不到财务、顾客名单和订阅状态。</p>
         <div v-for="staff in staffList" :key="staff.id" class="settings-row">
@@ -214,7 +214,7 @@ import { expiredMerchantReadOnlyNotice, merchantSubscriptionAccessState } from '
 import { getMerchantPcActivePath } from '../utils/navigation'
 import { shouldPollMerchantOrderAlerts } from '../utils/merchantOrderAlerts'
 import { useMerchantOrderAlerts } from '../utils/useMerchantOrderAlerts'
-import { isMerchantStaff } from '../utils/merchantStaff'
+import { isMerchantStaff, toggleMerchantStaffStatusWithConfirmation } from '../utils/merchantStaff'
 import { merchantNotificationBadge, unreadMerchantNotificationCount } from '../utils/merchantNotifications'
 import LegalReconsentGate from '../components/LegalReconsentGate.vue'
 import { renewalHookFromMerchant, hookDismissedRecently, dismissGrowthHook } from '../utils/growthHook'
@@ -314,7 +314,7 @@ const staffLoaded = ref(false)
 const staffCreating = ref(false)
 const staffForm = ref({ display_name: '', phone: '', password: '' })
 const loadStaff = async () => {
-  if (isStaff) return
+  if (isStaff || subscriptionExpired.value) return
   try { const res = await fetchMerchantStaff(); staffList.value = res.data?.staff || [] } catch { staffList.value = [] } finally { staffLoaded.value = true }
 }
 const createStaff = async () => {
@@ -329,7 +329,12 @@ const createStaff = async () => {
 }
 const toggleStaff = async (staff) => {
   try {
-    await updateMerchantStaffStatus(staff.id, staff.status === 'active' ? 'disabled' : 'active')
+    const result = await toggleMerchantStaffStatusWithConfirmation({
+      staff,
+      confirmDisable: (row) => ElMessageBox.confirm(`停用后，${row.display_name} 将无法登录商家端。确定停用该店员账号吗？`, '停用店员账号', { type: 'warning', confirmButtonText: '确定停用', cancelButtonText: '取消' }),
+      updateStatus: updateMerchantStaffStatus
+    })
+    if (!result.changed) return
     ElMessage.success(staff.status === 'active' ? '店员已停用' : '店员已启用')
     await loadStaff()
   } catch (e) { ElMessage.error(e.response?.data?.message || '操作失败') }

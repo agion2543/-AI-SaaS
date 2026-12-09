@@ -78,6 +78,7 @@ const MerchantOrderDetailView = () => import('../views/merchants/MerchantOrderDe
 const MerchantFinanceView = () => import('../views/merchants/MerchantFinanceView.vue')
 const MerchantPaymentSettingsView = () => import('../views/merchants/MerchantPaymentSettingsView.vue')
 const MerchantSubscriptionView = () => import('../views/merchants/MerchantSubscriptionView.vue')
+const MerchantStaffView = () => import('../views/merchants/MerchantStaffView.vue')
 const MerchantRegisterView = () => import('../views/merchants/MerchantRegisterView.vue')
 const CustomerStoreView = () => import('../views/customer/CustomerStoreView.vue')
 const CustomerOrderSuccessView = () => import('../views/customer/CustomerOrderSuccessView.vue')
@@ -177,6 +178,7 @@ const routes = [
           { path: 'orders/:id', component: MerchantOrderDetailView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true, title: '订单详情 / 订单小票' } },
           { path: 'finance', component: MerchantFinanceView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
           { path: 'coupons', component: MerchantCouponsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
+          { path: 'staff', component: MerchantStaffView, meta: { requiresMerchantAuth: true, allowBasicFree: true, title: '店员账号' } },
           { path: 'payment-settings', component: MerchantPaymentSettingsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true } },
           { path: 'stores/:storeId/products', component: MerchantStoreProductsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true, title: '商品管理' } },
           { path: ':pathMatch(.*)*', component: MerchantNotFoundView, meta: { requiresMerchantAuth: true, merchantNotFound: true, title: '页面不存在' } }

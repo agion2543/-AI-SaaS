@@ -60,7 +60,7 @@ export const getMerchantMobileActiveTab = (path) => {
 // A-1 navigation registry: every merchant PC entry (sidebar leaves plus
 // hidden/detail routes) with role + subscription tier. Guard and future
 // sidebar rendering (A-4) share this; A-1 does not change menu appearance.
-// access tiers: basic | growthReadOnly | growthOnly | service | subscription
+// access tiers: basic | basicNoExpired | growthReadOnly | growthOnly | service | subscription
 export const merchantPcNavEntries = [
   { id: 'tableBoard', title: '桌台看板', path: '/merchant/table-board', group: '营业处理', order: 1, access: 'basic', staff: true },
   { id: 'orders', title: '订单管理', path: '/merchant/orders', group: '营业处理', order: 2, access: 'basic', staff: true, badge: 'orderAlerts' },
@@ -87,7 +87,10 @@ export const merchantPcNavEntries = [
   { id: 'notifications', title: '站内通知', path: '/merchant/notifications', group: '服务中心', order: 23, access: 'service', staff: true, hidden: true },
   { id: 'paymentSettings', title: '收款设置', path: '/merchant/payment-settings', group: '服务与设置', order: 24, access: 'basic' },
   { id: 'profile', title: '商家资料', path: '/merchant/profile', group: '服务与设置', order: 25, access: 'basic' },
-  { id: 'subscription', title: '订阅管理', path: '/merchant/subscription', group: '订阅', order: 26, access: 'subscription' }
+  // A-3: hidden registry entry only (no sidebar item, no staff flag so staff
+  // can never enter); entry point stays in settings drawer until A-5.
+  { id: 'staff', title: '店员账号', path: '/merchant/staff', group: '服务与设置', order: 26, access: 'basicNoExpired', hidden: true },
+  { id: 'subscription', title: '订阅管理', path: '/merchant/subscription', group: '订阅', order: 27, access: 'subscription' }
 ]
 
 const entryPathPattern = (entry) => new RegExp(

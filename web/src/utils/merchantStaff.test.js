@@ -20,7 +20,7 @@ test('mobile login stores user role and PC settings exposes staff management to 
   assert.match(login, /merchant_profile', JSON\.stringify\(res\.data\.user\)/)
   assert.doesNotMatch(login, /merchant_profile', JSON\.stringify\(res\.data\.merchant\)/)
   const layout = readFileSync(new URL('../layout/MerchantLayout.vue', import.meta.url), 'utf8')
-  assert.match(layout, /v-if="!isStaff" class="settings-group">\s*<h3>店员账号<\/h3>/)
+  assert.match(layout, /v-if="!isStaff && !subscriptionExpired" class="settings-group">\s*<h3>店员账号<\/h3>/)
   assert.match(layout, /createMerchantStaff\(staffForm\.value\)/)
 })
 
@@ -184,4 +184,53 @@ test('A-2 fix refund records: staff read-only entry, admin entry unchanged', () 
   assert.match(drawer, /v-if="pageActions\.orderDetail\.refundEntry"[^>]*@click="openRefundForm">记录退款/)
   assert.match(drawer, /refund-records/)
   assert.match(drawer, /只读查看退款状态/)
+})
+
+// A-3: staff page + dual-entry disable confirmation.
+import { toggleMerchantStaffStatusWithConfirmation } from './merchantStaff.js'
+
+test('A-3 disable confirmation: cancel never calls API, confirm calls original API', async () => {
+  const active = { id: 7, display_name: '小王', status: 'active' }
+  let calls = []
+  const cancelled = await toggleMerchantStaffStatusWithConfirmation({
+    staff: active,
+    confirmDisable: async () => { throw 'cancel' },
+    updateStatus: async (id, status) => { calls.push([id, status]) }
+  })
+  assert.deepEqual(cancelled, { changed: false, cancelled: true })
+  assert.deepEqual(calls, [])
+  const confirmed = await toggleMerchantStaffStatusWithConfirmation({
+    staff: active,
+    confirmDisable: async () => 'confirm',
+    updateStatus: async (id, status) => { calls.push([id, status]) }
+  })
+  assert.deepEqual(confirmed, { changed: true, cancelled: false, status: 'disabled' })
+  assert.deepEqual(calls, [[7, 'disabled']])
+  calls = []
+  const enabled = await toggleMerchantStaffStatusWithConfirmation({
+    staff: { ...active, status: 'disabled' },
+    confirmDisable: async () => { throw new Error('must not confirm on enable') },
+    updateStatus: async (id, status) => { calls.push([id, status]) }
+  })
+  assert.deepEqual(enabled, { changed: true, cancelled: false, status: 'active' })
+  assert.deepEqual(calls, [[7, 'active']])
+})
+
+test('A-3 both entries use confirmation helper; page wires list/create/reset', () => {
+  const view = readFileSync(new URL('../views/merchants/MerchantStaffView.vue', import.meta.url), 'utf8')
+  const layout = readFileSync(new URL('../layout/MerchantLayout.vue', import.meta.url), 'utf8')
+  for (const src of [view, layout]) {
+    assert.match(src, /toggleMerchantStaffStatusWithConfirmation\(\{/)
+    assert.match(src, /ElMessageBox\.confirm\(`停用后，\$\{row\.display_name\} 将无法登录商家端。确定停用该店员账号吗？`, '停用店员账号'/)
+    assert.match(src, /updateStatus: updateMerchantStaffStatus/)
+    assert.match(src, /if \(!result\.changed\) return/)
+  }
+  assert.match(view, /fetchMerchantStaff\(\)/)
+  assert.match(view, /createMerchantStaff\(staffForm\.value\)/)
+  assert.match(view, /resetMerchantStaffPassword\(staff\.id, value\)/)
+  assert.match(view, /onMounted\(loadStaff\)/)
+  assert.match(view, /暂无店员/)
+  assert.match(layout, /createMerchantStaff\(staffForm\.value\)/)
+  assert.match(layout, /if \(isStaff \|\| subscriptionExpired\.value\) return/)
+  assert.doesNotMatch(layout, /index="\/merchant\/staff"/)
 })

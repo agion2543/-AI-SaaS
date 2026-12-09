@@ -102,7 +102,9 @@ const PENDING_ALLOWED_IDS = ['profile', 'subscription', 'announcements', 'ticket
 
 // entry.access tiers mirror existing route meta + backend subscription
 // middleware; this function must never widen what the backend allows:
-// basic | growthReadOnly (expired read-only) | growthOnly | service | subscription
+// basic | basicNoExpired (A-3 staff page: free/active admin only, expired
+// denied to match backend whitelist without /staff) | growthReadOnly
+// (expired read-only) | growthOnly | service | subscription
 export const merchantEntryAccess = (entry = {}, { role = '', merchant = {}, now = Date.now() } = {}) => {
   const denied = { visible: false, readOnly: false, canWrite: false }
   const isStaff = role === 'merchant_staff'
@@ -118,7 +120,7 @@ export const merchantEntryAccess = (entry = {}, { role = '', merchant = {}, now 
   if (tier === 'service') return { visible: true, readOnly: false, canWrite: true }
   if (tier === 'subscription') return isStaff ? denied : { visible: true, readOnly: false, canWrite: true }
   if (state === 'active') return { visible: true, readOnly: false, canWrite: true }
-  if (state === 'free' && tier === 'basic') return { visible: true, readOnly: false, canWrite: true }
+  if (state === 'free' && (tier === 'basic' || tier === 'basicNoExpired')) return { visible: true, readOnly: false, canWrite: true }
   if (state === 'expired' && (tier === 'basic' || tier === 'growthReadOnly')) {
     return { visible: true, readOnly: true, canWrite: false }
   }

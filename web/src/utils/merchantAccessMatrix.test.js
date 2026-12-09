@@ -21,7 +21,7 @@ const visibleIds = (role, merchant) => {
 test('A-1 matrix: admin basic free hides every growth entry', () => {
   assert.deepEqual(visibleIds('merchant_admin', merchants.free), [
     'tableBoard', 'orders', 'orderDetail', 'stores', 'storeProducts', 'quickOnboarding',
-    'dashboard', 'announcements', 'tickets', 'notifications', 'paymentSettings', 'profile', 'subscription'
+    'dashboard', 'announcements', 'tickets', 'notifications', 'paymentSettings', 'profile', 'staff', 'subscription'
   ])
 })
 
@@ -89,4 +89,25 @@ test('A-1 guard uses unified判定 and keeps legacy redirects', async () => {
   assert.ok(router.includes("path: 'share', redirect: '/merchant/share/overview'"))
   assert.ok(router.includes("merchantNotFound: true"))
   assert.ok(router.includes("to.path === '/merchant'"))
+})
+
+test('A-3 matrix: staff page only free/active admin, hidden, no staff flag', () => {
+  const entry = merchantPcNavEntries.find((e) => e.id === 'staff')
+  assert.equal(entry.path, '/merchant/staff')
+  assert.equal(entry.hidden, true)
+  assert.equal(entry.staff, undefined)
+  assert.equal(merchantPcNavEntryForPath('/merchant/staff').id, 'staff')
+  for (const state of ['free', 'active']) {
+    const access = merchantAccessState({ role: 'merchant_admin', merchant: merchants[state], entries: merchantPcNavEntries, now })
+    assert.deepEqual(access.entries.staff, { visible: true, readOnly: false, canWrite: true }, state)
+  }
+  // Expired admin denied (backend whitelist has no /staff), never read-only.
+  for (const state of ['expired', 'paused', 'unavailable', 'pending']) {
+    const access = merchantAccessState({ role: 'merchant_admin', merchant: merchants[state], entries: merchantPcNavEntries, now })
+    assert.deepEqual(access.entries.staff, { visible: false, readOnly: false, canWrite: false }, state)
+  }
+  for (const state of Object.keys(merchants)) {
+    const access = merchantAccessState({ role: 'merchant_staff', merchant: merchants[state], entries: merchantPcNavEntries, now })
+    assert.equal(access.entries.staff.visible, false, `staff/${state}`)
+  }
 })
