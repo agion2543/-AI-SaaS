@@ -52,3 +52,11 @@ test('overview is today-focused charts distinct from monthly review', () => {
   assert.ok(!view.includes('class="shortcut-grid"'))
   assert.ok(!view.includes('Math.max(todayPaidAmount.value - todayRefundAmount.value, 0)'))
 })
+
+test('today board columns stretch to equal height without large blank areas', () => {
+  assert.ok(view.includes('grid-template-columns:1.35fr 1fr 1fr;align-items:stretch'))
+  assert.ok(view.includes('.chart-block{display:flex;flex-direction:column'))
+  assert.ok(view.includes('.week-bars{flex:1;'))
+  assert.ok(view.includes('.today-conclusion{margin-top:auto;'))
+  assert.ok(view.includes('.chart-title--sub{margin-top:auto;'))
+})

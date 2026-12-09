@@ -57,7 +57,7 @@
 
     <section class="today-board" aria-label="今日走势与订单状态">
       <div class="today-board__head">
-        <div><span>今日实时</span><strong>走势、时段与订单状态</strong><p>概览只看今天和近 7 日节奏；整月趋势、热力日历与活动复盘在经营分析的月度复盘。</p></div>
+        <div><span>今日实时</span><strong>走势、时段与订单状态</strong><p>只看今天与近 7 日；整月复盘在经营分析。</p></div>
         <div class="dashboard-refresh-actions">
           <span class="sync-text">{{ autoRefreshText }}</span>
           <el-switch v-model="autoRefreshEnabled" active-text="自动同步" inactive-text="暂停" @change="toggleAutoRefresh" />
@@ -65,7 +65,7 @@
       </div>
       <div class="today-board__grid">
         <div class="chart-block">
-          <div class="chart-title"><strong>近 7 日系统确认交易 L1</strong><small>{{ weekAnalytics ? '按 paid_at 归集，柱高为金额' : '增长版显示全量聚合走势' }}</small></div>
+          <div class="chart-title"><strong>近 7 日系统确认交易 L1</strong><small>{{ weekAnalytics ? '按 paid_at 归集' : '增长版显示' }}</small></div>
           <div v-if="weekBars.length" class="week-bars" role="img" aria-label="近七日系统确认交易柱状图">
             <div v-for="d in weekBars" :key="d.date" class="week-bar" :title="`${d.date} ${formatMoney(d.trade_cents)} · ${d.order_count} 单`">
               <span class="week-bar__value">{{ d.trade_cents ? formatMoney(d.trade_cents) : '0' }}</span>
@@ -76,7 +76,7 @@
           <p v-else class="chart-empty">近 7 日全量走势为增长版经营分析内容；下方今日时段与状态仍按最新订单实时显示。</p>
         </div>
         <div class="chart-block">
-          <div class="chart-title"><strong>今日下单时段</strong><small>最新 100 笔订单中的今日订单 · {{ todayOrders.length }} 单</small></div>
+          <div class="chart-title"><strong>今日下单时段</strong><small>今日 {{ todayOrders.length }} 单</small></div>
           <div class="hbar-list">
             <div v-for="b in hourBuckets" :key="b.label" class="hbar-row"><span>{{ b.label }}</span><div class="hbar-track"><i :style="{ width: b.width + '%' }"></i></div><strong>{{ b.count }} 单</strong></div>
           </div>
@@ -86,7 +86,7 @@
           </div>
         </div>
         <div class="chart-block">
-          <div class="chart-title"><strong>近 7 日商品排行</strong><small>{{ weekAnalytics ? '有效交易明细聚合，退款不回冲销量' : '增长版显示' }}</small></div>
+          <div class="chart-title"><strong>近 7 日商品排行</strong><small>{{ weekAnalytics ? '退款不回冲销量' : '增长版显示' }}</small></div>
           <div v-if="weekProducts.length" class="hbar-list">
             <div v-for="prod in weekProducts" :key="prod.name" class="hbar-row hbar-row--prod"><span :title="prod.name">{{ prod.name }}</span><div class="hbar-track"><i class="prod" :style="{ width: prod.width + '%' }"></i></div><strong>{{ prod.quantity }} 份</strong></div>
           </div>
@@ -1346,28 +1346,45 @@ onUnmounted(() => {
 .basic-diagnostic{margin:18px 0;padding:18px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff}.basic-diagnostic-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.basic-diagnostic-head span{color:#2563eb;font-size:11px;font-weight:800;letter-spacing:.12em}.basic-diagnostic-head strong{display:block;margin:4px 0;font-size:20px}.basic-diagnostic-head p{margin:0;color:#475569;line-height:1.6}.basic-diagnostic-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}.basic-diagnostic-grid div{padding:14px;border-radius:12px;background:#fff}.basic-diagnostic-grid span{color:#64748b;font-size:12px}.basic-diagnostic-grid strong{display:block;margin:6px 0;font-size:22px}.basic-diagnostic-grid small{color:#64748b;line-height:1.5}@media(max-width:900px){.basic-diagnostic-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.basic-diagnostic-head{display:grid}}
 .growth-hook{display:flex;gap:8px;margin:12px 0;padding:12px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff}.growth-hook-main{flex:1;text-align:left;border:0;background:transparent;display:grid;gap:4px;color:#1e3a8a;cursor:pointer}.growth-hook>button:last-child{border:0;background:transparent;font-size:18px;color:#64748b;cursor:pointer}
 
-.today-board{background:#fff;border:1px solid var(--border);border-radius:12px;padding:18px 20px}
-.today-board__head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:1px solid #eef2f7;padding-bottom:12px}
-.today-board__head span{color:#2563eb;font-size:12px;font-weight:600}.today-board__head strong{display:block;margin-top:4px;font-size:20px;color:#0f2747}.today-board__head p{margin:6px 0 0;color:#64748b;line-height:1.6}
+/* 今日走势区布局：三列等高栅格，左图撑满、中列上下对齐、右列结论贴底，无大面积留白 */
+.today-board{background:#fff;border:1px solid var(--border);border-radius:12px;padding:16px 20px 18px}
+.today-board__head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;border-bottom:1px solid #eef2f7;padding-bottom:10px}
+.today-board__head span{color:#2563eb;font-size:12px;font-weight:600}.today-board__head strong{display:inline-block;margin-left:10px;font-size:18px;color:#0f2747;vertical-align:-2px}.today-board__head p{display:inline-block;margin:0 0 0 12px;color:#94a3b8;font-size:12px}
 .sync-text{color:#64748b;font-size:12px}
-.today-board__grid{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:0}
-.chart-block{padding:16px 18px 4px}.chart-block+.chart-block{border-left:1px solid #eef2f7}
-.chart-title{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:12px}.chart-title strong{font-size:14px;color:#0f2747}.chart-title small{color:#94a3b8;font-size:12px;text-align:right}.chart-title--sub{margin-top:18px}
-.week-bars{display:flex;align-items:flex-end;gap:10px;height:190px;border-bottom:1px solid #e2e8f0;padding-top:8px}
+.today-board__grid{display:grid;grid-template-columns:1.35fr 1fr 1fr;align-items:stretch}
+.chart-block{display:flex;flex-direction:column;padding:14px 20px 2px;min-width:0}
+.chart-block:first-child{padding-left:2px}.chart-block:last-child{padding-right:2px}
+.chart-block+.chart-block{border-left:1px solid #eef2f7}
+.chart-title{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:12px;white-space:nowrap}
+.chart-title strong{font-size:14px;color:#0f2747}.chart-title small{color:#94a3b8;font-size:12px}
+.chart-title--sub{margin-top:auto;padding-top:16px}
+.week-bars{flex:1;display:flex;align-items:flex-end;gap:12px;min-height:250px;border-bottom:1px solid #e2e8f0}
 .week-bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:6px;color:#64748b;font-size:12px;min-width:0}
-.week-bar i{display:block;width:min(34px,80%);background:#93c5fd;border-radius:4px 4px 0 0}.week-bar i.today{background:#2563eb}
+.week-bar i{display:block;width:min(44px,85%);background:#93c5fd;border-radius:4px 4px 0 0}.week-bar i.today{background:#2563eb}
 .week-bar__value{font-size:11px;white-space:nowrap;color:#475569}
-.hbar-list{display:grid;gap:8px}.hbar-row{display:grid;grid-template-columns:76px 1fr 52px;gap:10px;align-items:center;font-size:13px;color:#475569}
-.hbar-row strong{text-align:right;color:#0f2747;font-weight:600}.hbar-track{height:10px;background:#eef2f7;border-radius:5px;overflow:hidden}.hbar-track i{display:block;height:100%;background:#2563eb;border-radius:5px}.hbar-track i.warn{background:#f59e0b}.hbar-track i.ok{background:#16a34a}.hbar-track i.muted{background:#94a3b8}.hbar-track i.prod{background:#0ea5e9}
-.hbar-row--btn{border:0;background:none;padding:2px 0;cursor:pointer;text-align:left;font:inherit}.hbar-row--btn:hover span{color:#2563eb}
+.hbar-list{display:grid;gap:10px}
+.hbar-row{display:grid;grid-template-columns:72px 1fr 48px;gap:10px;align-items:center;font-size:13px;color:#475569}
+.hbar-row>span{white-space:nowrap}
+.hbar-row strong{text-align:right;color:#0f2747;font-weight:600;white-space:nowrap}
+.hbar-track{height:12px;background:#eef2f7;border-radius:6px;overflow:hidden}
+.hbar-track i{display:block;height:100%;background:#2563eb;border-radius:6px}
+.hbar-track i.warn{background:#f59e0b}.hbar-track i.ok{background:#16a34a}.hbar-track i.muted{background:#94a3b8}.hbar-track i.prod{background:#0ea5e9}
+.hbar-row--btn{border:0;background:none;padding:1px 0;cursor:pointer;text-align:left;font:inherit}.hbar-row--btn:hover span{color:#2563eb}
 .hbar-row--prod span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chart-empty{color:#94a3b8;line-height:1.7;font-size:13px}
-.today-conclusion{margin-top:18px;border-top:1px solid #eef2f7;padding-top:12px}.today-conclusion span{color:#2563eb;font-size:12px;font-weight:600}.today-conclusion strong{display:block;margin-top:5px;color:#0f2747}.today-conclusion p{color:#64748b;line-height:1.65;margin:6px 0}
-.daily-readable{display:grid;grid-template-columns:1.1fr 1fr;gap:24px}
-.daily-narrative h3{margin:0 0 10px;font-size:17px;color:#0f2747}.daily-narrative p{color:#334155;line-height:1.85;margin:0 0 10px}.daily-narrative .daily-note{color:#94a3b8;font-size:12px;line-height:1.7;border-top:1px dashed #e2e8f0;padding-top:10px}
-.daily-ledger{margin:0;display:grid;grid-template-columns:1fr 1fr;column-gap:20px}
-.daily-ledger>div{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:8px 0;border-bottom:1px solid #eef2f7}
-.daily-ledger dt{color:#64748b;font-size:13px}.daily-ledger dd{margin:0;font-weight:700;color:#0f2747;text-align:right}.daily-ledger small{grid-column:1/-1;color:#94a3b8;line-height:1.5}
-@media(max-width:1100px){.today-board__grid{grid-template-columns:1fr}.chart-block+.chart-block{border-left:0;border-top:1px solid #eef2f7}.daily-readable{grid-template-columns:1fr}}
-@media(max-width:640px){.daily-ledger{grid-template-columns:1fr}.week-bar__value{display:none}}
+.chart-empty{color:#94a3b8;line-height:1.7;font-size:13px;margin:0}
+.today-conclusion{margin-top:auto;border-top:1px solid #eef2f7;padding-top:12px}
+.today-conclusion span{color:#2563eb;font-size:12px;font-weight:600}
+.today-conclusion strong{display:block;margin-top:4px;color:#0f2747;font-size:15px}
+.today-conclusion p{color:#64748b;line-height:1.6;margin:5px 0 2px;font-size:13px}
+.daily-readable{display:grid;grid-template-columns:1fr 1.15fr;gap:28px;align-items:stretch}
+.daily-narrative{display:flex;flex-direction:column}
+.daily-narrative h3{margin:0 0 8px;font-size:16px;color:#0f2747}
+.daily-narrative p{color:#334155;line-height:1.7;margin:0 0 8px;font-size:14px}
+.daily-narrative .daily-note{margin-top:auto;color:#94a3b8;font-size:12px;line-height:1.6;border-top:1px dashed #e2e8f0;padding-top:8px}
+.daily-ledger{margin:0;display:grid;grid-template-columns:1fr 1fr;column-gap:24px;align-content:space-between}
+.daily-ledger>div{display:grid;grid-template-columns:1fr auto;gap:1px 10px;padding:6px 0;border-bottom:1px solid #eef2f7;align-content:center}
+.daily-ledger dt{color:#64748b;font-size:13px;white-space:nowrap}.daily-ledger dd{margin:0;font-weight:700;color:#0f2747;text-align:right;white-space:nowrap}
+.daily-ledger small{grid-column:1/-1;color:#94a3b8;line-height:1.4;font-size:12px}
+@media(max-width:1100px){.today-board__grid{grid-template-columns:1fr}.chart-block{padding:14px 2px 6px}.chart-block+.chart-block{border-left:0;border-top:1px solid #eef2f7}.week-bars{min-height:200px}.chart-title--sub,.today-conclusion{margin-top:16px}.daily-readable{grid-template-columns:1fr}}
+@media(max-width:640px){.daily-ledger{grid-template-columns:1fr}.week-bar__value{display:none}.today-board__head p{display:block;margin:4px 0 0}}
 </style>
