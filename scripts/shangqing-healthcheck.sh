@@ -41,6 +41,9 @@ else
   fi
 fi
 
+if [[ -f "$STATE_DIR/backup-failsafe-status" ]] && grep -qx 'status=manual_review' "$STATE_DIR/backup-failsafe-status" 2>/dev/null; then
+  failures+=("backup-failsafe:manual-review")
+fi
 previous="unknown"
 [[ -r "$STATE_FILE" ]] && previous="$(cat "$STATE_FILE")"
 previous_signature=""

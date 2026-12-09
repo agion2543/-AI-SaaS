@@ -116,6 +116,8 @@ unit = ""
 for a in sys.argv[1:]:
     if a.startswith("--unit="): unit = a.split("=", 1)[1]
 open(os.path.join(state, "timer_"+unit+".timer"), "w").write("waiting")
+with open(os.path.join(state, "armed.argv"), "a") as fh:
+    fh.write(" ".join(sys.argv[1:]) + "\n")
 with open(os.path.join(state, "armed"), "a") as fh:
     fh.write(unit + " " + " ".join(sys.argv[-2:]) + "\n")
 PY
@@ -139,6 +141,16 @@ with open(os.path.join(state, "mysql_calls.log"), "a") as fh:
     fh.write(f"user={user} sql={sql[:400]!r}\n")
 with open(os.path.join(state, "mysql_args.log"), "a") as fh:
     fh.write(" ".join(args) + "\n")
+try:
+    fds = []
+    for fd in os.listdir("/proc/self/fd"):
+        try: fds.append(os.readlink("/proc/self/fd/"+fd))
+        except OSError: pass
+    write("mysql_fds", "\n".join(fds))
+except OSError:
+    pass
+if os.environ.get("FAKE_MYSQL_SLEEP") and "super_read_only" in sql:
+    __import__("time").sleep(float(os.environ["FAKE_MYSQL_SLEEP"]))
 # Restricted drill user lifecycle (P0)
 m = re.search(r"CREATE USER '([^']+)'@'localhost'", sql)
 if m:
@@ -558,7 +570,7 @@ assert_eq "$(cat "$FAKE_STATE/app_active")" 1 "service up despite unconfirmed ca
 # late helper after claim is a no-op
 read -r _ batch nonce < "$FAKE_STATE/armed"
 bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$batch" "$nonce" > "$ENV_DIR/helper.out" 2>&1
-assert_eq "$?" 0 "late helper after claim no-op"
+[[ "$?" != 0 ]] && ok "late helper stop-unverified fail-closed" || bad "late helper stop-unverified fail-closed"
 assert_eq "$(state_phase)" "COMPLETING" "late helper does not take over"
 
 # ---------- takeover race + signals ----------
@@ -802,6 +814,149 @@ assert_contains "$FAKE_STATE/armed" "watchdog" "lock contention successor armed"
 wait "$lock_pid" 2>/dev/null
 bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "20261209-010101-aaaa1111" "$NONCE1" > "$ENV_DIR/helper2.out" 2>&1
 assert_eq "$(cat "$FAKE_STATE/app_active")" 1 "lock contention eventual recovery"
+
+
+# ---------- fifth-round: F-P1-1/2/3 ----------
+B1="20261209-010101-aaaa1111"
+# F-P1-1a: state missing, bounded preclaim budget stops own timer + marker
+setup_env preclaim_missing
+mkdir -p "$OPS_STATE_DIR/failsafe"
+echo waiting > "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer"
+for i in 1 2 3 4; do
+  FAILSAFE_OWN_TIMER="shangqing-backup-failsafe-$B1.timer" FAILSAFE_PRECLAIM_MAX=5 \
+    bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$B1" "$NONCE1" >/dev/null 2>&1
+  [[ "$?" != 0 ]] || bad "preclaim missing nonzero run $i"
+done
+assert_eq "$(cat "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer")" waiting "preclaim timer alive before bound"
+FAILSAFE_OWN_TIMER="shangqing-backup-failsafe-$B1.timer" FAILSAFE_PRECLAIM_MAX=5 \
+  bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$B1" "$NONCE1" >/dev/null 2>&1
+assert_eq "$(cat "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer")" inactive "preclaim bound stops own timer"
+[[ -f "$OPS_STATE_DIR/failsafe/$B1.manual-review" ]] && ok "preclaim manual marker" || bad "preclaim manual marker"
+assert_contains "$OPS_STATE_DIR/backup-failsafe-status" "status=manual_review" "preclaim summary manual_review"
+alert_lines="$(wc -l < "$OPS_STATE_DIR/backup-failsafe-alert.log")"
+[[ "$alert_lines" -le 3 ]] && ok "preclaim alert bounded ($alert_lines)" || bad "preclaim alert bounded ($alert_lines)"
+# F-P1-1b: nonce mismatch burns only wrong chain, correct chain untouched
+setup_env preclaim_nonce
+make_state "$B1" "$NONCE1" "PAUSED" "true" "true" "999999"
+echo 0 > "$FAKE_STATE/app_active"; echo 1 > "$FAKE_STATE/super_read_only"
+echo waiting > "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer"
+echo waiting > "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1-watchdog9.timer"
+for i in 1 2 3 4 5; do
+  FAILSAFE_OWN_TIMER="shangqing-backup-failsafe-$B1-watchdog9.timer" FAILSAFE_PRECLAIM_MAX=5 \
+    bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$B1" "$NONCE2" >/dev/null 2>&1
+done
+assert_eq "$(cat "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1-watchdog9.timer")" inactive "wrong-nonce chain stopped"
+assert_eq "$(cat "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer")" waiting "correct chain not stopped by wrong nonce"
+bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$B1" "$NONCE1" > "$ENV_DIR/helper.out" 2>&1
+assert_eq "$?" 0 "correct helper recovers after wrong-nonce bound"
+assert_eq "$(cat "$FAKE_STATE/app_active")" 1 "app recovered after wrong-nonce bound"
+# F-P1-1c: python missing still counts (pure bash) and stops own timer
+setup_env preclaim_python
+mkdir -p "$OPS_STATE_DIR/failsafe"
+echo waiting > "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer"
+for i in 1 2 3; do
+  PYTHON_BIN=/nonexistent-python FAILSAFE_OWN_TIMER="shangqing-backup-failsafe-$B1.timer" FAILSAFE_PRECLAIM_MAX=3 \
+    bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$B1" "$NONCE1" >/dev/null 2>&1
+done
+assert_eq "$(cat "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer")" inactive "python-missing bound stops own timer"
+# F-P1-1d: exec wrapper (script deleted after arm) bounded + marker
+setup_env preclaim_exec
+mkdir -p "$OPS_STATE_DIR/failsafe"
+echo waiting > "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer"
+python3 - "$SCRIPT_DIR/shangqing-backup-failsafe.sh" > "$ENV_DIR/wrapper.sh" <<'PYEOF'
+import re, sys
+src = open(sys.argv[1]).read()
+m = re.search(r"EXEC_WRAPPER='(.*?)'\nensure_successor", src, re.S)
+sys.stdout.write(m.group(1))
+PYEOF
+for i in 1 2 3; do
+  FAILSAFE_STATE_DIR="$OPS_STATE_DIR/failsafe" FAILSAFE_OWN_TIMER="shangqing-backup-failsafe-$B1.timer" \
+  FAILSAFE_PRECLAIM_MAX=3 /bin/bash -c "$(cat "$ENV_DIR/wrapper.sh")" sh /nonexistent-helper.sh "$B1" "$NONCE1" >/dev/null 2>&1
+  assert_eq "$?" 127 "exec wrapper rc127 run $i"
+done
+assert_eq "$(cat "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer")" inactive "exec-fail bound stops own timer"
+[[ -f "$OPS_STATE_DIR/failsafe/$B1.manual-review" ]] && ok "exec-fail manual marker" || bad "exec-fail manual marker"
+# F-P1-1e: alert log rotation
+setup_env alert_rotate
+mkdir -p "$OPS_STATE_DIR/failsafe"
+python3 -c "open('$OPS_STATE_DIR/backup-failsafe-alert.log','w').write('x'*1100000)"
+FAILSAFE_OWN_TIMER="shangqing-backup-failsafe-$B1.timer" \
+  bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$B1" "$NONCE1" >/dev/null 2>&1
+[[ -f "$OPS_STATE_DIR/backup-failsafe-alert.log.1" ]] && ok "alert log rotated" || bad "alert log rotated"
+alert_size="$(stat -c %s "$OPS_STATE_DIR/backup-failsafe-alert.log")"
+[[ "$alert_size" -lt 4096 ]] && ok "alert log bounded after rotation" || bad "alert log bounded after rotation ($alert_size)"
+# F-P1-2a: terminal transition failure fail-closed, successors retained
+setup_env terminal_fail
+make_state "$B1" "$NONCE1" "PAUSED" "true" "true" "999999"
+echo 0 > "$FAKE_STATE/app_active"; echo 1 > "$FAKE_STATE/super_read_only"
+cat > "$ENV_DIR/common-wrap.py" <<PYEOF
+#!/usr/bin/env python3
+import os, sys
+args = sys.argv[1:]
+if os.environ.get("FAKE_FAIL_TERMINAL") and "state-transition" in args and "FAILED" in args:
+    sys.exit(1)
+os.execv(sys.executable, [sys.executable, "$SCRIPT_DIR/shangqing-backup-common.py"] + args)
+PYEOF
+FAKE_FAIL_TERMINAL=1 SHANGQING_BACKUP_COMMON="$ENV_DIR/common-wrap.py" \
+  bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$B1" "$NONCE1" > "$ENV_DIR/helper.out" 2>&1
+[[ "$?" != 0 ]] && ok "terminal transition failure nonzero" || bad "terminal transition failure nonzero"
+assert_eq "$(sed -n 's/^phase=//p' "$OPS_STATE_DIR/failsafe/$B1.state")" "FAILSAFE_TAKEOVER" "terminal failure phase retained"
+assert_not_contains "$ENV_DIR/helper.out" "takeover_recovery_complete" "terminal failure no complete claim"
+[[ -f "$OPS_STATE_DIR/failsafe/$B1.manual-review" ]] && ok "terminal failure marker" || bad "terminal failure marker"
+timer_still=0
+for t in "$FAKE_STATE"/timer_shangqing-backup-failsafe-$B1*.timer; do
+  [[ "$(cat "$t" 2>/dev/null)" == "waiting" ]] && timer_still=1
+done
+assert_eq "$timer_still" 1 "terminal failure successors retained"
+bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$B1" "$NONCE1" > "$ENV_DIR/helper2.out" 2>&1
+assert_eq "$?" 0 "terminal retry succeeds after fault clears"
+assert_eq "$(sed -n 's/^phase=//p' "$OPS_STATE_DIR/failsafe/$B1.state")" "FAILED" "terminal retry phase FAILED"
+# F-P1-2b: stop successors unverified -> nonzero + marker (already terminal)
+setup_env stop_unverified
+make_state "$B1" "$NONCE1" "FAILED" "true" "true" "999999"
+echo waiting > "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer"
+FAKE_TIMER_STOP_NOOP=1 bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$B1" "$NONCE1" > "$ENV_DIR/helper.out" 2>&1
+[[ "$?" != 0 ]] && ok "stop unverified nonzero" || bad "stop unverified nonzero"
+[[ -f "$OPS_STATE_DIR/failsafe/$B1.manual-review" ]] && ok "stop unverified marker" || bad "stop unverified marker"
+# F-P1-3a: recovery lock open failure fail-closed, service untouched
+setup_env lock_open_fail
+make_state "$B1" "$NONCE1" "PAUSED" "true" "true" "999999"
+echo 0 > "$FAKE_STATE/app_active"; echo 1 > "$FAKE_STATE/super_read_only"
+mkdir -p "$OPS_STATE_DIR/failsafe/$B1.recovery.lock"
+bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$B1" "$NONCE1" > "$ENV_DIR/helper.out" 2>&1
+[[ "$?" != 0 ]] && ok "recovery lock open failure nonzero" || bad "recovery lock open failure nonzero"
+assert_eq "$(cat "$FAKE_STATE/app_active")" 0 "lock open failure service untouched"
+assert_eq "$(cat "$FAKE_STATE/super_read_only")" 1 "lock open failure read-only untouched"
+# F-P1-3b: children do not inherit lock fds; killed helper's child cannot hold lock
+setup_env fd_inherit
+make_state "$B1" "$NONCE1" "PAUSED" "true" "true" "999999"
+echo 0 > "$FAKE_STATE/app_active"; echo 1 > "$FAKE_STATE/super_read_only"
+export FAKE_MYSQL_SLEEP=4
+bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$B1" "$NONCE1" > "$ENV_DIR/helper.out" 2>&1 & helper_pid=$!
+sleep 1
+kill -KILL "$helper_pid" 2>/dev/null; wait "$helper_pid" 2>/dev/null
+unset FAKE_MYSQL_SLEEP
+assert_not_contains "$FAKE_STATE/mysql_fds" "recovery.lock" "mysql child has no recovery lock fd"
+assert_not_contains "$FAKE_STATE/mysql_fds" "successor.lock" "mysql child has no successor lock fd"
+bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$B1" "$NONCE1" > "$ENV_DIR/helper2.out" 2>&1
+assert_eq "$?" 0 "successor recovers while killed helper child alive"
+assert_eq "$(cat "$FAKE_STATE/app_active")" 1 "app recovered despite orphan child"
+sleep 4
+# F-P1-3c: arm argv carries runtime bound + own-timer identity
+setup_env arm_argv
+rc="$(run_backup)"; assert_eq "$rc" 0 "arm argv backup exit"
+assert_contains "$FAKE_STATE/armed.argv" "RuntimeMaxSec=" "arm RuntimeMaxSec present"
+assert_contains "$FAKE_STATE/armed.argv" "KillMode=control-group" "arm KillMode present"
+assert_contains "$FAKE_STATE/armed.argv" "FAILSAFE_OWN_TIMER=" "arm own timer env present"
+assert_contains "$FAKE_STATE/armed.argv" "exec_failed" "arm exec wrapper present"
+# budget exhausted: manual marker + summary (manual terminalisation entry)
+setup_env budget_manual
+make_state "$B1" "$NONCE1" "FAILSAFE_TAKEOVER" "true" "false" "999999"
+echo 0 > "$FAKE_STATE/app_active"
+FAILSAFE_MAX_WATCHDOG=0 bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$B1" "$NONCE1" > "$ENV_DIR/helper.out" 2>&1
+[[ "$?" != 0 ]] && ok "budget exhausted nonzero" || bad "budget exhausted nonzero"
+[[ -f "$OPS_STATE_DIR/failsafe/$B1.manual-review" ]] && ok "budget exhausted manual marker" || bad "budget exhausted manual marker"
+assert_contains "$OPS_STATE_DIR/backup-failsafe-status" "status=manual_review" "budget exhausted summary manual_review"
 
 # ---------- P1-5: install accepts drill incomplete (exit 3) ----------
 setup_env install_ops

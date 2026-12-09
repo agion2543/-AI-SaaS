@@ -24,11 +24,12 @@ HARD_SECONDS="${BACKUP_PAUSE_HARD_SECONDS:-1800}"
 SOFT_MARGIN="${BACKUP_PAUSE_SOFT_MARGIN_SECONDS:-300}"
 PAUSE_WAIT_SECONDS="${BACKUP_PAUSE_WAIT_SECONDS:-30}"
 WATCHDOG_SECONDS="${FAILSAFE_WATCHDOG_SECONDS:-60}"; MAX_WATCHDOG="${FAILSAFE_MAX_WATCHDOG:-180}"
+PRECLAIM_MAX="${FAILSAFE_PRECLAIM_MAX:-5}"; RUNTIME_MAX="${FAILSAFE_RUNTIME_MAX_SECONDS:-300}"
 LOCK_FILE="${BACKUP_RESTORE_LOCK_FILE:-$OPS_STATE_DIR/backup-restore.lock}"
 STATE_LOCK="$STATE_DIR/state.lock"
 fail() { echo "ERROR: $*" >&2; exit "${2:-1}"; }
 log() { printf '%s shangqing-backup %s\n' "$(date -Is)" "$*"; }
-alert() { log "ALERT $*"; printf '%s %s\n' "$(date -Is)" "$*" >> "$OPS_STATE_DIR/backup-alert.log" 2>/dev/null || true; chmod 600 "$OPS_STATE_DIR/backup-alert.log" 2>/dev/null || true; }
+alert() { log "ALERT $*"; local f="$OPS_STATE_DIR/backup-alert.log" sz; sz="$(stat -c %s "$f" 2>/dev/null || echo 0)"; if [[ "$sz" =~ ^[0-9]+$ ]] && (( sz > 1048576 )); then mv -f "$f" "$f.1" 2>/dev/null || true; fi; printf '%s %s\n' "$(date -Is)" "$*" >> "$f" 2>/dev/null || true; chmod 600 "$f" 2>/dev/null || true; }
 utc_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 if [[ "${SHANGQING_TEST_MODE:-}" != "1" && "$(id -u)" -ne 0 ]]; then fail "shangqing-backup must run as root" 2; fi
 command -v "$PYTHON_BIN" >/dev/null || fail "python3 is required (no shell-parsing fallback)" 2
@@ -38,7 +39,7 @@ done
 [[ "$RETENTION_DAYS" =~ ^[0-9]+$ && "$HARD_SECONDS" =~ ^[0-9]+$ && "$SOFT_MARGIN" =~ ^[0-9]+$ ]] || fail "numeric config invalid" 2
 if [[ "${SHANGQING_TEST_MODE:-}" != "1" ]]; then (( HARD_SECONDS >= 60 && HARD_SECONDS <= 3600 )) || fail "BACKUP_PAUSE_HARD_SECONDS must be 60..3600" 2; fi
 [[ "$APP_SERVICE" =~ ^[A-Za-z0-9@._-]+$ ]] || fail "APP_SERVICE invalid" 2
-[[ -r "$ENV_FILE" && -f "$COMMON" && -f "$FAILSAFE_SCRIPT" ]] || fail "required file missing" 2
+[[ -r "$ENV_FILE" && -f "$COMMON" && -x "$FAILSAFE_SCRIPT" ]] || fail "required file missing or failsafe not executable" 2
 install -d -m 700 "$BACKUP_DIR" "$OPS_STATE_DIR" "$STATE_DIR" "$(dirname "$IDENTITY_FILE")" || fail "cannot create state directories" 2
 exec 9>"$LOCK_FILE"
 if ! flock -n 9; then echo "ERROR: another backup/restore instance holds the lock" >&2; exit 2; fi
@@ -151,12 +152,36 @@ run_env=(--setenv="OPS_STATE_DIR=$OPS_STATE_DIR" --setenv="FAILSAFE_STATE_DIR=$S
   --setenv="FAILSAFE_SCRIPT=$FAILSAFE_SCRIPT" --setenv="SHANGQING_BACKUP_COMMON=$COMMON"
   --setenv="HEALTH_RETRY_SLEEP=${HEALTH_RETRY_SLEEP:-2}" \
   --setenv="FAILSAFE_WATCHDOG_SECONDS=$WATCHDOG_SECONDS" \
-  --setenv="FAILSAFE_MAX_WATCHDOG=$MAX_WATCHDOG")
+  --setenv="FAILSAFE_MAX_WATCHDOG=$MAX_WATCHDOG" \
+  --setenv="FAILSAFE_PRECLAIM_MAX=$PRECLAIM_MAX" \
+  --setenv="FAILSAFE_RUNTIME_MAX_SECONDS=$RUNTIME_MAX" \
+  --setenv="FAILSAFE_OWN_TIMER=$TIMER_UNIT")
 [[ "${SHANGQING_TEST_MODE:-}" == "1" ]] && run_env+=(--setenv="SHANGQING_TEST_MODE=1")
+# Exec wrapper lives in the unit definition: if the helper script is later
+# deleted/unreadable it still consumes the bounded preclaim budget and stops
+# its own timer. RuntimeMaxSec bounds a hung helper (Type=simple, so
+# TimeoutStartSec would not); KillMode kills the whole cgroup incl. children.
+EXEC_WRAPPER='script=$1; batch=$2; nonce=$3
+if [ -r "$script" ]; then exec /bin/bash "$script" "$batch" "$nonce"; fi
+dir=${FAILSAFE_STATE_DIR:-/var/lib/shangqing-ops/failsafe}
+kind=manual; case "$FAILSAFE_OWN_TIMER" in *-watchdog*.timer) kind="watchdog${FAILSAFE_OWN_TIMER##*-watchdog}"; kind="${kind%.timer}";; *.timer) kind=initial;; esac
+hash=$(printf %s "$nonce" | sha256sum | cut -c1-12)
+file="$dir/$batch.preclaim-$kind-$hash.count"; count=0
+[ -f "$file" ] && count=$(sed -n "s/^count=//p" "$file" | head -n 1)
+case "$count" in *[!0-9]*|"") count=0;; esac
+count=$((count+1)); mkdir -p "$dir" 2>/dev/null
+printf "count=%s\nreason=exec_failed\n" "$count" > "$file.tmp.$$" 2>/dev/null && mv -f "$file.tmp.$$" "$file" 2>/dev/null
+printf "batch_id=%s\nreason=exec_failed\nphase=unknown\nrc=127\n" "$batch" > "$dir/$batch.manual-review" 2>/dev/null
+if [ "$count" -ge "${FAILSAFE_PRECLAIM_MAX:-5}" ] && [ -n "$FAILSAFE_OWN_TIMER" ]; then
+  systemctl stop "$FAILSAFE_OWN_TIMER" >/dev/null 2>&1 || true
+fi
+exit 127'
 "$SYSTEMD_RUN_BIN" --unit="shangqing-backup-failsafe-$BATCH_ID" --on-active="${HARD_SECONDS}s" \
   --timer-property=AccuracySec=1s --timer-property=RemainAfterElapse=yes \
-  --timer-property="OnUnitActiveSec=${WATCHDOG_SECONDS}s" "${run_env[@]}" \
-  "$FAILSAFE_SCRIPT" "$BATCH_ID" "$NONCE" 9>&- >/dev/null 2>&1 || fail "cannot arm failsafe timer; not entering pause"
+  --timer-property="OnUnitActiveSec=${WATCHDOG_SECONDS}s" \
+  --property="RuntimeMaxSec=${RUNTIME_MAX}s" --property=TimeoutStopSec=30s \
+  --property=KillMode=control-group --property=User=root "${run_env[@]}" \
+  /bin/bash -c "$EXEC_WRAPPER" sh "$FAILSAFE_SCRIPT" "$BATCH_ID" "$NONCE" 9>&- >/dev/null 2>&1 || fail "cannot arm failsafe timer; not entering pause"
 timer_armed=1
 timer_state="$("$SYSTEMCTL_BIN" show -p ActiveState --value "$TIMER_UNIT" 9>&- 2>/dev/null || true)"
 [[ "$timer_state" == "waiting" || "$timer_state" == "active" ]] || fail "failsafe timer not waiting after arm"
