@@ -81,3 +81,58 @@ export const merchantSubscriptionDisplayState = (merchant = {}, now = Date.now()
   if (status === 'pending') return { title: '待确认', hint: '付款确认后才会开通商家工作台' }
   return { title: '未开通', hint: '基础免费版可直接使用，增长功能需升级后开放' }
 }
+
+// A-1: single source of truth for merchant PC entry visibility.
+// Role comes from the signed token claims (backend re-verifies the token on
+// every API call); localStorage profile data is never a fact source.
+export const merchantRoleFromToken = (token = '') => {
+  try {
+    const payload = String(token).split('.')[1]
+    if (!payload) return ''
+    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/')
+    const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')
+    const claims = JSON.parse(atob(padded))
+    return ['merchant_admin', 'merchant_staff'].includes(claims.role) ? claims.role : ''
+  } catch {
+    return ''
+  }
+}
+
+const PENDING_ALLOWED_IDS = ['profile', 'subscription', 'announcements', 'tickets', 'notifications']
+
+// entry.access tiers mirror existing route meta + backend subscription
+// middleware; this function must never widen what the backend allows:
+// basic | growthReadOnly (expired read-only) | growthOnly | service | subscription
+export const merchantEntryAccess = (entry = {}, { role = '', merchant = {}, now = Date.now() } = {}) => {
+  const denied = { visible: false, readOnly: false, canWrite: false }
+  const isStaff = role === 'merchant_staff'
+  if (isStaff && !entry.staff) return denied
+  if (!isStaff && role !== 'merchant_admin') return denied
+  if (merchant.status === 'pending') {
+    if (isStaff) return entry.id === 'notifications' ? { visible: true, readOnly: false, canWrite: true } : denied
+    if (!PENDING_ALLOWED_IDS.includes(entry.id)) return denied
+    return { visible: true, readOnly: entry.id !== 'profile' && entry.id !== 'tickets', canWrite: entry.id === 'profile' || entry.id === 'tickets' }
+  }
+  const state = merchantSubscriptionAccessState(merchant, now)
+  const tier = entry.access || 'growthOnly'
+  if (tier === 'service') return { visible: true, readOnly: false, canWrite: true }
+  if (tier === 'subscription') return isStaff ? denied : { visible: true, readOnly: false, canWrite: true }
+  if (state === 'active') return { visible: true, readOnly: false, canWrite: true }
+  if (state === 'free' && tier === 'basic') return { visible: true, readOnly: false, canWrite: true }
+  if (state === 'expired' && (tier === 'basic' || tier === 'growthReadOnly')) {
+    return { visible: true, readOnly: true, canWrite: false }
+  }
+  return denied
+}
+
+export const merchantAccessState = ({ role = '', merchant = {}, entries = [], now = Date.now() } = {}) => {
+  const access = {}
+  for (const entry of entries) access[entry.id] = merchantEntryAccess(entry, { role, merchant, now })
+  return {
+    role,
+    isStaff: role === 'merchant_staff',
+    subscriptionState: merchant.status === 'pending' ? 'pending' : merchantSubscriptionAccessState(merchant, now),
+    entries: access,
+    landingPath: role === 'merchant_staff' ? '/merchant/orders' : '/merchant/dashboard'
+  }
+}

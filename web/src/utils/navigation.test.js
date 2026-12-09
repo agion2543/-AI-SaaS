@@ -133,7 +133,7 @@ test('affected PC and H5 routes remain declared', () => {
   assert.ok(mobileRoutes.includes("path: 'tickets', component: MerchantTickets, name: 'MerchantTickets', meta: { allowBasicFree: true, allowExpiredReadOnly: true, allowNoSubscription: true }"))
   assert.ok(pcRoutes.includes("path: 'announcements', component: MerchantAnnouncementsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowNoSubscription: true }"))
   assert.ok(pcRoutes.includes("path: 'tickets', component: MerchantTicketsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowNoSubscription: true }"))
-  assert.ok(pcRoutes.includes('isMerchantRouteAllowedBySubscription(accessState, to.meta)'))
+  assert.ok(pcRoutes.includes('merchantAccessState({ role, merchant, entries: merchantPcNavEntries })'))
   assert.ok(mobileRoutes.includes('isMerchantRouteAllowedBySubscription(state, to.meta)'))
   // P3 fix follow-up: the PC merchant layout also blocked paused merchants
   // with a full-page pause lock instead of the route view, and disabled the

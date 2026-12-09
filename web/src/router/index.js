@@ -1,11 +1,12 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { h } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { useUserAuthStore } from '../stores/userAuth'
 import { useMerchantAuthStore } from '../stores/merchantAuth'
 import { fetchMerchantInfo, fetchAdminSession } from '../api/modules'
-import { merchantSubscriptionAccessState, isMerchantRouteAllowedBySubscription } from '../utils/merchantSubscriptionState'
+import { merchantAccessState, merchantRoleFromToken } from '../utils/merchantSubscriptionState'
+import { merchantPcNavEntries, merchantPcNavEntryForPath } from '../utils/navigation'
 import { pcMobileFallbackUrl } from '../utils/mobileEntry'
-import { isMerchantStaff, merchantStaffPCAllowed } from '../utils/merchantStaff'
 const AdminLayout = () => import('../layout/AdminLayout.vue')
 const MerchantLayout = () => import('../layout/MerchantLayout.vue')
 const UserLayout = () => import('../layout/UserLayout.vue')
@@ -81,6 +82,13 @@ const MerchantRegisterView = () => import('../views/merchants/MerchantRegisterVi
 const CustomerStoreView = () => import('../views/customer/CustomerStoreView.vue')
 const CustomerOrderSuccessView = () => import('../views/customer/CustomerOrderSuccessView.vue')
 const LegalDocPage = () => import('../views/legal/LegalDocPage.vue')
+const MerchantNotFoundView = {
+  render: () => h('div', { style: 'padding:48px 24px;text-align:center' }, [
+    h('h2', '页面不存在'),
+    h('p', '该商家端地址无效或已变更。'),
+    h('a', { href: '/merchant' }, '返回商家工作台')
+  ])
+}
 
 const routes = [
   { path: '/', redirect: '/admin/dashboard' },
@@ -170,7 +178,8 @@ const routes = [
           { path: 'finance', component: MerchantFinanceView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
           { path: 'coupons', component: MerchantCouponsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
           { path: 'payment-settings', component: MerchantPaymentSettingsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true } },
-          { path: 'stores/:storeId/products', component: MerchantStoreProductsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true, title: '商品管理' } }
+          { path: 'stores/:storeId/products', component: MerchantStoreProductsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, allowBasicFree: true, title: '商品管理' } },
+          { path: ':pathMatch(.*)*', component: MerchantNotFoundView, meta: { requiresMerchantAuth: true, merchantNotFound: true, title: '页面不存在' } }
         ]
       }
     ]
@@ -215,33 +224,40 @@ router.beforeEach(async (to) => {
     return '/portal/login'
   }
 
+  if (to.path === '/merchant' || to.path === '/merchant/') {
+    if (!merchantStore.token) return { path: '/merchant/login', query: { redirect: to.fullPath } }
+    return merchantRoleFromToken(merchantStore.token) === 'merchant_staff' ? '/merchant/orders' : '/merchant/dashboard'
+  }
   if (to.meta.requiresMerchantAuth && !merchantStore.token) {
     return { path: '/merchant/login', query: { redirect: to.fullPath } }
   }
-  if (to.meta.requiresMerchantAuth && isMerchantStaff(localStorage)) {
-    return merchantStaffPCAllowed(to.path) ? undefined : { path: '/merchant/orders' }
-  }
-  if (
-    to.meta.requiresMerchantAuth &&
-    !to.meta.allowExpiredSubscription
-  ) {
+  if (to.meta.requiresMerchantAuth && !to.meta.merchantNotFound) {
+    // A-1: role from signed token claims + subscription from server merchant
+    // info; localStorage profile is not a fact source. Menu hiding never
+    // substitutes for this guard, and backend API permissions stay separate.
+    const role = merchantRoleFromToken(merchantStore.token)
+    if (!role) {
+      merchantStore.logout()
+      return { path: '/merchant/login', query: { redirect: to.fullPath } }
+    }
     try {
       const res = await fetchMerchantInfo()
       const merchant = res.data?.merchant || res.data || {}
       merchantStore.setMerchant(merchant)
-      // Historical rejected/pending accounts: only profile, subscription,
-      // announcements and tickets are reachable. New registrations are
-      // basic-free and do not enter this state.
-      if (merchant.status === 'pending') {
-        const pendingAllowed = ['/merchant/profile', '/merchant/subscription', '/merchant/announcements', '/merchant/tickets', '/merchant/notifications']
-        if (pendingAllowed.includes(to.path)) return
+      const access = merchantAccessState({ role, merchant, entries: merchantPcNavEntries })
+      const entry = merchantPcNavEntryForPath(to.path)
+      if (entry && access.entries[entry.id]?.visible) return
+      if (merchant.status === 'pending' && role !== 'merchant_staff') {
         return { path: '/merchant/profile', query: { redirect: to.fullPath } }
       }
-      const accessState = merchantSubscriptionAccessState(merchant)
-      if (isMerchantRouteAllowedBySubscription(accessState, to.meta)) return
+      if (role === 'merchant_staff') {
+        return { path: access.entries.orders?.visible ? '/merchant/orders' : '/merchant/notifications' }
+      }
+      if (to.path === '/merchant/subscription') return
       return { path: '/merchant/subscription', query: { redirect: to.fullPath } }
     } catch {
-      return { path: '/merchant/subscription', query: { redirect: to.fullPath } }
+      if (to.path === '/merchant/subscription') return
+      return { path: '/merchant/subscription', query: { redirect: to.fullPath, error: 'merchant_info_unavailable' } }
     }
   }
 
@@ -254,7 +270,7 @@ router.beforeEach(async (to) => {
 
   if (to.path.startsWith('/merchant')) {
     if (to.path === '/merchant/login' && merchantStore.token) {
-      return isMerchantStaff(localStorage) ? '/merchant/orders' : '/merchant/dashboard'
+      return merchantRoleFromToken(merchantStore.token) === 'merchant_staff' ? '/merchant/orders' : '/merchant/dashboard'
     }
     if (to.path === '/merchant/register' && merchantStore.token) {
       return '/merchant/dashboard'
