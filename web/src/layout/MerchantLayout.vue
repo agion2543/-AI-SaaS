@@ -116,7 +116,24 @@
     <LegalReconsentGate v-if="!isStaff" />
     <el-drawer v-model="settingsOpen" title="设置" direction="rtl" size="min(360px,100vw)" class="merchant-settings-drawer">
       <section class="settings-group">
-        <h3>订单提醒</h3>
+        <h3>账号与店铺</h3>
+        <template v-if="!isStaff">
+          <button v-for="entry in settingsEntries" :key="entry.id" type="button" class="settings-link" @click="goSettings(entry.path)">{{ entry.label }}<span>›</span></button>
+          <p v-if="merchantInfoFetchState === 'loading'" class="settings-note">账号信息加载中…</p>
+          <p v-else-if="merchantInfoFetchState === 'failed'" class="settings-note">账号信息暂时无法确认，请稍后重试。</p>
+        </template>
+        <template v-else>
+          <p v-if="staffSettingsSummary.state === 'loading'" class="settings-note">订阅信息加载中…</p>
+          <p v-else-if="staffSettingsSummary.state === 'unavailable'" class="settings-note">订阅信息暂时无法确认，请稍后重试。</p>
+          <template v-else-if="staffSettingsSummary.state === 'ready'">
+            <div class="settings-row"><div><strong>当前套餐</strong></div><span>{{ staffSettingsSummary.planText }}</span></div>
+            <div class="settings-row"><div><strong>订阅状态</strong></div><span>{{ staffSettingsSummary.statusText }}</span></div>
+            <div class="settings-row"><div><strong>到期时间</strong></div><span>{{ staffSettingsSummary.expiryText }}</span></div>
+          </template>
+        </template>
+      </section>
+      <section class="settings-group">
+        <h3>系统偏好</h3>
         <div class="settings-row">
           <div><strong>订单提示音</strong><p>页面打开时，新待处理订单播放提示音；非系统推送</p></div>
           <el-switch :model-value="orderAlertSoundEnabled" aria-label="商家全局订单提示音开关" @change="setOrderAlertSoundEnabled" />
@@ -125,36 +142,6 @@
           <div><strong>浏览器通知</strong><p>{{ notificationLabel }}</p></div>
           <el-button plain size="small" @click="enableBrowserNotification">开启</el-button>
         </div>
-      </section>
-      <section v-if="!isStaff" class="settings-group">
-        <h3>店铺与收款</h3>
-        <button type="button" class="settings-link" @click="goSettings('/merchant/payment-settings')">收款设置<span>›</span></button>
-        <button type="button" class="settings-link" @click="goSettings('/merchant/profile')">商家信息<span>›</span></button>
-        <button type="button" class="settings-link" @click="goSettings('/merchant/quick-onboarding')">快速开通<span>›</span></button>
-      </section>
-      <section v-if="staffDrawerAccess.visible" class="settings-group">
-        <h3>店员账号</h3>
-        <p class="settings-note">店员只能处理订单、桌台与核销，用手机号和初始密码登录；看不到财务、顾客名单和订阅状态。</p>
-        <div v-for="staff in staffList" :key="staff.id" class="settings-row">
-          <div><strong>{{ staff.display_name }}</strong><p>{{ staff.phone }} · {{ staff.status === 'active' ? '启用中' : '已停用' }}</p></div>
-          <div class="staff-actions">
-            <el-button plain size="small" @click="resetStaff(staff)">重置密码</el-button>
-            <el-button plain size="small" :type="staff.status === 'active' ? 'danger' : 'success'" @click="toggleStaff(staff)">{{ staff.status === 'active' ? '停用' : '启用' }}</el-button>
-          </div>
-        </div>
-        <p v-if="staffLoaded && !staffList.length" class="settings-note">暂无店员</p>
-        <el-form :model="staffForm" label-position="top" class="staff-form" @submit.prevent="createStaff">
-          <el-form-item label="店员姓名"><el-input v-model="staffForm.display_name" placeholder="店员姓名" /></el-form-item>
-          <el-form-item label="手机号"><el-input v-model="staffForm.phone" maxlength="11" placeholder="11位手机号" /></el-form-item>
-          <el-form-item label="初始密码"><el-input v-model="staffForm.password" type="password" show-password autocomplete="new-password" placeholder="至少6位" /></el-form-item>
-          <el-button type="primary" native-type="submit" :loading="staffCreating">新建店员</el-button>
-        </el-form>
-      </section>
-      <section v-if="!isStaff" class="settings-group">
-        <h3>服务</h3>
-        <button type="button" class="settings-link" @click="goSettings('/merchant/announcements')">平台公告<span>›</span></button>
-        <button type="button" class="settings-link" @click="goSettings('/merchant/tickets')">我的工单<span>›</span></button>
-        <button type="button" class="settings-link" @click="goSettings('/merchant/subscription')">订阅状态 / 升级<span>›</span></button>
       </section>
     </el-drawer>
   </div>
@@ -184,14 +171,13 @@ import {
   Wallet,
   Bell
 } from '@element-plus/icons-vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { fetchMerchantInfo, fetchMerchantMaintenanceNotice, fetchMerchantNotifications, fetchMerchantStaff, createMerchantStaff, updateMerchantStaffStatus, resetMerchantStaffPassword, recordMerchantAnalyticsEvent } from '../api/modules'
+import { fetchMerchantInfo, fetchMerchantMaintenanceNotice, fetchMerchantNotifications, recordMerchantAnalyticsEvent } from '../api/modules'
 import { useMerchantAuthStore } from '../stores/merchantAuth'
 import { expiredMerchantReadOnlyNotice, merchantRoleFromToken, merchantSubscriptionAccessState } from '../utils/merchantSubscriptionState'
 import { getMerchantPcActivePath, merchantPcActiveBanner, merchantPcSidebarGroups } from '../utils/navigation'
 import { shouldPollMerchantOrderAlerts } from '../utils/merchantOrderAlerts'
 import { useMerchantOrderAlerts } from '../utils/useMerchantOrderAlerts'
-import { loadMerchantStaffIfAllowed, merchantStaffDrawerAccess, toggleMerchantStaffStatusWithConfirmation } from '../utils/merchantStaff'
+import { merchantSettingsDrawerEntries, merchantStaffSettingsSummary } from '../utils/merchantSettingsDrawer'
 import { merchantNotificationBadge, unreadMerchantNotificationCount } from '../utils/merchantNotifications'
 import LegalReconsentGate from '../components/LegalReconsentGate.vue'
 import { renewalHookFromMerchant, hookDismissedRecently, dismissGrowthHook } from '../utils/growthHook'
@@ -223,7 +209,16 @@ const notificationBadge = computed(() => merchantNotificationBadge(notificationU
 let maintenanceNoticeTimer
 const subscriptionState = computed(() => merchantSubscriptionAccessState(merchant.value))
 const subscriptionExpired = computed(() => subscriptionState.value === 'expired')
-const staffDrawerAccess = computed(() => merchantStaffDrawerAccess({ isStaff, merchant: merchant.value, subscriptionConfirmed: subscriptionConfirmed.value }))
+// A-5: this session's GET /info outcome. Drawer account entries and the
+// staff subscription summary require 'success'; the authStore cache that
+// seeds `merchant` above never counts as a confirmed fetch.
+const merchantInfoFetchState = ref('loading')
+const settingsEntries = computed(() => merchantSettingsDrawerEntries({
+  role: merchantRole, merchant: merchant.value, infoFetchState: merchantInfoFetchState.value
+}))
+const staffSettingsSummary = computed(() => merchantStaffSettingsSummary({
+  role: merchantRole, merchant: merchant.value, infoFetchState: merchantInfoFetchState.value
+}))
 const basicFree = computed(() => subscriptionState.value === 'free')
 const menuIcons = {
   dashboard: Odometer, tableBoard: Grid, orders: List, coupons: Discount,
@@ -286,48 +281,6 @@ const notificationPermission = ref(typeof Notification === 'undefined' ? 'unsupp
 const notificationLabel = computed(() => notificationPermission.value === 'granted' ? '已开启，页面打开时提醒新订单' : notificationPermission.value === 'denied' ? '已被浏览器阻止，请在浏览器站点设置中允许' : notificationPermission.value === 'unsupported' ? '当前浏览器不支持通知' : '未开启，开启后页面打开时提醒新订单')
 const enableBrowserNotification = async () => { if (typeof Notification === 'undefined') return; notificationPermission.value = await Notification.requestPermission() }
 const goSettings = (path) => { settingsOpen.value = false; mobileMenuOpen.value = false; router.push(path) }
-const staffList = ref([])
-const staffLoaded = ref(false)
-const staffCreating = ref(false)
-const staffForm = ref({ display_name: '', phone: '', password: '' })
-const loadStaff = async () => {
-  if (!staffDrawerAccess.value.canLoad) return
-  try {
-    const result = await loadMerchantStaffIfAllowed({ access: staffDrawerAccess.value, fetchStaff: fetchMerchantStaff })
-    if (result.loaded) staffList.value = result.staff
-  } catch { staffList.value = [] } finally { staffLoaded.value = true }
-}
-const createStaff = async () => {
-  if (staffCreating.value) return
-  staffCreating.value = true
-  try {
-    await createMerchantStaff(staffForm.value)
-    ElMessage.success('店员已创建')
-    staffForm.value = { display_name: '', phone: '', password: '' }
-    await loadStaff()
-  } catch (e) { ElMessage.error(e.response?.data?.message || '创建失败') } finally { staffCreating.value = false }
-}
-const toggleStaff = async (staff) => {
-  try {
-    const result = await toggleMerchantStaffStatusWithConfirmation({
-      staff,
-      confirmDisable: (row) => ElMessageBox.confirm(`停用后，${row.display_name} 将无法登录商家端。确定停用该店员账号吗？`, '停用店员账号', { type: 'warning', confirmButtonText: '确定停用', cancelButtonText: '取消' }),
-      updateStatus: updateMerchantStaffStatus
-    })
-    if (!result.changed) return
-    ElMessage.success(staff.status === 'active' ? '店员已停用' : '店员已启用')
-    await loadStaff()
-  } catch (e) { ElMessage.error(e.response?.data?.message || '操作失败') }
-}
-const resetStaff = async (staff) => {
-  try {
-    const { value } = await ElMessageBox.prompt('请输入新密码（至少6位）', '重置店员密码', { inputType: 'password', inputValidator: (v) => (v && v.length >= 6) || '密码至少6位' })
-    await resetMerchantStaffPassword(staff.id, value)
-    ElMessage.success('密码已重置')
-  } catch (e) { if (e !== 'cancel' && e !== 'close') ElMessage.error(e.response?.data?.message || '重置失败') }
-}
-watch(settingsOpen, (open) => { if (open) loadStaff() })
-watch(() => staffDrawerAccess.value.canLoad, (canLoad) => { if (canLoad && settingsOpen.value && !staffLoaded.value) loadStaff() })
 // Guard re-fetches merchant info on every navigation; keep layout state in
 // sync so a newly-expired admin cannot open the drawer on stale state.
 watch(() => authStore.merchant, (value) => {
@@ -354,18 +307,22 @@ const refreshSubscriptionState = async () => {
   if (!authStore.token) {
     merchant.value = {}
     subscriptionConfirmed.value = false
+    merchantInfoFetchState.value = 'failed'
     return
   }
+  merchantInfoFetchState.value = 'loading'
   try {
     const res = await fetchMerchantInfo()
     merchant.value = res.data?.merchant || res.data || {}
     subscriptionConfirmed.value = Boolean(Object.keys(merchant.value).length)
+    merchantInfoFetchState.value = subscriptionConfirmed.value ? 'success' : 'failed'
     authStore.setMerchant(merchant.value)
     const hook = !isStaff ? renewalHookFromMerchant(merchant.value) : null
     if (hook && !hookDismissedRecently(window.localStorage, hook.source, Date.now(), 3)) recordMerchantAnalyticsEvent('hook_impression', hook.source)
   } catch {
     merchant.value = {}
     subscriptionConfirmed.value = false
+    merchantInfoFetchState.value = 'failed'
   }
 }
 
@@ -469,7 +426,7 @@ onBeforeUnmount(() => {
 }
 
 .merchant-menu{border:none;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}
-.sidebar-settings{flex:none;margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,.18)}.settings-entry{display:flex;align-items:center;gap:12px;width:100%;height:44px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#cfe4ef;font-size:14px;cursor:pointer}.settings-entry:hover{background:rgba(37,99,235,.18);color:#fff}.settings-entry .el-icon{font-size:18px}.merchant-layout--collapsed .settings-entry{justify-content:center;padding:0}.merchant-layout--collapsed .settings-entry-label{display:none}.settings-group{padding:4px 0 18px}.settings-group h3{margin:0 0 8px;font-size:13px;color:#64748b}.settings-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid #eef2f7}.settings-row strong{font-size:14px}.settings-row p{margin:4px 0 0;color:#64748b;font-size:12px;line-height:1.5}.settings-link{display:flex;justify-content:space-between;width:100%;padding:13px 0;border:0;border-bottom:1px solid #eef2f7;background:#fff;color:#0f172a;font-size:14px;text-align:left;cursor:pointer}.settings-link span{color:#94a3b8}.settings-note{margin:0 0 8px;color:#64748b;font-size:12px;line-height:1.5}.staff-actions{display:flex;gap:6px;flex:none}.staff-form{margin-top:12px}.staff-form .el-form-item{margin-bottom:10px}
+.sidebar-settings{flex:none;margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,.18)}.settings-entry{display:flex;align-items:center;gap:12px;width:100%;height:44px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#cfe4ef;font-size:14px;cursor:pointer}.settings-entry:hover{background:rgba(37,99,235,.18);color:#fff}.settings-entry .el-icon{font-size:18px}.merchant-layout--collapsed .settings-entry{justify-content:center;padding:0}.merchant-layout--collapsed .settings-entry-label{display:none}.settings-group{padding:4px 0 18px}.settings-group h3{margin:0 0 8px;font-size:13px;color:#64748b}.settings-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid #eef2f7}.settings-row strong{font-size:14px}.settings-row p{margin:4px 0 0;color:#64748b;font-size:12px;line-height:1.5}.settings-link{display:flex;justify-content:space-between;width:100%;padding:13px 0;border:0;border-bottom:1px solid #eef2f7;background:#fff;color:#0f172a;font-size:14px;text-align:left;cursor:pointer}.settings-link span{color:#94a3b8}.settings-note{margin:0 0 8px;color:#64748b;font-size:12px;line-height:1.5}
 
 .merchant-menu :deep(.el-menu-item) {
   height: 44px;

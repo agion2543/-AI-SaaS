@@ -15,13 +15,14 @@ test('merchant staff role and route allowlists are least privilege', () => {
 })
 
 import { readFileSync } from 'node:fs'
-test('mobile login stores user role and PC settings exposes staff management to owner only', () => {
+test('mobile login stores user role and PC settings drawer only navigates to staff page', () => {
   const login = readFileSync(new URL('../mobile/merchant/MerchantLogin.vue', import.meta.url), 'utf8')
   assert.match(login, /merchant_profile', JSON\.stringify\(res\.data\.user\)/)
   assert.doesNotMatch(login, /merchant_profile', JSON\.stringify\(res\.data\.merchant\)/)
+  // A-5: drawer holds no staff implementation, only registry navigation.
   const layout = readFileSync(new URL('../layout/MerchantLayout.vue', import.meta.url), 'utf8')
-  assert.match(layout, /v-if="staffDrawerAccess\.visible" class="settings-group">\s*<h3>店员账号<\/h3>/)
-  assert.match(layout, /createMerchantStaff\(staffForm\.value\)/)
+  assert.doesNotMatch(layout, /createMerchantStaff|fetchMerchantStaff|staffForm/)
+  assert.match(layout, /merchantSettingsDrawerEntries\(\{/)
 })
 
 test('staff subscription summary is read-only plan status and expiry', () => {
@@ -216,74 +217,29 @@ test('A-3 disable confirmation: cancel never calls API, confirm calls original A
   assert.deepEqual(calls, [[7, 'active']])
 })
 
-test('A-3 both entries use confirmation helper; page wires list/create/reset', () => {
+test('A-3 staff page uses confirmation helper and wires list/create/reset; A-5 drawer does not', () => {
   const view = readFileSync(new URL('../views/merchants/MerchantStaffView.vue', import.meta.url), 'utf8')
   const layout = readFileSync(new URL('../layout/MerchantLayout.vue', import.meta.url), 'utf8')
-  for (const src of [view, layout]) {
-    assert.match(src, /toggleMerchantStaffStatusWithConfirmation\(\{/)
-    assert.match(src, /ElMessageBox\.confirm\(`停用后，\$\{row\.display_name\} 将无法登录商家端。确定停用该店员账号吗？`, '停用店员账号'/)
-    assert.match(src, /updateStatus: updateMerchantStaffStatus/)
-    assert.match(src, /if \(!result\.changed\) return/)
-  }
+  assert.match(view, /toggleMerchantStaffStatusWithConfirmation\(\{/)
+  assert.match(view, /ElMessageBox\.confirm\(`停用后，\$\{row\.display_name\} 将无法登录商家端。确定停用该店员账号吗？`, '停用店员账号'/)
+  assert.match(view, /updateStatus: updateMerchantStaffStatus/)
+  assert.match(view, /if \(!result\.changed\) return/)
   assert.match(view, /fetchMerchantStaff\(\)/)
   assert.match(view, /createMerchantStaff\(staffForm\.value\)/)
   assert.match(view, /resetMerchantStaffPassword\(staff\.id, value\)/)
   assert.match(view, /onMounted\(loadStaff\)/)
   assert.match(view, /暂无店员/)
-  assert.match(layout, /createMerchantStaff\(staffForm\.value\)/)
-  assert.match(layout, /if \(!staffDrawerAccess\.value\.canLoad\) return/)
+  // A-5 removed the duplicate drawer implementation; no second logic.
+  assert.doesNotMatch(layout, /toggleMerchantStaffStatusWithConfirmation|createMerchantStaff|fetchMerchantStaff/)
   assert.doesNotMatch(layout, /index="\/merchant\/staff"/)
 })
 
-// A-3 fix: expired-admin drawer async race. Opening the drawer before the
-// subscription state is confirmed must not request GET /staff, and once
-// expiry is confirmed it still must not; free/active admins load as before.
-import { loadMerchantStaffIfAllowed, merchantStaffDrawerAccess } from './merchantStaff.js'
+// A-3 fix / A-5: drawer staff entry gate. Only free/active admins see the
+// entry; expired/paused/unavailable/pending, staff role and unconfirmed
+// state do not. Since A-5 the drawer never requests GET /staff at all.
+import { merchantStaffDrawerAccess } from './merchantStaff.js'
 
-test('A-3 fix drawer race: no staff request before confirmation or when expired', async () => {
-  const now = Date.parse('2026-12-09T00:00:00+08:00')
-  const expired = { status: 'active', subscription_status: 'active', subscription_expire_at: '2026-12-01T00:00:00+08:00' }
-  const free = { status: 'active', subscription_status: 'free' }
-  const active = { status: 'active', subscription_status: 'active', subscription_expire_at: '2027-01-01T00:00:00+08:00' }
-  let calls = 0
-  const fetchStaff = async () => { calls += 1; return { data: { staff: [{ id: 1 }] } } }
-  const attempt = (merchant, subscriptionConfirmed, isStaff = false) =>
-    loadMerchantStaffIfAllowed({ access: merchantStaffDrawerAccess({ isStaff, merchant, subscriptionConfirmed, now }), fetchStaff })
-  // Drawer opened while merchant info still loading (empty/unconfirmed),
-  // even if the eventual state turns out expired: zero requests.
-  assert.deepEqual(await attempt(null, false), { loaded: false, staff: null })
-  assert.deepEqual(await attempt({}, false), { loaded: false, staff: null })
-  assert.deepEqual(await attempt(expired, false), { loaded: false, staff: null })
-  assert.equal(calls, 0)
-  // Expiry confirmed: section hidden and still zero requests.
-  assert.deepEqual(merchantStaffDrawerAccess({ merchant: expired, subscriptionConfirmed: true, now }), { visible: false, canLoad: false })
-  assert.deepEqual(await attempt(expired, true), { loaded: false, staff: null })
-  assert.equal(calls, 0)
-  // Staff role never loads through the drawer gate.
-  assert.deepEqual(await attempt(active, true, true), { loaded: false, staff: null })
-  assert.equal(calls, 0)
-  // Free and active admins keep original drawer loading.
-  for (const merchant of [free, active]) {
-    assert.deepEqual(merchantStaffDrawerAccess({ merchant, subscriptionConfirmed: true, now }), { visible: true, canLoad: true })
-    assert.deepEqual(await attempt(merchant, true), { loaded: true, staff: [{ id: 1 }] })
-  }
-  assert.equal(calls, 2)
-  // Layout wiring: initialise from guard-written authStore.merchant, gate
-  // section + load on the access helper, unconfirm on refresh failure.
-  const layout = readFileSync(new URL('../layout/MerchantLayout.vue', import.meta.url), 'utf8')
-  assert.match(layout, /const merchant = ref\(authStore\.merchant \|\| \{\}\)/)
-  assert.match(layout, /const subscriptionConfirmed = ref\(Boolean\(authStore\.merchant/)
-  assert.doesNotMatch(layout, /const merchant = ref\(\{\}\)/)
-  assert.match(layout, /v-if="staffDrawerAccess\.visible" class="settings-group">\s*<h3>店员账号<\/h3>/)
-  assert.match(layout, /loadMerchantStaffIfAllowed\(\{ access: staffDrawerAccess\.value, fetchStaff: fetchMerchantStaff \}\)/)
-  assert.match(layout, /watch\(\(\) => authStore\.merchant/)
-  assert.equal((layout.match(/subscriptionConfirmed\.value = false/g) || []).length, 2)
-})
-
-// A-3 fix: drawer staff section visibility is free/active admins only.
-// Expired/paused/unavailable/pending, staff role and unconfirmed state
-// must neither see management actions nor load the staff list.
-test('A-3 fix drawer visibility: only free/active admins see staff section', async () => {
+test('A-3/A-5 drawer staff entry: only free/active admins, drawer never loads staff', () => {
   const now = Date.parse('2026-12-09T00:00:00+08:00')
   const cases = [
     ['free', { status: 'active', subscription_status: 'free' }, true, false, { visible: true, canLoad: true }],
@@ -295,14 +251,16 @@ test('A-3 fix drawer visibility: only free/active admins see staff section', asy
     ['staff', { status: 'active', subscription_status: 'active', subscription_expire_at: '2027-01-01T00:00:00+08:00' }, true, true, { visible: false, canLoad: false }],
     ['unconfirmed', { status: 'active', subscription_status: 'active', subscription_expire_at: '2027-01-01T00:00:00+08:00' }, false, false, { visible: false, canLoad: false }]
   ]
-  let calls = 0
-  const fetchStaff = async () => { calls += 1; return { data: { staff: [] } } }
   for (const [name, merchant, subscriptionConfirmed, isStaff, expected] of cases) {
-    const access = merchantStaffDrawerAccess({ isStaff, merchant, subscriptionConfirmed, now })
-    assert.deepEqual(access, expected, name)
-    const before = calls
-    await loadMerchantStaffIfAllowed({ access, fetchStaff })
-    assert.equal(calls, expected.canLoad ? before + 1 : before, name)
+    assert.deepEqual(merchantStaffDrawerAccess({ isStaff, merchant, subscriptionConfirmed, now }), expected, name)
   }
-  assert.equal(calls, 2)
+  assert.deepEqual(merchantStaffDrawerAccess({ merchant: null, subscriptionConfirmed: false, now }), { visible: false, canLoad: false })
+  // Layout wiring: initialise from guard-written authStore.merchant for the
+  // shell, but the drawer itself contains no staff request path.
+  const layout = readFileSync(new URL('../layout/MerchantLayout.vue', import.meta.url), 'utf8')
+  assert.match(layout, /const merchant = ref\(authStore\.merchant \|\| \{\}\)/)
+  assert.doesNotMatch(layout, /const merchant = ref\(\{\}\)/)
+  assert.doesNotMatch(layout, /fetchMerchantStaff|loadMerchantStaffIfAllowed/)
+  assert.match(layout, /watch\(\(\) => authStore\.merchant/)
+  assert.equal((layout.match(/subscriptionConfirmed\.value = false/g) || []).length, 2)
 })
