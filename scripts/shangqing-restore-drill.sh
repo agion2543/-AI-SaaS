@@ -61,13 +61,15 @@ mysql_admin() { "$MYSQL_BIN" -u "$MYSQL_ADMIN_USER" --batch --skip-column-names 
 atomic_record() { # text; fsynced temp + rename, latest is commit point
   "$PYTHON_BIN" "$COMMON" atomic-record --latest "$DRILL_LATEST" --line "$1" 9>&- >/dev/null 2>&1
 }
-commit_record() { # text; log append+fsync first, latest rename last
+commit_record() { # text; log append+fsync first, latest rename last; rc 5 = commit-failed marker
   "$PYTHON_BIN" "$COMMON" commit-record --latest "$DRILL_LATEST" --log "$DRILL_LOG" --line "$1" 9>&- >/dev/null 2>&1
 }
 
 # Overwrite any old passed before producing plaintext; failure here aborts.
-if ! atomic_record "$(date -Is) result=incomplete batch=unknown manifest_anchor=unknown detail=running"; then
+atomic_record "$(date -Is) result=incomplete batch=unknown manifest_anchor=unknown detail=running"; atomic_rc=$?
+if [[ $atomic_rc -ne 0 ]]; then
   echo "ERROR: cannot overwrite restore-drill latest record; aborting before decrypt" >&2
+  [[ $atomic_rc -eq 5 ]] && exit 5
   exit 2
 fi
 
@@ -133,11 +135,14 @@ cleanup_and_record() {
   local duration=$(( $(date +%s) - start_epoch ))
   local line
   line="$(date -Is) result=$result batch=$batch_id manifest_version=$manifest_version manifest_anchor=$anchor_state duration_seconds=$duration $detail"
-  if commit_record "$line"; then
+  commit_record "$line"; commit_rc=$?
+  if [[ $commit_rc -eq 0 ]]; then
     record_written=1
+  elif [[ $commit_rc -eq 5 ]]; then
+    echo "ALERT restore drill record commit failed and rollback failed; latest untrusted (commit-failed marker), manual review required" >&2
+    rc=5
   else
-    # Log-first commit: latest still holds the previous non-passed record.
-    echo "ALERT restore drill record write failed; latest not advanced" >&2
+    echo "ALERT restore drill record write failed; latest rolled back or not advanced" >&2
     [[ $rc -eq 0 || $rc -eq 3 ]] && rc=1
   fi
   echo "Restore drill result=$result batch=$batch_id manifest_anchor=$anchor_state $detail"

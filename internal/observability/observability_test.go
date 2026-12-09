@@ -112,3 +112,14 @@ func TestBackupStaleAfter36Hours(t *testing.T) {
 		t.Fatalf("old backup must be stale: %+v", got)
 	}
 }
+
+func TestRestoreDrillCommitFailedMarkerIsUntrusted(t *testing.T) {
+	now := time.Date(2026, 12, 5, 23, 0, 0, 0, time.UTC)
+	drill := writeStatusFile(t, "drill.txt", "2026-12-05T20:00:00Z result=passed duration_seconds=5\n")
+	if err := os.WriteFile(drill+".commit-failed", []byte("latest_untrusted_manual_review_required\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := restoreDrillStatus(drill, now); got.Status != "untrusted" {
+		t.Fatalf("marker present must be untrusted, got %+v", got)
+	}
+}

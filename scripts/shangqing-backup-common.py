@@ -685,7 +685,14 @@ def _rollback_latest(latest, previous):
             os.close(fd)
         _fsync_dir(directory)
     except OSError:
-        pass
+        # Marker itself unwritable: removing latest is the last way to
+        # avoid a misleading passed record (absent = unavailable).
+        try:
+            os.unlink(latest)
+            _fsync_dir(directory)
+            return True
+        except OSError:
+            pass
     return False
 
 
@@ -728,6 +735,15 @@ def _commit_latest(latest, line, log=None):
         tmp = None
         replaced = True
         _fsync_dir(directory)
+        # Clear any stale commit-failed marker only AFTER the new latest
+        # is durable: a crash before this point leaves the marker, and
+        # consumers distrust latest (safe direction). Failure to clear
+        # falls into the rollback path below.
+        try:
+            os.unlink(latest + ".commit-failed")
+            _fsync_dir(directory)
+        except FileNotFoundError:
+            pass
     except BaseException:
         if replaced:
             if not _rollback_latest(latest, previous):

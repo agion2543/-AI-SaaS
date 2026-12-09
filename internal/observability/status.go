@@ -162,6 +162,12 @@ func backupStatus(path string, now time.Time) BackupStatus {
 
 func restoreDrillStatus(path string, now time.Time) RestoreDrillStatus {
 	note := "仅汇总最近一次恢复演练的结果、时间与耗时；只证明本机备份可导入隔离库，不证明机外副本可恢复。"
+	// A commit-failed marker means the latest record could not be rolled
+	// back after a failed commit: it is untrusted and must never be
+	// reported as passed, whatever result= it contains.
+	if _, err := os.Stat(path + ".commit-failed"); err == nil {
+		return RestoreDrillStatus{Status: "untrusted", Note: note}
+	}
 	content, ok := readStatusFile(path)
 	if !ok {
 		return RestoreDrillStatus{Status: "unavailable", Note: note}
@@ -185,7 +191,7 @@ func restoreDrillStatus(path string, now time.Time) RestoreDrillStatus {
 		}
 		switch key {
 		case "result":
-			if value == "passed" || value == "failed" {
+			if value == "passed" || value == "failed" || value == "incomplete" {
 				result = value
 			}
 		case "duration_seconds":

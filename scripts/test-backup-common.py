@@ -404,6 +404,15 @@ class CommitRecordTest(unittest.TestCase):
             self.assertEqual(ctx.exception.code, 5)
             self.assertTrue(os.path.exists(latest + ".commit-failed"))
 
+    def test_successful_commit_clears_stale_marker(self):
+        with tempfile.TemporaryDirectory() as d:
+            latest, log = self.paths(d)
+            open(latest, "w").write("old result=passed batch=old\n")
+            open(latest + ".commit-failed", "w").write("untrusted\n")
+            common._commit_latest(latest, "new result=passed batch=new", log=log)
+            self.assertFalse(os.path.exists(latest + ".commit-failed"))
+            self.assertIn("result=passed", open(latest).read())
+
     def test_previous_passed_not_restored_on_rollback(self):
         with tempfile.TemporaryDirectory() as d:
             latest, log = self.paths(d)
