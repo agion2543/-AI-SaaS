@@ -86,3 +86,19 @@ test('admin login distinguishes account from phone and merchant phones sanitize'
     assert.match(source, /maxlength="11"/, file)
   }
 })
+
+test('A-4 basic free sidebar hides growth entries and badges, quick onboarding stays', async () => {
+  const { merchantPcSidebarGroups } = await import('./navigation.js')
+  const layout = read('../layout/MerchantLayout.vue')
+  const groups = merchantPcSidebarGroups({
+    role: 'merchant_admin',
+    merchant: { status: 'active', subscription_status: 'free' }
+  })
+  const ids = groups.flatMap((g) => g.entries.map((e) => e.id))
+  for (const growth of ['coupons', 'customers', 'promotions', 'share', 'groupBuy', 'promotionCalculator', 'opsDashboard', 'ai', 'finance']) {
+    assert.ok(!ids.includes(growth), growth)
+  }
+  assert.ok(ids.includes('quickOnboarding'))
+  assert.doesNotMatch(layout, /growth-badge|>增长版</)
+  assert.doesNotMatch(layout, /fetchMerchantQuickOnboarding/)
+})

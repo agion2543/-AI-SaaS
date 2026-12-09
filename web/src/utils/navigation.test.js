@@ -3,7 +3,10 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import {
   getMerchantMobileActiveTab,
-  getMerchantPcActivePath
+  getMerchantPcActivePath,
+  merchantPcActiveBanner,
+  merchantPcNavEntries,
+  merchantPcSidebarGroups
 } from './navigation.js'
 
 const mobileRoutes = await readFile(new URL('../router/mobile.js', import.meta.url), 'utf8')
@@ -64,24 +67,89 @@ test('PC order and store-product details activate their parent menu', () => {
   assert.equal(getMerchantPcActivePath('/merchant/share'), '/merchant/share')
 })
 
-test('PC merchant nav regroups ops dashboard and AI under activity, splits more into two sub-menus', () => {
-  assert.doesNotMatch(pcMerchantLayout, /merchant-more/)
-  assert.ok(pcMerchantLayout.includes('<el-sub-menu v-if="!isStaff" index="merchant-tools">'))
-  assert.ok(pcMerchantLayout.includes('<el-sub-menu v-if="!isStaff" index="merchant-service">'))
-  const activity = pcMerchantLayout.indexOf('text.sectionActivity')
-  const subscription = pcMerchantLayout.indexOf('text.sectionSubscription')
-  const ops = pcMerchantLayout.indexOf('index="/merchant/ops-dashboard"')
-  const ai = pcMerchantLayout.indexOf('index="/merchant/ai"')
-  const tools = pcMerchantLayout.indexOf('index="merchant-tools"')
-  const service = pcMerchantLayout.indexOf('index="merchant-service"')
-  assert.ok(activity > -1 && subscription > activity)
-  assert.ok(ops > activity && ops < subscription)
-  assert.ok(ai > activity && ai < subscription)
-  assert.ok(tools > activity && tools < subscription)
-  assert.ok(service > tools && service < subscription)
-  assert.ok(pcMerchantLayout.indexOf('index="/merchant/promotion-calculator"') > tools)
-  assert.ok(pcMerchantLayout.indexOf('index="/merchant/group-buy"') > tools)
-  assert.ok(pcMerchantLayout.indexOf('index="/merchant/profile"') > service)
+test('A-4 PC sidebar renders registry groups, dashboard first, service centre, no sub-menus', () => {
+  assert.doesNotMatch(pcMerchantLayout, /merchant-more|el-sub-menu|growth-badge|>增长版</)
+  assert.ok(pcMerchantLayout.includes('v-for="section in sidebarGroups"'))
+  assert.ok(pcMerchantLayout.includes('merchantPcSidebarGroups({'))
+  assert.ok(pcMerchantLayout.includes('merchantRoleFromToken(authStore.token)'))
+  assert.doesNotMatch(pcMerchantLayout, /isMerchantStaff\(window\.localStorage\)/)
+  assert.ok(pcMerchantLayout.includes("entry.badge === 'orderAlerts'"))
+  assert.ok(pcMerchantLayout.includes('data-testid="merchant-order-alert-badge"'))
+  assert.ok(pcMerchantLayout.includes("router.push('/merchant/notifications')"))
+  const now = Date.parse('2030-01-01T00:00:00.000Z')
+  const active = { status: 'active', subscription_status: 'active', subscription_expire_at: '2030-02-01T00:00:00.000Z' }
+  const groups = merchantPcSidebarGroups({ role: 'merchant_admin', merchant: active, now })
+  assert.deepEqual(groups.map((g) => g.group), ['', '营业处理', '门店与商品', '顾客与营销', '数据与 AI', '财务', '服务中心'])
+  assert.deepEqual(groups[0].entries.map((e) => e.id), ['dashboard'])
+  assert.deepEqual(groups[1].entries.map((e) => e.id), ['tableBoard', 'orders', 'coupons'])
+  assert.deepEqual(groups[2].entries.map((e) => e.id), ['stores', 'quickOnboarding'])
+  assert.deepEqual(groups[3].entries.map((e) => e.id), ['customers', 'promotions', 'share', 'groupBuy', 'promotionCalculator'])
+  assert.deepEqual(groups[4].entries.map((e) => e.id), ['opsDashboard', 'ai'])
+  assert.deepEqual(groups[5].entries.map((e) => e.id), ['finance'])
+  assert.deepEqual(groups[6].entries.map((e) => e.id), ['announcements', 'tickets'])
+  // Familiar sidebar wording kept, registry and sidebar unified.
+  const titles = Object.fromEntries(merchantPcNavEntries.map((e) => [e.id, e.title]))
+  assert.equal(titles.customers, '顾客列表')
+  assert.equal(titles.share, '裂变效果报告')
+  assert.equal(titles.coupons, '券包 / 核销')
+  assert.equal(titles.groupBuy, '外部团购跳转入口')
+  // Drawer/deep-link entries never render in sidebar but stay routable.
+  for (const id of ['profile', 'paymentSettings', 'subscription', 'staff', 'notifications']) {
+    assert.equal(merchantPcNavEntries.find((e) => e.id === id).sidebar === false || merchantPcNavEntries.find((e) => e.id === id).hidden, true, id)
+    assert.ok(!groups.flatMap((g) => g.entries).some((e) => e.id === id), id)
+  }
+  // No independent products menu; store-row entry + highlight retained.
+  assert.equal(merchantPcNavEntries.find((e) => e.id === 'storeProducts').hidden, true)
+  assert.equal(getMerchantPcActivePath('/merchant/monthly-review'), '/merchant/ops-dashboard')
+  assert.equal(getMerchantPcActivePath('/merchant/notifications'), '/merchant/notifications')
+})
+
+test('A-4 sidebar visibility matrix: admin states, staff states, unconfirmed', () => {
+  const now = Date.parse('2030-01-01T00:00:00.000Z')
+  const merchants = {
+    free: { status: 'active', subscription_status: 'free' },
+    active: { status: 'active', subscription_status: 'active', subscription_expire_at: '2030-02-01T00:00:00.000Z' },
+    expired: { status: 'active', subscription_status: 'active', subscription_expire_at: '2029-12-01T00:00:00.000Z' },
+    paused: { status: 'active', subscription_status: 'paused', subscription_expire_at: '2030-02-01T00:00:00.000Z' },
+    unavailable: { status: 'active', subscription_status: 'inactive' },
+    pending: { status: 'pending', subscription_status: 'free' }
+  }
+  const ids = (role, merchant, confirmed = true) =>
+    merchantPcSidebarGroups({ role, merchant, now, confirmed }).flatMap((g) => g.entries.map((e) => e.id))
+  assert.deepEqual(ids('merchant_admin', merchants.free),
+    ['dashboard', 'tableBoard', 'orders', 'stores', 'quickOnboarding', 'announcements', 'tickets'])
+  assert.deepEqual(ids('merchant_admin', merchants.expired),
+    ['dashboard', 'tableBoard', 'orders', 'coupons', 'stores', 'quickOnboarding', 'customers', 'promotions', 'groupBuy', 'promotionCalculator', 'finance', 'announcements', 'tickets'])
+  for (const state of ['paused', 'unavailable', 'pending']) {
+    assert.deepEqual(ids('merchant_admin', merchants[state]), ['announcements', 'tickets'], state)
+  }
+  assert.deepEqual(ids('merchant_staff', merchants.free), ['tableBoard', 'orders'])
+  assert.deepEqual(ids('merchant_staff', merchants.active), ['tableBoard', 'orders', 'coupons'])
+  assert.deepEqual(ids('merchant_staff', merchants.expired), ['tableBoard', 'orders', 'coupons'])
+  for (const state of ['paused', 'unavailable', 'pending']) {
+    assert.deepEqual(ids('merchant_staff', merchants[state]), [], state)
+  }
+  // Unconfirmed subscription never presents a full usable menu.
+  assert.deepEqual(ids('merchant_admin', merchants.active, false), ['announcements', 'tickets'])
+  assert.deepEqual(ids('merchant_staff', merchants.active, false), [])
+  // Quick onboarding: admin entry in every allowed state, layout makes no
+  // onboarding-status request that could hide it on failure/completion.
+  for (const state of ['free', 'active', 'expired']) {
+    assert.ok(ids('merchant_admin', merchants[state]).includes('quickOnboarding'), state)
+  }
+  assert.doesNotMatch(pcMerchantLayout, /fetchMerchantQuickOnboarding/)
+})
+
+test('A-4 banner priority: paused > pending orders > renewal > expired > basic, maintenance independent', () => {
+  assert.equal(merchantPcActiveBanner({ paused: true, pendingOrders: true, renewal: true, expired: true, basicFree: true }), 'paused')
+  assert.equal(merchantPcActiveBanner({ pendingOrders: true, renewal: true, basicFree: true }), 'pendingOrders')
+  assert.equal(merchantPcActiveBanner({ renewal: true, expired: true }), 'renewal')
+  assert.equal(merchantPcActiveBanner({ expired: true, basicFree: true }), 'expired')
+  assert.equal(merchantPcActiveBanner({ basicFree: true }), 'basicFree')
+  assert.equal(merchantPcActiveBanner({}), null)
+  assert.ok(pcMerchantLayout.includes('v-if="maintenanceNotice"'))
+  assert.ok(pcMerchantLayout.includes("activeBanner === 'pendingOrders'"))
+  assert.ok(pcMerchantLayout.includes("activeBanner === 'renewal'"))
 })
 
 test('H5 AI page stays under home while product management selects the third tab', () => {
@@ -141,8 +209,9 @@ test('affected PC and H5 routes remain declared', () => {
   // routes, or the router guard fix alone would not make the pages usable.
   assert.ok(pcMerchantLayout.includes("subscriptionPaused && route.path !== '/merchant/subscription' && !route.meta.allowNoSubscription"))
   assert.ok(!pcMerchantLayout.includes('<el-sub-menu index="merchant-more" :disabled="subscriptionPaused">'))
-  assert.ok(pcMerchantLayout.includes('<el-menu-item index="/merchant/announcements">{{ text.announcements }}</el-menu-item>'))
-  assert.ok(pcMerchantLayout.includes('<el-menu-item index="/merchant/tickets">{{ text.tickets }}</el-menu-item>'))
+  // A-4: announcements/tickets render from the registry service centre.
+  assert.equal(merchantPcNavEntries.find((e) => e.id === 'announcements').group, '服务中心')
+  assert.equal(merchantPcNavEntries.find((e) => e.id === 'tickets').group, '服务中心')
 })
 
 test('PageHeader titles live in route meta, not in per-page title props', async () => {
@@ -189,8 +258,9 @@ test('PageHeader titles live in route meta, not in per-page title props', async 
 
 test('P1-A merchant nav: monthly review folds into ops analysis, AI is marketing assistant', () => {
   assert.doesNotMatch(pcMerchantLayout, /index="\/merchant\/monthly-review"/)
-  assert.ok(pcMerchantLayout.includes("ai: 'AI 营销助手'"))
-  assert.ok(pcMerchantLayout.includes("sectionActivity: '经营与营销'"))
+  assert.equal(merchantPcNavEntries.find((e) => e.id === 'ai').title, 'AI 营销助手')
+  assert.equal(merchantPcNavEntries.find((e) => e.id === 'ai').group, '数据与 AI')
+  assert.equal(merchantPcNavEntries.find((e) => e.id === 'opsDashboard').group, '数据与 AI')
   assert.ok(pcRoutes.includes("path: 'monthly-review', redirect:"))
   assert.ok(pcRoutes.includes("tab: 'monthly'"))
   assert.ok(pcOpsDashboard.includes('<el-tab-pane label="月度复盘" name="monthly" lazy>'))

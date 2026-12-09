@@ -20,35 +20,12 @@
         text-color="#cfe4ef"
         active-text-color="#ffffff"
       >
-        <div class="menu-section">{{ text.sectionOrders }}</div>
-        <el-menu-item index="/merchant/table-board" :disabled="navigationLocked"><el-icon class="menu-icon"><Grid /></el-icon><span>{{ text.tableBoard }}</span></el-menu-item>
-        <el-menu-item index="/merchant/orders" :disabled="navigationLocked"><el-icon class="menu-icon"><List /></el-icon><span>{{ text.orders }}</span><span v-if="orderAlertBadgeText" class="order-alert-badge" data-testid="merchant-order-alert-badge">{{ orderAlertBadgeText }}</span></el-menu-item>
-        <el-menu-item v-if="!isStaff" index="/merchant/finance" :disabled="navigationLocked"><el-icon class="menu-icon"><Wallet /></el-icon><span>{{ text.finance }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
-        <div v-if="!isStaff" class="menu-section">{{ text.sectionStores }}</div>
-        <el-menu-item v-if="!isStaff" index="/merchant/stores" :disabled="navigationLocked"><el-icon class="menu-icon"><Shop /></el-icon><span>{{ text.stores }}</span></el-menu-item>
-        <el-menu-item v-if="!isStaff" index="/merchant/quick-onboarding" :disabled="navigationLocked"><el-icon class="menu-icon"><Tools /></el-icon><span>{{ text.quickOnboarding }}</span></el-menu-item>
-        <div v-if="!isStaff" class="menu-section">{{ text.sectionActivity }}</div>
-        <el-menu-item v-if="!isStaff" index="/merchant/dashboard" :disabled="navigationLocked"><el-icon class="menu-icon"><Odometer /></el-icon><span>{{ text.dashboard }}</span></el-menu-item>
-        <el-menu-item v-if="!isStaff" index="/merchant/ops-dashboard" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><DataBoard /></el-icon><span>{{ text.opsDashboard }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
-        <el-menu-item v-if="!isStaff" index="/merchant/customers" :disabled="navigationLocked"><el-icon class="menu-icon"><User /></el-icon><span>{{ text.customers }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
-        <el-menu-item v-if="!isStaff" index="/merchant/ai" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><DataAnalysis /></el-icon><span>{{ text.ai }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
-        <el-menu-item v-if="!isStaff" index="/merchant/promotions" :disabled="navigationLocked"><el-icon class="menu-icon"><Promotion /></el-icon><span>{{ text.promotions }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
-        <el-menu-item v-if="!isStaff" index="/merchant/share" :disabled="navigationLocked || subscriptionExpired"><el-icon class="menu-icon"><Share /></el-icon><span>{{ text.share }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
-        <el-menu-item index="/merchant/coupons" :disabled="navigationLocked"><el-icon class="menu-icon"><Discount /></el-icon><span>{{ text.coupons }}</span><span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
-        <el-sub-menu v-if="!isStaff" index="merchant-tools">
-          <template #title><el-icon class="menu-icon"><Tools /></el-icon><span>{{ text.tools }}</span></template>
-          <el-menu-item index="/merchant/promotion-calculator" :disabled="navigationLocked">{{ text.promotionCalculator }}<span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
-          <el-menu-item index="/merchant/group-buy" :disabled="navigationLocked">{{ text.groupBuy }}<span v-if="basicFree" class="growth-badge">增长版</span></el-menu-item>
-        </el-sub-menu>
-        <el-sub-menu v-if="!isStaff" index="merchant-service">
-          <template #title><el-icon class="menu-icon"><Service /></el-icon><span>{{ text.service }}</span></template>
-          <el-menu-item index="/merchant/announcements">{{ text.announcements }}</el-menu-item>
-          <el-menu-item index="/merchant/tickets">{{ text.tickets }}</el-menu-item>
-          <el-menu-item index="/merchant/payment-settings" :disabled="navigationLocked">{{ text.paymentSettings }}</el-menu-item>
-          <el-menu-item index="/merchant/profile" :disabled="subscriptionPaused">{{ text.profile }}</el-menu-item>
-        </el-sub-menu>
-        <div v-if="!isStaff" class="menu-section">{{ text.sectionSubscription }}</div>
-        <el-menu-item v-if="!isStaff" index="/merchant/subscription"><el-icon class="menu-icon"><Coin /></el-icon><span>{{ text.subscription }}</span></el-menu-item>
+        <template v-for="section in sidebarGroups" :key="section.group || 'top'">
+          <div v-if="section.group" class="menu-section">{{ section.group }}</div>
+          <el-menu-item v-for="entry in section.entries" :key="entry.id" :index="entry.path">
+            <el-icon class="menu-icon"><component :is="menuIcons[entry.id]" /></el-icon><span>{{ entry.title }}</span><span v-if="entry.badge === 'orderAlerts' && orderAlertBadgeText" class="order-alert-badge" data-testid="merchant-order-alert-badge">{{ orderAlertBadgeText }}</span>
+          </el-menu-item>
+        </template>
       </el-menu>
 
       <div class="sidebar-settings" :data-order-alert-total="orderAlertTotal" :data-order-alert-sound-count="orderAlertSoundPlayCount">
@@ -100,7 +77,7 @@
           <template #default><el-button size="small" plain @click="refreshOrderAlerts">立即重试</el-button></template>
         </el-alert>
         <button
-          v-if="orderAlertTotal > 0 && !navigationLocked && route.path !== '/merchant/dashboard'"
+          v-if="activeBanner === 'pendingOrders'"
           type="button"
           class="order-alert-banner"
           data-testid="merchant-order-alert-banner"
@@ -110,19 +87,19 @@
           <span>{{ orderAlertText }}</span>
         </button>
         <el-alert
-          v-if="basicFree && route.path !== '/merchant/subscription' && route.path !== '/merchant/dashboard'"
+          v-if="activeBanner === 'basicFree'"
           type="success"
           show-icon
           :closable="false"
           title="基础免费版已开通：门店、商品、桌台、订单和近30天基础数据可直接使用；顾客、活动、AI/经营看板、裂变、团购和深度财务属于增长版。"
         />
-        <div v-if="renewalHook && route.path !== '/merchant/subscription'" class="renewal-hook" data-testid="renewal-hook" role="status">
+        <div v-if="activeBanner === 'renewal'" class="renewal-hook" data-testid="renewal-hook" role="status">
           <div><strong>{{ renewalHook.title }}</strong><span>{{ renewalHook.text }}</span></div>
           <el-button size="small" type="primary" plain @click="openRenewalHook">查看续费</el-button>
           <button type="button" aria-label="关闭续费提示" @click="closeRenewalHook">×</button>
         </div>
         <el-alert
-          v-if="subscriptionExpired && !renewalHook && route.path !== '/merchant/subscription'"
+          v-if="activeBanner === 'expired'"
           type="warning"
           show-icon
           :closable="false"
@@ -187,10 +164,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  Coin,
   DataAnalysis,
   DataBoard,
   Discount,
+  Document,
   Expand,
   Fold,
   Grid,
@@ -210,42 +187,17 @@ import {
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { fetchMerchantInfo, fetchMerchantMaintenanceNotice, fetchMerchantNotifications, fetchMerchantStaff, createMerchantStaff, updateMerchantStaffStatus, resetMerchantStaffPassword, recordMerchantAnalyticsEvent } from '../api/modules'
 import { useMerchantAuthStore } from '../stores/merchantAuth'
-import { expiredMerchantReadOnlyNotice, merchantSubscriptionAccessState } from '../utils/merchantSubscriptionState'
-import { getMerchantPcActivePath } from '../utils/navigation'
+import { expiredMerchantReadOnlyNotice, merchantRoleFromToken, merchantSubscriptionAccessState } from '../utils/merchantSubscriptionState'
+import { getMerchantPcActivePath, merchantPcActiveBanner, merchantPcSidebarGroups } from '../utils/navigation'
 import { shouldPollMerchantOrderAlerts } from '../utils/merchantOrderAlerts'
 import { useMerchantOrderAlerts } from '../utils/useMerchantOrderAlerts'
-import { isMerchantStaff, loadMerchantStaffIfAllowed, merchantStaffDrawerAccess, toggleMerchantStaffStatusWithConfirmation } from '../utils/merchantStaff'
+import { loadMerchantStaffIfAllowed, merchantStaffDrawerAccess, toggleMerchantStaffStatusWithConfirmation } from '../utils/merchantStaff'
 import { merchantNotificationBadge, unreadMerchantNotificationCount } from '../utils/merchantNotifications'
 import LegalReconsentGate from '../components/LegalReconsentGate.vue'
 import { renewalHookFromMerchant, hookDismissedRecently, dismissGrowthHook } from '../utils/growthHook'
 
 const text = {
   subtitle: '商家经营工作台',
-  sectionOrders: '订单',
-  sectionStores: '门店与商品',
-  sectionActivity: '经营与营销',
-  sectionSubscription: '订阅',
-  tools: '经营工具',
-  service: '服务与设置',
-  dashboard: '经营概览',
-  stores: '门店管理',
-  quickOnboarding: '快速开通',
-  tableBoard: '桌台看板',
-  orders: '订单管理',
-  finance: '财务对账',
-  promotions: '优惠活动',
-  promotionCalculator: '促销测算',
-  groupBuy: '外部团购跳转入口',
-  coupons: '券包 / 核销',
-  ai: 'AI 营销助手',
-  opsDashboard: '经营分析',
-  customers: '顾客列表',
-  announcements: '平台公告',
-  tickets: '我的工单',
-  share: '裂变效果报告',
-  subscription: '订阅状态 / 升级',
-  paymentSettings: '收款设置',
-  profile: '商家信息',
   lockTip: '平台已暂停商家业务权限，请查看订阅状态和恢复方式',
   pendingLockTip: '历史待处理账号需平台处置后才能营业',
   title: '商家工作台',
@@ -256,7 +208,10 @@ const text = {
 const router = useRouter()
 const route = useRoute()
 const authStore = useMerchantAuthStore()
-const isStaff = isMerchantStaff(window.localStorage)
+// A-4: role from signed token claims, same fact source as the route
+// guard; localStorage profile role never decides the menu.
+const merchantRole = merchantRoleFromToken(authStore.token)
+const isStaff = merchantRole === 'merchant_staff'
 // A-3 fix: initialise from the merchant info the route guard already
 // fetched into authStore, so an expired admin is known-expired on first
 // render instead of racing the async refresh below with an empty state.
@@ -270,6 +225,16 @@ const subscriptionState = computed(() => merchantSubscriptionAccessState(merchan
 const subscriptionExpired = computed(() => subscriptionState.value === 'expired')
 const staffDrawerAccess = computed(() => merchantStaffDrawerAccess({ isStaff, merchant: merchant.value, subscriptionConfirmed: subscriptionConfirmed.value }))
 const basicFree = computed(() => subscriptionState.value === 'free')
+const menuIcons = {
+  dashboard: Odometer, tableBoard: Grid, orders: List, coupons: Discount,
+  stores: Shop, quickOnboarding: Tools, customers: User, promotions: Promotion,
+  share: Share, groupBuy: Service, promotionCalculator: DataBoard,
+  opsDashboard: DataBoard, ai: DataAnalysis, finance: Wallet,
+  announcements: Document, tickets: Service
+}
+const sidebarGroups = computed(() => merchantPcSidebarGroups({
+  role: merchantRole, merchant: merchant.value, confirmed: subscriptionConfirmed.value
+}))
 const subscriptionPaused = computed(() => subscriptionState.value === 'paused')
 const renewalDismissed = ref(false)
 const renewalHook = computed(() => { const hook = !isStaff ? renewalHookFromMerchant(merchant.value) : null; return hook && !renewalDismissed.value && !hookDismissedRecently(window.localStorage, hook.source, Date.now(), 3) ? hook : null })
@@ -301,6 +266,13 @@ const openLatestOrderAlert = () => {
   if (latestOrderAlert.value?.id) router.push(`/merchant/orders/${latestOrderAlert.value.id}`)
   else router.push('/merchant/orders')
 }
+const activeBanner = computed(() => merchantPcActiveBanner({
+  paused: subscriptionPaused.value,
+  pendingOrders: orderAlertTotal.value > 0 && !navigationLocked.value && route.path !== '/merchant/dashboard',
+  renewal: Boolean(renewalHook.value) && route.path !== '/merchant/subscription',
+  expired: subscriptionExpired.value && route.path !== '/merchant/subscription',
+  basicFree: basicFree.value && route.path !== '/merchant/subscription' && route.path !== '/merchant/dashboard'
+}))
 const routeViewKey = computed(() => route.fullPath)
 const activeMenuPath = computed(() => getMerchantPcActivePath(route.path))
 const maintenanceNoticeDescription = computed(() => {
@@ -364,9 +336,8 @@ watch(() => authStore.merchant, (value) => {
     subscriptionConfirmed.value = true
   }
 })
-/* 外壳收起：组件内状态，不持久化；窄屏（≤960px）下侧栏变顶栏，收起不生效。
-   图标只放顶级菜单项与二级菜单标题：收起态子项进弹出层显示全文，展开态
-   沿用原缩进排版；announcements/tickets 两项保持原样（测试钉住其写法）。 */
+/* 外壳收起：组件内状态，不持久化；窄屏（≤960px）下侧栏变抽屉，收起不生效。
+   A-4 侧栏按注册表平铺分组渲染，无子菜单；收起态只留图标。 */
 const collapsed = ref(false)
 const isNarrow = ref(false)
 const updateNavigationMode = () => {
@@ -500,8 +471,7 @@ onBeforeUnmount(() => {
 .merchant-menu{border:none;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}
 .sidebar-settings{flex:none;margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,.18)}.settings-entry{display:flex;align-items:center;gap:12px;width:100%;height:44px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#cfe4ef;font-size:14px;cursor:pointer}.settings-entry:hover{background:rgba(37,99,235,.18);color:#fff}.settings-entry .el-icon{font-size:18px}.merchant-layout--collapsed .settings-entry{justify-content:center;padding:0}.merchant-layout--collapsed .settings-entry-label{display:none}.settings-group{padding:4px 0 18px}.settings-group h3{margin:0 0 8px;font-size:13px;color:#64748b}.settings-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid #eef2f7}.settings-row strong{font-size:14px}.settings-row p{margin:4px 0 0;color:#64748b;font-size:12px;line-height:1.5}.settings-link{display:flex;justify-content:space-between;width:100%;padding:13px 0;border:0;border-bottom:1px solid #eef2f7;background:#fff;color:#0f172a;font-size:14px;text-align:left;cursor:pointer}.settings-link span{color:#94a3b8}.settings-note{margin:0 0 8px;color:#64748b;font-size:12px;line-height:1.5}.staff-actions{display:flex;gap:6px;flex:none}.staff-form{margin-top:12px}.staff-form .el-form-item{margin-bottom:10px}
 
-.merchant-menu :deep(.el-menu-item),
-.merchant-menu :deep(.el-sub-menu__title) {
+.merchant-menu :deep(.el-menu-item) {
   height: 44px;
   margin: 4px 0;
   border-radius: 8px;
@@ -520,16 +490,6 @@ onBeforeUnmount(() => {
   color: #ffffff !important;
 }
 
-.merchant-menu :deep(.el-sub-menu__title:hover) {
-  background: rgba(37, 99, 235, 0.18);
-  color: #ffffff !important;
-}
-
-.merchant-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
-  background: var(--brand);
-  color: #ffffff !important;
-}
-
 .merchant-menu :deep(.el-menu-item.is-disabled) {
   cursor: not-allowed;
   opacity: 0.38;
@@ -541,8 +501,7 @@ onBeforeUnmount(() => {
   font-size: 18px;
 }
 
-.merchant-layout--collapsed .merchant-menu :deep(.el-menu-item),
-.merchant-layout--collapsed .merchant-menu :deep(.el-sub-menu__title) {
+.merchant-layout--collapsed .merchant-menu :deep(.el-menu-item) {
   justify-content: center;
   padding-left: 0 !important;
   padding-right: 0 !important;
@@ -712,7 +671,6 @@ onBeforeUnmount(() => {
   .merchant-content { overflow: visible; width: 100%; padding: 14px 12px 24px; gap: 14px; }
   .order-alert-banner { align-items: flex-start; flex-wrap: wrap; }
 }
-.growth-badge{margin-left:auto;padding:1px 6px;border:1px solid rgba(147,197,253,.65);border-radius:999px;color:#bfdbfe;font-size:11px;line-height:18px;white-space:nowrap}
 .renewal-hook{display:flex;align-items:center;gap:10px;margin-bottom:12px;padding:10px 12px;border:1px solid #fde68a;border-radius:12px;background:#fffbeb;color:#92400e}.renewal-hook div{flex:1;display:grid;gap:2px}.renewal-hook span{font-size:12px}.renewal-hook>button{border:0;background:transparent;font-size:18px;color:#64748b;cursor:pointer}
 </style>
 

@@ -20,8 +20,8 @@ const visibleIds = (role, merchant) => {
 
 test('A-1 matrix: admin basic free hides every growth entry', () => {
   assert.deepEqual(visibleIds('merchant_admin', merchants.free), [
-    'tableBoard', 'orders', 'orderDetail', 'stores', 'storeProducts', 'quickOnboarding',
-    'dashboard', 'announcements', 'tickets', 'notifications', 'paymentSettings', 'profile', 'staff', 'subscription'
+    'dashboard', 'tableBoard', 'orders', 'orderDetail', 'stores', 'storeProducts', 'quickOnboarding',
+    'announcements', 'tickets', 'notifications', 'paymentSettings', 'profile', 'staff', 'subscription'
   ])
 })
 
