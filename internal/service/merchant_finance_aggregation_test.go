@@ -144,6 +144,12 @@ func TestMerchantFinanceAggregationMatchesPageDefinitionsAndTenantIsolation(t *t
 		monthly.CompletedCount != 2 || monthly.RefundedOrderCount != 1 || len(monthly.Daily) != 14 {
 		t.Fatalf("unexpected monthly summary: %+v", monthly)
 	}
+	// P1-C: evidence grading matches OpsAnalytics; channel L3/R2 stay null.
+	if monthly.MerchantConfirmedAmount != 10000 || monthly.UnverifiedAmount != 0 ||
+		monthly.ChannelVerifiedAmount != nil || monthly.ChannelRefundAmount != nil ||
+		monthly.ManualRefundAmount != 0 || monthly.UnverifiedRefundAmount != 2000 || monthly.NetAmount != 8000 {
+		t.Fatalf("monthly evidence grading mismatch: %+v", monthly)
+	}
 	effects, err := service.MerchantPromotionEffects(merchant.ID)
 	if err != nil {
 		t.Fatal(err)

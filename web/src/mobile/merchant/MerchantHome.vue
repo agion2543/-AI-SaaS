@@ -45,7 +45,7 @@
         </div>
         <div v-else class="metric-grid" :aria-busy="orderSummaryStatus === 'loading'">
           <div><strong>{{ stats.todayOrders }}</strong><span>今日订单</span></div>
-          <div v-if="!isStaff"><strong>{{ formatCents(stats.todayRevenue) }}</strong><span>今日确认收款</span></div><div v-else><strong>{{ alertTotal }}</strong><span>待处理</span></div>
+          <div v-if="!isStaff"><strong>{{ formatCents(stats.todayRevenue) }}</strong><span>今日系统确认交易</span></div><div v-else><strong>{{ alertTotal }}</strong><span>待处理</span></div>
           <div><strong>{{ alertSummary.payment_confirmation || 0 }}</strong><span>待核对</span></div>
           <div><strong>{{ (alertSummary.acceptance || 0) + (alertSummary.fulfillment || 0) }}</strong><span>待接/制作</span></div>
         </div>
@@ -141,14 +141,13 @@ import {
   acceptMerchantOrder,
   confirmMerchantOrderPayment,
   closeMerchantOrder,
-  fetchOpsPeriodComparisons,
+  fetchOpsAnalytics,
   fetchMerchantStores,
   fetchMerchantTableBoard
 } from '@/api/modules'
 import { mobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
 import { formatCents } from '@/utils/productPricing'
 import { animateCountUp } from '@/utils/countUp'
-import { opsPeriodComparisonText, opsPeriodComparisonTone } from '@/utils/opsDashboard'
 import { merchantAvatarDataUri } from '@/utils/merchantIdentity'
 import { tableBoardCounts } from '@/utils/tableBoard'
 import { growthHookFromDiagnostics, hookDismissedRecently, dismissGrowthHook } from '@/utils/growthHook'
@@ -189,8 +188,8 @@ const alertCategoryText = computed(() => [
 ].filter(Boolean).join(' · '))
 const occupiedTableCount = computed(() => Math.max(0, Number(tableCounts.value.all || 0) - Number(tableCounts.value.available || 0)))
 const aiSummaryText = computed(() => {
-  const today = periodComparisons.value?.periods?.find((item) => item.key === 'today') || periodComparisons.value?.periods?.[0]
-  return today ? `今日交易额 ${formatCents(today.trade_amount_cents.current)}，点击查看分析与建议` : '查看经营分析、商品检查与活动建议'
+  const a = periodComparisons.value
+  return a ? `今日系统确认交易 ${formatCents(a.trade_cents)}（商家确认 ${formatCents(a.merchant_confirmed_cents)} · 来源未核实 ${formatCents(a.unverified_cents)} · 渠道验证未接入），点击查看分析与建议` : '查看经营分析、商品检查与活动建议'
 })
 const refreshAlerts = () => orderAlerts?.refresh?.()
 const openLatestAlert = () => orderAlerts?.openLatest ? orderAlerts.openLatest() : router.push('/m/merchant/orders')
@@ -315,13 +314,18 @@ async function loadPeriodComparisons() {
   if (!canUseGrowth.value || periodLoading.value) return
   periodLoading.value = true
   try {
-    const res = await fetchOpsPeriodComparisons()
+    const res = await fetchOpsAnalytics({ period: 'today' })
     periodComparisons.value = res?.data || null
+    if (periodComparisons.value) {
+      // Align home summary with PC analytics (paid_at basis, P1-B口径).
+      stats.value.todayOrders = Number(periodComparisons.value.order_count || 0)
+      stats.value.todayRevenue = Number(periodComparisons.value.trade_cents || 0)
+    }
     periodError.value = ''
   } catch {
     periodError.value = periodComparisons.value
-      ? '同环比刷新失败，当前显示上一次成功读取的数据，请检查网络后重试。'
-      : '同环比加载失败，请检查网络后重试。'
+      ? '经营摘要刷新失败，当前显示上一次成功读取的数据，请检查网络后重试。'
+      : '经营摘要加载失败，请检查网络后重试。'
   } finally {
     periodLoading.value = false
   }
@@ -420,7 +424,11 @@ async function loadOrders() {
       }
     })
 
-    animateStatsTo({ todayOrders, todayRevenue, pendingOrders, refundRequests, monthOrders, monthRevenue })
+    animateStatsTo({
+      todayOrders: periodComparisons.value ? Number(periodComparisons.value.order_count || 0) : todayOrders,
+      todayRevenue: periodComparisons.value ? Number(periodComparisons.value.trade_cents || 0) : todayRevenue,
+      pendingOrders, refundRequests, monthOrders, monthRevenue
+    })
     orderSummaryStatus.value = 'ready'
   } catch (e) {
     console.error('加载订单失败:', e)

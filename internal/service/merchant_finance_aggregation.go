@@ -393,24 +393,33 @@ type MerchantFinanceMonthlyDay struct {
 	Revenue int64  `json:"revenue"`
 }
 
-// MerchantFinanceMonthly mirrors the mobile finance page: order counts by
-// created_at month; paid amount/count and daily trend by paid_at month;
-// refund amount is the refunded_amount recorded on orders created that
-// month (refunded_amount only ever increases on a successful refund, so
-// processing/pending-review refunds are excluded). All month boundaries
-// are Asia/Shanghai. Paid and refund figures may belong to different
-// months.
+// MerchantFinanceMonthly mirrors the mobile finance page under the P1-B
+// unified evidence grading: order counts by created_at month; trade
+// L1=L2+L3+L0 by paid_at month (ValidTradeAmountCondition, L3 channel
+// verification not connected = null); refund R1=R1-M+R2+R1-U from
+// successful refund_records by refund created_at month (R2 null);
+// net = L1-R1 not floored. Orders and refunds are aggregated separately
+// (no JOIN-then-SUM). All month boundaries are Asia/Shanghai.
 type MerchantFinanceMonthly struct {
-	Month              string                      `json:"month"`
-	MonthOrders        int64                       `json:"month_orders"`
-	PaidCount          int64                       `json:"paid_count"`
-	PaidAmount         int64                       `json:"paid_amount"`
-	AvgPaidOrderAmount int64                       `json:"avg_paid_order_amount"`
-	RefundAmount       int64                       `json:"refund_amount"`
-	CompletedCount     int64                       `json:"completed_count"`
-	RefundedOrderCount int64                       `json:"refunded_order_count"`
-	RefundRatePercent  float64                     `json:"refund_rate_percent"`
-	Daily              []MerchantFinanceMonthlyDay `json:"daily"`
+	Month              string `json:"month"`
+	MonthOrders        int64  `json:"month_orders"`
+	PaidCount          int64  `json:"paid_count"`
+	PaidAmount         int64  `json:"paid_amount"`
+	AvgPaidOrderAmount int64  `json:"avg_paid_order_amount"`
+	RefundAmount       int64  `json:"refund_amount"`
+	// Evidence grading aligned with OpsAnalytics (P1-B). Channel fields
+	// stay nil (JSON null) while channel verification is not connected.
+	MerchantConfirmedAmount int64                       `json:"merchant_confirmed_amount"` // L2
+	ChannelVerifiedAmount   *int64                      `json:"channel_verified_amount"`   // L3, null
+	UnverifiedAmount        int64                       `json:"unverified_amount"`         // L0
+	ManualRefundAmount      int64                       `json:"manual_refund_amount"`      // R1-M
+	ChannelRefundAmount     *int64                      `json:"channel_refund_amount"`     // R2, null
+	UnverifiedRefundAmount  int64                       `json:"unverified_refund_amount"`  // R1-U
+	NetAmount               int64                       `json:"net_amount"`                // L1-R1, may be negative
+	CompletedCount          int64                       `json:"completed_count"`
+	RefundedOrderCount      int64                       `json:"refunded_order_count"`
+	RefundRatePercent       float64                     `json:"refund_rate_percent"`
+	Daily                   []MerchantFinanceMonthlyDay `json:"daily"`
 }
 
 func (s *OrderService) MerchantFinanceMonthly(merchantID uint, month string) (*MerchantFinanceMonthly, error) {
@@ -429,13 +438,11 @@ func (s *OrderService) MerchantFinanceMonthly(merchantID uint, month string) (*M
 		MonthOrders        int64
 		CompletedCount     int64
 		RefundedOrderCount int64
-		RefundAmount       int64
 	}
 	err = base().Where("created_at >= ? AND created_at < ?", start, end).Select(`
 		COUNT(*) AS month_orders,
 		COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) AS completed_count,
-		COALESCE(SUM(CASE WHEN refunded_amount > 0 THEN 1 ELSE 0 END), 0) AS refunded_order_count,
-		COALESCE(SUM(CASE WHEN refunded_amount > 0 THEN refunded_amount ELSE 0 END), 0) AS refund_amount
+		COALESCE(SUM(CASE WHEN refunded_amount > 0 THEN 1 ELSE 0 END), 0) AS refunded_order_count
 	`).Scan(&createdRow).Error
 	if err != nil {
 		return nil, err
@@ -443,21 +450,43 @@ func (s *OrderService) MerchantFinanceMonthly(merchantID uint, month string) (*M
 	var paidRow struct {
 		PaidCount  int64
 		PaidAmount int64
+		Confirmed  int64
+		Unverif    int64
 	}
-	err = base().Where("paid_at >= ? AND paid_at < ? AND total_amount > 0", start, end).
-		Select("COUNT(*) AS paid_count, COALESCE(SUM(total_amount), 0) AS paid_amount").Scan(&paidRow).Error
+	err = base().Where("paid_at >= ? AND paid_at < ? AND "+ValidTradeAmountCondition, start, end).
+		Select(`COUNT(*) AS paid_count, COALESCE(SUM(total_amount), 0) AS paid_amount,
+			COALESCE(SUM(CASE WHEN payment_channel='merchant_qr' THEN total_amount ELSE 0 END),0) AS confirmed,
+			COALESCE(SUM(CASE WHEN COALESCE(payment_channel,'')<>'merchant_qr' THEN total_amount ELSE 0 END),0) AS unverif`).Scan(&paidRow).Error
+	if err != nil {
+		return nil, err
+	}
+	var refundRow struct {
+		Amount int64
+		Manual int64
+		Unver  int64
+	}
+	err = s.db.Model(&model.RefundRecord{}).
+		Where("merchant_id = ? AND status = ? AND created_at >= ? AND created_at < ?", merchantID, "success", start, end).
+		Select(`COALESCE(SUM(amount),0) AS amount,
+			COALESCE(SUM(CASE WHEN raw_payload LIKE '%"manual_record"%' THEN amount ELSE 0 END),0) AS manual,
+			COALESCE(SUM(CASE WHEN COALESCE(raw_payload,'') NOT LIKE '%"manual_record"%' THEN amount ELSE 0 END),0) AS unver`).Scan(&refundRow).Error
 	if err != nil {
 		return nil, err
 	}
 	out := &MerchantFinanceMonthly{
-		Month:              start.Format("2006-01"),
-		MonthOrders:        createdRow.MonthOrders,
-		PaidCount:          paidRow.PaidCount,
-		PaidAmount:         paidRow.PaidAmount,
-		RefundAmount:       createdRow.RefundAmount,
-		CompletedCount:     createdRow.CompletedCount,
-		RefundedOrderCount: createdRow.RefundedOrderCount,
-		Daily:              []MerchantFinanceMonthlyDay{},
+		Month:                   start.Format("2006-01"),
+		MonthOrders:             createdRow.MonthOrders,
+		PaidCount:               paidRow.PaidCount,
+		PaidAmount:              paidRow.PaidAmount,
+		RefundAmount:            refundRow.Amount,
+		MerchantConfirmedAmount: paidRow.Confirmed,
+		UnverifiedAmount:        paidRow.Unverif,
+		ManualRefundAmount:      refundRow.Manual,
+		UnverifiedRefundAmount:  refundRow.Unver,
+		NetAmount:               paidRow.PaidAmount - refundRow.Amount,
+		CompletedCount:          createdRow.CompletedCount,
+		RefundedOrderCount:      createdRow.RefundedOrderCount,
+		Daily:                   []MerchantFinanceMonthlyDay{},
 	}
 	if out.PaidCount > 0 {
 		out.AvgPaidOrderAmount = out.PaidAmount / out.PaidCount

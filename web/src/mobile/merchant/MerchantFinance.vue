@@ -10,23 +10,30 @@
       <section class="summary-card" aria-label="所选月份订单汇总">
         <div class="summary-head"><h1>所选月份订单汇总</h1><span>{{ currentMonth }}</span></div>
         <div class="summary-grid">
-          <div><strong>¥{{ formatPrice(stats.paidAmount) }}</strong><span>系统记录付款</span></div>
+          <div><strong>¥{{ formatPrice(stats.paidAmount) }}</strong><span>系统确认交易 L1</span></div>
           <div><strong>{{ stats.monthOrders }}</strong><span>订单数</span></div>
-          <div><strong>¥{{ formatPrice(stats.avgPaidOrderAmount) }}</strong><span>付款订单均额</span></div>
+          <div><strong>¥{{ formatPrice(stats.avgPaidOrderAmount) }}</strong><span>系统确认客单价</span></div>
         </div>
         <button type="button" class="scope-toggle" :aria-expanded="scopeExpanded" @click="scopeExpanded = !scopeExpanded">
           <span>统计口径</span><van-icon :name="scopeExpanded ? 'arrow-up' : 'arrow-down'" />
         </button>
-        <p v-if="scopeExpanded" class="scope-note">订单数、已完成订单数、有退款记录订单数和退款金额按订单创建时间归月；付款金额、付款订单均额及趋势按付款时间归月。金额来自系统订单/退款记录，不代表支付渠道对账或净利润；付款与退款可能归入不同月份，不应直接相减。</p>
+        <p v-if="scopeExpanded" class="scope-note">与 PC 经营分析同一口径：系统确认交易 L1=商家确认 L2+渠道验证 L3+来源未核实 L0，按确认收款时间归月；系统记录退款 R1=商家登记+渠道确认+来源未核实，按退款记录时间归月；系统记录净额=L1−R1，可为负。渠道验证/渠道确认未接入，不显示为 0。金额为系统记录，不等于渠道到账、营业额或净利润。</p>
       </section>
 
       <section class="finance-card">
-        <h2>退款记录</h2>
-        <div class="detail-row"><span>已记录退款金额</span><strong class="expense">-¥{{ formatPrice(stats.refundAmount) }}</strong></div>
+        <h2>金额证据分级</h2>
+        <div class="detail-row"><span>商家确认 L2</span><strong>¥{{ formatPrice(stats.merchantConfirmedAmount) }}</strong></div>
+        <div class="detail-row"><span>来源未核实 L0</span><strong>¥{{ formatPrice(stats.unverifiedAmount) }}</strong></div>
+        <div class="detail-row"><span>渠道验证 L3</span><strong>未接入</strong></div>
+        <div class="detail-row"><span>系统记录退款 R1</span><strong class="expense">-¥{{ formatPrice(stats.refundAmount) }}</strong></div>
+        <div class="detail-row"><span>商家登记退款</span><strong>¥{{ formatPrice(stats.manualRefundAmount) }}</strong></div>
+        <div class="detail-row"><span>来源未核实退款</span><strong>¥{{ formatPrice(stats.unverifiedRefundAmount) }}</strong></div>
+        <div class="detail-row"><span>渠道确认退款</span><strong>未接入</strong></div>
+        <div class="detail-row"><span>系统记录净额</span><strong>¥{{ formatPrice(stats.netAmount) }}</strong></div>
       </section>
 
       <section class="finance-card">
-        <div class="card-head"><h2>付款订单趋势</h2><span>月末14天</span></div>
+        <div class="card-head"><h2>系统确认交易趋势</h2><span>月末14天</span></div>
         <div class="trend-chart">
           <div v-for="(day, index) in dailyStats" :key="index" class="trend-bar">
             <div class="bar-fill" :style="{ height: `${getBarHeight(day.orders)}%` }"><span>{{ day.orders }}</span></div>
@@ -80,7 +87,12 @@ const stats = computed(() => ({
   paidCount: monthly.value.paid_count,
   paidAmount: monthly.value.paid_amount,
   avgPaidOrderAmount: monthly.value.avg_paid_order_amount,
-  refundAmount: monthly.value.refund_amount
+  refundAmount: monthly.value.refund_amount,
+  merchantConfirmedAmount: monthly.value.merchant_confirmed_amount,
+  unverifiedAmount: monthly.value.unverified_amount,
+  manualRefundAmount: monthly.value.manual_refund_amount,
+  unverifiedRefundAmount: monthly.value.unverified_refund_amount,
+  netAmount: monthly.value.net_amount
 }))
 
 const orderStats = computed(() => ({

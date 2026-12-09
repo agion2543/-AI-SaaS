@@ -11,7 +11,7 @@ test('H5 home formats API cent amounts as yuan for revenue and order cards', () 
   // yuan formatting lives in the template bindings, not the assignment.
   assert.ok(merchantHome.includes('{{ formatCents(stats.todayRevenue) }}'))
   assert.ok(merchantHome.includes('formatCents(order.total_amount ?? order.amount ?? 0)'))
-  assert.ok(merchantHome.includes('今日确认收款'))
+  assert.ok(merchantHome.includes('今日系统确认交易'))
 })
 
 test('H5 home no longer duplicates monthly summary outside the home sections', () => {
