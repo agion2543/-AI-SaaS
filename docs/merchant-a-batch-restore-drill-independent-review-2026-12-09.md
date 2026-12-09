@@ -4,7 +4,7 @@
 
 ## 结论先行
 
-- **发现 P0 一项、P1 五项。当前不具备进入真实环境验证的条件**，更不能把带锚演练结果作为完整恢复证明或解除部署阻断的证据。须先修复 P0/P1 并补对应自动化测试，再做受控真实环境核实。
+- **发现 P0 一项、P1 八项。当前不具备进入真实环境验证的条件**，更不能把带锚演练结果作为完整恢复证明或解除部署阻断的证据。须先修复 P0/P1 并补对应自动化测试，再做受控真实环境核实。
 - **存在错误标记或保留 `passed` 的路径**：机外锚校验与实际解析/解密对象未绑定（TOCTOU）；latest 记录先写 `passed`、后续日志失败不回滚；残留数据库查询失败被当作无残留；早期失败保留上一轮旧 `passed`。
 - **存在恢复失败后无法恢复服务的路径风险**：演练以 MySQL root 导入未充分信任的 dump 可破坏生产库；失效保护重试 timer 未传递完整运行环境，自定义配置下重试可能失效。状态锁原子认领协议本身未发现接管批次被发布的路径，`COMPLETING`/`FAILSAFE_TAKEOVER` 互斥成立。
 - 设计骨架大部落实：停应用加 `super_read_only` 屏障、期望值双采集、uploads 同源聚合、manifest v2 非执行解析、无锚封顶 `incomplete`、备份/恢复共用互斥锁、状态锁认领、manifest 最后发布、清理失败强制 `failed`。问题集中在信任边界（导入权限、锚绑定）、资源上限、记录提交顺序与若干边界情形。
@@ -62,6 +62,30 @@
 - 修复：安装脚本显式接受退出码 3 并继续健康检查；unit 设置 `SuccessExitStatus=3`，同时保留记录层三态区分。
 - 验收：合成无锚演练下安装完整走完，unit 不记 failed，latest 仍为 `incomplete` 而非 `passed`。
 
+### P1-6 暂停启动竞态：helper 已完成恢复后备份仍可停应用/开只读
+
+- 证据：`scripts/shangqing-backup.sh:147-161` 先写意图标志再执行停应用/开只读，中间无状态复核，直到转移 `PAUSED`；`scripts/shangqing-backup-failsafe.sh:56-124` 接管后按意图幂等恢复、写 `recovery_done=true` 后退出，不再武装复查。
+- 触发：timer 恰在意图落盘后、停应用或开只读动作前触发，helper 看到应用 active、只读 OFF 判定恢复完成；备份随后执行 stop 或开只读，再被 SIGKILL 或挂死。
+- 后果：应用被停或只读被开，helper 已退出且无重试，服务长期不可用，失效保护被绕过。备份存活时靠 trap 兜底，属窄窗口条件触发。
+- 修复：helper 成功恢复后仍武装有界复查/看门狗直到备份终态；或暂停动作前以状态锁做可撤销阶段认领并让 helper 等待确认。仅动作前复核 phase 不够。
+- 验收：屏障控制交错，在 stop 前、开只读前注入接管，动作后立即 SIGKILL 备份；有界时间内应用 active、只读 OFF、批次未发布。
+
+### P1-7 跨批次旧 helper/重试可破坏新批次暂停
+
+- 证据：`scripts/shangqing-backup.sh:58-63` 残留扫描只告警不设门，且不含 `FAILSAFE_TAKEOVER/RECOVERY_FAILED`；`scripts/shangqing-backup-failsafe.sh:71-76,137-155` 旧批次未完成恢复继续恢复并武装重试，helper 按设计不取全局锁。
+- 触发：旧批次恢复后认领前被杀或恢复失败待重试，全局锁已释放，新批次进入暂停时旧 timer 触发，按旧意图解除只读、启动应用。
+- 后果：新批次暂停屏障被打破，长阶段内恢复写入可能产出不一致的 `write_paused` 批次。
+- 修复：新批次暂停前设门，存在未终态、恢复未完成接管或待触发 failsafe/重试 unit 时中止告警；或 helper 发现更新活跃批次时推迟恢复。
+- 验收：构造旧 `RESTORING` 待触发与旧 `RECOVERY_FAILED` 待重试，在新批次 dump/tar 阶段注入触发；新批次不进入暂停或不发布，服务不被旧 helper 改动。
+
+### P1-8 helper 自身被杀或重试武装失败后无兜底
+
+- 证据：`scripts/shangqing-backup-failsafe.sh` 无 trap 与看门狗，认领后恢复，重试 timer 只在恢复明确失败后武装，武装失败仅告警；下次备份不报告 `FAILSAFE_TAKEOVER`。
+- 触发：helper 认领后、恢复完成前被 SIGTERM/SIGKILL/OOM，或恢复失败后重试武装失败。
+- 后果：原 timer 已消费、无重试、备份可能已死，应用停机/只读开启长期滞留，只能人工发现。
+- 修复：helper 认领/恢复前先武装看门狗重试，或以目标环境验证过的 systemd 重启策略兜底；武装失败留下下次运行可检出的未完成标记并阻止新批次。
+- 验收：认领后、解除只读后、启动应用前分别杀 helper 并注入武装失败；有界时间内服务恢复、批次未发布、记录可查。
+
 ## 3. P2
 
 ### P2-1 空 uploads 无法通过三方校验
@@ -108,6 +132,24 @@
 - 后果：自定义管理用户或路径配置下，首轮恢复失败后的重试必然再失败，服务可能长期停机，违背退避重试设计。
 - 修复：重试武装传递与首轮一致的环境集合。验收：自定义 `MYSQL_ADMIN_USER` 下注入首轮恢复失败，重试轮次成功恢复。
 
+### P2-8 双采集只检出净变化，期限与长子进程不设防
+
+- 证据：`scripts/shangqing-backup.sh:163-168` 仅阶段开始复核暂停与软期限，双采集字段只有行数、跨租户计数与 schema 摘要，无内容摘要或 binlog 位点，uploads 打包后不再复核；exp2 后至认领前无软期限复核，mysql/mysqldump/age/systemctl 无超时，SIGTERM 只发主进程时 bash 等前台子进程结束才执行 trap。
+- 后果：瞬时屏障失效做同行数 UPDATE 或 tar 后改文件，两次期望值仍相等却发布 `write_paused`；慢阶段可跨硬期限后仍认领发布，挂死子进程拖延暂停。
+- 修复：下调声称边界或增加内容级证据与持续监测；exp2 后、转移 `STAGED` 前、认领前复核软期限；子进程有界超时，SIGTERM 终止子进程组。验收：注入同行数 UPDATE、tar 后改动、慢 exp2 跨硬期限、挂死 mysqldump，均不发布且服务期限内恢复。
+
+### P2-9 SIGKILL 后暂存明文长期滞留
+
+- 证据：`scripts/shangqing-backup.sh:108` trap 只删 `uploads.tar` 与 `.tmp-*`，不匹配 `scripts/backup-mysql.sh:40,47` 明文 dump 临时名；SIGKILL 时 trap 不执行，下次运行只告警状态残留，保留清理不处理 `.staging-*` 子目录。
+- 后果：明文数据库 dump 与 uploads tar 以 root-only 权限长期滞留，违背明文临时文件立即清理。
+- 修复：下次运行持全局锁识别残留暂存，删除明文模式文件并复查报告；trap 同步覆盖 dump 临时名。验收：dump/tar 阶段分别 SIGKILL，下次运行后无明文残留。
+
+### P2-10 恢复顺序与外部干预判定不严，管理连接可能指向错误实例
+
+- 证据：备份与 helper 在只读解除失败时仍启动应用；`orig_invocation` 只记日志未入状态文件，恢复时应用已 active 即接受不比对 InvocationID。管理连接无 host 走本地连接，期望采集与 dump 用 DSN host，无 `server_uuid` 一致性校验。
+- 后果：应用在只读下启动写入失败；外部重启被认领为正常恢复并发布；DSN 指向远程/容器 MySQL 时屏障打在错误实例却声称 `write_paused`。
+- 修复：只读未回读 OFF 前不启动应用；状态记录 InvocationID 并比对冲突；武装前比对管理与 DSN 连接 `@@server_uuid`，不一致失败关闭。验收：注入只读解除失败断言未 start，外部重启不进入 `COMPLETING`，DSN 指向另一实例时暂停前中止。
+
 ## 4. P3 与测试可信度
 
 - 时间戳只验形状不验日历与顺序：`scripts/shangqing-backup-common.py:38,145-148` 接受 `9999-99-99T99:99:99Z`，不校验暂停/快照/归档/创建顺序。修复用严格 UTC 解析并校验区间。
@@ -118,7 +160,7 @@
 - 状态更新接口可改身份字段：`scripts/shangqing-backup-common.py:710-747` nonce 校验后允许 `--set` 覆盖 `batch_id`/`nonce` 等字段，当前调用方未这样做，但削弱状态机契约。应禁止更新身份与原始状态字段。
 - timer 武装验证未核下次触发窗口：`scripts/shangqing-backup.sh:143-144` 只查 `ActiveState` 为 waiting/active，未按失效保护设计核对下次触发时间在预期窗口内。
 - 测试替身掩盖真实语义：`scripts/test-restore-drill.sh` 的 fake age 是明文加前缀、fake mysql 按 SQL 关键字返回固定 fixture、fake systemctl/systemd-run 用状态文件模拟，真实 age 格式、MySQL 权限与 `super_read_only` 行为、transient timer 精度与 `RemainAfterElapse` 查询、unit 名与健康端点均未被证明。61 项通过只证明合成环境逻辑，不证明真实恢复。
-- 未覆盖场景：P0 跨库逃逸、P1-1 换文件竞态、P1-2 解压炸弹、P1-3 记录提交失败、P1-4 残留查询失败、P2-1 空 uploads 全链路、P2-5 latest 目标保留，均无自动化用例。
+- 未覆盖场景：P0 跨库逃逸、P1-1 换文件竞态、P1-2 解压炸弹、P1-3 记录提交失败、P1-4 残留查询失败、P1-6 至 P1-8 失效保护竞态、P2-1 空 uploads 全链路、P2-5 latest 目标保留，均无自动化用例。测试中已写好的故障注入开关（dump 失败、武装失败、show 失败、只读开关失败、应用启动失败、健康失败、期望查询失败）从未启用，核心失败路径实际未测；fake mysql 期望查询原样返回 fixture，恢复 `passed` 对数据库可恢复性是循环证明。
 
 ## 5. 设计落实对照
 
