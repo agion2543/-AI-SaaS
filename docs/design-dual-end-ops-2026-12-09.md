@@ -1,6 +1,6 @@
-# 商擎双端经营分析中心设计方案（第二阶段·第二轮修订，2026-12-09）
+# 商擎双端经营分析中心设计方案（第二阶段·最终执行计划定版，2026-12-09）
 
-基线：`dev/mainline` 32b6d58（第一轮设计），main 未合并。本轮只修订文档，不改业务代码、不改 `docs/metrics-dictionary.md` 原文、不开始实施。依据：第一轮设计、`docs/audit-dual-end-ops-2026-12-09.md`、`docs/metrics-dictionary.md`（2026-12-05 版）及当前代码核查（订单/支付/退款模型、财务聚合、AI 服务与成本、菜单路由、待办/工单/审计结构）。
+基线：`dev/mainline` 554ee1b（第二轮修订），main 未合并。本轮只修订设计文档并输出可直接执行的最终计划，不改业务代码、不开始实施。第九节为定版执行计划；与前文冲突处以第九节为准，前文保留作审计与设计依据。依据：第一轮设计、`docs/audit-dual-end-ops-2026-12-09.md`、`docs/metrics-dictionary.md`（2026-12-05 版）及当前代码核查（订单/支付/退款模型、财务聚合、AI 服务与成本、菜单路由、待办/工单/审计结构）。
 
 定位不变：商家端卖经营改善（看懂、发现、行动）；平台端卖经营管理与增值服务（识别机会、诊断、跟进）；独立代运营工作台未来扩展，现不建、不撮合、不代收、不跨平台账号操作。健康分、可回收等照抄说法已删，不恢复；参考图只学“汇总→变化→原因→动作→验证”。
 
@@ -20,7 +20,7 @@
 - 有效交易冻结定义 `ValidTradeAmountCondition`：`paid_at IS NOT NULL AND total_amount > 0`（`internal/service/trade_amount.go`），`paid_at` 是唯一归属时间。
 - 静态收款码路径：顾客标记付款后商家核对确认，`paid_at` 为商家确认时间，`payment_channel=merchant_qr`，支付记录 `transaction_no=manual-<订单号>-<时间戳>`、带操作人（`internal/service/order_service.go` 商家确认路径）。**系统没有渠道回执**，字典已明示“人工确认收款不等于支付渠道自动到账”。
 - 动态支付骨架（schema v25，`payment_intents`/`merchant_payment_channels`）已建但全部禁用：无真实商户号/证书/HTTPS 回调域名，渠道验证到账目前**没有真实数据来源**；支付宝回调验签代码存在但未接真实渠道。
-- 退款：`refund_records.status=success` 才计入退款金额。当前成功退款只能来自已启用的支付宝渠道路径——手工收款码退款被代码明确拒绝记为成功（`order_refund.go`：“manual QR refunds cannot be recorded as successful without a verified refund channel”）。即现状下“系统记录退款”与“渠道确认退款”在数据上重合，但语义必须分开，为将来线下登记退款预留等级。
+- 退款：`refund_records.status=success` 才计入退款金额，但成功退款**并非仅来自渠道**（定版修正）：网关路径（`order_refund.go`，仅支付宝渠道订单）与线下登记路径（`order_manual_refund.go`，商家已线下退款后登记，`raw_payload={"mode":"manual_record"}`，阈值下直接 `success`、超阈值经超管复核）都会产生 `success` 记录；另有历史/演示种子等来源不明记录。故“系统记录退款”与“渠道确认退款”在数据上不重合，必须按来源拆分（见 9.1）。
 - 命名问题实存：字典将 `trade_amount/paid_amount` 并列称“交易额/营业额/实收”；商家月报页称“本月营业额”、平台报称“门店营业额”、多页称“实收/净实收/已确认实收”。这些金额绝大部分来自商家手工确认，称“营业额/实收”夸大了证据等级。
 - 净额口径不一致实存：字典定义净额不取 0 下限、跨期可为负；但财务聚合 `MerchantFinanceSummary` 将净额截断为 `MAX(paid-refund,0)`。两者必须统一（见 1.3）。
 - 对账导出已有免责声明常量：“业务流水，非计税凭证；仅本平台交易，不等于门店全部营收”（`merchant_finance_reconciliation.go`），财务页与导出已展示；经营分析/月报页需同步同一声明。
@@ -44,7 +44,7 @@
 | 等级 | 指标名 | 定义 | 当前状态 |
 |---|---|---|---|
 | R1 | 系统记录退款金额 | `refund_records.status=success` 合计（处理中/待复核/未知/失败不计，单列状态） | 已实现 |
-| R2 | 渠道确认退款金额 | 渠道退款回调/查单确认成功的金额 | 与 R1 数据重合（成功退款仅来自渠道路径）；线下登记退款将来只能进 R1 并标注“商家登记，未经渠道确认” |
+| R2 | 渠道确认退款金额 | 渠道退款回调/查单确认成功的金额 | R1 的子集；线下登记退款只进 R1 并标注“商家登记，未经渠道确认”，不进 R2（拆分见 9.1） |
 
 ### 1.3 净额、客单价、跨期规则
 
@@ -228,3 +228,98 @@ AI 营销内容          ← 与经营分析同级或经营分析内独立分区
 
 ## 附录 E：指标字典待改项目清单（实施阶段执行）
 见 1.4 六项；改字典时同步页面文案、接口 definitions 与测试，单独提交，不与功能整合混批。
+
+## 九、最终执行计划（定版，覆盖前文冲突）
+
+状态标记：代码存在且有部署/测试证据；已实现但口径/权限/归位需改；无代码；未来评估，本阶段不建。文档完成不等于代码完成。
+
+### 9.1 交易与退款证据匹配（定版定义）
+
+交易侧（门店订单 `order_type=store_order`，有效交易 `paid_at IS NOT NULL AND total_amount>0`，归属时间 `paid_at`，北京时间）：
+
+| 等级 | 定义 | 判定（实施口径） | 状态 |
+|---|---|---|---|
+| L1 系统确认交易金额 | 有效交易全集 | 冻结定义 `ValidTradeAmountCondition` | 现称营业额/实收 |
+| L2 商家确认收款金额 | 商家核对静态收款码手工确认 | L1 且 `payment_channel='merchant_qr'` | |
+| L3 渠道验证到账金额 | 渠道回调/查单验签确认到账 | 须有验签成功的渠道支付记录或 `payment_intents.status=succeeded`；仅 `payment_channel='alipay'` 不构成证据 | 动态支付骨架禁用，无真实来源，显示“渠道验证未接入”不显 0 |
+| L0 来源未核实交易金额 | L1 中既非 L2 亦无 L3 证据者 | 空渠道、`platform_qr`/`mock_*`/`admin_manual_verified` 误入、支付宝无验签记录、其他未知值 | 单列，不并入 L2/L3 |
+
+包含关系：**L1 = L2 + L3 + L0**（互斥分区）。L0 未清零前，任何“L2+L3=L1”的表述不成立。
+
+退款侧（`refund_records.status='success'`，归属时间记录创建时间；处理中/待复核/未知/失败/复核拒绝不计，单列状态）：
+
+| 等级 | 定义 | 判定 | 状态 |
+|---|---|---|---|
+| R1 系统记录退款金额 | 成功退款全集 | `status='success'` | |
+| R1-M 商家登记退款金额 | 商家线下已退后登记，未经渠道确认 | R1 且 `raw_payload.mode='manual_record'`（`order_manual_refund.go`） | |
+| R2 渠道确认退款金额 | 渠道退款成功回执确认 | R1 且非 manual_record、关联订单为渠道订单且有渠道成功回执；仅状态 success 不够 | 支付宝网关路径存在，无真实商户验证记录时不宣称有数据 |
+| R1-U 来源未核实退款金额 | 无法判定来源的成功退款 | R1 − R1-M − R2（历史、演示种子、payload 缺失等） | 单列 |
+
+包含关系：**R1 = R1-M + R2 + R1-U**。原方案“R1 当前仅来自渠道退款”不成立，废止；L1 与 R1 证据构成不对称（L1 含商家确认与未核实，R1 含线下登记与未核实），不得把 L1−R1 描述为完整经营净收入。
+
+手工收款的未记录退款：商家线下退款若未在系统登记，系统无任何记录，**无法事后推算**。因此所有含 L2 的净额都只是“已登记口径”，页面必须标注“未登记的线下退款不在内”；不得用估算补齐。
+
+净额可靠范围（定版，废止强行配对公式）：
+
+| 净额 | 公式 | 可靠性与展示 |
+|---|---|---|
+| 系统记录净额 | L1 − R1 | 算术可靠，但仅为已记录口径；可展示，名称须带“系统记录”，标注未登记线下退款不在内、非完整经营净收入、非计税凭证 |
+| 商家确认净额（已登记） | L2 − R1-M | 已登记部分可靠；可展示并标注“已登记”；未登记退款使真实值可能更低 |
+| 渠道验证净额 | L3 − R2 | 仅当 L3/R2 均有真实渠道数据且覆盖完整时展示；当前**暂不展示**（未接入） |
+| L1−R2、L3−R1、L2−R2 等跨级相减 | — | **禁止**，证据不匹配 |
+
+跨期与负数：交易按 `paid_at`、退款按记录创建时间分别归集后相减；线下登记退款的创建时间是登记时间、非实际退款时间，跨期偏差不可消除，页面标注。净额不取 0 下限，可为负；日净额合计=周期净额（同边界）。财务聚合现有 `MAX(paid-refund,0)` 截断，改不截断并同步定义文案与测试。订单队列净额（按订单 `paid_at` 归集其全部成功退款）与周期净额是两种口径，如需展示须另行命名，不与周期净额混用。
+
+客单价：系统确认客单价=L1/有效订单数；商家确认客单价=L2/L2 订单数；渠道验证客单价仅 L3 有数据时展示。退款不回冲客单价；分母为 0 显示“—”不显 0。周期统计统一北京时间、等长上期对比，上期为 0 不算百分比。
+
+`payment_channel` 为空/异常历史数据核查（P0 只读核查，不批量改写）：按 `order_type × paid_at 是否为空 × payment_channel × status` 分组计数与金额，关联 `payment_records`（渠道、交易号是否 `manual-` 前缀、操作人）与演示数据前缀交叉判定；能确证为商家确认的归 L2、确证渠道验签的归 L3，其余留 L0 并出清单。任何回填须单独审批、留审计、可回滚，不在本计划默认执行。退款侧同理按 `raw_payload.mode`、关联订单渠道、演示前缀拆 R1-M/R2/R1-U 并出清单。
+
+### 9.2 store_id 后端校验（P0 强制，第一阶段）
+
+- 商家端所有接口 `merchant_id` 只取登录上下文，禁止前端传入决定租户；传入 `store_id` 时后端必须校验门店属于当前商家（`FindByMerchantAndID` 模式），不属于返回拒绝（403/404 定版一种并全站一致），不回退全店、不静默忽略。
+- 现状缺口：财务聚合 `merchantFinanceOrderQuery` 与退款查询仅以 `store_id` 作过滤、未校验归属（`internal/service/merchant_finance_aggregation.go`）；`MerchantFinanceMonthly` 无门店参数。P0 修复 summary/orders/refunds/monthly/reconciliation 全链路，并盘点其余接受 `store_id` 的商家接口（商品、活动、团购、顾客筛选等）逐项确认已有校验或补齐。
+- 测试强制：跨租户（他商家 store_id）、跨门店（同商家非授权/不存在门店）、店员角色、伪造 merchant_id 参数四类越权用例；前端隐藏选项不作为验收依据。
+
+### 9.3 最终菜单（定版）
+
+商家 PC：经营概览｜经营分析（概况/走势/结构/AI 经营诊断，今日/本周/本月/自定义）｜AI 营销助手（独立一级，仅整理现有活动方案/文案/海报/脚本/裂变能力，不重复开发）｜订单与桌台｜商品｜顾客｜优惠活动｜裂变｜券包｜财务｜团购/工具｜服务与设置｜订阅。原月度复盘、AI 经营分析入口合并后删除，旧路由重定向一版。
+
+平台 PC：平台总览/待办｜商家经营中心（总览/档案/诊断跟进）｜内容运营（矩阵/排期/手工数据）｜平台经营报｜服务管理（仅基础需求记录与跟进，不建复杂代运营交付）｜平台管理（商家/审核/财务/成本/权限/审计/配置）。
+
+### 9.4 分阶段任务（每阶段独立提交，不直接合并 main）
+
+**P0 指标与权限修复**
+任务顺序：①只读核查 L0/R1-U 清单（脚本/查询留档，不改数据）；②改 `docs/metrics-dictionary.md` 为 9.1 口径；③后端金额拆分字段与 definitions（L1/L2/L0、R1/R1-M/R1-U，L3/R2 未接入标注）、净额去截断、客单价分级；④页面文案清理“营业额/实收”误称与对账声明统一；⑤store_id 归属校验全链路。
+文件：`docs/metrics-dictionary.md`、`internal/service/trade_amount.go`、`merchant_finance_aggregation.go`、`merchant_finance_reconciliation.go`、`ops_dashboard_service.go`、`merchant_service.go`、`internal/controller/order_controller.go`、`merchant_ops_dashboard_controller.go`、`merchant_finance_reconciliation_controller.go`；前端 `MerchantFinanceView.vue`、`MerchantDashboardView.vue`、`MerchantMonthlyReviewView.vue`、`MerchantOpsDashboardView.vue`、`PlatformReportView.vue` 等文案页。表：`orders`、`payment_records`、`refund_records`（只读）。API：`/merchant/finance/*`、`/merchant/turnover`、`/merchant/ops-dashboard/*`、`/admin/platform-report`、`/admin/store-ops/overview`（字段语义变更，键名尽量兼容）。
+迁移：无。回滚：单提交 revert；文案与定义同批回退。验收：字典与接口 definitions 一致；L1=L2+L3+L0、R1=R1-M+R2+R1-U 对账等式测试；负净额用例；越权四类用例全拒；无“营业额/实收”误称断言。
+
+**P1 商家经营分析整合**
+任务：经营分析一级入口统一时间切换；概况/走势（日历热力+折线+柱状+日明细联动）/结构/AI 诊断入口归位；AI 营销助手独立菜单整理现有生成页；旧路由重定向；菜单与权限（店员不可见、基础版钩子、过期只读）归位。
+文件：`web/src/router/index.js`、`web/src/layout/MerchantLayout.vue`、`MerchantOpsDashboardView.vue`、`MerchantMonthlyReviewView.vue`（合并后删）、`MerchantAIView.vue`（拆诊断入口与营销助手）、`web/src/api/modules.js`；后端复用 ops-dashboard 与 ai 接口，确需新增仅统一周期/日明细小接口。表：无新增。迁移：无。回滚：路由与菜单单提交 revert，旧路由保留一版即回滚路径。
+验收：四区数据与 P0 口径一致；图表单位/图例/空状态/点击明细；已实现生成能力无一丢失；真机手机与 PC 各过一遍。
+
+**P2 AI 证据与行动卡**
+任务：诊断三层标注（系统事实/规则发现/AI 分析）；行动卡扩展可见范围、创建人类型、审核状态、发布时间、验证指标、期限；人工审核发布；采纳/执行/效果复盘；内部备注接口与商家接口分离。
+文件：`internal/model/announcements_maintenance.go`、`internal/service/p3_data_service.go`、`ops_dashboard_service.go`、`ops_anomaly_review_service.go`、相关 controller/router；前端经营分析诊断区与平台诊断跟进页。表：`ai_suggestion_executions` 加列，`audit_logs` 复用，工单仅沟通引用。API：行动卡读写/审核发布新增，商家端只读已发布。
+迁移：schema v27 加列（可空/默认值，向后兼容）；风险中（存量行可见范围默认“商家可见”须逐行评估，默认应为内部待审核以防误暴露，存量已展示建议单独清单确认）；回滚：停用新字段读写即可，列保留不删，代码 revert。验收：内部备注商家接口不可见测试；未审核不发布；审计齐全；AI 推测不冒充事实、数据不足明说。
+
+**P3 平台商家经营中心归位**
+任务：六模块菜单归位；商家经营中心总览/档案/诊断跟进整合；内容运营承接矩阵排期；平台经营报改名与口径；档案聚合接口（趋势/诊断历史/授权状态）按需新增；访问审计。
+文件：`web/src/layout/AdminLayout.vue`、`web/src/router/index.js`、`StoreOpsOverviewView.vue`、`PlatformMatrixView.vue`、`PlatformReportView.vue`、商家详情页；后端 store-ops/platform-report/platform-matrix 复用，档案聚合新增小接口。表：`platform_matrix_entries`、`content_schedules` 等现有表只读归位。迁移：无（档案聚合不建表）。回滚：菜单路由单提交 revert。
+验收：无重复建设；平台报与商家经营口径分开；档案不展示顾客个人信息；只读角色权限正确。
+
+**P4 服务管理基础**
+任务：服务目录、商家需求记录、跟进状态与交付记录基础 CRUD；与诊断/档案跳转；不做撮合、广告交易、资金托管、跨平台账号操作、复杂代运营交付。
+文件：新增 service/controller/router 与平台服务管理页。表：新增服务目录/需求/记录表。迁移：schema v28 建表；风险低（新表）；回滚：停用入口与接口，表保留。验收：需求全生命周期状态与审计；商家仅见自身已发布需求记录。
+
+**P5 测试部署真机验收**
+全量后端测试、前端构建与测试、权限与越权回归、指标对账等式、部署试用机（排除 `.env`）、真机验收商家/平台关键页与 AI 真实调用一次；汇报区分已完成/已推送/已部署/已真机验证。
+
+依赖与阻塞：P1 依赖 P0 口径；P2 依赖 P1 诊断区与 P3 诊断跟进可并行于 P1 后；P3 依赖 P0 平台报口径；P4 依赖 P2 可见范围规则；P5 依赖全部。外部阻塞不纳入本计划：真实渠道支付/退款验证、抖音只读授权、短信开通、营业执照与备案——均未就绪，不以代码骨架冒充完成。
+
+### 9.5 当前明确不做
+独立代运营工作台与撮合；跨平台抓取/统一对账/评价聚合/投放 ROI/商圈竞对；抖音核销退款售后操作；双模型自动切换与新模型接入；健康分/可回收等照抄指标；毛利估算（无成本）；活动因果宣称；历史 payment_channel 批量回填（未经单独审批）；main 合并（见 9.6）。
+
+### 9.6 验证与提交/合并条件
+真实数据验证：用试用机验收商家与演示数据分开核对 L/R 分区等式、负净额、跨期退款、L0/R1-U 清单；演示数据不冒充真实业务。权限验证：9.2 越权四类 + 行动卡可见范围 + 平台角色矩阵。页面验证：真机刷新两端关键页、空数据与未接入状态。AI 验证：真实调用一次看证据标注、用量入账与成本硬闸，模板兜底不冒充模型。
+每阶段独立提交并推送 `dev/mainline`，提交信息标注阶段；阶段未验收不进入下一阶段。main 合并条件：P0–P5 完成、真机复测无阻断、或主体落地正式发布时，先打回退标签再以 dev 更新 main；未经用户确认不合并。
