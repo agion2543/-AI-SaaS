@@ -399,7 +399,7 @@ MANIFEST="$(latest_manifest)"; export FAKE_GRANTS_DANGEROUS=1
 rc="$(run_drill --manifest "$MANIFEST" --manifest-sha256 "$(sha256sum "$MANIFEST" | cut -d' ' -f1)")"
 assert_eq "$rc" 1 "dangerous drill grants rejected"
 unset FAKE_GRANTS_DANGEROUS
-grep -q 'saas\\_restore\\_drill' "$FAKE_STATE/mysql_calls.log" && ok "grant scope underscores escaped" || bad "grant scope underscores escaped"
+grep -qF 'saas\\_restore\\_drill' "$FAKE_STATE/mysql_calls.log" && ok "grant scope underscores escaped" || bad "grant scope underscores escaped"
 grep -q '^TimeoutStartSec=' "$(dirname "$SCRIPT_DIR")/deploy/trial/shangqing-restore-drill.service" && ok "drill unit timeout configured" || bad "drill unit timeout configured"
 # P1-1: swapping source manifest/cipher after snapshot has no effect
 setup_env toctou; rc="$(run_backup)"; assert_eq "$rc" 0 "toctou setup backup"
@@ -690,7 +690,7 @@ PYEOF
 SHANGQING_BACKUP_COMMON="$ENV_DIR/common-fail-increment.py" REAL_COMMON="$SCRIPT_DIR/shangqing-backup-common.py" \
   bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "20261209-010101-aaaa1111" "$NONCE1" > "$ENV_DIR/helper.out" 2>&1
 [[ "$?" != 0 ]] && ok "watchdog count failure nonzero" || bad "watchdog count failure nonzero"
-[[ ! -f "$FAKE_STATE/armed" ]] && ok "count failure creates no timer" || bad "count failure creates no timer"
+[[ "$(cat "$FAKE_STATE/timer_shangqing-backup-failsafe-20261209-010101-aaaa1111-watchdog1.timer" 2>/dev/null)" == "inactive" ]] && ok "count failure stops created timer" || bad "count failure stops created timer"
 assert_eq "$(sed -n 's/^watchdog_arm_failed=//p' "$OPS_STATE_DIR/failsafe/20261209-010101-aaaa1111.state")" "true" "count failure marker persisted"
 assert_eq "$(sed -n 's/^watchdog_count=//p' "$OPS_STATE_DIR/failsafe/20261209-010101-aaaa1111.state")" "0" "count not consumed on update failure"
 # budget exhausted: marker, no timer, nonzero
@@ -766,6 +766,42 @@ GUARD_COUNTER="$ENV_DIR/guard-count" \
 assert_eq "$?" 0 "guard recheck defers with watchdog"
 assert_eq "$(cat "$FAKE_STATE/super_read_only")" 1 "guard recheck does not lift read-only"
 assert_eq "$(cat "$FAKE_STATE/app_active")" 0 "guard recheck does not start app"
+
+# T-P1-4a: guard fails on corrupt other-batch state; successor already armed,
+# service untouched; after removing corrupt state the successor recovers.
+setup_env guard_corrupt
+make_state "20261209-010101-aaaa1111" "$NONCE1" "PAUSED" "true" "true" "999999"
+printf 'garbage without equals\n' > "$OPS_STATE_DIR/failsafe/20261209-020202-bbbb2222.state"
+echo 0 > "$FAKE_STATE/app_active"; echo 1 > "$FAKE_STATE/super_read_only"
+bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "20261209-010101-aaaa1111" "$NONCE1" > "$ENV_DIR/helper.out" 2>&1
+[[ "$?" != 0 ]] && ok "guard corrupt nonzero" || bad "guard corrupt nonzero"
+assert_contains "$FAKE_STATE/armed" "watchdog" "guard corrupt successor armed before guard"
+assert_eq "$(cat "$FAKE_STATE/app_active")" 0 "guard corrupt app untouched"
+rm -f "$OPS_STATE_DIR/failsafe/20261209-020202-bbbb2222.state"
+bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "20261209-010101-aaaa1111" "$NONCE1" > "$ENV_DIR/helper2.out" 2>&1
+assert_eq "$?" 0 "successor recovers after corrupt state removed"
+assert_eq "$(cat "$FAKE_STATE/app_active")" 1 "guard corrupt eventual recovery"
+# T-P1-4b: kill window simulated - repeating timer created, count not yet
+# consumed; next helper recognises existing successor and recovers.
+setup_env kill_window
+make_state "20261209-010101-aaaa1111" "$NONCE1" "PAUSED" "true" "false" "999999"
+echo waiting > "$FAKE_STATE/timer_shangqing-backup-failsafe-20261209-010101-aaaa1111-watchdog1.timer"
+echo 0 > "$FAKE_STATE/app_active"
+bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "20261209-010101-aaaa1111" "$NONCE1" > "$ENV_DIR/helper.out" 2>&1
+assert_eq "$?" 0 "kill-window successor recognised"
+assert_eq "$(cat "$FAKE_STATE/app_active")" 1 "kill-window recovery completes"
+# T-P1-4c: recovery lock held by another helper; second exits, successor exists
+setup_env lock_contention
+make_state "20261209-010101-aaaa1111" "$NONCE1" "FAILSAFE_TAKEOVER" "true" "false" "999999"
+echo 0 > "$FAKE_STATE/app_active"
+( flock -x "$OPS_STATE_DIR/failsafe/20261209-010101-aaaa1111.recovery.lock" sleep 3 ) & lock_pid=$!
+sleep 1
+bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "20261209-010101-aaaa1111" "$NONCE1" > "$ENV_DIR/helper.out" 2>&1
+assert_eq "$?" 0 "lock contention second helper exits clean"
+assert_contains "$FAKE_STATE/armed" "watchdog" "lock contention successor armed"
+wait "$lock_pid" 2>/dev/null
+bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "20261209-010101-aaaa1111" "$NONCE1" > "$ENV_DIR/helper2.out" 2>&1
+assert_eq "$(cat "$FAKE_STATE/app_active")" 1 "lock contention eventual recovery"
 
 # ---------- P1-5: install accepts drill incomplete (exit 3) ----------
 setup_env install_ops

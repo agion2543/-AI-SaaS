@@ -72,67 +72,90 @@ guard_recovery() {
     --lock "$STATE_LOCK" --nonce "$NONCE" --state-dir "$STATE_DIR" >/dev/null 2>&1
 }
 watchdog_armed=0
-arm_watchdog() {
-  # Arm the next helper invocation BEFORE recovery, so this helper being
-  # killed (P1-8) or the backup acting after our recovery (P1-6) is covered.
-  # The budget count is atomically incremented and persisted FIRST: if the
-  # increment fails or the budget is exhausted, NO timer is created, the
-  # watchdog_arm_failed marker is persisted, and the caller must not report
-  # success. A timer therefore never exists without consuming budget, and
-  # concurrent helpers cannot read the same count.
-  local out rc next unit
-  out="$("$PYTHON_BIN" "$COMMON" state-increment --state "$STATE_FILE" \
-    --lock "$STATE_LOCK" --nonce "$NONCE" \
-    --from FAILSAFE_TAKEOVER,RECOVERY_FAILED \
-    --key watchdog_count --max "$MAX_WATCHDOG" 2>/dev/null)"; rc=$?
-  if [[ $rc -eq 5 ]]; then
-    alert "watchdog_budget_exhausted manual_review_required marker_retained"
-    return 1
-  fi
-  if [[ $rc -ne 0 ]]; then
-    alert "watchdog_count_update_failed rc=$rc no_timer_created"
-    "$PYTHON_BIN" "$COMMON" state-update --state "$STATE_FILE" --lock "$STATE_LOCK" \
-      --nonce "$NONCE" --from FAILSAFE_TAKEOVER,RECOVERY_FAILED \
-      --set "watchdog_arm_failed=true" >/dev/null 2>&1 \
-      || alert "watchdog_marker_write_failed manual_review_required"
-    return 1
-  fi
-  next="$(printf '%s\n' "$out" | sed -n 's/^watchdog_count=//p' | head -n 1)"
-  [[ "$next" =~ ^[0-9]+$ ]] || { alert "watchdog_count_unparseable no_timer_created"; return 1; }
-  unit="shangqing-backup-failsafe-${BATCH_ID}-watchdog${next}"
-  local envs=(--setenv="OPS_STATE_DIR=$OPS_STATE_DIR" --setenv="FAILSAFE_STATE_DIR=$STATE_DIR"
-    --setenv="MYSQL_ADMIN_USER=$MYSQL_ADMIN_USER" --setenv="PATH=$PATH"
-    --setenv="SYSTEMCTL_BIN=$SYSTEMCTL_BIN" --setenv="MYSQL_BIN=$MYSQL_BIN"
-    --setenv="CURL_BIN=$CURL_BIN" --setenv="SYSTEMD_RUN_BIN=$SYSTEMD_RUN_BIN"
-    --setenv="PYTHON_BIN=$PYTHON_BIN" --setenv="FAILSAFE_SCRIPT=$FAILSAFE_SCRIPT"
-    --setenv="SHANGQING_BACKUP_COMMON=$COMMON"
-    --setenv="HEALTH_RETRY_SLEEP=${HEALTH_RETRY_SLEEP:-2}"
-    --setenv="FAILSAFE_WATCHDOG_SECONDS=$WATCHDOG_SECONDS"
-    --setenv="FAILSAFE_MAX_WATCHDOG=$MAX_WATCHDOG")
-  [[ "${SHANGQING_TEST_MODE:-}" == "1" ]] && envs+=(--setenv="SHANGQING_TEST_MODE=1")
-  if "$SYSTEMD_RUN_BIN" --unit="$unit" --on-active="${WATCHDOG_SECONDS}s" \
-      --timer-property=AccuracySec=1s --timer-property=RemainAfterElapse=yes \
-      "${envs[@]}" "$FAILSAFE_SCRIPT" "$BATCH_ID" "$NONCE" >/dev/null 2>&1; then
-    watchdog_armed=1
-    log "watchdog_armed unit=$unit count=$next"
-    "$PYTHON_BIN" "$COMMON" state-update --state "$STATE_FILE" --lock "$STATE_LOCK" \
-      --nonce "$NONCE" --from FAILSAFE_TAKEOVER,RECOVERY_FAILED \
-      --set "watchdog_arm_failed=false" >/dev/null 2>&1 \
-      || alert "watchdog_marker_clear_failed timer_armed marker_retained"
-    return 0
-  fi
-  alert "watchdog_arm_failed count=$next"
+successor_failed=0
+INITIAL_TIMER="shangqing-backup-failsafe-$BATCH_ID.timer"
+timer_active() { "$SYSTEMCTL_BIN" is-active --quiet "$1" 2>/dev/null; }
+stop_successors() {
+  # Terminal/budget-exhausted: stop every repeating successor timer.
+  local count i
+  "$SYSTEMCTL_BIN" stop "$INITIAL_TIMER" >/dev/null 2>&1 || true
+  count="$(state_get watchdog_count)"; [[ "$count" =~ ^[0-9]+$ ]] || count=0
+  for ((i=1; i<=count+1; i++)); do
+    "$SYSTEMCTL_BIN" stop "shangqing-backup-failsafe-$BATCH_ID-watchdog$i.timer" >/dev/null 2>&1 || true
+  done
+}
+mark_arm_failed() {
   "$PYTHON_BIN" "$COMMON" state-update --state "$STATE_FILE" --lock "$STATE_LOCK" \
     --nonce "$NONCE" --from FAILSAFE_TAKEOVER,RECOVERY_FAILED \
     --set "watchdog_arm_failed=true" >/dev/null 2>&1 \
     || alert "watchdog_marker_write_failed manual_review_required"
-  return 1
+}
+ensure_successor() {
+  # Guarantee an independent successor BEFORE guard/recovery: the backup
+  # arms a REPEATING timer (OnUnitActiveSec), so this helper being killed
+  # at any point still leaves a refiring successor. Fallback (manual/old
+  # invocation, initial timer inactive): create a repeating watchdog
+  # timer first, then consume budget; a kill between create and count
+  # still leaves the repeating timer. Budget is consumed once per helper
+  # invocation under a successor lock; exhaustion stops all successors
+  # and leaves the manual-review marker (never unbounded, never silent).
+  [[ $watchdog_armed -eq 1 ]] && return 0
+  exec 7>"$STATE_DIR/$BATCH_ID.successor.lock"
+  flock 7
+  local count next unit out rc created=""
+  count="$(state_get watchdog_count)"; [[ "$count" =~ ^[0-9]+$ ]] || count=0
+  if [[ $count -ge $MAX_WATCHDOG ]]; then
+    alert "watchdog_budget_exhausted manual_review_required marker_retained"
+    mark_arm_failed; stop_successors; successor_failed=1; flock -u 7; return 1
+  fi
+  next=$((count + 1)); unit="shangqing-backup-failsafe-$BATCH_ID-watchdog$next"
+  if ! timer_active "$INITIAL_TIMER" && ! timer_active "$unit.timer" \
+     && ! timer_active "shangqing-backup-failsafe-$BATCH_ID-watchdog$count.timer"; then
+    local envs=(--setenv="OPS_STATE_DIR=$OPS_STATE_DIR" --setenv="FAILSAFE_STATE_DIR=$STATE_DIR"
+      --setenv="MYSQL_ADMIN_USER=$MYSQL_ADMIN_USER" --setenv="PATH=$PATH"
+      --setenv="SYSTEMCTL_BIN=$SYSTEMCTL_BIN" --setenv="MYSQL_BIN=$MYSQL_BIN"
+      --setenv="CURL_BIN=$CURL_BIN" --setenv="SYSTEMD_RUN_BIN=$SYSTEMD_RUN_BIN"
+      --setenv="PYTHON_BIN=$PYTHON_BIN" --setenv="FAILSAFE_SCRIPT=$FAILSAFE_SCRIPT"
+      --setenv="SHANGQING_BACKUP_COMMON=$COMMON"
+      --setenv="HEALTH_RETRY_SLEEP=${HEALTH_RETRY_SLEEP:-2}"
+      --setenv="FAILSAFE_WATCHDOG_SECONDS=$WATCHDOG_SECONDS"
+      --setenv="FAILSAFE_MAX_WATCHDOG=$MAX_WATCHDOG")
+    [[ "${SHANGQING_TEST_MODE:-}" == "1" ]] && envs+=(--setenv="SHANGQING_TEST_MODE=1")
+    if "$SYSTEMD_RUN_BIN" --unit="$unit" --on-active="${WATCHDOG_SECONDS}s" \
+        --timer-property=AccuracySec=1s --timer-property=RemainAfterElapse=yes \
+        --timer-property="OnUnitActiveSec=${WATCHDOG_SECONDS}s" \
+        "${envs[@]}" "$FAILSAFE_SCRIPT" "$BATCH_ID" "$NONCE" >/dev/null 2>&1; then
+      created="$unit.timer"
+    else
+      alert "watchdog_arm_failed count=$next"
+      mark_arm_failed; successor_failed=1; flock -u 7; return 1
+    fi
+  fi
+  out="$("$PYTHON_BIN" "$COMMON" state-increment --state "$STATE_FILE" \
+    --lock "$STATE_LOCK" --nonce "$NONCE" \
+    --from FAILSAFE_TAKEOVER,RECOVERY_FAILED \
+    --key watchdog_count --max "$MAX_WATCHDOG" 2>/dev/null)"; rc=$?
+  if [[ $rc -ne 0 ]]; then
+    # Deterministic count failure: stop successors so a repeating timer
+    # cannot refire forever without consuming budget; manual marker.
+    alert "watchdog_count_update_failed rc=$rc successors_stopped manual_review_required"
+    mark_arm_failed; stop_successors; successor_failed=1; flock -u 7; return 1
+  fi
+  watchdog_armed=1
+  log "successor_ensured count=$next created=${created:-existing_repeating_timer}"
+  "$PYTHON_BIN" "$COMMON" state-update --state "$STATE_FILE" --lock "$STATE_LOCK" \
+    --nonce "$NONCE" --from FAILSAFE_TAKEOVER,RECOVERY_FAILED \
+    --set "watchdog_arm_failed=false" >/dev/null 2>&1 \
+    || alert "watchdog_marker_clear_failed successor_armed marker_retained"
+  flock -u 7
+  return 0
 }
 defer_to_other_batch() {
-  # Another batch owns the pause: never touch service state. Deferral is
-  # only a success if a watchdog successor is actually armed.
+  # Another batch owns the pause: never touch service state. The repeating
+  # successor (ensured before guard) refires us; deferral is only a
+  # success if that successor actually exists.
   alert "deferred_other_active_batch"
-  if arm_watchdog; then
+  if ensure_successor; then
     exit 0
   fi
   alert "defer_watchdog_arm_failed manual_review_required"
@@ -159,6 +182,7 @@ if [[ $claim_rc -eq 3 ]]; then
   case "$phase" in
     COMPLETING|PUBLISHED|FAILED)
       log "batch_already_terminal phase=$phase no_action"
+      stop_successors
       exit 0 ;;
     FAILSAFE_TAKEOVER|RECOVERY_FAILED)
       # Watchdog re-entry: re-verify actual service state below; the backup
@@ -175,12 +199,14 @@ else
   log "takeover_claimed"
 fi
 
-# Per-batch recovery lock: exactly one helper recovers/arms at a time.
-# A second helper exits without arming; the holder armed a watchdog before
-# recovery and re-arms at the end whenever monitoring must continue.
+# Successor first: guard failure, lock contention, long recovery and
+# SIGKILL at any later point all leave the repeating timer as successor.
+ensure_successor || alert "successor_ensure_failed recovery_still_attempted marker_retained"
+# Per-batch recovery lock: exactly one helper recovers at a time. A second
+# helper exits; the repeating successor refires after the holder.
 exec 8>"$STATE_DIR/$BATCH_ID.recovery.lock"
 if ! flock -n 8; then
-  log "another_helper_recovering no_action"
+  log "another_helper_recovering successor_repeating no_action"
   exit 0
 fi
 guard_recovery; guard_rc=$?
@@ -188,12 +214,12 @@ if [[ $guard_rc -eq 6 ]]; then
   defer_to_other_batch
 elif [[ $guard_rc -eq 3 ]]; then
   log "own_phase_moved_on no_action"
+  stop_successors
   exit 0
 elif [[ $guard_rc -ne 0 ]]; then
-  alert "recovery_guard_failed rc=$guard_rc no_service_action"
+  alert "recovery_guard_failed rc=$guard_rc no_service_action successor_repeating"
   exit 1
 fi
-arm_watchdog || true
 APP_SERVICE="$(state_get app_service)"; APP_SERVICE="${APP_SERVICE:-saas-server}"
 HEALTH_URL="$(state_get health_url)"; HEALTH_URL="${HEALTH_URL:-http://127.0.0.1/health}"
 orig_app="$(state_get orig_app_active)"
@@ -247,10 +273,8 @@ if [[ $recovery_ok -eq 1 ]]; then
     || alert "recovery_done_record_failed"
   backup_alive; alive_rc=$?
   if [[ $alive_rc -ne 1 ]]; then
-    # Alive or unknown: never terminalise. Re-arm here (not only before
-    # recovery) so monitoring continues even if the pre-armed watchdog
-    # already fired and exited on the recovery lock during this recovery.
-    if arm_watchdog; then
+    # Alive or unknown: never terminalise; repeating successor monitors.
+    if [[ $successor_failed -eq 0 ]]; then
       log "takeover_recovery_complete backup_alive_or_unknown=$alive_rc watchdog_monitoring"
       exit 0
     fi
@@ -267,6 +291,7 @@ if [[ $recovery_ok -eq 1 ]]; then
     --nonce "$NONCE" --from FAILSAFE_TAKEOVER,RECOVERY_FAILED --to FAILED \
     --set "result=failsafe_takeover" --set "recovery_done=true" \
     --set "updated_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >/dev/null 2>&1 || true
+  stop_successors
   log "takeover_recovery_complete"
   exit 0
 fi
@@ -278,12 +303,12 @@ retry="$(state_get retry_count)"; retry="${retry:-0}"
   --nonce "$NONCE" --from FAILSAFE_TAKEOVER,RECOVERY_FAILED --to RECOVERY_FAILED \
   --set "result=recovery_failed" --set "retry_count=$retry" \
   --set "updated_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >/dev/null 2>&1 || true
-alert "recovery_failed retry=$retry watchdog_armed=$watchdog_armed"
+alert "recovery_failed retry=$retry successor_armed=$watchdog_armed"
 next=$((retry + 1))
 "$PYTHON_BIN" "$COMMON" state-update --state "$STATE_FILE" --lock "$STATE_LOCK" \
   --nonce "$NONCE" --from RECOVERY_FAILED --set "retry_count=$next" >/dev/null 2>&1 \
   || alert "retry_count_record_failed"
-# Always re-arm at the end: the pre-recovery watchdog may already have
-# fired and exited on the recovery lock. Budget bounds total arms.
-arm_watchdog || alert "retry_timer_arm_failed marker_retained manual_review_required"
+# Repeating successor refires for the bounded retry; budget was consumed
+# at ensure_successor time. No successor = explicit manual marker.
+[[ $successor_failed -eq 1 ]] && alert "retry_no_successor marker_retained manual_review_required"
 exit 1

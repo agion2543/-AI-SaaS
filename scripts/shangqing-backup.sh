@@ -23,6 +23,7 @@ AGE_KEYGEN_BIN="${AGE_KEYGEN_BIN:-age-keygen}"; CURL_BIN="${CURL_BIN:-curl}"
 HARD_SECONDS="${BACKUP_PAUSE_HARD_SECONDS:-1800}"
 SOFT_MARGIN="${BACKUP_PAUSE_SOFT_MARGIN_SECONDS:-300}"
 PAUSE_WAIT_SECONDS="${BACKUP_PAUSE_WAIT_SECONDS:-30}"
+WATCHDOG_SECONDS="${FAILSAFE_WATCHDOG_SECONDS:-60}"; MAX_WATCHDOG="${FAILSAFE_MAX_WATCHDOG:-180}"
 LOCK_FILE="${BACKUP_RESTORE_LOCK_FILE:-$OPS_STATE_DIR/backup-restore.lock}"
 STATE_LOCK="$STATE_DIR/state.lock"
 fail() { echo "ERROR: $*" >&2; exit "${2:-1}"; }
@@ -148,10 +149,13 @@ run_env=(--setenv="OPS_STATE_DIR=$OPS_STATE_DIR" --setenv="FAILSAFE_STATE_DIR=$S
   --setenv="PATH=$PATH" --setenv="SYSTEMCTL_BIN=$SYSTEMCTL_BIN" --setenv="MYSQL_BIN=$MYSQL_BIN"
   --setenv="CURL_BIN=$CURL_BIN" --setenv="SYSTEMD_RUN_BIN=$SYSTEMD_RUN_BIN" --setenv="PYTHON_BIN=$PYTHON_BIN"
   --setenv="FAILSAFE_SCRIPT=$FAILSAFE_SCRIPT" --setenv="SHANGQING_BACKUP_COMMON=$COMMON"
-  --setenv="HEALTH_RETRY_SLEEP=${HEALTH_RETRY_SLEEP:-2}")
+  --setenv="HEALTH_RETRY_SLEEP=${HEALTH_RETRY_SLEEP:-2}" \
+  --setenv="FAILSAFE_WATCHDOG_SECONDS=$WATCHDOG_SECONDS" \
+  --setenv="FAILSAFE_MAX_WATCHDOG=$MAX_WATCHDOG")
 [[ "${SHANGQING_TEST_MODE:-}" == "1" ]] && run_env+=(--setenv="SHANGQING_TEST_MODE=1")
 "$SYSTEMD_RUN_BIN" --unit="shangqing-backup-failsafe-$BATCH_ID" --on-active="${HARD_SECONDS}s" \
-  --timer-property=AccuracySec=1s --timer-property=RemainAfterElapse=yes "${run_env[@]}" \
+  --timer-property=AccuracySec=1s --timer-property=RemainAfterElapse=yes \
+  --timer-property="OnUnitActiveSec=${WATCHDOG_SECONDS}s" "${run_env[@]}" \
   "$FAILSAFE_SCRIPT" "$BATCH_ID" "$NONCE" 9>&- >/dev/null 2>&1 || fail "cannot arm failsafe timer; not entering pause"
 timer_armed=1
 timer_state="$("$SYSTEMCTL_BIN" show -p ActiveState --value "$TIMER_UNIT" 9>&- 2>/dev/null || true)"
