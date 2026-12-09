@@ -15,3 +15,9 @@ SuccessExitStatus=3
 TimeoutStartSec=30min
 TimeoutStopSec=2min
 KillMode=control-group
+# Bounded memory: dump normalisation peaks at one input buffer (capped at
+# 256MiB) plus interpreter/output-buffer overhead, with O(1) tokenizer
+# state regardless of token density. 512M leaves headroom for age and the
+# mysql client in the same control group; exceeding it OOM-kills the drill
+# (lock released, latest stays incomplete) instead of pressuring the host.
+MemoryMax=512M

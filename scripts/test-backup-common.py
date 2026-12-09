@@ -3,8 +3,11 @@ import hashlib
 import importlib.util
 import io
 import os
+import subprocess
+import sys
 import tarfile
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -523,6 +526,120 @@ class NormalizeDumpTest(unittest.TestCase):
             b"CREATE SQL SECURITY DEFINER VIEW v AS SELECT 1;")
         self.assertEqual(stats["definer_removed"], 0)
         self.assertIn(b"SQL SECURITY DEFINER", out)
+
+    def test_dense_tokens_preserved(self):
+        data = b"a;" * 200000
+        out, stats = common.normalize_dump(data)
+        self.assertEqual(out, data)
+        self.assertEqual(stats["definer_removed"], 0)
+        self.assertEqual(stats["create_table_count"], 0)
+
+    def test_oversize_single_tokens_preserved(self):
+        giant_string = (b"INSERT INTO t VALUES ('" + b"x" * (2 * 1024 * 1024)
+                        + b"DEFINER=`root`@`localhost`;system');")
+        out, stats = common.normalize_dump(giant_string)
+        self.assertEqual(out, giant_string)
+        self.assertEqual(stats["definer_removed"], 0)
+        giant_word = b"a" * (2 * 1024 * 1024) + b";"
+        out, _stats = common.normalize_dump(giant_word)
+        self.assertEqual(out, giant_word)
+
+    def test_whitespace_and_empty_input(self):
+        for data in (b"", b" ", b" \t\r\n" * 500000):
+            out, stats = common.normalize_dump(data)
+            self.assertEqual(out, data)
+            self.assertEqual(stats["create_table_count"], 0)
+
+    def test_giant_token_time_budget_not_bypassed(self):
+        # One giant token must not slip past an expired deadline just
+        # because the token count is tiny.
+        past = time.monotonic() - 1
+        for data in (b" " * (4 * 1024 * 1024),
+                     b"a" * (4 * 1024 * 1024) + b";",
+                     b"SELECT '" + b"x" * (4 * 1024 * 1024) + b"';"):
+            with self.assertRaises(common.Fail):
+                common.normalize_dump(data, deadline=past)
+
+    def test_lookahead_over_many_comments(self):
+        # Bounded significant-token lookahead: arbitrarily many comments
+        # between DEFINER/SET and the deciding token must still resolve.
+        comments = b"/*x*/" * 50000
+        out, stats = common.normalize_dump(
+            b"CREATE DEFINER" + comments
+            + b"=`root`@`localhost` TABLE t (id int);")
+        self.assertEqual(stats["definer_removed"], 1)
+        self.assertEqual(stats["create_table_count"], 1)
+        self.assertNotIn(b"root", out)
+        out, stats = common.normalize_dump(
+            b"SET" + comments
+            + b"@@SESSION.SQL_LOG_BIN=0; CREATE TABLE t (id int);")
+        self.assertEqual(stats["sql_log_bin_statements_removed"], 1)
+        self.assertEqual(stats["create_table_count"], 1)
+
+    def test_privileged_set_removal_does_not_merge_tokens(self):
+        out, stats = common.normalize_dump(
+            b"-SET @@SESSION.SQL_LOG_BIN=0;-x;")
+        self.assertEqual(stats["sql_log_bin_statements_removed"], 1)
+        self.assertEqual(out, b"- -x;")
+
+    def test_normalize_cmd_roundtrip_and_partial_dst_removed(self):
+        class A:
+            pass
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "in.sql")
+            dst = os.path.join(d, "out.sql")
+            open(src, "wb").write(self.DUMP)
+            a = A(); a.src = src; a.dst = dst
+            a.max_bytes = 256 * 1024 * 1024; a.time_budget_seconds = 600
+            self.assertEqual(common.cmd_normalize_dump(a), 0)
+            out = open(dst, "rb").read()
+            self.assertNotIn(b"GTID_PURGED", out)
+            self.assertIn(b"CREATE TABLE", out)
+            self.assertEqual(os.stat(dst).st_mode & 0o777, 0o600)
+            # Rejected dump: no partial destination is left behind.
+            open(src, "wb").write(b"CREATE TABLE t (id int); system id\n")
+            dst2 = os.path.join(d, "out2.sql")
+            a.dst = dst2
+            with self.assertRaises(common.Fail):
+                common.cmd_normalize_dump(a)
+            self.assertFalse(os.path.exists(dst2))
+
+    @unittest.skipUnless(sys.platform.startswith("linux")
+                         and hasattr(os, "wait4"),
+                         "wait4 child rusage is Linux-specific here")
+    def test_normalize_cmd_dense_token_rss_bounded(self):
+        # 2MiB of dense 'a;' tokens previously peaked around 345MiB RSS
+        # (full token tuple list + re-tokenisation). Streaming must stay
+        # far below that. A small intermediate launcher measures the
+        # normalize child with wait4: forking directly from this test
+        # process would inherit its high-water RSS into the child's
+        # ru_maxrss and pollute the measurement.
+        launcher = (
+            "import os,subprocess,sys,time\n"
+            "script,src,dst=sys.argv[1:4]\n"
+            "t=time.monotonic()\n"
+            "p=subprocess.Popen([sys.executable,script,'normalize-dump',"
+            "src,dst],stdout=subprocess.PIPE,stderr=subprocess.STDOUT)\n"
+            "out=p.stdout.read()\n"
+            "pid,status,ru=os.wait4(p.pid,0)\n"
+            "print(os.waitstatus_to_exitcode(status),ru.ru_maxrss,"
+            "round(time.monotonic()-t,3))\n"
+            "sys.stdout.write(out.decode())\n")
+        data = b"a;" * (1024 * 1024)
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "in.sql")
+            dst = os.path.join(d, "out.sql")
+            open(src, "wb").write(data)
+            proc = subprocess.run(
+                [sys.executable, "-c", launcher,
+                 os.path.join(HERE, "shangqing-backup-common.py"), src, dst],
+                capture_output=True, text=True, timeout=300)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            rc, maxrss_kib, _elapsed = proc.stdout.splitlines()[0].split()
+            self.assertEqual(int(rc), 0, proc.stdout)
+            self.assertLess(int(maxrss_kib), 80 * 1024,
+                            f"dense-token peak RSS {int(maxrss_kib) // 1024}MiB")
+            self.assertEqual(open(dst, "rb").read(), data)
 
 
 class DrillGrantsTest(unittest.TestCase):

@@ -787,173 +787,482 @@ _CLIENT_COMMANDS = {b"SYSTEM", b"SOURCE", b"TEE", b"PAGER", b"EDIT",
 _OBJECT_WORDS = {b"TABLE": "create_table", b"VIEW": "create_view",
                  b"TRIGGER": "create_trigger", b"PROCEDURE": "create_procedure",
                  b"FUNCTION": "create_function", b"EVENT": "create_event"}
+# Streaming bounds: tokenisation yields (kind, start, end) spans into the
+# single input buffer -- never a token list or per-token text copies -- and
+# lookahead is a snapshot/restore of the tokenizer state over a bounded
+# number of significant tokens (DEFINER clause / privileged SET prefix), so
+# memory is O(input size) for the one buffer plus O(1) state, regardless of
+# token density. Output is emitted as coalesced contiguous input ranges.
+_TOKEN_BUDGET = 20000000
+_SCAN_CHUNK = 1024 * 1024
+_SPACE_RE = re.compile(rb"[ \t\r\n]+")
+_WORD_RE = re.compile(rb"[0-9A-Za-z_$\x80-\xff]+")
+_DIGITS_RE = re.compile(rb"[0-9]*")
+_STRING_SPECIAL_RE = {39: re.compile(rb"['\\]"), 34: re.compile(rb'["\\]')}
+_PRIVILEGED_PATTERNS = (
+    ((b"@", b"MYSQLDUMP_TEMP_LOG_BIN"), "sql_log_bin"),
+    ((b"@", b"@", b"GLOBAL", b".", b"GTID_PURGED"), "gtid"),
+    ((b"@", b"@", b"SESSION", b".", b"SQL_LOG_BIN"), "sql_log_bin"),
+)
 
 
-def _sql_tokens(data, deadline=None):
-    """Tokenise a mysqldump byte stream. Strings, quoted identifiers and
-    plain comments are single verbatim tokens, so rewrites can never touch
-    string data or routine bodies' literals. Conditional comments
-    /*!NNNNN ... */ yield open/close markers with executable SQL inside."""
-    tokens = []
-    i, n = 0, len(data)
-    cond_depth = 0
-    steps = 0
-    while i < n:
-        steps += 1
-        if deadline is not None and steps % 8192 == 0 and time.monotonic() > deadline:
-            raise Fail("dump normalisation time budget exceeded")
-        if len(tokens) > 20000000:
-            raise Fail("dump normalisation token budget exceeded")
-        c = data[i:i + 1]
-        if c in b" \t\r\n":
-            j = i
-            while j < n and data[j:j + 1] in b" \t\r\n":
-                j += 1
-            tokens.append(("space", data[i:j])); i = j; continue
-        if data.startswith(b"--", i) and (i + 2 >= n or data[i + 2:i + 3] in b" \t\r\n"):
-            j = data.find(b"\n", i)
-            j = n if j < 0 else j
-            tokens.append(("comment", data[i:j])); i = j; continue
-        if c == b"#":
-            j = data.find(b"\n", i)
-            j = n if j < 0 else j
-            tokens.append(("comment", data[i:j])); i = j; continue
-        if data.startswith(b"/*!", i):
-            j = i + 3
-            while j < n and data[j:j + 1].isdigit():
-                j += 1
-            tokens.append(("cond_open", data[i:j])); cond_depth += 1; i = j; continue
-        if data.startswith(b"/*", i):
-            j = data.find(b"*/", i + 2)
-            if j < 0:
-                raise Fail("unterminated comment in dump")
-            tokens.append(("comment", data[i:j + 2])); i = j + 2; continue
-        if cond_depth and data.startswith(b"*/", i):
-            tokens.append(("cond_close", b"*/")); cond_depth -= 1; i += 2; continue
-        if c in (b"'", b'"'):
-            quote = c; j = i + 1
-            while j < n:
-                ch = data[j:j + 1]
-                if ch == b"\\":
-                    j += 2; continue
-                if ch == quote:
-                    if data[j + 1:j + 2] == quote:
-                        j += 2; continue
-                    j += 1; break
-                j += 1
-            else:
-                raise Fail("unterminated string literal in dump")
-            tokens.append(("string", data[i:j])); i = j; continue
-        if c == b"`":
-            j = i + 1
-            while j < n:
-                if data[j:j + 1] == b"`":
-                    if data[j + 1:j + 2] == b"`":
-                        j += 2; continue
-                    j += 1; break
-                j += 1
-            else:
-                raise Fail("unterminated quoted identifier in dump")
-            tokens.append(("ident", data[i:j])); i = j; continue
-        if c.isalnum() or c in (b"_", b"$") or data[i] >= 0x80:
-            j = i
-            while j < n and (data[j:j + 1].isalnum() or data[j:j + 1] in (b"_", b"$")
-                             or data[j] >= 0x80):
-                j += 1
-            tokens.append(("word", data[i:j])); i = j; continue
-        tokens.append(("symbol", c)); i += 1
-    if cond_depth:
-        raise Fail("unterminated conditional comment in dump")
-    return tokens
+def _check_deadline(deadline):
+    if deadline is not None and time.monotonic() > deadline:
+        raise Fail("dump normalisation time budget exceeded")
 
 
-def _sig(tokens, idx):
-    """Index of next significant (non-space/comment) token at/after idx."""
-    while idx < len(tokens) and tokens[idx][0] in ("space", "comment"):
-        idx += 1
-    return idx
-
-
-def _definer_clause_end(tokens, idx):
-    """tokens[idx] is word DEFINER. If followed by = user@host (or
-    CURRENT_USER), return end index (exclusive); if no '=', return None;
-    malformed clause raises Fail (never guess)."""
-    j = _sig(tokens, idx + 1)
-    if j >= len(tokens) or tokens[j] != ("symbol", b"="):
+def _word_upper(data, start, end, limit):
+    """Upper-cased word text only when short enough to be a keyword of
+    interest; long words return None without copying them."""
+    if end - start > limit:
         return None
-    j = _sig(tokens, j + 1)
-    if j >= len(tokens):
-        raise Fail("malformed DEFINER clause in dump")
-    kind, text = tokens[j]
-    if kind == "word" and text.upper() == b"CURRENT_USER":
-        j += 1
-        k = _sig(tokens, j)
-        if k < len(tokens) and tokens[k] == ("symbol", b"("):
-            k = _sig(tokens, k + 1)
-            if k >= len(tokens) or tokens[k] != ("symbol", b")"):
+    return bytes(data[start:end]).upper()
+
+
+class _SqlTokenizer:
+    """Streaming mysqldump tokenizer over a bytes/bytearray/mmap buffer.
+
+    next() returns (kind, start, end) spans; strings, quoted identifiers
+    and plain comments are single verbatim tokens, so rewrites can never
+    touch string data or routine bodies' literals. Conditional comments
+    /*!NNNNN ... */ yield open/close markers with executable SQL inside.
+    State is exactly (pos, cond_depth, token_count), so callers can
+    snapshot/restore for bounded lookahead without buffering tokens.
+    Long single-token scans (whitespace/word runs, strings, identifiers)
+    check the deadline between chunks / periodically / on completion, so
+    one giant token cannot bypass the time budget."""
+
+    __slots__ = ("data", "n", "deadline", "pos", "cond_depth", "count")
+
+    def __init__(self, data, deadline=None):
+        self.data = data
+        self.n = len(data)
+        self.deadline = deadline
+        self.pos = 0
+        self.cond_depth = 0
+        self.count = 0
+
+    def snapshot(self):
+        return (self.pos, self.cond_depth, self.count)
+
+    def restore(self, snap):
+        self.pos, self.cond_depth, self.count = snap
+
+    def _scan_run(self, pattern, i):
+        # Chunked run scan: a giant whitespace/word/digit token checks the
+        # deadline between chunks instead of scanning unbounded in one go.
+        limit = min(self.n, i + _SCAN_CHUNK)
+        end = pattern.match(self.data, i, limit).end()
+        while end == limit and limit < self.n:
+            _check_deadline(self.deadline)
+            limit = min(self.n, limit + _SCAN_CHUNK)
+            match = pattern.match(self.data, end, limit)
+            if match is None:
+                break
+            end = match.end()
+        return end
+
+    def _scan_string(self, i, quote):
+        # Next special char (quote or backslash) via one C scan per
+        # segment; segments partition the string, so this stays linear
+        # even for escape-dense literals.
+        pattern = _STRING_SPECIAL_RE[quote]
+        data, n = self.data, self.n
+        j = i + 1
+        steps = 0
+        while j <= n:
+            match = pattern.search(data, j)
+            if match is None:
+                break
+            k = match.start()
+            steps += 1
+            if steps % 8192 == 0:
+                _check_deadline(self.deadline)
+            if data[k] == 92:  # backslash escapes the next byte
+                j = k + 2
+                continue
+            if k + 1 < n and data[k + 1] == quote:  # doubled quote
+                j = k + 2
+                continue
+            return k + 1
+        raise Fail("unterminated string literal in dump")
+
+    def _scan_ident(self, i):
+        data, n = self.data, self.n
+        j = i + 1
+        steps = 0
+        while j <= n:
+            k = data.find(b"`", j)
+            if k < 0:
+                break
+            steps += 1
+            if steps % 8192 == 0:
+                _check_deadline(self.deadline)
+            if k + 1 < n and data[k + 1] == 96:  # doubled backtick
+                j = k + 2
+                continue
+            return k + 1
+        raise Fail("unterminated quoted identifier in dump")
+
+    def next(self):
+        i, n, data = self.pos, self.n, self.data
+        if i >= n:
+            if self.cond_depth:
+                raise Fail("unterminated conditional comment in dump")
+            return None
+        if self.count > _TOKEN_BUDGET:
+            raise Fail("dump normalisation token budget exceeded")
+        self.count += 1
+        if self.count % 8192 == 0:
+            _check_deadline(self.deadline)
+        c = data[i]
+        if c in b" \t\r\n":
+            kind, end = "space", self._scan_run(_SPACE_RE, i)
+        elif c == 45 and i + 1 < n and data[i + 1] == 45 \
+                and (i + 2 >= n or data[i + 2] in b" \t\r\n"):
+            j = data.find(b"\n", i)
+            kind, end = "comment", n if j < 0 else j
+        elif c == 35:  # '#'
+            j = data.find(b"\n", i)
+            kind, end = "comment", n if j < 0 else j
+        elif c == 47 and i + 1 < n and data[i + 1] == 42:  # '/*'
+            if i + 2 < n and data[i + 2] == 33:  # '/*!NNNNN'
+                kind = "cond_open"
+                end = i + 3 if i + 3 >= n else self._scan_run(_DIGITS_RE, i + 3)
+                self.cond_depth += 1
+            else:
+                j = data.find(b"*/", i + 2)
+                if j < 0:
+                    raise Fail("unterminated comment in dump")
+                kind, end = "comment", j + 2
+        elif c == 42 and self.cond_depth and i + 1 < n and data[i + 1] == 47:
+            kind, end = "cond_close", i + 2
+            self.cond_depth -= 1
+        elif c in (39, 34):  # single / double quote
+            kind, end = "string", self._scan_string(i, c)
+        elif c == 96:  # backtick
+            kind, end = "ident", self._scan_ident(i)
+        elif 48 <= c <= 57 or 65 <= c <= 90 or 97 <= c <= 122 \
+                or c in (95, 36) or c >= 128:
+            kind, end = "word", self._scan_run(_WORD_RE, i)
+        else:
+            kind, end = "symbol", i + 1
+        if end - i > _SCAN_CHUNK:
+            # A single giant token (comment/string/run) must not slip past
+            # an expired deadline just because it is one token.
+            _check_deadline(self.deadline)
+        self.pos = end
+        return (kind, i, end)
+
+
+class _ObjectCounter:
+    """CREATE-object counter fed token spans one at a time (before and
+    after streams run side by side in a single pass; the output is never
+    re-tokenised). Only the last six statement words are kept. DEFINER
+    clauses are skipped by a finite-state machine and malformed clauses
+    fail closed, matching the previous whole-list counting exactly."""
+
+    __slots__ = ("data", "counts", "window", "state")
+    # state: 0 normal, 1 DEFINER seen, 2 expect account, 3 expect '@',
+    # 4 expect host, 5 after CURRENT_USER, 6 expect ')'
+
+    def __init__(self, data):
+        self.data = data
+        self.counts = {v: 0 for v in _OBJECT_WORDS.values()}
+        self.window = []
+        self.state = 0
+
+    def snapshot(self):
+        return (dict(self.counts), list(self.window), self.state)
+
+    def restore(self, snap):
+        self.counts, self.window, self.state = snap
+
+    def _add_word(self, upper):
+        window = self.window
+        window.append(upper)
+        if len(window) > 6:
+            del window[0]
+        if upper in _OBJECT_WORDS and b"CREATE" in window:
+            # CREATE [TEMPORARY|OR REPLACE] <object>, allowing the
+            # conditional-comment split CREATE*/ /*!...*/ TRIGGER.
+            prev = [w for w in window[:-1]
+                    if w in (b"CREATE", b"TEMPORARY", b"OR", b"REPLACE")]
+            if prev and prev[-1] in (b"CREATE", b"TEMPORARY", b"REPLACE"):
+                self.counts[_OBJECT_WORDS[upper]] += 1
+
+    def feed(self, kind, start, end, upper=None):
+        state = self.state
+        if state == 0:
+            if kind == "word":
+                if upper == b"DEFINER":
+                    self.state = 1
+                else:
+                    self._add_word(upper)
+            elif kind == "symbol" and self.data[start] == 59:  # ';'
+                self.window.clear()
+            return
+        if kind in ("space", "comment"):
+            return
+        if state == 1:  # DEFINER: clause only if followed by '='
+            if kind == "symbol" and self.data[start] == 61:
+                self.state = 2
+                return
+            self.state = 0
+            self._add_word(b"DEFINER")
+            self.feed(kind, start, end, upper)
+        elif state == 2:  # expect account
+            if kind == "word" and end - start == 12 \
+                    and bytes(self.data[start:end]).upper() == b"CURRENT_USER":
+                self.state = 5
+            elif kind in ("ident", "string", "word"):
+                self.state = 3
+            else:
+                raise Fail("malformed DEFINER account in dump")
+        elif state == 3:  # expect '@'
+            if kind == "symbol" and self.data[start] == 64:
+                self.state = 4
+            else:
+                raise Fail("malformed DEFINER account in dump (missing @host)")
+        elif state == 4:  # expect host
+            if kind in ("ident", "string", "word"):
+                self.state = 0
+            else:
+                raise Fail("malformed DEFINER host in dump")
+        elif state == 5:  # after CURRENT_USER: optional '()'
+            if kind == "symbol" and self.data[start] == 40:
+                self.state = 6
+            else:
+                self.state = 0
+                self.feed(kind, start, end, upper)
+        else:  # state == 6, expect ')'
+            if kind == "symbol" and self.data[start] == 41:
+                self.state = 0
+            else:
                 raise Fail("malformed DEFINER=CURRENT_USER() in dump")
-            j = k + 1
-        return j
+
+    def finish(self):
+        state = self.state
+        if state == 1:  # trailing DEFINER without '=' is a plain word
+            self.state = 0
+            self._add_word(b"DEFINER")
+        elif state == 5:  # DEFINER=CURRENT_USER at EOF is complete
+            self.state = 0
+        elif state == 2:
+            raise Fail("malformed DEFINER clause in dump")
+        elif state == 3:
+            raise Fail("malformed DEFINER account in dump (missing @host)")
+        elif state == 4:
+            raise Fail("malformed DEFINER host in dump")
+        elif state == 6:
+            raise Fail("malformed DEFINER=CURRENT_USER() in dump")
+        return self.counts
+
+
+def _next_significant(tokenizer, before, data):
+    """Consume tokens (feeding the before-counter) up to and including the
+    next significant one; return it, or None at EOF."""
+    while True:
+        tok = tokenizer.next()
+        if tok is None:
+            return None
+        kind, start, end = tok
+        before.feed(kind, start, end,
+                    _word_upper(data, start, end, 9) if kind == "word" else None)
+        if kind not in ("space", "comment"):
+            return tok
+
+
+def _scan_definer_clause(tokenizer, before, data):
+    """DEFINER already consumed and fed to before. If a = user@host (or
+    CURRENT_USER) clause follows, consume through its end and return True.
+    If no '=' follows, return False with the tokenizer/before-counter left
+    advanced past the peeked token -- the caller restores its snapshot, so
+    the peeked tokens are then processed normally. Malformed clauses raise
+    Fail (never guess)."""
+    tok = _next_significant(tokenizer, before, data)
+    if tok is None or tok[0] != "symbol" or data[tok[1]] != 61:  # '='
+        return False
+    tok = _next_significant(tokenizer, before, data)
+    if tok is None:
+        raise Fail("malformed DEFINER clause in dump")
+    kind, start, end = tok
+    if kind == "word" and end - start == 12 \
+            and bytes(data[start:end]).upper() == b"CURRENT_USER":
+        # Optional '()': peek with snapshot so a non-'(' token stays in
+        # the main stream (the clause ends right after CURRENT_USER).
+        snap = tokenizer.snapshot()
+        bsnap = before.snapshot()
+        tok = _next_significant(tokenizer, before, data)
+        if tok is not None and tok[0] == "symbol" and data[tok[1]] == 40:
+            tok = _next_significant(tokenizer, before, data)
+            if tok is None or tok[0] != "symbol" or data[tok[1]] != 41:
+                raise Fail("malformed DEFINER=CURRENT_USER() in dump")
+        else:
+            tokenizer.restore(snap)
+            before.restore(bsnap)
+        return True
     if kind not in ("ident", "string", "word"):
         raise Fail("malformed DEFINER account in dump")
-    j = _sig(tokens, j + 1)
-    if j >= len(tokens) or tokens[j] != ("symbol", b"@"):
+    tok = _next_significant(tokenizer, before, data)
+    if tok is None or tok[0] != "symbol" or data[tok[1]] != 64:  # '@'
         raise Fail("malformed DEFINER account in dump (missing @host)")
-    j = _sig(tokens, j + 1)
-    if j >= len(tokens) or tokens[j][0] not in ("ident", "string", "word"):
+    tok = _next_significant(tokenizer, before, data)
+    if tok is None or tok[0] not in ("ident", "string", "word"):
         raise Fail("malformed DEFINER host in dump")
-    return j + 1
+    return True
 
 
-def _is_privileged_set(tokens, idx):
-    """tokens[idx] is statement-initial SET. Classify GTID_PURGED /
-    SQL_LOG_BIN assignments that a restricted drill user cannot execute."""
+def _scan_privileged_set(tokenizer, before, data):
+    """Statement-initial SET already consumed and fed to before. Classify
+    GTID_PURGED / SQL_LOG_BIN assignments a restricted drill user cannot
+    execute, peeking at most five significant tokens. Return the label, or
+    None (caller restores its snapshot) when the prefix cannot match."""
     seq = []
-    j = idx
-    while len(seq) < 8:
-        j = _sig(tokens, j + 1)
-        if j >= len(tokens):
-            break
-        kind, text = tokens[j]
+    while True:
+        tok = _next_significant(tokenizer, before, data)
+        if tok is None:
+            return None
+        kind, start, end = tok
         if kind == "word":
-            seq.append(text.upper())
-        elif kind == "symbol" and text in (b"@", b"."):
-            seq.append(text)
+            item = _word_upper(data, start, end, 22)
+        elif kind == "symbol" and data[start] in (64, 46):  # '@' '.'
+            item = bytes((data[start],))
         else:
+            return None
+        seq.append(item)
+        seq_t = tuple(seq)
+        for pattern, label in _PRIVILEGED_PATTERNS:
+            if seq_t == pattern:
+                return label
+        if not any(pattern[:len(seq_t)] == seq_t
+                   for pattern, _label in _PRIVILEGED_PATTERNS):
+            return None
+
+
+def _normalize_stream(data, emit, deadline=None):
+    """Single-pass normalisation. emit(start, end) receives coalesced
+    contiguous input ranges to copy out; emit(None, None) is one synthetic
+    space replacing a removed clause/statement (keeps neighbouring tokens
+    from merging). Before/after object counts are accumulated in the same
+    pass and must match or Fail is raised."""
+    _check_deadline(deadline)
+    tokenizer = _SqlTokenizer(data, deadline)
+    next_token = tokenizer.next
+    before = _ObjectCounter(data)
+    after = _ObjectCounter(data)
+    stats = {"definer_removed": 0, "gtid_statements_removed": 0,
+             "sql_log_bin_statements_removed": 0}
+    stmt_has_word = stmt_has_create = stmt_has_alter = False
+    prev_sig = None
+    prev_backslash = False
+    pending_start = pending_end = None
+
+    def flush():
+        nonlocal pending_start, pending_end
+        if pending_start is not None:
+            emit(pending_start, pending_end)
+            pending_start = pending_end = None
+
+    while True:
+        tok = next_token()
+        if tok is None:
             break
-    if seq[:5] == [b"@", b"@", b"GLOBAL", b".", b"GTID_PURGED"]:
-        return "gtid"
-    if seq[:5] == [b"@", b"@", b"SESSION", b".", b"SQL_LOG_BIN"]:
-        return "sql_log_bin"
-    if seq[:2] == [b"@", b"MYSQLDUMP_TEMP_LOG_BIN"]:
-        return "sql_log_bin"
-    return None
-
-
-def _count_objects(tokens):
-    counts = {v: 0 for v in _OBJECT_WORDS.values()}
-    words = []
-    i = 0
-    while i < len(tokens):
-        kind, text = tokens[i]
+        kind, start, end = tok
+        upper = _word_upper(data, start, end, 9) if kind == "word" else None
+        if upper == b"DEFINER":
+            snap = tokenizer.snapshot()
+            bsnap = before.snapshot()
+            before.feed(kind, start, end, upper)
+            if _scan_definer_clause(tokenizer, before, data):
+                if not stmt_has_create and not stmt_has_alter \
+                        and prev_sig != "cond_open":
+                    raise Fail("DEFINER clause outside CREATE context; "
+                               "refusing to guess")
+                flush()
+                emit(None, None)
+                after.feed("space", start, start)
+                stats["definer_removed"] += 1
+                prev_sig = "word"
+                prev_backslash = False
+                continue
+            tokenizer.restore(snap)
+            before.restore(bsnap)
+        elif upper == b"SET" and not stmt_has_word:
+            snap = tokenizer.snapshot()
+            bsnap = before.snapshot()
+            before.feed(kind, start, end, upper)
+            privileged = _scan_privileged_set(tokenizer, before, data)
+            if privileged:
+                cond_rel = 0
+                while True:
+                    tok = next_token()
+                    if tok is None:
+                        raise Fail("unterminated privileged SET in dump")
+                    kind, start, end = tok
+                    before.feed(
+                        kind, start, end,
+                        _word_upper(data, start, end, 9)
+                        if kind == "word" else None)
+                    if kind == "cond_open":
+                        cond_rel += 1
+                    elif kind == "cond_close":
+                        cond_rel -= 1
+                        if cond_rel < 0:
+                            raise Fail("privileged SET spans conditional "
+                                       "comment boundary; refusing to guess")
+                    elif kind == "symbol" and data[start] == 59:  # ';'
+                        break
+                if cond_rel:
+                    raise Fail("privileged SET spans conditional comment "
+                               "boundary; refusing to guess")
+                flush()
+                emit(None, None)
+                after.feed("space", start, start)
+                stats["gtid_statements_removed" if privileged == "gtid"
+                      else "sql_log_bin_statements_removed"] += 1
+                prev_sig = "symbol"
+                prev_backslash = False
+                continue
+            tokenizer.restore(snap)
+            before.restore(bsnap)
+            # Fall through: kind/start/end/upper still describe the SET
+            # token, which is emitted as an ordinary word.
         if kind == "word":
-            upper = text.upper()
-            if upper == b"DEFINER":
-                end = _definer_clause_end(tokens, i)
-                if end is not None:
-                    i = end; continue
-            words.append(upper)
-            if upper in _OBJECT_WORDS and b"CREATE" in words[-6:]:
-                # CREATE [TEMPORARY|OR REPLACE] <object>, allowing the
-                # conditional-comment split CREATE*/ /*!...*/ TRIGGER.
-                window = [w for w in words[-6:-1]
-                          if w in (b"CREATE", b"TEMPORARY", b"OR", b"REPLACE")]
-                if window and window[-1] in (b"CREATE", b"TEMPORARY", b"REPLACE"):
-                    counts[_OBJECT_WORDS[upper]] += 1
-        elif kind == "symbol" and text == b";":
-            words = []
-        i += 1
-    return counts
+            if not stmt_has_word and upper in _CLIENT_COMMANDS:
+                raise Fail("mysql client command in dump rejected: "
+                           + upper.decode())
+            stmt_has_word = True
+            if upper == b"CREATE":
+                stmt_has_create = True
+            elif upper == b"ALTER":
+                stmt_has_alter = True
+        elif kind == "symbol":
+            byte = data[start]
+            if prev_backslash and byte == 33:  # '\!'
+                raise Fail("mysql client command in dump rejected: \\!")
+            if byte == 59:  # ';'
+                stmt_has_word = stmt_has_create = stmt_has_alter = False
+        before.feed(kind, start, end, upper)
+        if pending_start is not None and start == pending_end:
+            pending_end = end
+        else:
+            flush()
+            pending_start, pending_end = start, end
+        after.feed(kind, start, end, upper)
+        if kind not in ("space", "comment"):
+            prev_sig = kind
+        prev_backslash = kind == "symbol" and data[start] == 92
+    before_counts = before.finish()
+    after_counts = after.finish()
+    _check_deadline(deadline)
+    if before_counts != after_counts:
+        raise Fail("dump object counts changed by normalisation: "
+                   f"{before_counts} -> {after_counts}")
+    flush()
+    for key, value in before_counts.items():
+        stats[key + "_count"] = value
+    return stats
 
 
 def normalize_dump(data, deadline=None):
@@ -961,66 +1270,22 @@ def normalize_dump(data, deadline=None):
     private dump copy; reject statement-initial mysql client commands.
     String literals and comments are copied byte-for-byte. Object counts
     must be identical before/after or Fail is raised."""
-    tokens = _sql_tokens(data, deadline)
-    before = _count_objects(tokens)
-    out = []
-    stats = {"definer_removed": 0, "gtid_statements_removed": 0,
-             "sql_log_bin_statements_removed": 0}
-    stmt_words = []
-    prev_sig = None
-    i = 0
-    while i < len(tokens):
-        kind, text = tokens[i]
-        if kind == "word":
-            upper = text.upper()
-            if not stmt_words and upper in _CLIENT_COMMANDS:
-                raise Fail(f"mysql client command in dump rejected: {upper.decode()}")
-            if upper == b"DEFINER":
-                end = _definer_clause_end(tokens, i)
-                if end is not None:
-                    if b"CREATE" not in stmt_words and b"ALTER" not in stmt_words \
-                            and prev_sig != "cond_open":
-                        raise Fail("DEFINER clause outside CREATE context; "
-                                   "refusing to guess")
-                    out.append(b" ")
-                    stats["definer_removed"] += 1
-                    prev_sig = "word"
-                    i = end
-                    continue
-            if upper == b"SET" and not stmt_words:
-                privileged = _is_privileged_set(tokens, i)
-                if privileged:
-                    j = i
-                    while j < len(tokens) and tokens[j] != ("symbol", b";"):
-                        j += 1
-                    if j >= len(tokens):
-                        raise Fail("unterminated privileged SET in dump")
-                    stats["gtid_statements_removed" if privileged == "gtid"
-                          else "sql_log_bin_statements_removed"] += 1
-                    prev_sig = "symbol"
-                    i = j + 1
-                    continue
-            stmt_words.append(upper)
-            out.append(text); prev_sig = "word"; i += 1; continue
-        if kind == "symbol":
-            if text == b";":
-                stmt_words = []
-            elif text == b"\\":
-                nxt = tokens[i + 1][1] if i + 1 < len(tokens) else b""
-                if nxt == b"!":
-                    raise Fail("mysql client command in dump rejected: \\!")
-            out.append(text); prev_sig = "symbol"; i += 1; continue
-        out.append(text)
-        if kind not in ("space", "comment"):
-            prev_sig = kind
-        i += 1
-    result = b"".join(out)
-    after = _count_objects(_sql_tokens(result, deadline))
-    if before != after:
-        raise Fail(f"dump object counts changed by normalisation: {before} -> {after}")
-    for key, value in before.items():
-        stats[key + "_count"] = value
-    return result, stats
+    view = memoryview(data)
+    parts = []
+
+    def emit(start, end):
+        # Parts are coalesced ranges (one per removed clause/statement,
+        # not one per token); join copies each range exactly once.
+        parts.append(b" " if start is None else view[start:end])
+
+    try:
+        stats = _normalize_stream(data, emit, deadline)
+        return b"".join(parts), stats
+    finally:
+        for part in parts:
+            if isinstance(part, memoryview):
+                part.release()
+        view.release()
 
 
 def cmd_normalize_dump(args):
@@ -1040,22 +1305,65 @@ def cmd_normalize_dump(args):
             raise Fail("dump source is not a plain regular file")
         if st.st_size > max_bytes:
             raise Fail("dump exceeds normalisation size limit")
-        chunks, total = [], 0
-        while True:
-            chunk = os.read(fd, 1024 * 1024)
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > max_bytes:
-                raise Fail("dump grew past normalisation size limit")
-            chunks.append(chunk)
+        # Single input buffer filled in place (no chunk list + join
+        # copies); tokenisation and output streaming add O(1) state, so
+        # peak RSS is the input size plus interpreter/buffer overhead.
+        buf = bytearray(st.st_size)
+        view = memoryview(buf)
+        try:
+            total = 0
+            while total < len(buf):
+                chunk_view = view[total:]
+                try:
+                    read = os.readv(fd, [chunk_view])
+                finally:
+                    chunk_view.release()
+                if read <= 0:
+                    raise Fail("dump changed size during read; refusing")
+                total += read
+            if os.read(fd, 1):
+                raise Fail("dump changed size during read; refusing")
+        finally:
+            view.release()
     finally:
         os.close(fd)
-    result, stats = normalize_dump(b"".join(chunks), deadline=deadline)
     dst_fd = os.open(args.dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
-        _write_all(dst_fd, result)
-        os.fsync(dst_fd)
+        view = memoryview(buf)
+        out_buf = bytearray()
+
+        def emit(start, end):
+            if start is None:
+                out_buf.extend(b" ")
+            elif end - start >= _SCAN_CHUNK:
+                # Large contiguous range: write the view directly, no copy.
+                if out_buf:
+                    _write_all(dst_fd, out_buf)
+                    out_buf.clear()
+                chunk_view = view[start:end]
+                try:
+                    _write_all(dst_fd, chunk_view)
+                finally:
+                    chunk_view.release()
+                return
+            else:
+                chunk_view = view[start:end]
+                try:
+                    out_buf.extend(chunk_view)
+                finally:
+                    chunk_view.release()
+            if len(out_buf) >= _SCAN_CHUNK:
+                _write_all(dst_fd, out_buf)
+                out_buf.clear()
+
+        try:
+            stats = _normalize_stream(buf, emit, deadline)
+            if out_buf:
+                _write_all(dst_fd, out_buf)
+                out_buf.clear()
+            os.fsync(dst_fd)
+        finally:
+            view.release()
     except BaseException:
         os.close(dst_fd)
         try:
@@ -1347,8 +1655,18 @@ class _StateLock:
     def __enter__(self):
         os.makedirs(os.path.dirname(os.path.abspath(self.lock_path)), mode=0o700, exist_ok=True)
         self.fd = os.open(self.lock_path, os.O_RDWR | os.O_CREAT, 0o600)
-        fcntl.flock(self.fd, fcntl.LOCK_EX)
-        return self
+        # Bounded wait: a hung holder must not block claim/guard forever.
+        # Timeout is Fail code 7 (callers fail closed / consume budget).
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return self
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    os.close(self.fd); self.fd = None
+                    raise Fail("state lock wait timed out", code=7)
+                time.sleep(0.05)
 
     def __exit__(self, *exc):
         fcntl.flock(self.fd, fcntl.LOCK_UN)
