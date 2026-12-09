@@ -1,0 +1,827 @@
+#!/usr/bin/env python3
+"""Shared strict helpers for Shangqing backup / restore-drill scripts.
+
+Single implementation of: manifest v1/v2 non-executing parsing, uploads
+inventory aggregation, tar entry validation + safe extraction, expectation
+summarisation (schema ledger / table / trigger digests), failsafe state-file
+transitions under a state lock, and atomic publish primitives.
+Standard library only. Never prints credentials or file contents.
+"""
+import argparse
+import fcntl
+import hashlib
+import os
+import re
+import struct
+import sys
+import tarfile
+import tempfile
+
+KEY_TABLES = [
+    "app_schema_migrations", "admin_users", "merchant_plans", "merchants",
+    "stores", "store_products", "orders", "order_items", "payment_records",
+    "refund_records", "customer_profiles", "users",
+]
+CROSS_KEYS = [
+    "cross_orders_store_merchant", "cross_refunds_merchant_order",
+    "cross_refunds_store_order",
+]
+ORPHAN_KEYS = [
+    "orphan_stores_merchant", "orphan_products_store", "orphan_orders_merchant",
+    "orphan_orders_store", "orphan_orders_user", "orphan_items_order",
+    "orphan_items_product", "orphan_payments_order", "orphan_refunds_order",
+    "orphan_refunds_merchant", "orphan_refunds_store",
+    "orphan_customers_merchant", "orphan_users_merchant",
+]
+SHA_RE = re.compile(r"^[0-9a-f]{64}$")
+BATCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{7,63}$")
+TS_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+KEY_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+UNKNOWN_VALUE_RE = re.compile(r"^[A-Za-z0-9._:/+-]{1,128}$")
+
+
+class Fail(Exception):
+    def __init__(self, msg, code=1):
+        super().__init__(msg)
+        self.code = code
+
+
+def _num(value, field, maximum=10**15):
+    if not re.fullmatch(r"0|[1-9][0-9]*", value or ""):
+        raise Fail(f"manifest field {field} is not a canonical unsigned integer")
+    n = int(value)
+    if n > maximum:
+        raise Fail(f"manifest field {field} exceeds limit")
+    return value
+
+
+def _sha(value, field):
+    if not SHA_RE.fullmatch(value or ""):
+        raise Fail(f"manifest field {field} is not a sha256 hex digest")
+    return value
+
+
+def parse_kv_file(path, max_bytes=65536, max_line=512):
+    """Strict non-executing key=value parser. Returns dict; raises Fail."""
+    try:
+        with open(path, "rb") as fh:
+            raw = fh.read(max_bytes + 1)
+    except OSError as exc:
+        raise Fail(f"cannot read file: {exc.strerror or exc}")
+    if len(raw) > max_bytes:
+        raise Fail("file exceeds size limit")
+    if raw.startswith(b"\xef\xbb\xbf"):
+        raise Fail("BOM not allowed")
+    if b"\r" in raw or b"\x00" in raw:
+        raise Fail("CR/NUL not allowed")
+    if not raw.endswith(b"\n") or not raw:
+        raise Fail("file must end with LF")
+    try:
+        text = raw.decode("ascii")
+    except UnicodeDecodeError:
+        raise Fail("file must be pure ASCII")
+    out = {}
+    for line in text[:-1].split("\n"):
+        if not line or len(line.encode()) > max_line:
+            raise Fail("empty or overlong line")
+        if line != line.strip():
+            raise Fail("leading/trailing whitespace not allowed")
+        if "=" not in line:
+            raise Fail("line without '='")
+        key, value = line.split("=", 1)
+        if not KEY_RE.fullmatch(key):
+            raise Fail(f"invalid key: {key!r}")
+        if key in out:
+            raise Fail(f"duplicate key: {key}")
+        if value == "" or value != value.strip():
+            raise Fail(f"empty or padded value for {key}")
+        out[key] = value
+    return out
+
+
+def validate_manifest(fields):
+    fmt = fields.get("format", "")
+    if fmt not in ("shangqing-backup-manifest-v1", "shangqing-backup-manifest-v2"):
+        raise Fail("unknown or missing manifest format", code=2)
+    if fmt.endswith("v1"):
+        required = ["created_at", "database_backup", "database_backup_bytes",
+                    "database_backup_sha256", "uploads_backup",
+                    "uploads_backup_bytes", "uploads_backup_sha256"]
+        for k in required:
+            if k not in fields:
+                raise Fail(f"v1 manifest missing {k}")
+        _num(fields["database_backup_bytes"], "database_backup_bytes")
+        _num(fields["uploads_backup_bytes"], "uploads_backup_bytes")
+        _sha(fields["database_backup_sha256"], "database_backup_sha256")
+        _sha(fields["uploads_backup_sha256"], "uploads_backup_sha256")
+        for k in ("database_backup", "uploads_backup"):
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", fields[k]):
+                raise Fail(f"invalid filename in {k}")
+        return 1
+    # v2
+    required = [
+        "batch_id", "created_at", "consistency", "pause_started_at",
+        "pause_ended_at", "database_snapshot_at", "uploads_archived_at",
+        "database_backup", "database_backup_bytes", "database_backup_sha256",
+        "uploads_backup", "uploads_backup_bytes", "uploads_backup_sha256",
+        "schema_ledger_count", "schema_applied_count",
+        "schema_non_applied_count", "schema_ledger_digest",
+        "schema_table_inventory_sha256", "schema_trigger_inventory_sha256",
+        "table_count", "uploads_file_count", "uploads_entry_count",
+        "uploads_total_bytes", "uploads_inventory_sha256", "retention_days",
+    ] + [f"rows_{t}" for t in KEY_TABLES] + CROSS_KEYS
+    for k in required:
+        if k not in fields:
+            raise Fail(f"v2 manifest missing {k}")
+    batch = fields["batch_id"]
+    if not BATCH_RE.fullmatch(batch):
+        raise Fail("invalid batch_id")
+    if fields["database_backup"] != f"database-{batch}.sql.age":
+        raise Fail("database_backup does not derive from batch_id")
+    if fields["uploads_backup"] != f"uploads-{batch}.tar.age":
+        raise Fail("uploads_backup does not derive from batch_id")
+    if fields["consistency"] != "write_paused":
+        raise Fail("consistency must be write_paused")
+    for k in ("created_at", "pause_started_at", "pause_ended_at",
+              "database_snapshot_at", "uploads_archived_at"):
+        if not TS_RE.fullmatch(fields[k]):
+            raise Fail(f"{k} is not UTC RFC3339")
+    for k in required:
+        if k.endswith(("_bytes", "_count", "_days")) or k.startswith(("rows_", "cross_")) or k == "table_count":
+            _num(fields[k], k)
+    for k in ("database_backup_sha256", "uploads_backup_sha256",
+              "schema_ledger_digest", "schema_table_inventory_sha256",
+              "schema_trigger_inventory_sha256", "uploads_inventory_sha256"):
+        _sha(fields[k], k)
+    if int(fields["schema_non_applied_count"]) != 0:
+        raise Fail("schema_non_applied_count must be 0")
+    if int(fields["schema_ledger_count"]) != int(fields["schema_applied_count"]):
+        raise Fail("schema ledger/applied counts differ")
+    if int(fields["schema_applied_count"]) <= 0:
+        raise Fail("schema_applied_count must be > 0")
+    if int(fields["table_count"]) <= 0:
+        raise Fail("table_count must be > 0")
+    return 2
+
+
+def cmd_parse_manifest(args):
+    fields = parse_kv_file(args.path)
+    version = validate_manifest(fields)
+    known = set(fields)
+    for key in sorted(fields):
+        if key.startswith("rows_") and key not in {f"rows_{t}" for t in KEY_TABLES}:
+            raise Fail(f"unknown rows_ key: {key}")
+    # Unknown keys: charset-checked then ignored (not emitted).
+    emit = {}
+    for key, value in fields.items():
+        if key in _known_keys(version):
+            emit[key] = value
+        elif not UNKNOWN_VALUE_RE.fullmatch(value):
+            raise Fail(f"unknown key {key} has illegal value charset")
+    emit["manifest_version"] = str(version)
+    for key in sorted(emit):
+        print(f"{key}={emit[key]}")
+    return 0
+
+
+def _known_keys(version):
+    base = {"format", "created_at", "database_backup", "database_backup_bytes",
+            "database_backup_sha256", "uploads_backup", "uploads_backup_bytes",
+            "uploads_backup_sha256", "retention_days", "off_machine_custody",
+            "age_identity"}
+    if version == 1:
+        return base
+    return base | {
+        "batch_id", "consistency", "pause_started_at", "pause_ended_at",
+        "database_snapshot_at", "uploads_archived_at", "schema_ledger_count",
+        "schema_applied_count", "schema_non_applied_count",
+        "schema_ledger_digest", "schema_table_inventory_sha256",
+        "schema_trigger_inventory_sha256", "table_count",
+        "uploads_file_count", "uploads_entry_count", "uploads_total_bytes",
+        "uploads_inventory_sha256",
+    } | {f"rows_{t}" for t in KEY_TABLES} | set(CROSS_KEYS)
+
+
+# ---------- uploads inventory ----------
+def _validate_rel_path(path):
+    if not path or path.startswith("/") or "\\" in path:
+        raise Fail(f"illegal uploads path: {path!r}")
+    try:
+        raw = path.encode("utf-8", "strict")
+        raw.decode("utf-8", "strict")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        raise Fail("uploads path is not valid UTF-8")
+    for ch in path:
+        if ord(ch) < 0x20 or ord(ch) == 0x7F:
+            raise Fail("uploads path contains control character")
+    for seg in path.split("/"):
+        if seg in ("", ".", ".."):
+            raise Fail(f"illegal uploads path segment in {path!r}")
+    return path
+
+
+def _inventory_digest(entries):
+    """entries: dict rel_path -> (is_dir, size, sha256_bytes_or_None)"""
+    h = hashlib.sha256()
+    h.update(b"shangqing-uploads-inventory-v1\x00")
+    file_count = 0
+    total = 0
+    for path in sorted(entries, key=lambda p: p.encode("utf-8")):
+        is_dir, size, digest = entries[path]
+        raw = path.encode("utf-8")
+        h.update(b"d" if is_dir else b"f")
+        h.update(struct.pack(">Q", len(raw)))
+        h.update(raw)
+        h.update(struct.pack(">Q", 0 if is_dir else size))
+        h.update(b"\x00" * 32 if is_dir else digest)
+        if not is_dir:
+            file_count += 1
+            total += size
+    return {
+        "uploads_file_count": str(file_count),
+        "uploads_entry_count": str(len(entries)),
+        "uploads_total_bytes": str(total),
+        "uploads_inventory_sha256": h.hexdigest(),
+    }
+
+
+def _add_implicit_parents(entries, path):
+    parts = path.split("/")
+    for i in range(1, len(parts)):
+        parent = "/".join(parts[:i])
+        if parent in entries and not entries[parent][0]:
+            raise Fail(f"path conflicts file/dir: {parent}")
+        entries.setdefault(parent, (True, 0, None))
+
+
+def _hash_stream(fh):
+    h = hashlib.sha256()
+    size = 0
+    while True:
+        chunk = fh.read(1024 * 1024)
+        if not chunk:
+            break
+        h.update(chunk)
+        size += len(chunk)
+    return size, h.digest()
+
+
+def inventory_tar(tar_path, extract_dir=None):
+    entries = {}
+    try:
+        tf = tarfile.open(tar_path, "r:*")
+    except (tarfile.TarError, OSError) as exc:
+        raise Fail(f"uploads archive unreadable: {exc}")
+    with tf:
+        for member in tf:
+            name = member.name
+            if name.startswith("./"):
+                name = name[2:]
+            if name in ("uploads", "uploads/"):
+                if not member.isdir():
+                    raise Fail("uploads root entry is not a directory")
+                continue
+            if not name.startswith("uploads/"):
+                raise Fail(f"archive entry outside uploads/: {name!r}")
+            rel = name[len("uploads/"):]
+            if member.isdir():
+                rel = rel.rstrip("/")
+                _validate_rel_path(rel)
+                if rel in entries and not entries[rel][0]:
+                    raise Fail(f"duplicate/conflicting entry: {rel}")
+                if rel in entries and entries[rel][2] == b"explicit":
+                    raise Fail(f"duplicate entry: {rel}")
+                _add_implicit_parents(entries, rel)
+                entries[rel] = (True, 0, b"explicit")
+                if extract_dir:
+                    os.makedirs(os.path.join(extract_dir, "uploads", *rel.split("/")),
+                                mode=0o700, exist_ok=True)
+                continue
+            if member.issym() or member.islnk():
+                raise Fail(f"link entry rejected: {rel}")
+            if not member.isfile():
+                raise Fail(f"special entry rejected: {rel}")
+            _validate_rel_path(rel)
+            if rel in entries:
+                raise Fail(f"duplicate entry: {rel}")
+            fh = tf.extractfile(member)
+            if fh is None:
+                raise Fail(f"cannot read archive entry: {rel}")
+            if extract_dir:
+                dest = os.path.join(extract_dir, "uploads", *rel.split("/"))
+                os.makedirs(os.path.dirname(dest), mode=0o700, exist_ok=True)
+                size, digest = _extract_and_hash(fh, dest)
+            else:
+                size, digest = _hash_stream(fh)
+            if size != member.size:
+                raise Fail(f"archive entry size mismatch: {rel}")
+            _add_implicit_parents(entries, rel)
+            entries[rel] = (False, size, digest)
+    # normalise explicit-dir marker
+    entries = {k: (v[0], v[1], None if v[0] else v[2]) for k, v in entries.items()}
+    return _inventory_digest(entries)
+
+
+def _extract_and_hash(fh, dest):
+    # O_EXCL + O_NOFOLLOW: never follow a pre-planted symlink, never overwrite.
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    fd = os.open(dest, flags, 0o600)
+    h = hashlib.sha256()
+    size = 0
+    try:
+        while True:
+            chunk = fh.read(1024 * 1024)
+            if not chunk:
+                break
+            h.update(chunk)
+            size += len(chunk)
+            view = memoryview(chunk)
+            while view:
+                written = os.write(fd, view)
+                view = view[written:]
+    finally:
+        os.close(fd)
+    return size, h.digest()
+
+
+def inventory_dir(root):
+    """root is the uploads directory itself."""
+    if os.path.islink(root) or not os.path.isdir(root):
+        raise Fail("uploads root is not a plain directory")
+    entries = {}
+
+    def walk(dir_path, prefix):
+        with os.scandir(dir_path) as it:
+            children = list(it)
+        for child in children:
+            try:
+                name = child.name.encode("utf-8", "strict").decode("utf-8", "strict")
+            except (UnicodeEncodeError, UnicodeDecodeError):
+                raise Fail("uploads filename is not valid UTF-8")
+            rel = f"{prefix}/{name}" if prefix else name
+            _validate_rel_path(rel)
+            st = child.stat(follow_symlinks=False)
+            import stat as statmod
+            if statmod.S_ISLNK(st.st_mode):
+                raise Fail(f"symlink rejected: {rel}")
+            if statmod.S_ISDIR(st.st_mode):
+                entries[rel] = (True, 0, None)
+                walk(child.path, rel)
+            elif statmod.S_ISREG(st.st_mode):
+                if st.st_nlink > 1:
+                    raise Fail(f"hard link rejected: {rel}")
+                with open(child.path, "rb") as fh:
+                    size, digest = _hash_stream(fh)
+                entries[rel] = (False, size, digest)
+            else:
+                raise Fail(f"special file rejected: {rel}")
+
+    walk(root, "")
+    return _inventory_digest(entries)
+
+
+def create_uploads_tar(root, tar_path):
+    """Create tar from uploads root after full validation; entries uploads/..."""
+    if os.path.islink(root) or not os.path.isdir(root):
+        raise Fail("uploads root is not a plain directory")
+    # Validate first (rejects links/special/non-UTF8) before writing anything.
+    inventory_dir(root)
+    fd = os.open(tar_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as raw:
+            with tarfile.open(fileobj=raw, mode="w", format=tarfile.PAX_FORMAT) as tf:
+                def add_dir(rel):
+                    info = tarfile.TarInfo("uploads" if not rel else f"uploads/{rel}")
+                    info.type = tarfile.DIRTYPE
+                    info.mode = 0o700
+                    info.mtime = 0
+                    info.uid = info.gid = 0
+                    info.uname = info.gname = ""
+                    tf.addfile(info)
+
+                def walk(dir_path, prefix):
+                    with os.scandir(dir_path) as it:
+                        children = sorted(it, key=lambda c: c.name.encode("utf-8", "surrogateescape"))
+                    for child in children:
+                        rel = f"{prefix}/{child.name}" if prefix else child.name
+                        if child.is_dir(follow_symlinks=False):
+                            add_dir(rel)
+                            walk(child.path, rel)
+                        else:
+                            st = child.stat(follow_symlinks=False)
+                            info = tarfile.TarInfo(f"uploads/{rel}")
+                            info.size = st.st_size
+                            info.mode = 0o600
+                            info.mtime = 0
+                            info.uid = info.gid = 0
+                            info.uname = info.gname = ""
+                            with open(child.path, "rb") as fh:
+                                tf.addfile(info, fh)
+
+                add_dir("")
+                walk(root, "")
+            raw.flush()
+            os.fsync(raw.fileno())
+    except BaseException:
+        try:
+            os.unlink(tar_path)
+        except OSError:
+            pass
+        raise
+
+
+def _print_kv(d):
+    for k in sorted(d):
+        print(f"{k}={d[k]}")
+
+
+def cmd_inventory_tar(args):
+    _print_kv(inventory_tar(args.tar, args.extract_dir))
+    return 0
+
+
+def cmd_inventory_dir(args):
+    _print_kv(inventory_dir(args.root))
+    return 0
+
+
+def cmd_create_tar(args):
+    create_uploads_tar(args.root, args.tar)
+    _print_kv(inventory_tar(args.tar))
+    return 0
+
+
+# ---------- expectations ----------
+def expectation_sql():
+    counts = []
+    for t in KEY_TABLES:
+        counts.append(f"SELECT 'rows_{t}', COUNT(*) FROM `{t}`")
+    cross = [
+        ("cross_orders_store_merchant",
+         "SELECT COUNT(*) FROM orders o JOIN stores s ON s.id=o.store_id "
+         "WHERE o.store_id IS NOT NULL AND o.merchant_id IS NOT NULL AND s.merchant_id<>o.merchant_id"),
+        ("cross_refunds_merchant_order",
+         "SELECT COUNT(*) FROM refund_records r JOIN orders o ON o.id=r.order_id "
+         "WHERE r.order_id IS NOT NULL AND r.merchant_id IS NOT NULL AND o.merchant_id IS NOT NULL AND r.merchant_id<>o.merchant_id"),
+        ("cross_refunds_store_order",
+         "SELECT COUNT(*) FROM refund_records r JOIN orders o ON o.id=r.order_id "
+         "WHERE r.order_id IS NOT NULL AND r.store_id IS NOT NULL AND o.store_id IS NOT NULL AND r.store_id<>o.store_id"),
+    ]
+    orphans = [
+        ("orphan_stores_merchant", "stores s LEFT JOIN merchants m ON m.id=s.merchant_id WHERE s.merchant_id IS NOT NULL AND m.id IS NULL"),
+        ("orphan_products_store", "store_products p LEFT JOIN stores s ON s.id=p.store_id WHERE p.store_id IS NOT NULL AND s.id IS NULL"),
+        ("orphan_orders_merchant", "orders o LEFT JOIN merchants m ON m.id=o.merchant_id WHERE o.merchant_id IS NOT NULL AND m.id IS NULL"),
+        ("orphan_orders_store", "orders o LEFT JOIN stores s ON s.id=o.store_id WHERE o.store_id IS NOT NULL AND s.id IS NULL"),
+        ("orphan_orders_user", "orders o LEFT JOIN users u ON u.id=o.user_id WHERE o.user_id IS NOT NULL AND u.id IS NULL"),
+        ("orphan_items_order", "order_items i LEFT JOIN orders o ON o.id=i.order_id WHERE i.order_id IS NOT NULL AND o.id IS NULL"),
+        ("orphan_items_product", "order_items i LEFT JOIN store_products p ON p.id=i.product_id WHERE i.product_id IS NOT NULL AND p.id IS NULL"),
+        ("orphan_payments_order", "payment_records p LEFT JOIN orders o ON o.id=p.order_id WHERE p.order_id IS NOT NULL AND o.id IS NULL"),
+        ("orphan_refunds_order", "refund_records r LEFT JOIN orders o ON o.id=r.order_id WHERE r.order_id IS NOT NULL AND o.id IS NULL"),
+        ("orphan_refunds_merchant", "refund_records r LEFT JOIN merchants m ON m.id=r.merchant_id WHERE r.merchant_id IS NOT NULL AND m.id IS NULL"),
+        ("orphan_refunds_store", "refund_records r LEFT JOIN stores s ON s.id=r.store_id WHERE r.store_id IS NOT NULL AND s.id IS NULL"),
+        ("orphan_customers_merchant", "customer_profiles c LEFT JOIN merchants m ON m.id=c.merchant_id WHERE c.merchant_id IS NOT NULL AND m.id IS NULL"),
+        ("orphan_users_merchant", "users u LEFT JOIN merchants m ON m.id=u.merchant_id WHERE u.merchant_id IS NOT NULL AND m.id IS NULL"),
+    ]
+    lines = ["SELECT '__section__','counts'"]
+    lines += counts
+    lines += [f"SELECT '{k}', ({sql})" for k, sql in cross]
+    lines += [f"SELECT '{k}', COUNT(*) FROM {frag}" for k, frag in orphans]
+    lines.append("SELECT '__section__','ledger'")
+    lines.append("SELECT version, checksum, state, IFNULL(schema_fingerprint,'') "
+                 "FROM app_schema_migrations ORDER BY version")
+    lines.append("SELECT '__section__','tables'")
+    lines.append("SELECT table_name, IFNULL(engine,''), IFNULL(table_collation,'') "
+                 "FROM information_schema.tables WHERE table_schema=DATABASE() "
+                 "AND table_type='BASE TABLE' ORDER BY table_name")
+    lines.append("SELECT '__section__','triggers'")
+    lines.append("SELECT trigger_name FROM information_schema.triggers "
+                 "WHERE trigger_schema=DATABASE() ORDER BY trigger_name")
+    lines.append("SELECT '__section__','objects'")
+    lines.append("SELECT (SELECT COUNT(*) FROM information_schema.views WHERE table_schema=DATABASE()),"
+                 "(SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema=DATABASE()),"
+                 "(SELECT COUNT(*) FROM information_schema.events WHERE event_schema=DATABASE())")
+    return ";\n".join(lines) + ";\n"
+
+
+def _digest_records(domain, records):
+    h = hashlib.sha256()
+    h.update(domain.encode() + b"\x00")
+    for record in records:
+        for field in record:
+            raw = field.encode("utf-8")
+            h.update(struct.pack(">Q", len(raw)))
+            h.update(raw)
+    return h.hexdigest()
+
+
+def summarize_expectations(text):
+    sections = {"counts": [], "ledger": [], "tables": [], "triggers": [], "objects": []}
+    current = None
+    for line in text.splitlines():
+        if not line:
+            continue
+        parts = line.split("\t")
+        if parts[0] == "__section__":
+            current = parts[1]
+            if current not in sections:
+                raise Fail(f"unknown expectations section {current}")
+            continue
+        if current is None:
+            raise Fail("expectations output before section marker")
+        sections[current].append(parts)
+    out = {}
+    for parts in sections["counts"]:
+        if len(parts) != 2 or not re.fullmatch(r"[a-z_]+", parts[0]):
+            raise Fail("malformed counts row")
+        _num(parts[1], parts[0])
+        if parts[0] in out:
+            raise Fail("duplicate counts key")
+        out[parts[0]] = parts[1]
+    for k in [f"rows_{t}" for t in KEY_TABLES] + CROSS_KEYS + ORPHAN_KEYS:
+        if k not in out:
+            raise Fail(f"missing expectation {k}")
+    ledger = sections["ledger"]
+    applied = 0
+    non_applied = 0
+    records = []
+    seen_versions = set()
+    for parts in ledger:
+        if len(parts) != 4:
+            raise Fail("malformed ledger row")
+        version, checksum, state, fingerprint = parts
+        if version in seen_versions:
+            raise Fail("duplicate ledger version")
+        seen_versions.add(version)
+        if not SHA_RE.fullmatch(checksum):
+            raise Fail("ledger checksum is not sha256 hex")
+        if state == "applied":
+            applied += 1
+            if not SHA_RE.fullmatch(fingerprint):
+                raise Fail("applied ledger fingerprint missing/invalid")
+        else:
+            non_applied += 1
+        records.append([version, checksum, state, fingerprint])
+    records.sort(key=lambda r: r[0].encode())
+    out["schema_ledger_count"] = str(len(ledger))
+    out["schema_applied_count"] = str(applied)
+    out["schema_non_applied_count"] = str(non_applied)
+    out["schema_ledger_digest"] = _digest_records("shangqing-schema-ledger-v1", records)
+    tables = sections["tables"]
+    for parts in tables:
+        if len(parts) != 3:
+            raise Fail("malformed table inventory row")
+    tables_sorted = sorted(tables, key=lambda r: r[0].encode())
+    out["table_count"] = str(len(tables))
+    out["schema_table_inventory_sha256"] = _digest_records(
+        "shangqing-schema-table-inventory-v1", tables_sorted)
+    triggers = sorted([p[0] for p in sections["triggers"]], key=lambda s: s.encode())
+    if len(set(triggers)) != len(triggers):
+        raise Fail("duplicate trigger name")
+    out["schema_trigger_inventory_sha256"] = _digest_records(
+        "shangqing-schema-trigger-inventory-v1", [[t] for t in triggers])
+    if len(sections["objects"]) != 1 or len(sections["objects"][0]) != 3:
+        raise Fail("malformed objects row")
+    views, routines, events = sections["objects"][0]
+    out["object_views"] = views
+    out["object_routines"] = routines
+    out["object_events"] = events
+    return out
+
+
+def cmd_expectation_sql(args):
+    sys.stdout.write(expectation_sql())
+    return 0
+
+
+def cmd_summarize(args):
+    _print_kv(summarize_expectations(sys.stdin.read()))
+    return 0
+
+
+# ---------- failsafe state file ----------
+STATE_PHASES = {"ARMING", "ARMED", "PAUSED", "STAGED", "RESTORING",
+                "COMPLETING", "PUBLISHED", "FAILSAFE_TAKEOVER", "FAILED",
+                "RECOVERY_FAILED"}
+STATE_KEYS = {"batch_id", "nonce", "phase", "orig_app_active",
+              "orig_super_read_only", "intent_stop_app",
+              "intent_set_read_only", "app_service", "health_url",
+              "deadline_epoch", "result", "updated_at", "recovery_done",
+              "retry_count"}
+
+
+def _fsync_dir(path):
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _atomic_write(path, text, mode=0o600):
+    directory = os.path.dirname(os.path.abspath(path))
+    fd, tmp = tempfile.mkstemp(dir=directory, prefix=".state-")
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "w", encoding="ascii") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+        _fsync_dir(directory)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def _state_text(fields):
+    return "".join(f"{k}={fields[k]}\n" for k in sorted(fields))
+
+
+def _validate_state(fields):
+    for k in fields:
+        if k not in STATE_KEYS:
+            raise Fail(f"unknown state key {k}")
+    for k in ("batch_id", "nonce", "phase"):
+        if k not in fields:
+            raise Fail(f"state missing {k}")
+    if not BATCH_RE.fullmatch(fields["batch_id"]):
+        raise Fail("state batch_id invalid")
+    if not re.fullmatch(r"[0-9a-f]{32}", fields["nonce"]):
+        raise Fail("state nonce invalid")
+    if fields["phase"] not in STATE_PHASES:
+        raise Fail("state phase invalid")
+    for k, v in fields.items():
+        if not re.fullmatch(r"[A-Za-z0-9._:/+-]{1,200}", v):
+            raise Fail(f"state value charset invalid for {k}")
+
+
+class _StateLock:
+    def __init__(self, lock_path):
+        self.lock_path = lock_path
+        self.fd = None
+
+    def __enter__(self):
+        os.makedirs(os.path.dirname(os.path.abspath(self.lock_path)), mode=0o700, exist_ok=True)
+        self.fd = os.open(self.lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(self.fd, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        fcntl.flock(self.fd, fcntl.LOCK_UN)
+        os.close(self.fd)
+        return False
+
+
+def _parse_updates(items):
+    out = {}
+    for item in items or []:
+        if "=" not in item:
+            raise Fail(f"bad update {item!r}")
+        k, v = item.split("=", 1)
+        out[k] = v
+    return out
+
+
+def cmd_state_create(args):
+    fields = _parse_updates(args.set)
+    fields.setdefault("phase", "ARMING")
+    _validate_state(fields)
+    with _StateLock(args.lock):
+        if os.path.exists(args.state):
+            raise Fail("state file already exists")
+        _atomic_write(args.state, _state_text(fields))
+    _print_kv(fields)
+    return 0
+
+
+def cmd_state_read(args):
+    with _StateLock(args.lock):
+        fields = parse_kv_file(args.state)
+        _validate_state(fields)
+    _print_kv(fields)
+    return 0
+
+
+def cmd_state_transition(args):
+    """Atomically move phase if current phase in --from and nonce matches.
+    Exit 3 (no write) when another party already claimed a terminal phase."""
+    updates = _parse_updates(args.set)
+    with _StateLock(args.lock):
+        fields = parse_kv_file(args.state)
+        _validate_state(fields)
+        if args.nonce and fields["nonce"] != args.nonce:
+            raise Fail("state nonce mismatch", code=4)
+        if fields["phase"] not in args.from_phase.split(","):
+            print(f"phase={fields['phase']}")
+            return 3
+        fields.update(updates)
+        fields["phase"] = args.to_phase
+        _validate_state(fields)
+        _atomic_write(args.state, _state_text(fields))
+    _print_kv(fields)
+    return 0
+
+
+def cmd_state_update(args):
+    """Update non-phase fields only while phase in --from (else exit 3)."""
+    updates = _parse_updates(args.set)
+    if "phase" in updates:
+        raise Fail("state-update cannot change phase")
+    with _StateLock(args.lock):
+        fields = parse_kv_file(args.state)
+        _validate_state(fields)
+        if args.nonce and fields["nonce"] != args.nonce:
+            raise Fail("state nonce mismatch", code=4)
+        if args.from_phase and fields["phase"] not in args.from_phase.split(","):
+            print(f"phase={fields['phase']}")
+            return 3
+        fields.update(updates)
+        _validate_state(fields)
+        _atomic_write(args.state, _state_text(fields))
+    _print_kv(fields)
+    return 0
+
+
+# ---------- atomic publish ----------
+def cmd_publish_link(args):
+    """Hard-link src to dst without replacing; fsync dir. Commit primitive."""
+    try:
+        os.link(args.src, args.dst)
+    except FileExistsError:
+        raise Fail(f"publish target already exists: {args.dst}")
+    _fsync_dir(os.path.dirname(os.path.abspath(args.dst)))
+    return 0
+
+
+def cmd_replace_link(args):
+    """Atomically point dst at src's inode via temp hard link + rename."""
+    directory = os.path.dirname(os.path.abspath(args.dst))
+    tmp = os.path.join(directory, f".latest-{os.getpid()}-{os.urandom(4).hex()}")
+    try:
+        os.link(args.src, tmp)
+        os.replace(tmp, args.dst)
+        _fsync_dir(directory)
+    finally:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+    return 0
+
+
+def cmd_fsync(args):
+    for path in args.paths:
+        if os.path.isdir(path):
+            _fsync_dir(path)
+        else:
+            fd = os.open(path, os.O_RDONLY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="shangqing-backup-common")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("parse-manifest"); p.add_argument("path"); p.set_defaults(fn=cmd_parse_manifest)
+    p = sub.add_parser("inventory-tar"); p.add_argument("tar"); p.add_argument("--extract-dir"); p.set_defaults(fn=cmd_inventory_tar)
+    p = sub.add_parser("inventory-dir"); p.add_argument("root"); p.set_defaults(fn=cmd_inventory_dir)
+    p = sub.add_parser("create-uploads-tar"); p.add_argument("root"); p.add_argument("tar"); p.set_defaults(fn=cmd_create_tar)
+    p = sub.add_parser("expectation-sql"); p.set_defaults(fn=cmd_expectation_sql)
+    p = sub.add_parser("summarize-expectations"); p.set_defaults(fn=cmd_summarize)
+    for name, fn in (("state-create", cmd_state_create), ("state-read", cmd_state_read),
+                     ("state-transition", cmd_state_transition), ("state-update", cmd_state_update)):
+        p = sub.add_parser(name)
+        p.add_argument("--state", required=True)
+        p.add_argument("--lock", required=True)
+        p.add_argument("--nonce", default="")
+        p.add_argument("--set", action="append", default=[])
+        if name == "state-transition":
+            p.add_argument("--from", dest="from_phase", required=True)
+            p.add_argument("--to", dest="to_phase", required=True)
+        if name == "state-update":
+            p.add_argument("--from", dest="from_phase", default="")
+        p.set_defaults(fn=fn)
+    p = sub.add_parser("publish-link"); p.add_argument("src"); p.add_argument("dst"); p.set_defaults(fn=cmd_publish_link)
+    p = sub.add_parser("replace-link"); p.add_argument("src"); p.add_argument("dst"); p.set_defaults(fn=cmd_replace_link)
+    p = sub.add_parser("fsync"); p.add_argument("paths", nargs="+"); p.set_defaults(fn=cmd_fsync)
+    args = parser.parse_args(argv)
+    try:
+        return args.fn(args)
+    except Fail as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return exc.code
+    except OSError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
