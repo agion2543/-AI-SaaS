@@ -139,6 +139,50 @@ class UploadsTest(unittest.TestCase):
             self.assertEqual(inv["uploads_inventory_sha256"],
                              hashlib.sha256(b"shangqing-uploads-inventory-v1\x00").hexdigest())
 
+    def test_empty_uploads_extract_tree(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = os.path.join(d, "uploads"); os.makedirs(root)
+            tar = os.path.join(d, "u.tar")
+            common.create_uploads_tar(root, tar)
+            extract = os.path.join(d, "extract"); os.makedirs(extract)
+            from_tar = common.inventory_tar(tar, extract)
+            self.assertTrue(os.path.isdir(os.path.join(extract, "uploads")))
+            self.assertEqual(from_tar, common.inventory_dir(os.path.join(extract, "uploads")))
+
+    def test_no_root_and_double_root_rejected(self):
+        for members in (
+            [("uploads/a", tarfile.REGTYPE, b"x", "")],
+            [("uploads", tarfile.DIRTYPE, None, ""), ("uploads", tarfile.DIRTYPE, None, "")],
+            [],
+        ):
+            with tempfile.TemporaryDirectory() as d:
+                with self.assertRaises(common.Fail, msg=str(members)):
+                    common.inventory_tar(self.craft_tar(d, members))
+
+    def test_compressed_and_limits_rejected(self):
+        import gzip
+        with tempfile.TemporaryDirectory() as d:
+            root = os.path.join(d, "uploads"); os.makedirs(root)
+            with open(os.path.join(root, "a.txt"), "wb") as fh:
+                fh.write(b"x" * 100)
+            tar = os.path.join(d, "u.tar")
+            common.create_uploads_tar(root, tar)
+            gz = os.path.join(d, "u.tar.gz")
+            with open(tar, "rb") as src, gzip.open(gz, "wb") as dst:
+                dst.write(src.read())
+            with self.assertRaises(common.Fail):
+                common.inventory_tar(gz)
+            with self.assertRaises(common.Fail):
+                common.inventory_tar(tar, max_total_bytes=50)
+            with self.assertRaises(common.Fail):
+                common.inventory_tar(tar, max_file_bytes=50)
+            with self.assertRaises(common.Fail):
+                common.inventory_tar(tar, max_entries=1)
+            extract = os.path.join(d, "extract"); os.makedirs(extract)
+            with self.assertRaises(common.Fail):
+                common.inventory_tar(tar, extract, max_total_bytes=50)
+            self.assertFalse(os.path.exists(os.path.join(extract, "uploads", "a.txt")))
+
     def test_one_byte_change_changes_digest(self):
         with tempfile.TemporaryDirectory() as d:
             root = os.path.join(d, "uploads"); os.makedirs(root)

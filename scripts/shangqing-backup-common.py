@@ -254,32 +254,68 @@ def _add_implicit_parents(entries, path):
         entries.setdefault(parent, (True, 0, None))
 
 
-def _hash_stream(fh):
+def _hash_stream(fh, limit=None):
     h = hashlib.sha256()
     size = 0
     while True:
         chunk = fh.read(1024 * 1024)
         if not chunk:
             break
-        h.update(chunk)
         size += len(chunk)
+        if limit is not None and size > limit:
+            raise Fail("uploads entry exceeds expanded size limit")
+        h.update(chunk)
     return size, h.digest()
 
 
-def inventory_tar(tar_path, extract_dir=None):
+def _ensure_dir_nofollow(base, rel_parts):
+    """Create base/rel_parts component-wise, never following symlinks."""
+    cur = base
+    for part in rel_parts:
+        cur = os.path.join(cur, part)
+        try:
+            os.mkdir(cur, 0o700)
+        except FileExistsError:
+            pass
+        st = os.lstat(cur)
+        import stat as statmod
+        if statmod.S_ISLNK(st.st_mode) or not statmod.S_ISDIR(st.st_mode):
+            raise Fail(f"extract path component is not a plain directory: {part}")
+    return cur
+
+
+def inventory_tar(tar_path, extract_dir=None, max_entries=100000,
+                  max_file_bytes=2 * 1024**3, max_total_bytes=10 * 1024**3):
     entries = {}
+    root_seen = 0
+    total_declared = 0
+    entry_seen = 0
     try:
-        tf = tarfile.open(tar_path, "r:*")
+        # Plain tar only: compressed archives are rejected, never expanded.
+        tf = tarfile.open(tar_path, "r:")
     except (tarfile.TarError, OSError) as exc:
-        raise Fail(f"uploads archive unreadable: {exc}")
+        raise Fail(f"uploads archive unreadable or compressed: {exc}")
     with tf:
         for member in tf:
+            entry_seen += 1
+            if entry_seen > max_entries:
+                raise Fail("uploads archive entry count exceeds limit")
+            if member.pax_headers and any(
+                    k.startswith("GNU.sparse") for k in member.pax_headers):
+                raise Fail("sparse archive entry rejected")
+            if member.type == tarfile.GNUTYPE_SPARSE:
+                raise Fail("sparse archive entry rejected")
             name = member.name
             if name.startswith("./"):
                 name = name[2:]
             if name in ("uploads", "uploads/"):
-                if not member.isdir():
-                    raise Fail("uploads root entry is not a directory")
+                if not member.isdir() or member.size != 0:
+                    raise Fail("uploads root entry is not an empty directory entry")
+                root_seen += 1
+                if root_seen != 1:
+                    raise Fail("uploads root entry must appear exactly once")
+                if extract_dir:
+                    _ensure_dir_nofollow(extract_dir, ["uploads"])
                 continue
             if not name.startswith("uploads/"):
                 raise Fail(f"archive entry outside uploads/: {name!r}")
@@ -291,11 +327,12 @@ def inventory_tar(tar_path, extract_dir=None):
                     raise Fail(f"duplicate/conflicting entry: {rel}")
                 if rel in entries and entries[rel][2] == b"explicit":
                     raise Fail(f"duplicate entry: {rel}")
+                if member.size != 0:
+                    raise Fail(f"directory entry with payload rejected: {rel}")
                 _add_implicit_parents(entries, rel)
                 entries[rel] = (True, 0, b"explicit")
                 if extract_dir:
-                    os.makedirs(os.path.join(extract_dir, "uploads", *rel.split("/")),
-                                mode=0o700, exist_ok=True)
+                    _ensure_dir_nofollow(extract_dir, ["uploads"] + rel.split("/"))
                 continue
             if member.issym() or member.islnk():
                 raise Fail(f"link entry rejected: {rel}")
@@ -304,25 +341,33 @@ def inventory_tar(tar_path, extract_dir=None):
             _validate_rel_path(rel)
             if rel in entries:
                 raise Fail(f"duplicate entry: {rel}")
+            if member.size < 0 or member.size > max_file_bytes:
+                raise Fail(f"uploads entry size exceeds limit: {rel}")
+            total_declared += member.size
+            if total_declared > max_total_bytes:
+                raise Fail("uploads cumulative expanded size exceeds limit")
             fh = tf.extractfile(member)
             if fh is None:
                 raise Fail(f"cannot read archive entry: {rel}")
             if extract_dir:
-                dest = os.path.join(extract_dir, "uploads", *rel.split("/"))
-                os.makedirs(os.path.dirname(dest), mode=0o700, exist_ok=True)
-                size, digest = _extract_and_hash(fh, dest)
+                parent = _ensure_dir_nofollow(
+                    extract_dir, ["uploads"] + rel.split("/")[:-1])
+                dest = os.path.join(parent, rel.split("/")[-1])
+                size, digest = _extract_and_hash(fh, dest, max_file_bytes)
             else:
-                size, digest = _hash_stream(fh)
+                size, digest = _hash_stream(fh, max_file_bytes)
             if size != member.size:
                 raise Fail(f"archive entry size mismatch: {rel}")
             _add_implicit_parents(entries, rel)
             entries[rel] = (False, size, digest)
+    if root_seen != 1:
+        raise Fail("uploads root entry must appear exactly once")
     # normalise explicit-dir marker
     entries = {k: (v[0], v[1], None if v[0] else v[2]) for k, v in entries.items()}
     return _inventory_digest(entries)
 
 
-def _extract_and_hash(fh, dest):
+def _extract_and_hash(fh, dest, limit=None):
     # O_EXCL + O_NOFOLLOW: never follow a pre-planted symlink, never overwrite.
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
     if hasattr(os, "O_NOFOLLOW"):
@@ -335,8 +380,10 @@ def _extract_and_hash(fh, dest):
             chunk = fh.read(1024 * 1024)
             if not chunk:
                 break
-            h.update(chunk)
             size += len(chunk)
+            if limit is not None and size > limit:
+                raise Fail("uploads entry exceeds expanded size limit during extract")
+            h.update(chunk)
             view = memoryview(chunk)
             while view:
                 written = os.write(fd, view)
@@ -346,11 +393,13 @@ def _extract_and_hash(fh, dest):
     return size, h.digest()
 
 
-def inventory_dir(root):
+def inventory_dir(root, max_entries=100000, max_file_bytes=2 * 1024**3,
+                  max_total_bytes=10 * 1024**3):
     """root is the uploads directory itself."""
     if os.path.islink(root) or not os.path.isdir(root):
         raise Fail("uploads root is not a plain directory")
     entries = {}
+    totals = {"bytes": 0}
 
     def walk(dir_path, prefix):
         with os.scandir(dir_path) as it:
@@ -362,6 +411,8 @@ def inventory_dir(root):
                 raise Fail("uploads filename is not valid UTF-8")
             rel = f"{prefix}/{name}" if prefix else name
             _validate_rel_path(rel)
+            if len(entries) >= max_entries:
+                raise Fail("uploads tree entry count exceeds limit")
             st = child.stat(follow_symlinks=False)
             import stat as statmod
             if statmod.S_ISLNK(st.st_mode):
@@ -372,8 +423,13 @@ def inventory_dir(root):
             elif statmod.S_ISREG(st.st_mode):
                 if st.st_nlink > 1:
                     raise Fail(f"hard link rejected: {rel}")
+                if st.st_size > max_file_bytes:
+                    raise Fail(f"uploads file size exceeds limit: {rel}")
+                totals["bytes"] += st.st_size
+                if totals["bytes"] > max_total_bytes:
+                    raise Fail("uploads cumulative size exceeds limit")
                 with open(child.path, "rb") as fh:
-                    size, digest = _hash_stream(fh)
+                    size, digest = _hash_stream(fh, max_file_bytes)
                 entries[rel] = (False, size, digest)
             else:
                 raise Fail(f"special file rejected: {rel}")
@@ -438,12 +494,98 @@ def _print_kv(d):
 
 
 def cmd_inventory_tar(args):
-    _print_kv(inventory_tar(args.tar, args.extract_dir))
+    _print_kv(inventory_tar(args.tar, args.extract_dir, args.max_entries,
+                            args.max_file_bytes, args.max_total_bytes))
     return 0
 
 
 def cmd_inventory_dir(args):
-    _print_kv(inventory_dir(args.root))
+    _print_kv(inventory_dir(args.root, args.max_entries,
+                            args.max_file_bytes, args.max_total_bytes))
+    return 0
+
+
+def cmd_snapshot_copy(args):
+    """Copy a plain regular file (O_NOFOLLOW) to a new 600 file + fsync.
+    The copy is the only object later hashed/parsed/decrypted (TOCTOU)."""
+    flags = os.O_RDONLY
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    src_fd = os.open(args.src, flags)
+    try:
+        import stat as statmod
+        if not statmod.S_ISREG(os.fstat(src_fd).st_mode):
+            raise Fail("snapshot source is not a plain regular file")
+        dst_fd = os.open(args.dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            while True:
+                chunk = os.read(src_fd, 1024 * 1024)
+                if not chunk:
+                    break
+                view = memoryview(chunk)
+                while view:
+                    view = view[os.write(dst_fd, view):]
+            os.fsync(dst_fd)
+        finally:
+            os.close(dst_fd)
+    finally:
+        os.close(src_fd)
+    _fsync_dir(os.path.dirname(os.path.abspath(args.dst)))
+    return 0
+
+
+def cmd_commit_record(args):
+    """Append log (fsync) first, then atomically rename latest (fsync dir).
+    Latest is the sole commit point: any earlier failure leaves the previous
+    (non-passed) latest untouched."""
+    directory = os.path.dirname(os.path.abspath(args.latest))
+    fd, tmp = tempfile.mkstemp(dir=directory, prefix=".restore-drill-latest-")
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="ascii") as fh:
+            fh.write(args.line + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        log_flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
+        if hasattr(os, "O_NOFOLLOW"):
+            log_flags |= os.O_NOFOLLOW
+        log_fd = os.open(args.log, log_flags, 0o600)
+        try:
+            os.fchmod(log_fd, 0o600)
+            os.write(log_fd, (args.line + "\n").encode("ascii"))
+            os.fsync(log_fd)
+        finally:
+            os.close(log_fd)
+        os.replace(tmp, args.latest)
+        tmp = None
+        _fsync_dir(directory)
+    finally:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+    return 0
+
+
+def cmd_atomic_record(args):
+    directory = os.path.dirname(os.path.abspath(args.latest))
+    fd, tmp = tempfile.mkstemp(dir=directory, prefix=".restore-drill-latest-")
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="ascii") as fh:
+            fh.write(args.line + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, args.latest)
+        tmp = None
+        _fsync_dir(directory)
+    finally:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
     return 0
 
 
@@ -608,7 +750,8 @@ STATE_KEYS = {"batch_id", "nonce", "phase", "orig_app_active",
               "orig_super_read_only", "intent_stop_app",
               "intent_set_read_only", "app_service", "health_url",
               "deadline_epoch", "result", "updated_at", "recovery_done",
-              "retry_count"}
+              "retry_count", "backup_pid", "backup_starttime",
+              "watchdog_count", "watchdog_arm_failed"}
 
 
 def _fsync_dir(path):
@@ -791,8 +934,19 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="shangqing-backup-common")
     sub = parser.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("parse-manifest"); p.add_argument("path"); p.set_defaults(fn=cmd_parse_manifest)
-    p = sub.add_parser("inventory-tar"); p.add_argument("tar"); p.add_argument("--extract-dir"); p.set_defaults(fn=cmd_inventory_tar)
-    p = sub.add_parser("inventory-dir"); p.add_argument("root"); p.set_defaults(fn=cmd_inventory_dir)
+    p = sub.add_parser("inventory-tar"); p.add_argument("tar"); p.add_argument("--extract-dir")
+    p.add_argument("--max-entries", type=int, default=100000)
+    p.add_argument("--max-file-bytes", type=int, default=2 * 1024**3)
+    p.add_argument("--max-total-bytes", type=int, default=10 * 1024**3)
+    p.set_defaults(fn=cmd_inventory_tar)
+    p = sub.add_parser("inventory-dir"); p.add_argument("root")
+    p.add_argument("--max-entries", type=int, default=100000)
+    p.add_argument("--max-file-bytes", type=int, default=2 * 1024**3)
+    p.add_argument("--max-total-bytes", type=int, default=10 * 1024**3)
+    p.set_defaults(fn=cmd_inventory_dir)
+    p = sub.add_parser("snapshot-copy"); p.add_argument("src"); p.add_argument("dst"); p.set_defaults(fn=cmd_snapshot_copy)
+    p = sub.add_parser("commit-record"); p.add_argument("--latest", required=True); p.add_argument("--log", required=True); p.add_argument("--line", required=True); p.set_defaults(fn=cmd_commit_record)
+    p = sub.add_parser("atomic-record"); p.add_argument("--latest", required=True); p.add_argument("--line", required=True); p.set_defaults(fn=cmd_atomic_record)
     p = sub.add_parser("create-uploads-tar"); p.add_argument("root"); p.add_argument("tar"); p.set_defaults(fn=cmd_create_tar)
     p = sub.add_parser("expectation-sql"); p.set_defaults(fn=cmd_expectation_sql)
     p = sub.add_parser("summarize-expectations"); p.set_defaults(fn=cmd_summarize)
