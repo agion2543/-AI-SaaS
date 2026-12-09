@@ -1,3 +1,5 @@
+import { merchantSubscriptionAccessState } from './merchantSubscriptionState.js'
+
 export const merchantProfileRole = (storage) => {
   try {
     return JSON.parse(storage?.getItem('merchant_profile') || 'null')?.role || ''
@@ -151,4 +153,23 @@ export const toggleMerchantStaffStatusWithConfirmation = async ({ staff, confirm
   const status = disabling ? 'disabled' : 'active'
   await updateStatus(staff.id, status)
   return { changed: true, cancelled: false, status }
+}
+
+// A-3 fix: legacy settings-drawer staff section gate. Subscription state
+// must be confirmed (route guard writes authStore.merchant before the
+// layout mounts; layout refresh confirms afterwards) before any staff
+// request may fire. Expired admins neither see the section nor trigger
+// GET /staff, matching the backend whitelist; free/active admins keep
+// the original drawer behaviour.
+export const merchantStaffDrawerAccess = ({ isStaff = false, merchant = null, subscriptionConfirmed = false, now = Date.now() } = {}) => {
+  if (isStaff || !subscriptionConfirmed || !merchant) return { visible: false, canLoad: false }
+  const state = merchantSubscriptionAccessState(merchant, now)
+  if (state === 'expired') return { visible: false, canLoad: false }
+  return { visible: true, canLoad: state === 'free' || state === 'active' }
+}
+
+export const loadMerchantStaffIfAllowed = async ({ access, fetchStaff }) => {
+  if (!access?.canLoad) return { loaded: false, staff: null }
+  const res = await fetchStaff()
+  return { loaded: true, staff: res.data?.staff || [] }
 }

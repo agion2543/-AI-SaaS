@@ -155,7 +155,7 @@
         <button type="button" class="settings-link" @click="goSettings('/merchant/profile')">商家信息<span>›</span></button>
         <button type="button" class="settings-link" @click="goSettings('/merchant/quick-onboarding')">快速开通<span>›</span></button>
       </section>
-      <section v-if="!isStaff && !subscriptionExpired" class="settings-group">
+      <section v-if="staffDrawerAccess.visible" class="settings-group">
         <h3>店员账号</h3>
         <p class="settings-note">店员只能处理订单、桌台与核销，用手机号和初始密码登录；看不到财务、顾客名单和订阅状态。</p>
         <div v-for="staff in staffList" :key="staff.id" class="settings-row">
@@ -214,7 +214,7 @@ import { expiredMerchantReadOnlyNotice, merchantSubscriptionAccessState } from '
 import { getMerchantPcActivePath } from '../utils/navigation'
 import { shouldPollMerchantOrderAlerts } from '../utils/merchantOrderAlerts'
 import { useMerchantOrderAlerts } from '../utils/useMerchantOrderAlerts'
-import { isMerchantStaff, toggleMerchantStaffStatusWithConfirmation } from '../utils/merchantStaff'
+import { isMerchantStaff, loadMerchantStaffIfAllowed, merchantStaffDrawerAccess, toggleMerchantStaffStatusWithConfirmation } from '../utils/merchantStaff'
 import { merchantNotificationBadge, unreadMerchantNotificationCount } from '../utils/merchantNotifications'
 import LegalReconsentGate from '../components/LegalReconsentGate.vue'
 import { renewalHookFromMerchant, hookDismissedRecently, dismissGrowthHook } from '../utils/growthHook'
@@ -257,13 +257,18 @@ const router = useRouter()
 const route = useRoute()
 const authStore = useMerchantAuthStore()
 const isStaff = isMerchantStaff(window.localStorage)
-const merchant = ref({})
+// A-3 fix: initialise from the merchant info the route guard already
+// fetched into authStore, so an expired admin is known-expired on first
+// render instead of racing the async refresh below with an empty state.
+const merchant = ref(authStore.merchant || {})
+const subscriptionConfirmed = ref(Boolean(authStore.merchant && Object.keys(authStore.merchant).length))
 const maintenanceNotice = ref(null)
 const notificationUnread = ref(0)
 const notificationBadge = computed(() => merchantNotificationBadge(notificationUnread.value))
 let maintenanceNoticeTimer
 const subscriptionState = computed(() => merchantSubscriptionAccessState(merchant.value))
 const subscriptionExpired = computed(() => subscriptionState.value === 'expired')
+const staffDrawerAccess = computed(() => merchantStaffDrawerAccess({ isStaff, merchant: merchant.value, subscriptionConfirmed: subscriptionConfirmed.value }))
 const basicFree = computed(() => subscriptionState.value === 'free')
 const subscriptionPaused = computed(() => subscriptionState.value === 'paused')
 const renewalDismissed = ref(false)
@@ -314,8 +319,11 @@ const staffLoaded = ref(false)
 const staffCreating = ref(false)
 const staffForm = ref({ display_name: '', phone: '', password: '' })
 const loadStaff = async () => {
-  if (isStaff || subscriptionExpired.value) return
-  try { const res = await fetchMerchantStaff(); staffList.value = res.data?.staff || [] } catch { staffList.value = [] } finally { staffLoaded.value = true }
+  if (!staffDrawerAccess.value.canLoad) return
+  try {
+    const result = await loadMerchantStaffIfAllowed({ access: staffDrawerAccess.value, fetchStaff: fetchMerchantStaff })
+    if (result.loaded) staffList.value = result.staff
+  } catch { staffList.value = [] } finally { staffLoaded.value = true }
 }
 const createStaff = async () => {
   if (staffCreating.value) return
@@ -347,6 +355,15 @@ const resetStaff = async (staff) => {
   } catch (e) { if (e !== 'cancel' && e !== 'close') ElMessage.error(e.response?.data?.message || '重置失败') }
 }
 watch(settingsOpen, (open) => { if (open) loadStaff() })
+watch(() => staffDrawerAccess.value.canLoad, (canLoad) => { if (canLoad && settingsOpen.value && !staffLoaded.value) loadStaff() })
+// Guard re-fetches merchant info on every navigation; keep layout state in
+// sync so a newly-expired admin cannot open the drawer on stale state.
+watch(() => authStore.merchant, (value) => {
+  if (value && Object.keys(value).length) {
+    merchant.value = value
+    subscriptionConfirmed.value = true
+  }
+})
 /* 外壳收起：组件内状态，不持久化；窄屏（≤960px）下侧栏变顶栏，收起不生效。
    图标只放顶级菜单项与二级菜单标题：收起态子项进弹出层显示全文，展开态
    沿用原缩进排版；announcements/tickets 两项保持原样（测试钉住其写法）。 */
@@ -365,16 +382,19 @@ const toggleSidebar = () => {
 const refreshSubscriptionState = async () => {
   if (!authStore.token) {
     merchant.value = {}
+    subscriptionConfirmed.value = false
     return
   }
   try {
     const res = await fetchMerchantInfo()
     merchant.value = res.data?.merchant || res.data || {}
+    subscriptionConfirmed.value = Boolean(Object.keys(merchant.value).length)
     authStore.setMerchant(merchant.value)
     const hook = !isStaff ? renewalHookFromMerchant(merchant.value) : null
     if (hook && !hookDismissedRecently(window.localStorage, hook.source, Date.now(), 3)) recordMerchantAnalyticsEvent('hook_impression', hook.source)
   } catch {
     merchant.value = {}
+    subscriptionConfirmed.value = false
   }
 }
 
