@@ -227,7 +227,7 @@ printf 'batch=%s started=%s\n' "$batch_id" "$(date -Is)" > "$tmp_dir/.marker"; c
 # Private-copy normalisation: strip DEFINER clauses and GTID/SQL_LOG_BIN
 # privileged SETs (token-aware; string data untouched), reject mysql
 # client commands. Unrecognised DEFINER contexts fail closed here.
-normalize_out="$("$PYTHON_BIN" "$COMMON" normalize-dump "$tmp_dir/database.sql" "$tmp_dir/database.normalized.sql" 9>&-)" \
+normalize_out="$("$PYTHON_BIN" "$COMMON" normalize-dump "$tmp_dir/database.sql" "$tmp_dir/database.normalized.sql" --max-bytes "${RESTORE_DRILL_NORMALIZE_MAX_BYTES:-268435456}" --time-budget-seconds "${RESTORE_DRILL_NORMALIZE_TIME_BUDGET_SECONDS:-600}" 9>&-)" \
   || fail_drill "database_normalize_failed" "dump normalisation failed; not importing" 1
 echo "dump_normalisation $normalize_out" | tr '\n' ' '; echo
 grep -q "CREATE TABLE" "$tmp_dir/database.normalized.sql" || fail_drill "database_dump_structure_missing" "decrypted dump has no CREATE TABLE" 1
@@ -255,7 +255,7 @@ DRILL_PRIVILEGES="SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, ALTER, INDEX, RE
 mysql_admin >/dev/null 2>&1 <<SQL || fail_drill "drill_user_create_failed" "cannot create restricted drill user" 1
 CREATE USER '$drill_user'@'localhost' IDENTIFIED BY '$drill_password';
 GRANT $DRILL_PRIVILEGES
-  ON \`$drill_db\`.* TO '$drill_user'@'localhost';
+  ON \`${drill_db//_/\\_}\`.* TO '$drill_user'@'localhost';
 SQL
 drill_user_created=1
 grants="$(mysql_admin -e "SHOW GRANTS FOR '$drill_user'@'localhost';" 2>/dev/null)" \

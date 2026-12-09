@@ -523,7 +523,7 @@ class DrillGrantsTest(unittest.TestCase):
 
     def grants(self, privs=None, tail="", usage_tail="", extra=""):
         return (f"GRANT USAGE ON *.* TO `{self.USER}`@`localhost`{usage_tail}\n"
-                f"GRANT {privs or self.PRIVS} ON `{self.DB}`.* TO "
+                f"GRANT {privs or self.PRIVS} ON `{self.DB.replace(chr(95), chr(92)+chr(95))}`.* TO "
                 f"`{self.USER}`@`localhost`{tail}\n" + extra)
 
     def test_exact_ok_any_order(self):
@@ -562,6 +562,40 @@ class DrillGrantsTest(unittest.TestCase):
             common.validate_drill_grants(
                 self.grants(extra="GRANT SELECT ON `other`.* TO `x`@`localhost`\n"),
                 self.DB, self.USER, self.PRIVS)
+
+    def test_unescaped_underscore_scope_rejected(self):
+        bad = self.grants().replace("\\_", "_")
+        with self.assertRaises(common.Fail):
+            common.validate_drill_grants(bad, self.DB, self.USER, self.PRIVS)
+
+    def test_sibling_database_scope_rejected(self):
+        sibling = self.DB[:-1] + "x"
+        bad = self.grants().replace(
+            self.DB.replace("_", "\\_"), sibling.replace("_", "\\_"))
+        with self.assertRaises(common.Fail):
+            common.validate_drill_grants(bad, self.DB, self.USER, self.PRIVS)
+
+    def test_oversize_grants_input_fails_closed(self):
+        import io
+        class A: pass
+        a = A(); a.db = self.DB; a.user = self.USER; a.privileges = self.PRIVS
+        payload = (self.grants() + "GRANT SELECT ON `x`.* TO `y`@`localhost`\n"
+                   + " " * 70000).encode()
+        old = common.sys.stdin
+        class FakeStdin:
+            buffer = io.BytesIO(payload)
+        common.sys.stdin = FakeStdin()
+        try:
+            with self.assertRaises(common.Fail):
+                common.cmd_validate_drill_grants(a)
+        finally:
+            common.sys.stdin = old
+
+    def test_normalize_time_budget_exceeded(self):
+        import time as _t
+        with self.assertRaises(common.Fail):
+            common.normalize_dump(b"SELECT 1; " * 20000,
+                                  deadline=_t.monotonic() - 1)
 
     def test_dangerous_requested_privilege_rejected(self):
         with self.assertRaises(common.Fail):

@@ -773,7 +773,7 @@ _OBJECT_WORDS = {b"TABLE": "create_table", b"VIEW": "create_view",
                  b"FUNCTION": "create_function", b"EVENT": "create_event"}
 
 
-def _sql_tokens(data):
+def _sql_tokens(data, deadline=None):
     """Tokenise a mysqldump byte stream. Strings, quoted identifiers and
     plain comments are single verbatim tokens, so rewrites can never touch
     string data or routine bodies' literals. Conditional comments
@@ -781,7 +781,13 @@ def _sql_tokens(data):
     tokens = []
     i, n = 0, len(data)
     cond_depth = 0
+    steps = 0
     while i < n:
+        steps += 1
+        if deadline is not None and steps % 8192 == 0 and time.monotonic() > deadline:
+            raise Fail("dump normalisation time budget exceeded")
+        if len(tokens) > 20000000:
+            raise Fail("dump normalisation token budget exceeded")
         c = data[i:i + 1]
         if c in b" \t\r\n":
             j = i
@@ -934,12 +940,12 @@ def _count_objects(tokens):
     return counts
 
 
-def normalize_dump(data):
+def normalize_dump(data, deadline=None):
     """Strip DEFINER clauses and GTID/SQL_LOG_BIN privileged SETs from a
     private dump copy; reject statement-initial mysql client commands.
     String literals and comments are copied byte-for-byte. Object counts
     must be identical before/after or Fail is raised."""
-    tokens = _sql_tokens(data)
+    tokens = _sql_tokens(data, deadline)
     before = _count_objects(tokens)
     out = []
     stats = {"definer_removed": 0, "gtid_statements_removed": 0,
@@ -993,7 +999,7 @@ def normalize_dump(data):
             prev_sig = kind
         i += 1
     result = b"".join(out)
-    after = _count_objects(_sql_tokens(result))
+    after = _count_objects(_sql_tokens(result, deadline))
     if before != after:
         raise Fail(f"dump object counts changed by normalisation: {before} -> {after}")
     for key, value in before.items():
@@ -1002,7 +1008,11 @@ def normalize_dump(data):
 
 
 def cmd_normalize_dump(args):
-    max_bytes = getattr(args, "max_bytes", None) or 1024**3
+    max_bytes = getattr(args, "max_bytes", None) or 256 * 1024 * 1024
+    time_budget = getattr(args, "time_budget_seconds", None) or 600
+    if max_bytes <= 0 or time_budget <= 0:
+        raise Fail("normalisation budget invalid")
+    deadline = time.monotonic() + time_budget
     flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
@@ -1025,7 +1035,7 @@ def cmd_normalize_dump(args):
             chunks.append(chunk)
     finally:
         os.close(fd)
-    result, stats = normalize_dump(b"".join(chunks))
+    result, stats = normalize_dump(b"".join(chunks), deadline=deadline)
     dst_fd = os.open(args.dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
         _write_all(dst_fd, result)
@@ -1073,7 +1083,7 @@ def validate_drill_grants(text, db, user, privileges_csv):
     usage_seen = drill_seen = False
     for line in lines:
         m = re.fullmatch(
-            r"GRANT (.+) ON (\*\.\*|`" + re.escape(db) + r"`\.\*) TO `"
+            r"GRANT (.+) ON (\*\.\*|`" + re.escape(db.replace("_", "\\_")) + r"`\.\*) TO `"
             + re.escape(user) + r"`@`localhost`", line)
         if not m:
             raise Fail("SHOW GRANTS line outside exact expected shape")
@@ -1095,7 +1105,11 @@ def validate_drill_grants(text, db, user, privileges_csv):
 
 
 def cmd_validate_drill_grants(args):
-    text = sys.stdin.read(65536)
+    # Full read with hard cap: oversize input fails closed, never truncated.
+    raw = sys.stdin.buffer.read(65537)
+    if len(raw) > 65536:
+        raise Fail("SHOW GRANTS output exceeds size limit")
+    text = raw
     validate_drill_grants(text, args.db, args.user, args.privileges)
     print("grants=exact")
     return 0
@@ -1573,7 +1587,7 @@ def main(argv=None):
     p = sub.add_parser("publish-link"); p.add_argument("src"); p.add_argument("dst"); p.set_defaults(fn=cmd_publish_link)
     p = sub.add_parser("replace-link"); p.add_argument("src"); p.add_argument("dst"); p.set_defaults(fn=cmd_replace_link)
     p = sub.add_parser("fsync"); p.add_argument("paths", nargs="+"); p.set_defaults(fn=cmd_fsync)
-    p = sub.add_parser("normalize-dump"); p.add_argument("src"); p.add_argument("dst")
+    p = sub.add_parser("normalize-dump"); p.add_argument("src"); p.add_argument("dst"); p.add_argument("--max-bytes", type=int, default=256*1024*1024); p.add_argument("--time-budget-seconds", type=float, default=600)
     p.add_argument("--max-bytes", type=int, default=1024**3); p.set_defaults(fn=cmd_normalize_dump)
     p = sub.add_parser("validate-drill-grants"); p.add_argument("--db", required=True)
     p.add_argument("--user", required=True); p.add_argument("--privileges", required=True)

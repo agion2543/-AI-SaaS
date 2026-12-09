@@ -8,3 +8,10 @@ Type=oneshot
 ExecStart=/opt/ai-saas/scripts/shangqing-restore-drill.sh
 # Exit 3 = incomplete (expected for the scheduled no-anchor drill).
 SuccessExitStatus=3
+# Bounded runtime: a hung import/age/normalisation must not hold the
+# backup/restore lock forever. Timeout kills the whole control group
+# (children included), releasing the lock; latest stays incomplete
+# (written before decrypt) and residuals are reported next run.
+TimeoutStartSec=30min
+TimeoutStopSec=2min
+KillMode=control-group

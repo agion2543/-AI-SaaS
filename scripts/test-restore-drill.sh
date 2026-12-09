@@ -399,6 +399,8 @@ MANIFEST="$(latest_manifest)"; export FAKE_GRANTS_DANGEROUS=1
 rc="$(run_drill --manifest "$MANIFEST" --manifest-sha256 "$(sha256sum "$MANIFEST" | cut -d' ' -f1)")"
 assert_eq "$rc" 1 "dangerous drill grants rejected"
 unset FAKE_GRANTS_DANGEROUS
+grep -q 'saas\\_restore\\_drill' "$FAKE_STATE/mysql_calls.log" && ok "grant scope underscores escaped" || bad "grant scope underscores escaped"
+grep -q '^TimeoutStartSec=' "$(dirname "$SCRIPT_DIR")/deploy/trial/shangqing-restore-drill.service" && ok "drill unit timeout configured" || bad "drill unit timeout configured"
 # P1-1: swapping source manifest/cipher after snapshot has no effect
 setup_env toctou; rc="$(run_backup)"; assert_eq "$rc" 0 "toctou setup backup"
 MANIFEST="$(latest_manifest)"; ANCHOR="$(sha256sum "$MANIFEST" | cut -d' ' -f1)"
