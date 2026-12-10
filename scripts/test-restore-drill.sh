@@ -867,7 +867,7 @@ echo waiting > "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer"
 python3 - "$SCRIPT_DIR/shangqing-backup-failsafe.sh" > "$ENV_DIR/wrapper.sh" <<'PYEOF'
 import re, sys
 src = open(sys.argv[1]).read()
-m = re.search(r"EXEC_WRAPPER='(.*?)'\nensure_successor", src, re.S)
+m = re.search(r"EXEC_WRAPPER='(.*?)'\nactive_successor_timer", src, re.S)
 sys.stdout.write(m.group(1))
 PYEOF
 for i in 1 2 3; do
@@ -1013,7 +1013,7 @@ printf 'if [ ; then\n' > "$ENV_DIR/broken-helper.sh"
 python3 - "$SCRIPT_DIR/shangqing-backup-failsafe.sh" > "$ENV_DIR/wrapper.sh" <<'PYEOF'
 import re, sys
 src = open(sys.argv[1]).read()
-m = re.search(r"EXEC_WRAPPER='(.*?)'\nensure_successor", src, re.S)
+m = re.search(r"EXEC_WRAPPER='(.*?)'\nactive_successor_timer", src, re.S)
 sys.stdout.write(m.group(1))
 PYEOF
 for i in 1 2 3 4 5; do
@@ -1122,6 +1122,142 @@ assert_eq "$?" 1 "marker-corrupt combo rc1"
 assert_eq "$(cat "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer")" waiting "marker-corrupt successor retained"
 assert_contains "$OPS_STATE_DIR/backup-failsafe-status" "status=manual_review" "marker-corrupt summary manual_review"
 assert_contains "$ENV_DIR/helper.out" "manual_marker_write_failed" "marker-corrupt failure logged"
+
+
+# ---------- final round: H-P1-1 numeric / H-P1-2 ownership ----------
+# H-P1-1a: FAILSAFE_PRECLAIM_MAX=08 decimal-normalised, bounded at 8
+setup_env h_preclaim_08
+mkdir -p "$OPS_STATE_DIR/failsafe"
+echo waiting > "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer"
+for i in $(seq 1 7); do
+  FAILSAFE_OWN_TIMER="shangqing-backup-failsafe-$B1.timer" FAILSAFE_PRECLAIM_MAX=08 \
+    bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$B1" "$NONCE1" >/dev/null 2>&1
+done
+assert_eq "$(cat "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer")" waiting "preclaim max 08 timer alive at 7"
+FAILSAFE_OWN_TIMER="shangqing-backup-failsafe-$B1.timer" FAILSAFE_PRECLAIM_MAX=08 \
+  bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$B1" "$NONCE1" > "$ENV_DIR/helper.out" 2>&1
+assert_eq "$(cat "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer")" inactive "preclaim max 08 stops at 8"
+assert_not_contains "$ENV_DIR/helper.out" "value too great" "preclaim max 08 no octal error"
+# H-P1-1b: 010 consistent helper/wrapper (decimal 10, clamped same)
+setup_env h_preclaim_010
+mkdir -p "$OPS_STATE_DIR/failsafe"
+echo waiting > "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer"
+python3 - "$SCRIPT_DIR/shangqing-backup-failsafe.sh" > "$ENV_DIR/wrapper.sh" <<'PYEOF'
+import re, sys
+src = open(sys.argv[1]).read()
+m = re.search(r"EXEC_WRAPPER='(.*?)'\nactive_successor_timer", src, re.S)
+sys.stdout.write(m.group(1))
+PYEOF
+for i in $(seq 1 9); do
+  FAILSAFE_STATE_DIR="$OPS_STATE_DIR/failsafe" FAILSAFE_OWN_TIMER="shangqing-backup-failsafe-$B1.timer" \
+  FAILSAFE_PRECLAIM_MAX=010 /bin/bash -c "$(cat "$ENV_DIR/wrapper.sh")" sh /nonexistent-helper.sh "$B1" "$NONCE1" >/dev/null 2>&1
+done
+assert_eq "$(cat "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer")" waiting "wrapper max 010 timer alive at 9"
+FAILSAFE_STATE_DIR="$OPS_STATE_DIR/failsafe" FAILSAFE_OWN_TIMER="shangqing-backup-failsafe-$B1.timer" \
+FAILSAFE_PRECLAIM_MAX=010 /bin/bash -c "$(cat "$ENV_DIR/wrapper.sh")" sh /nonexistent-helper.sh "$B1" "$NONCE1" >/dev/null 2>&1
+assert_eq "$(cat "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer")" inactive "wrapper max 010 stops at 10"
+# H-P1-1c: count=08 preset increments decimally, no fail-open claim
+setup_env h_count_08
+mkdir -p "$OPS_STATE_DIR/failsafe"
+echo waiting > "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer"
+hash="$(printf %s "$NONCE1" | sha256sum | cut -c1-12)"
+printf 'count=08\nreason=preset\n' > "$OPS_STATE_DIR/failsafe/$B1.preclaim-initial-$hash.count"
+FAILSAFE_OWN_TIMER="shangqing-backup-failsafe-$B1.timer" FAILSAFE_PRECLAIM_MAX=5 \
+  bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$B1" "$NONCE1" > "$ENV_DIR/helper.out" 2>&1
+assert_eq "$?" 1 "count 08 rc1 no fail-open"
+assert_eq "$(cat "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer")" inactive "count 08 exhausted stops timer"
+assert_eq "$(sed -n 's/^count=//p' "$OPS_STATE_DIR/failsafe/$B1.preclaim-initial-$hash.count")" 9 "count 08 increments to 9"
+assert_not_contains "$ENV_DIR/helper.out" "takeover_claimed" "count 08 no claim"
+# H-P1-1d: huge / negative / empty numeric config bounded, no arithmetic error
+for badval in 999999999999999999999999 -1 ""; do
+  setup_env "h_badnum_$(printf %s "$badval" | sha256sum | cut -c1-6)"
+  mkdir -p "$OPS_STATE_DIR/failsafe"
+  echo waiting > "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer"
+  for i in 1 2 3 4 5; do
+    FAILSAFE_OWN_TIMER="shangqing-backup-failsafe-$B1.timer" FAILSAFE_PRECLAIM_MAX="$badval" \
+      bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$B1" "$NONCE1" > "$ENV_DIR/helper.out" 2>&1
+  done
+  assert_eq "$(cat "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer")" inactive "bad preclaim max [$badval] bounded"
+  assert_not_contains "$ENV_DIR/helper.out" "integer expression expected" "bad preclaim max [$badval] no arithmetic error"
+done
+# H-P1-1e: wrapper huge max clamped to 20 and count=08 handled
+setup_env h_wrapper_huge
+mkdir -p "$OPS_STATE_DIR/failsafe"
+echo waiting > "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer"
+python3 - "$SCRIPT_DIR/shangqing-backup.sh" > "$ENV_DIR/wrapper.sh" <<'PYEOF'
+import re, sys
+src = open(sys.argv[1]).read()
+m = re.search(r"EXEC_WRAPPER='(.*?)'\n\"\$SYSTEMD_RUN_BIN\"", src, re.S)
+sys.stdout.write(m.group(1))
+PYEOF
+for i in $(seq 1 20); do
+  FAILSAFE_STATE_DIR="$OPS_STATE_DIR/failsafe" FAILSAFE_OWN_TIMER="shangqing-backup-failsafe-$B1.timer" \
+  FAILSAFE_PRECLAIM_MAX=999999999999999999999999 /bin/bash -c "$(cat "$ENV_DIR/wrapper.sh")" sh /nonexistent-helper.sh "$B1" "$NONCE1" >/dev/null 2>&1
+done
+assert_eq "$(cat "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer")" inactive "wrapper huge max clamped bounded"
+# H-P1-2 H1-H4: holder in recovery, later helpers must not consume/stop.
+# State writes fail for holder ensure; H2-H4 arrive while H1 holds lock.
+setup_env h_concurrent_owner
+make_state "$B1" "$NONCE1" "PAUSED" "true" "true" "999999"
+echo 0 > "$FAKE_STATE/app_active"; echo 1 > "$FAKE_STATE/super_read_only"
+echo waiting > "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer"
+cat > "$ENV_DIR/common-wrap.py" <<PYEOF
+#!/usr/bin/env python3
+import os, sys
+args = sys.argv[1:]
+if os.environ.get("FAKE_FAIL_STATE_WRITES"):
+    if "state-increment" in args or "state-update" in args:
+        sys.exit(1)
+    if "state-transition" in args and "FAILED" in args:
+        sys.exit(1)
+os.execv(sys.executable, [sys.executable, "$SCRIPT_DIR/shangqing-backup-common.py"] + args)
+PYEOF
+export FAKE_APP_START_SLEEP=4
+FAKE_FAIL_STATE_WRITES=1 SHANGQING_BACKUP_COMMON="$ENV_DIR/common-wrap.py" FAILSAFE_PRECLAIM_MAX=3 \
+  bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$B1" "$NONCE1" > "$ENV_DIR/h1.out" 2>&1 & h1=$!
+sleep 1
+for n in 2 3 4; do
+  FAKE_FAIL_STATE_WRITES=1 SHANGQING_BACKUP_COMMON="$ENV_DIR/common-wrap.py" FAILSAFE_PRECLAIM_MAX=3 \
+    bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$B1" "$NONCE1" > "$ENV_DIR/h$n.out" 2>&1
+  assert_eq "$?" 0 "H$n non-owner exits clean"
+  assert_contains "$ENV_DIR/h$n.out" "no_budget_consumed" "H$n no budget consumed"
+  assert_not_contains "$ENV_DIR/h$n.out" "successor_repeating" "H$n no unverified repeating claim"
+  assert_eq "$(cat "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer")" waiting "H$n holder timer retained"
+done
+wait "$h1"; h1_rc=$?
+unset FAKE_APP_START_SLEEP
+assert_eq "$h1_rc" 1 "H1 terminal failure rc1"
+assert_eq "$(cat "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer")" waiting "H1 nonterminal successor retained after H2-H4"
+assert_eq "$(sed -n 's/^phase=//p' "$OPS_STATE_DIR/failsafe/$B1.state")" "FAILSAFE_TAKEOVER" "H1 phase nonterminal with successor"
+[[ -f "$OPS_STATE_DIR/failsafe/$B1.manual-review" ]] && ok "H1 marker present" || bad "H1 marker present"
+assert_contains "$OPS_STATE_DIR/backup-failsafe-status" "status=manual_review" "H1 summary manual_review"
+fail_count_val="$(sed -n 's/^count=//p' "$OPS_STATE_DIR/failsafe/$B1.watchdog-count-fail.count" 2>/dev/null)"
+assert_eq "$fail_count_val" 1 "only holder consumed local failure budget"
+bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$B1" "$NONCE1" > "$ENV_DIR/h5.out" 2>&1
+assert_eq "$?" 0 "owner retry terminalises after fault clears"
+assert_eq "$(sed -n 's/^phase=//p' "$OPS_STATE_DIR/failsafe/$B1.state")" "FAILED" "owner retry phase FAILED"
+# H-P1-2b: successor lock failure bounded (owner), marker+summary, timer stops at bound
+setup_env h_successor_lock_bound
+make_state "$B1" "$NONCE1" "PAUSED" "true" "false" "999999"
+echo 0 > "$FAKE_STATE/app_active"
+echo waiting > "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer"
+mkdir -p "$OPS_STATE_DIR/failsafe/$B1.successor.lock"
+for i in 1 2; do
+  FAILSAFE_PRECLAIM_MAX=3 bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$B1" "$NONCE1" > "$ENV_DIR/helper.$i.out" 2>&1
+  assert_eq "$?" 1 "successor lock fail run $i rc1"
+  assert_eq "$(cat "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer")" waiting "successor lock fail run $i timer retained"
+done
+FAILSAFE_PRECLAIM_MAX=3 bash "$SCRIPT_DIR/shangqing-backup-failsafe.sh" "$B1" "$NONCE1" > "$ENV_DIR/helper.3.out" 2>&1
+assert_eq "$?" 1 "successor lock fail exhausted rc1"
+assert_eq "$(cat "$FAKE_STATE/timer_shangqing-backup-failsafe-$B1.timer")" inactive "successor lock fail bounded stops timer"
+[[ -f "$OPS_STATE_DIR/failsafe/$B1.manual-review" ]] && ok "successor lock fail marker" || bad "successor lock fail marker"
+# P2-9 gate: residual staging blocks new backup, nothing published
+setup_env h_staging_gate
+mkdir -p "$BACKUP_DIR/.staging-20261209-010101-aaaa1111"
+printf 'plaintext-placeholder\n' > "$BACKUP_DIR/.staging-20261209-010101-aaaa1111/.db.tmp"
+rc="$(run_backup)"; [[ "$rc" != 0 ]] && ok "residual staging blocks backup" || bad "residual staging blocks backup"
+[[ -z "$(latest_manifest)" ]] && ok "staging gate publishes nothing" || bad "staging gate publishes nothing"
+[[ -f "$BACKUP_DIR/.staging-20261209-010101-aaaa1111/.db.tmp" ]] && ok "staging gate does not auto-delete" || bad "staging gate does not auto-delete"
 
 # ---------- P1-5: install accepts drill incomplete (exit 3) ----------
 setup_env install_ops

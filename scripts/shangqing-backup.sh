@@ -25,28 +25,49 @@ SOFT_MARGIN="${BACKUP_PAUSE_SOFT_MARGIN_SECONDS:-300}"
 PAUSE_WAIT_SECONDS="${BACKUP_PAUSE_WAIT_SECONDS:-30}"
 WATCHDOG_SECONDS="${FAILSAFE_WATCHDOG_SECONDS:-60}"; MAX_WATCHDOG="${FAILSAFE_MAX_WATCHDOG:-180}"
 PRECLAIM_MAX="${FAILSAFE_PRECLAIM_MAX:-5}"; RUNTIME_MAX="${FAILSAFE_RUNTIME_MAX_SECONDS:-300}"
+PRECLAIM_LOCK_WAIT="${FAILSAFE_PRECLAIM_LOCK_WAIT_SECONDS:-5}"
 LOCK_FILE="${BACKUP_RESTORE_LOCK_FILE:-$OPS_STATE_DIR/backup-restore.lock}"
 STATE_LOCK="$STATE_DIR/state.lock"
 fail() { echo "ERROR: $*" >&2; exit "${2:-1}"; }
 log() { printf '%s shangqing-backup %s\n' "$(date -Is)" "$*"; }
-alert() { log "ALERT $*"; local f="$OPS_STATE_DIR/backup-alert.log" sz; sz="$(stat -c %s "$f" 2>/dev/null || echo 0)"; if [[ "$sz" =~ ^[0-9]+$ ]] && (( sz > 1048576 )); then mv -f "$f" "$f.1" 2>/dev/null || true; fi; printf '%s %s\n' "$(date -Is)" "$*" >> "$f" 2>/dev/null || true; chmod 600 "$f" 2>/dev/null || true; }
+alert() { log "ALERT $*"; local f="$OPS_STATE_DIR/backup-alert.log" sz; sz="$(stat -c %s "$f" 2>/dev/null || echo 0)"; [[ "$sz" =~ ^[0-9]+$ && ${#sz} -le 9 ]] || sz=0; sz=$((10#$sz)); if (( sz > 1048576 )); then mv -f "$f" "$f.1" 2>/dev/null || true; fi; printf '%s %s\n' "$(date -Is)" "$*" >> "$f" 2>/dev/null || true; chmod 600 "$f" 2>/dev/null || true; }
 utc_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 if [[ "${SHANGQING_TEST_MODE:-}" != "1" && "$(id -u)" -ne 0 ]]; then fail "shangqing-backup must run as root" 2; fi
 command -v "$PYTHON_BIN" >/dev/null || fail "python3 is required (no shell-parsing fallback)" 2
 for bin in "$AGE_BIN" "$AGE_KEYGEN_BIN" mysqldump sha256sum flock "$SYSTEMCTL_BIN" "$SYSTEMD_RUN_BIN" "$MYSQL_BIN" "$CURL_BIN"; do
   command -v "$bin" >/dev/null || fail "missing required command: $bin" 2
 done
-[[ "$PRECLAIM_MAX" =~ ^[0-9]+$ ]] || PRECLAIM_MAX=5
-(( PRECLAIM_MAX < 1 )) && PRECLAIM_MAX=1
-(( PRECLAIM_MAX > 20 )) && PRECLAIM_MAX=20
-[[ "$RETENTION_DAYS" =~ ^[0-9]+$ && "$HARD_SECONDS" =~ ^[0-9]+$ && "$SOFT_MARGIN" =~ ^[0-9]+$ ]] || fail "numeric config invalid" 2
-if [[ "${SHANGQING_TEST_MODE:-}" != "1" ]]; then (( HARD_SECONDS >= 60 && HARD_SECONDS <= 3600 )) || fail "BACKUP_PAUSE_HARD_SECONDS must be 60..3600" 2; fi
+# Unified decimal parsing (H-P1-1): length-capped, leading zeros stripped.
+NORM_UINT=0
+norm_uint() { local v="$1" def="$2" min="$3" max="$4"
+  if [[ ! "$v" =~ ^[0-9]+$ || ${#v} -gt 9 ]]; then NORM_UINT="$def"; return 1; fi
+  while [[ ${#v} -gt 1 && "$v" == 0* ]]; do v="${v#0}"; done
+  v=$((10#$v)); (( v < min )) && v=$min; (( v > max )) && v=$max; NORM_UINT="$v"; return 0; }
+numeric_invalid=0
+norm_uint "$PRECLAIM_MAX" 5 1 20 || numeric_invalid=1; PRECLAIM_MAX="$NORM_UINT"
+norm_uint "$PRECLAIM_LOCK_WAIT" 5 0 30 || numeric_invalid=1; PRECLAIM_LOCK_WAIT="$NORM_UINT"
+norm_uint "$MAX_WATCHDOG" 180 0 180 || numeric_invalid=1; MAX_WATCHDOG="$NORM_UINT"
+norm_uint "$WATCHDOG_SECONDS" 60 1 3600 || numeric_invalid=1; WATCHDOG_SECONDS="$NORM_UINT"
+norm_uint "$RUNTIME_MAX" 300 60 900 || numeric_invalid=1; RUNTIME_MAX="$NORM_UINT"
+norm_uint "$RETENTION_DAYS" 14 0 3650 || numeric_invalid=1; RETENTION_DAYS="$NORM_UINT"
+norm_uint "$HARD_SECONDS" 1800 1 3600 || numeric_invalid=1; HARD_SECONDS="$NORM_UINT"
+norm_uint "$SOFT_MARGIN" 300 0 3600 || numeric_invalid=1; SOFT_MARGIN="$NORM_UINT"
+norm_uint "$PAUSE_WAIT_SECONDS" 30 0 3600 || numeric_invalid=1; PAUSE_WAIT_SECONDS="$NORM_UINT"
+[[ $numeric_invalid -eq 0 ]] || fail "numeric config invalid" 2
+if [[ "${SHANGQING_TEST_MODE:-}" != "1" ]]; then (( HARD_SECONDS >= 60 )) || fail "BACKUP_PAUSE_HARD_SECONDS must be 60..3600" 2; fi
 [[ "$APP_SERVICE" =~ ^[A-Za-z0-9@._-]+$ ]] || fail "APP_SERVICE invalid" 2
 [[ -r "$ENV_FILE" && -f "$COMMON" && -x "$FAILSAFE_SCRIPT" ]] || fail "required file missing or failsafe not executable" 2
 install -d -m 700 "$BACKUP_DIR" "$OPS_STATE_DIR" "$STATE_DIR" "$(dirname "$IDENTITY_FILE")" || fail "cannot create state directories" 2
 exec 9>"$LOCK_FILE"
 if ! flock -n 9; then echo "ERROR: another backup/restore instance holds the lock" >&2; exit 2; fi
 chmod 600 "$LOCK_FILE" 2>/dev/null || true
+# P2-9 gate: residual staging (possible plaintext after SIGKILL) blocks any
+# new backup until manual disposition per runbook; never auto-delete here.
+for staging_path in "$BACKUP_DIR"/.staging-*; do
+  [[ -e "$staging_path" || -L "$staging_path" ]] || continue
+  alert "residual_staging_present path=$(basename "$staging_path") manual_review_required"
+  fail "residual staging blocks new backup until manual disposition: $(basename "$staging_path")" 2
+done
 read_dsn() {
   local dsn; dsn="$(sed -n 's/^MYSQL_DSN=//p' "$ENV_FILE" | tail -n 1 | tr -d '"')"
   [[ "$dsn" =~ ^([^:]+):([^@]+)@tcp\(([^:]+):([0-9]+)\)/([^?]+) ]] || return 1
@@ -115,7 +136,7 @@ recover_service() {
 }
 on_exit() {
   local rc=$?; trap - EXIT INT TERM
-  rm -f -- "$STAGING_DIR/uploads.tar" "$STAGING_DIR"/.tmp-* 2>/dev/null || true
+  rm -f -- "$STAGING_DIR/uploads.tar" "$STAGING_DIR"/.tmp-* "$STAGING_DIR"/.*.tmp 2>/dev/null || true
   [[ $published -eq 1 ]] && exit "$rc"
   if [[ $claimed -eq 1 ]]; then alert "batch=$BATCH_ID claimed_but_unpublished rc=$rc manual_review_required"; exit "$rc"; fi
   if [[ $intent_stop -eq 1 || $intent_ro -eq 1 ]]; then
@@ -156,7 +177,7 @@ run_env=(--setenv="OPS_STATE_DIR=$OPS_STATE_DIR" --setenv="FAILSAFE_STATE_DIR=$S
   --setenv="HEALTH_RETRY_SLEEP=${HEALTH_RETRY_SLEEP:-2}" \
   --setenv="FAILSAFE_WATCHDOG_SECONDS=$WATCHDOG_SECONDS" \
   --setenv="FAILSAFE_MAX_WATCHDOG=$MAX_WATCHDOG" \
-  --setenv="FAILSAFE_PRECLAIM_MAX=$PRECLAIM_MAX" \
+  --setenv="FAILSAFE_PRECLAIM_MAX=$PRECLAIM_MAX" --setenv="FAILSAFE_PRECLAIM_LOCK_WAIT_SECONDS=$PRECLAIM_LOCK_WAIT" \
   --setenv="FAILSAFE_RUNTIME_MAX_SECONDS=$RUNTIME_MAX" \
   --setenv="FAILSAFE_OWN_TIMER=$TIMER_UNIT")
 [[ "${SHANGQING_TEST_MODE:-}" == "1" ]] && run_env+=(--setenv="SHANGQING_TEST_MODE=1")
@@ -165,33 +186,33 @@ run_env=(--setenv="OPS_STATE_DIR=$OPS_STATE_DIR" --setenv="FAILSAFE_STATE_DIR=$S
 # its own timer. RuntimeMaxSec bounds a hung helper (Type=simple, so
 # TimeoutStartSec would not); KillMode kills the whole cgroup incl. children.
 EXEC_WRAPPER='script=$1; batch=$2; nonce=$3
-if [ -r "$script" ] && /bin/bash -n "$script" 2>/dev/null; then exec /bin/bash "$script" "$batch" "$nonce"; fi
+if [ -s "$script" ] && [ -r "$script" ] && /bin/bash -n "$script" 2>/dev/null; then exec /bin/bash "$script" "$batch" "$nonce"; fi
 dir=${FAILSAFE_STATE_DIR:-/var/lib/shangqing-ops/failsafe}
 ops=${OPS_STATE_DIR:-$(dirname "$dir")}
 kind=manual; case "$FAILSAFE_OWN_TIMER" in *-watchdog*.timer) kind="watchdog${FAILSAFE_OWN_TIMER##*-watchdog}"; kind="${kind%.timer}";; *.timer) kind=initial;; esac
-max=${FAILSAFE_PRECLAIM_MAX:-5}; case "$max" in *[!0-9]*|"") max=5;; esac
-[ "$max" -lt 1 ] && max=1; [ "$max" -gt 20 ] && max=20
+norm() { v=$1; case "$v" in *[!0-9]*|"") echo "$2"; return;; esac; while [ ${#v} -gt 1 ]; do case "$v" in 0*) v=${v#0};; *) break;; esac; done; if [ ${#v} -gt 6 ]; then echo 999999; else echo "$v"; fi; }
+max=$(norm "${FAILSAFE_PRECLAIM_MAX:-5}" 5); [ "$max" -lt 1 ] && max=1; [ "$max" -gt 20 ] && max=20
 mkdir -p "$dir" "$ops" 2>/dev/null
-printf "batch_id=%s
+stop_own() { [ -n "$FAILSAFE_OWN_TIMER" ] && "${SYSTEMCTL_BIN:-systemctl}" stop "$FAILSAFE_OWN_TIMER" >/dev/null 2>&1; }
+if [ ! -e "$dir/$batch.manual-review" ] || [ -f "$dir/$batch.manual-review" ]; then printf "batch_id=%s
 reason=exec_failed
 phase=unknown
 rc=127
 own_timer=%s
-" "$batch" "${FAILSAFE_OWN_TIMER:-unknown}" > "$dir/$batch.manual-review.tmp.$$" 2>/dev/null && mv -f "$dir/$batch.manual-review.tmp.$$" "$dir/$batch.manual-review" 2>/dev/null
-printf "status=manual_review
+" "$batch" "${FAILSAFE_OWN_TIMER:-unknown}" > "$dir/$batch.manual-review.tmp.$$" 2>/dev/null && mv -f "$dir/$batch.manual-review.tmp.$$" "$dir/$batch.manual-review" 2>/dev/null; fi
+if [ ! -e "$ops/backup-failsafe-status" ] || [ -f "$ops/backup-failsafe-status" ]; then printf "status=manual_review
 reason=exec_failed
 phase=unknown
 batch_id=%s
-" "$batch" > "$ops/backup-failsafe-status.tmp.$$" 2>/dev/null && mv -f "$ops/backup-failsafe-status.tmp.$$" "$ops/backup-failsafe-status" 2>/dev/null
-stop_own() { [ -n "$FAILSAFE_OWN_TIMER" ] && "${SYSTEMCTL_BIN:-systemctl}" stop "$FAILSAFE_OWN_TIMER" >/dev/null 2>&1; }
+" "$batch" > "$ops/backup-failsafe-status.tmp.$$" 2>/dev/null && mv -f "$ops/backup-failsafe-status.tmp.$$" "$ops/backup-failsafe-status" 2>/dev/null; fi
 if ! command -v flock >/dev/null 2>&1; then stop_own; exit 127; fi
 exec 9>"$dir/$batch.preclaim.lock" || { stop_own; exit 127; }
-if ! flock -w 5 9; then stop_own; exit 127; fi
+wait_s=$(norm "${FAILSAFE_PRECLAIM_LOCK_WAIT_SECONDS:-5}" 5); [ "$wait_s" -gt 30 ] && wait_s=30
+if ! flock -w "$wait_s" 9; then stop_own; exit 127; fi
 hash=$(printf %s "$nonce" | sha256sum 2>/dev/null | cut -c1-12)
 file="$dir/$batch.preclaim-$kind-$hash.count"; count=0
 if [ -e "$file" ] && [ ! -f "$file" ]; then stop_own; exit 127; fi
-[ -f "$file" ] && count=$(sed -n "s/^count=//p" "$file" | head -n 1)
-case "$count" in *[!0-9]*|"") count=0;; esac
+if [ -f "$file" ]; then while IFS= read -r line; do case "$line" in count=*) count=${line#count=};; esac; done < "$file"; count=$(norm "$count" invalid); if [ "$count" = invalid ]; then stop_own; exit 127; fi; fi
 count=$((count+1))
 if ! printf "count=%s
 reason=exec_failed

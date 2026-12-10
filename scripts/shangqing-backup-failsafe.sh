@@ -43,6 +43,18 @@ LOCK_WAIT="${FAILSAFE_LOCK_WAIT_SECONDS:-15}"
 PRECLAIM_LOCK_WAIT="${FAILSAFE_PRECLAIM_LOCK_WAIT_SECONDS:-5}"
 successors_stopped=0
 
+# Unified decimal parsing (H-P1-1): length-capped, leading zeros stripped,
+# never octal. Invalid input -> default + nonzero; callers fail closed.
+NORM_UINT=0
+norm_uint() { # value default min max
+  local v="$1" def="$2" min="$3" max="$4"
+  if [[ ! "$v" =~ ^[0-9]+$ || ${#v} -gt 9 ]]; then NORM_UINT="$def"; return 1; fi
+  while [[ ${#v} -gt 1 && "$v" == 0* ]]; do v="${v#0}"; done
+  v=$((10#$v))
+  (( v < min )) && v=$min
+  (( v > max )) && v=$max
+  NORM_UINT="$v"; return 0
+}
 log() { printf '%s shangqing-backup-failsafe batch=%s %s\n' "$(date -Is)" "$BATCH_ID" "$*"; }
 alert() {
   log "ALERT $*"
@@ -52,7 +64,9 @@ alert() {
     flock -w 2 9 2>/dev/null || true
     if [[ -f "$ALERT_LOG" ]]; then
       size="$(stat -c %s "$ALERT_LOG" 2>/dev/null || echo 0)"
-      if [[ "$size" =~ ^[0-9]+$ && "$ALERT_LOG_MAX" =~ ^[0-9]+$ ]] && (( size > ALERT_LOG_MAX )); then
+      norm_uint "$size" 0 0 999999999 || true; size="$NORM_UINT"
+      norm_uint "$ALERT_LOG_MAX" 1048576 1024 67108864 || true
+      if (( size > NORM_UINT )); then
         mv -f "$ALERT_LOG" "$ALERT_LOG.1" 2>/dev/null || true
       fi
     fi
@@ -125,8 +139,8 @@ stop_all_batch_timers() {
   local rc=0 unit count i limit
   stop_timer_verified "$INITIAL_TIMER" || rc=1
   count="$(state_get watchdog_count 2>/dev/null)"
-  if [[ "$count" =~ ^[0-9]+$ ]]; then limit=$((count + 1));
-  else limit="${MAX_WATCHDOG:-180}"; [[ "$limit" =~ ^[0-9]+$ ]] || limit=180; fi
+  if norm_uint "$count" 0 0 180; then limit=$((NORM_UINT + 1));
+  else norm_uint "$MAX_WATCHDOG" 180 0 180 || true; limit="$NORM_UINT"; rc=1; fi
   (( limit > 181 )) && { limit=181; rc=1; }
   for ((i=1; i<=limit; i++)); do
     unit="shangqing-backup-failsafe-$BATCH_ID-watchdog$i.timer"
@@ -166,10 +180,18 @@ preclaim_fail() { # reason exit_code scope
     exit "$rc"
   fi
   if [[ -f "$file" ]]; then
+    count=""
     while IFS= read -r line; do
       case "$line" in count=*) count="${line#count=}";; esac
     done < "$file"
-    [[ "$count" =~ ^[0-9]+$ ]] || count=0
+    if ! norm_uint "$count" 0 0 999999; then
+      flock -u 6; exec 6>&-
+      alert "preclaim_counter_value_invalid reason=$reason chain_stopped manual_review_required"
+      write_manual_marker "$reason" unknown "$rc"
+      if [[ "$scope" == "all" ]]; then stop_all_batch_timers || true; else stop_own_chain || true; fi
+      exit "$rc"
+    fi
+    count="$NORM_UINT"
   fi
   count=$((count + 1))
   if ! printf 'count=%s\nreason=%s\nlast_at=%s\n' "$count" "$reason" \
@@ -201,17 +223,18 @@ preclaim_fail() { # reason exit_code scope
 }
 
 # ---- config / argument validation (all bounded via preclaim_fail) ----
-if [[ ! "$WATCHDOG_SECONDS" =~ ^[0-9]+$ || ! "$MAX_WATCHDOG" =~ ^[0-9]+$ \
-   || ! "$PRECLAIM_MAX" =~ ^[0-9]+$ || ! "$RUNTIME_MAX" =~ ^[0-9]+$ \
-   || ! "$LOCK_WAIT" =~ ^[0-9]+$ || ! "$PRECLAIM_LOCK_WAIT" =~ ^[0-9]+$ ]]; then
+config_invalid=0
+norm_uint "$WATCHDOG_SECONDS" 60 1 3600 || config_invalid=1; WATCHDOG_SECONDS="$NORM_UINT"
+norm_uint "$MAX_WATCHDOG" 180 0 180 || config_invalid=1; MAX_WATCHDOG="$NORM_UINT"
+norm_uint "$PRECLAIM_MAX" 5 1 20 || config_invalid=1; PRECLAIM_MAX="$NORM_UINT"
+norm_uint "$RUNTIME_MAX" 300 60 900 || config_invalid=1; RUNTIME_MAX="$NORM_UINT"
+norm_uint "$LOCK_WAIT" 15 0 60 || config_invalid=1; LOCK_WAIT="$NORM_UINT"
+norm_uint "$PRECLAIM_LOCK_WAIT" 5 0 30 || config_invalid=1; PRECLAIM_LOCK_WAIT="$NORM_UINT"
+norm_uint "$ALERT_LOG_MAX" 1048576 1024 67108864 || config_invalid=1; ALERT_LOG_MAX="$NORM_UINT"
+if [[ $config_invalid -eq 1 ]]; then
   PRECLAIM_MAX=5; PRECLAIM_LOCK_WAIT=5
   preclaim_fail config_invalid 2 own
 fi
-(( PRECLAIM_MAX < 1 )) && PRECLAIM_MAX=1
-(( PRECLAIM_MAX > 20 )) && PRECLAIM_MAX=20
-(( RUNTIME_MAX < 60 )) && RUNTIME_MAX=60
-(( RUNTIME_MAX > 900 )) && RUNTIME_MAX=900
-(( PRECLAIM_LOCK_WAIT > 30 )) && PRECLAIM_LOCK_WAIT=30
 if [[ ! "$BATCH_ID" =~ ^[A-Za-z0-9][A-Za-z0-9-]{7,63}$ || ! "$NONCE" =~ ^[0-9a-f]{32}$ ]]; then
   echo "usage: shangqing-backup-failsafe.sh <batch_id> <nonce>" >&2
   # Deterministic, no recovery possible: stop own chain immediately if known.
@@ -239,11 +262,12 @@ backup_alive() {
   # never terminalise on unknown.
   local pid start current
   pid="$(state_get backup_pid)"; start="$(state_get backup_starttime)"
-  [[ "$pid" =~ ^[0-9]+$ ]] || return 2
+  [[ "$pid" =~ ^[0-9]+$ && ${#pid} -le 9 ]] || return 2
+  norm_uint "$pid" 0 0 999999999 || return 2; pid="$NORM_UINT"
   [[ -d "/proc/$pid" ]] || return 1
-  [[ "$start" =~ ^[0-9]+$ ]] || return 2
+  [[ "$start" =~ ^[0-9]+$ && ${#start} -le 18 ]] || return 2
   current="$(awk '{print $22}' "/proc/$pid/stat" 6>&- 7>&- 8>&- 2>/dev/null)"
-  [[ "$current" =~ ^[0-9]+$ ]] || return 2
+  [[ "$current" =~ ^[0-9]+$ && ${#current} -le 18 ]] || return 2
   [[ "$current" == "$start" ]] && return 0
   return 1
 }
@@ -262,10 +286,10 @@ stop_successors() {
   local count i rc=0 limit
   stop_timer_verified "$INITIAL_TIMER" || rc=1
   count="$(state_get watchdog_count)"
-  if [[ "$count" =~ ^[0-9]+$ ]]; then limit=$((count + 1));
+  if norm_uint "$count" 0 0 180; then limit=$((NORM_UINT + 1));
   else
     alert "stop_successors_count_unreadable enumeration_by_cap"
-    limit="${MAX_WATCHDOG:-180}"; [[ "$limit" =~ ^[0-9]+$ ]] || limit=180; rc=1
+    norm_uint "$MAX_WATCHDOG" 180 0 180 || true; limit="$NORM_UINT"; rc=1
   fi
   (( limit > 181 )) && { limit=181; rc=1; }
   for ((i=1; i<=limit; i++)); do
@@ -300,33 +324,33 @@ arm_envs() { # unit -> env args for systemd-run (own timer identity included)
 # the unit definition itself) still runs, consumes the same preclaim budget
 # and stops its own timer at the bound. Last two args stay batch/nonce.
 EXEC_WRAPPER='script=$1; batch=$2; nonce=$3
-if [ -r "$script" ] && /bin/bash -n "$script" 2>/dev/null; then exec /bin/bash "$script" "$batch" "$nonce"; fi
+if [ -s "$script" ] && [ -r "$script" ] && /bin/bash -n "$script" 2>/dev/null; then exec /bin/bash "$script" "$batch" "$nonce"; fi
 dir=${FAILSAFE_STATE_DIR:-/var/lib/shangqing-ops/failsafe}
 ops=${OPS_STATE_DIR:-$(dirname "$dir")}
 kind=manual; case "$FAILSAFE_OWN_TIMER" in *-watchdog*.timer) kind="watchdog${FAILSAFE_OWN_TIMER##*-watchdog}"; kind="${kind%.timer}";; *.timer) kind=initial;; esac
-max=${FAILSAFE_PRECLAIM_MAX:-5}; case "$max" in *[!0-9]*|"") max=5;; esac
-[ "$max" -lt 1 ] && max=1; [ "$max" -gt 20 ] && max=20
+norm() { v=$1; case "$v" in *[!0-9]*|"") echo "$2"; return;; esac; while [ ${#v} -gt 1 ]; do case "$v" in 0*) v=${v#0};; *) break;; esac; done; if [ ${#v} -gt 6 ]; then echo 999999; else echo "$v"; fi; }
+max=$(norm "${FAILSAFE_PRECLAIM_MAX:-5}" 5); [ "$max" -lt 1 ] && max=1; [ "$max" -gt 20 ] && max=20
 mkdir -p "$dir" "$ops" 2>/dev/null
-printf "batch_id=%s
+stop_own() { [ -n "$FAILSAFE_OWN_TIMER" ] && "${SYSTEMCTL_BIN:-systemctl}" stop "$FAILSAFE_OWN_TIMER" >/dev/null 2>&1; }
+if [ ! -e "$dir/$batch.manual-review" ] || [ -f "$dir/$batch.manual-review" ]; then printf "batch_id=%s
 reason=exec_failed
 phase=unknown
 rc=127
 own_timer=%s
-" "$batch" "${FAILSAFE_OWN_TIMER:-unknown}" > "$dir/$batch.manual-review.tmp.$$" 2>/dev/null && mv -f "$dir/$batch.manual-review.tmp.$$" "$dir/$batch.manual-review" 2>/dev/null
-printf "status=manual_review
+" "$batch" "${FAILSAFE_OWN_TIMER:-unknown}" > "$dir/$batch.manual-review.tmp.$$" 2>/dev/null && mv -f "$dir/$batch.manual-review.tmp.$$" "$dir/$batch.manual-review" 2>/dev/null; fi
+if [ ! -e "$ops/backup-failsafe-status" ] || [ -f "$ops/backup-failsafe-status" ]; then printf "status=manual_review
 reason=exec_failed
 phase=unknown
 batch_id=%s
-" "$batch" > "$ops/backup-failsafe-status.tmp.$$" 2>/dev/null && mv -f "$ops/backup-failsafe-status.tmp.$$" "$ops/backup-failsafe-status" 2>/dev/null
-stop_own() { [ -n "$FAILSAFE_OWN_TIMER" ] && "${SYSTEMCTL_BIN:-systemctl}" stop "$FAILSAFE_OWN_TIMER" >/dev/null 2>&1; }
+" "$batch" > "$ops/backup-failsafe-status.tmp.$$" 2>/dev/null && mv -f "$ops/backup-failsafe-status.tmp.$$" "$ops/backup-failsafe-status" 2>/dev/null; fi
 if ! command -v flock >/dev/null 2>&1; then stop_own; exit 127; fi
 exec 9>"$dir/$batch.preclaim.lock" || { stop_own; exit 127; }
-if ! flock -w 5 9; then stop_own; exit 127; fi
+wait_s=$(norm "${FAILSAFE_PRECLAIM_LOCK_WAIT_SECONDS:-5}" 5); [ "$wait_s" -gt 30 ] && wait_s=30
+if ! flock -w "$wait_s" 9; then stop_own; exit 127; fi
 hash=$(printf %s "$nonce" | sha256sum 2>/dev/null | cut -c1-12)
 file="$dir/$batch.preclaim-$kind-$hash.count"; count=0
 if [ -e "$file" ] && [ ! -f "$file" ]; then stop_own; exit 127; fi
-[ -f "$file" ] && count=$(sed -n "s/^count=//p" "$file" | head -n 1)
-case "$count" in *[!0-9]*|"") count=0;; esac
+if [ -f "$file" ]; then while IFS= read -r line; do case "$line" in count=*) count=${line#count=};; esac; done < "$file"; count=$(norm "$count" invalid); if [ "$count" = invalid ]; then stop_own; exit 127; fi; fi
 count=$((count+1))
 if ! printf "count=%s
 reason=exec_failed
@@ -334,6 +358,63 @@ reason=exec_failed
 flock -u 9; exec 9>&-
 if [ "$count" -ge "$max" ]; then stop_own; fi
 exit 127'
+active_successor_timer() { # sets ACTIVE_SUCCESSOR, rc0 if a timer is active
+  local count i limit
+  ACTIVE_SUCCESSOR=""
+  if timer_active "$INITIAL_TIMER"; then ACTIVE_SUCCESSOR="$INITIAL_TIMER"; return 0; fi
+  count="$(state_get watchdog_count)"
+  if norm_uint "$count" 0 0 180; then limit=$((NORM_UINT + 1)); else limit=181; fi
+  (( limit > 181 )) && limit=181
+  for ((i=1; i<=limit; i++)); do
+    if timer_active "shangqing-backup-failsafe-$BATCH_ID-watchdog$i.timer"; then
+      ACTIVE_SUCCESSOR="shangqing-backup-failsafe-$BATCH_ID-watchdog$i.timer"; return 0
+    fi
+  done
+  return 1
+}
+create_successor_timer() { # unit(no .timer) -> systemd-run repeating watchdog
+  local unit="$1"
+  [[ -r "$FAILSAFE_SCRIPT" ]] || return 1
+  arm_envs "$unit"
+  "$SYSTEMD_RUN_BIN" --unit="$unit" --on-active="${WATCHDOG_SECONDS}s" \
+    --timer-property=AccuracySec=1s --timer-property=RemainAfterElapse=yes \
+    --timer-property="OnUnitActiveSec=${WATCHDOG_SECONDS}s" \
+    --property="RuntimeMaxSec=${RUNTIME_MAX}s" --property=TimeoutStopSec=30s \
+    --property=KillMode=control-group --property=User=root \
+    "${ARM_ENVS[@]}" /bin/bash -c "$EXEC_WRAPPER" sh \
+    "$FAILSAFE_SCRIPT" "$BATCH_ID" "$NONCE" 6>&- 7>&- 8>&- >/dev/null 2>&1
+}
+# Bounded ensure-failure budget, owner-only (recovery lock serialises it):
+# local counter because state writes may be the failing cause. Exhaustion
+# stops successors + manual marker; never unbounded refire.
+record_ensure_failure() { # reason
+  local reason="$1" fail_file="$STATE_DIR/$BATCH_ID.watchdog-count-fail.count"
+  local fail_count=0 line2
+  successor_failed=1
+  if [[ -e "$fail_file" && ! -f "$fail_file" ]]; then
+    fail_count="$PRECLAIM_MAX"
+  else
+    if [[ -f "$fail_file" ]]; then
+      fail_count=""
+      while IFS= read -r line2; do case "$line2" in count=*) fail_count="${line2#count=}";; esac; done < "$fail_file"
+      if norm_uint "$fail_count" 0 0 999999; then fail_count="$NORM_UINT"; else fail_count="$PRECLAIM_MAX"; fi
+    fi
+    fail_count=$((fail_count + 1))
+    if ! printf 'count=%s\nreason=%s\n' "$fail_count" "$reason" > "$fail_file.tmp.$$" 2>/dev/null \
+       || ! mv -f "$fail_file.tmp.$$" "$fail_file" 2>/dev/null; then
+      fail_count="$PRECLAIM_MAX"
+    fi
+  fi
+  mark_arm_failed; write_manual_marker "$reason" FAILSAFE_TAKEOVER 1
+  if (( fail_count >= PRECLAIM_MAX )); then
+    if stop_successors; then successors_stopped=1; fi
+    alert "ensure_failure reason=$reason local_fail_count=$fail_count successors_stopped=$successors_stopped manual_review_required"
+  elif active_successor_timer; then
+    alert "ensure_failure reason=$reason local_fail_count=$fail_count successors_stopped=0 successor_timer_active=$ACTIVE_SUCCESSOR manual_review_required"
+  else
+    alert "ensure_failure reason=$reason local_fail_count=$fail_count successors_stopped=0 successor_timer_active=none manual_review_required"
+  fi
+}
 ensure_successor() {
   # Guarantee an independent successor BEFORE guard/recovery: the backup
   # arms a REPEATING timer (OnUnitActiveSec), so this helper being killed
@@ -345,42 +426,31 @@ ensure_successor() {
   # and leaves the manual-review marker (never unbounded, never silent).
   [[ $watchdog_armed -eq 1 ]] && return 0
   if ! exec 7>"$STATE_DIR/$BATCH_ID.successor.lock"; then
-    alert "successor_lock_open_failed manual_review_required"
-    write_manual_marker successor_lock_open_failed FAILSAFE_TAKEOVER 1
-    successor_failed=1; return 1
+    record_ensure_failure successor_lock_open_failed; return 1
   fi
   if ! flock -w "$LOCK_WAIT" 7; then
-    alert "successor_lock_timeout manual_review_required"
-    write_manual_marker successor_lock_timeout FAILSAFE_TAKEOVER 1
-    successor_failed=1; exec 7>&-; return 1
+    exec 7>&-; record_ensure_failure successor_lock_timeout; return 1
   fi
   local count next unit out rc created=""
-  count="$(state_get watchdog_count)"; [[ "$count" =~ ^[0-9]+$ ]] || count=0
+  count="$(state_get watchdog_count)"
+  if ! norm_uint "$count" 0 0 180; then
+    flock -u 7; exec 7>&-; record_ensure_failure watchdog_count_invalid; return 1
+  fi
+  count="$NORM_UINT"
   if [[ $count -ge $MAX_WATCHDOG ]]; then
-    alert "watchdog_budget_exhausted manual_review_required marker_retained"
     mark_arm_failed; write_manual_marker watchdog_budget_exhausted FAILSAFE_TAKEOVER 1
     if stop_successors; then successors_stopped=1; else alert "budget_exhausted_stop_successors_unverified"; fi
-    successor_failed=1; flock -u 7; exec 7>&-; return 1
+    successor_failed=1
+    alert "watchdog_budget_exhausted successors_stopped=$successors_stopped manual_review_required"
+    flock -u 7; exec 7>&-; return 1
   fi
   next=$((count + 1)); unit="shangqing-backup-failsafe-$BATCH_ID-watchdog$next"
   if ! timer_active "$INITIAL_TIMER" && ! timer_active "$unit.timer" \
      && ! timer_active "shangqing-backup-failsafe-$BATCH_ID-watchdog$count.timer"; then
-    if [[ ! -r "$FAILSAFE_SCRIPT" ]]; then
-      alert "watchdog_arm_failed helper_script_unreadable"
-      mark_arm_failed; successor_failed=1; flock -u 7; exec 7>&-; return 1
-    fi
-    arm_envs "$unit"
-    if "$SYSTEMD_RUN_BIN" --unit="$unit" --on-active="${WATCHDOG_SECONDS}s" \
-        --timer-property=AccuracySec=1s --timer-property=RemainAfterElapse=yes \
-        --timer-property="OnUnitActiveSec=${WATCHDOG_SECONDS}s" \
-        --property="RuntimeMaxSec=${RUNTIME_MAX}s" --property=TimeoutStopSec=30s \
-        --property=KillMode=control-group --property=User=root \
-        "${ARM_ENVS[@]}" /bin/bash -c "$EXEC_WRAPPER" sh \
-        "$FAILSAFE_SCRIPT" "$BATCH_ID" "$NONCE" 6>&- 7>&- 8>&- >/dev/null 2>&1; then
+    if create_successor_timer "$unit"; then
       created="$unit.timer"
     else
-      alert "watchdog_arm_failed count=$next"
-      mark_arm_failed; successor_failed=1; flock -u 7; exec 7>&-; return 1
+      flock -u 7; exec 7>&-; record_ensure_failure watchdog_arm_failed; return 1
     fi
   fi
   out="$(pycommon state-increment --state "$STATE_FILE" \
@@ -388,31 +458,10 @@ ensure_successor() {
     --from FAILSAFE_TAKEOVER,RECOVERY_FAILED \
     --key watchdog_count --max "$MAX_WATCHDOG" 2>/dev/null)"; rc=$?
   if [[ $rc -ne 0 ]]; then
-    # G-P1-2: never stop successors on count failure first. Retain the
-    # repeating timer and record the failure in a LOCAL counter file
-    # (state writes may be the failing cause) under the successor lock;
-    # only when that local budget is exhausted stop successors + manual.
-    local fail_file="$STATE_DIR/$BATCH_ID.watchdog-count-fail.count" fail_count=0 line2
-    if [[ -f "$fail_file" ]]; then
-      while IFS= read -r line2; do case "$line2" in count=*) fail_count="${line2#count=}";; esac; done < "$fail_file"
-      [[ "$fail_count" =~ ^[0-9]+$ ]] || fail_count=0
-    fi
-    fail_count=$((fail_count + 1))
-    if [[ -e "$fail_file" && ! -f "$fail_file" ]] \
-       || ! printf 'count=%s\nreason=watchdog_count_update_failed\n' "$fail_count" > "$fail_file.tmp.$$" 2>/dev/null \
-       || ! mv -f "$fail_file.tmp.$$" "$fail_file" 2>/dev/null; then
-      alert "watchdog_count_failure_counter_write_failed rc=$rc manual_review_required"
-      fail_count="$PRECLAIM_MAX"
-    fi
-    mark_arm_failed; write_manual_marker watchdog_count_update_failed FAILSAFE_TAKEOVER 1
-    successor_failed=1
-    if (( fail_count >= PRECLAIM_MAX )); then
-      if stop_successors; then successors_stopped=1; fi
-      alert "watchdog_count_update_failed rc=$rc local_fail_count=$fail_count successors_stopped=$successors_stopped manual_review_required"
-    else
-      alert "watchdog_count_update_failed rc=$rc local_fail_count=$fail_count successors_stopped=0 successor_retained manual_review_required"
-    fi
-    flock -u 7; exec 7>&-; return 1
+    # G-P1-2/H-P1-2: owner-only bounded local budget; never stop first.
+    flock -u 7; exec 7>&-
+    record_ensure_failure watchdog_count_update_failed
+    return 1
   fi
   rm -f "$STATE_DIR/$BATCH_ID.watchdog-count-fail.count" 2>/dev/null || true
   watchdog_armed=1
@@ -420,19 +469,22 @@ ensure_successor() {
   pycommon state-update --state "$STATE_FILE" --lock "$STATE_LOCK" \
     --nonce "$NONCE" --from FAILSAFE_TAKEOVER,RECOVERY_FAILED \
     --set "watchdog_arm_failed=false" >/dev/null 2>&1 \
-    || alert "watchdog_marker_clear_failed successor_armed marker_retained"
+    || alert "watchdog_marker_clear_failed successor_armed manual_marker_attempted"
   flock -u 7; exec 7>&-
   return 0
 }
 defer_to_other_batch() {
-  # Another batch owns the pause: never touch service state. The repeating
-  # successor (ensured before guard) refires us; deferral is only a
-  # success if that successor actually exists.
-  alert "deferred_other_active_batch"
-  if ensure_successor; then
+  # Another batch owns the pause: never touch service state. Successor was
+  # ensured once by the recovery owner before guard; never re-ensure here
+  # (double budget consumption). Deferral succeeds only with a verified
+  # active successor timer and no ensure failure this invocation.
+  alert "deferred_other_active_batch successor_failed=$successor_failed watchdog_armed=$watchdog_armed"
+  if [[ $successor_failed -eq 0 ]] && active_successor_timer; then
+    log "deferred successor_timer_active=$ACTIVE_SUCCESSOR"
     exit 0
   fi
-  alert "defer_watchdog_arm_failed manual_review_required"
+  alert "defer_no_verified_successor manual_review_required"
+  write_manual_marker defer_no_verified_successor FAILSAFE_TAKEOVER 1
   exit 1
 }
 terminal_already() { # phase: stop successors verified or fail closed
@@ -483,20 +535,41 @@ fi
 rm -f "$(preclaim_file)" 2>/dev/null || true
 write_summary takeover failsafe_takeover FAILSAFE_TAKEOVER || true
 
-# Successor first: guard failure, lock contention, long recovery and
-# SIGKILL at any later point all leave the repeating timer as successor.
-ensure_successor || alert "successor_ensure_failed recovery_still_attempted marker_retained"
-# Per-batch recovery lock: exactly one helper recovers at a time. A second
-# helper exits; the repeating successor refires after the holder.
+# Recovery ownership first (H-P1-2): exactly one helper may ensure/consume
+# successor budget, stop timers, or recover. A non-owner never consumes
+# shared/local failure budget and never stops the holder's successors; it
+# only verifies a successor timer is active, or creates one (no budget
+# consumption, no stopping) if none is visible.
 if ! exec 8>"$STATE_DIR/$BATCH_ID.recovery.lock"; then
   alert "recovery_lock_open_failed manual_review_required no_service_action"
   write_manual_marker recovery_lock_open_failed FAILSAFE_TAKEOVER 1
   exit 1
 fi
 if ! flock -n 8; then
-  log "another_helper_recovering successor_repeating no_action"
-  exit 0
+  # Holder may be inside ensure_successor right now: briefly poll for its
+  # timer before concluding none exists (avoids duplicate watchdog units).
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    if active_successor_timer; then
+      log "another_helper_recovering successor_timer_active=$ACTIVE_SUCCESSOR no_budget_consumed no_action"
+      exit 0
+    fi
+    sleep 0.1 6>&- 7>&- 8>&-
+  done
+  count="$(state_get watchdog_count)"
+  if norm_uint "$count" 0 0 180 && [[ $NORM_UINT -eq 0 && $MAX_WATCHDOG -gt 0 ]]; then
+    unit="shangqing-backup-failsafe-$BATCH_ID-watchdog1"
+    if timer_active "$unit.timer" || create_successor_timer "$unit" || timer_active "$unit.timer"; then
+      log "another_helper_recovering successor_created=$unit.timer no_budget_consumed no_action"
+      exit 0
+    fi
+  fi
+  alert "another_helper_recovering successor_timer_active=none ensure_failed_nonowner manual_review_required"
+  write_manual_marker successor_ensure_failed_nonowner FAILSAFE_TAKEOVER 1
+  exit 1
 fi
+# Owner: successor before guard/recovery so guard failure, long recovery
+# and SIGKILL leave the repeating timer as successor.
+ensure_successor || alert "successor_ensure_failed recovery_still_attempted successor_failed=$successor_failed successors_stopped=$successors_stopped"
 guard_recovery; guard_rc=$?
 if [[ $guard_rc -eq 6 ]]; then
   defer_to_other_batch
@@ -509,7 +582,12 @@ elif [[ $guard_rc -eq 3 ]]; then
        exit 1 ;;
   esac
 elif [[ $guard_rc -ne 0 ]]; then
-  alert "recovery_guard_failed rc=$guard_rc no_service_action successor_repeating"
+  if active_successor_timer; then
+    alert "recovery_guard_failed rc=$guard_rc no_service_action successor_timer_active=$ACTIVE_SUCCESSOR"
+  else
+    alert "recovery_guard_failed rc=$guard_rc no_service_action successor_timer_active=none manual_review_required"
+    write_manual_marker recovery_guard_failed FAILSAFE_TAKEOVER 1
+  fi
   exit 1
 fi
 APP_SERVICE="$(state_get app_service)"; APP_SERVICE="${APP_SERVICE:-saas-server}"
@@ -584,7 +662,7 @@ if [[ $recovery_ok -eq 1 ]]; then
     # persist under the same write-failure cause (G-P1-2).
     # Leave the non-terminal marker: it blocks new batches (gate) and is the
     # discoverable record that no watchdog兜底 exists.
-    alert "recovery_verified_nonterminal watchdog_arm_failed successor_failed=$successor_failed successors_stopped=$successors_stopped marker_retained manual_review_required"
+    alert "recovery_verified_nonterminal watchdog_arm_failed successor_failed=$successor_failed successors_stopped=$successors_stopped manual_marker_attempted manual_review_required"
     write_manual_marker watchdog_arm_failed FAILSAFE_TAKEOVER 1
     exit 1
   fi
@@ -602,7 +680,15 @@ if [[ $recovery_ok -eq 1 ]]; then
     esac
   fi
   if [[ $trans_rc -ne 0 || "$(state_get phase)" != "FAILED" ]]; then
-    alert "terminal_transition_failed rc=$trans_rc successor_failed=$successor_failed watchdog_armed=$watchdog_armed successors_stopped=$successors_stopped manual_review_required"
+    if ! active_successor_timer; then
+      count="$(state_get watchdog_count)"
+      if norm_uint "$count" 0 0 180 && [[ $NORM_UINT -lt $MAX_WATCHDOG ]]; then
+        unit="shangqing-backup-failsafe-$BATCH_ID-watchdog$((NORM_UINT + 1))"
+        create_successor_timer "$unit" || true
+      fi
+    fi
+    if active_successor_timer; then successor_state="$ACTIVE_SUCCESSOR"; else successor_state="none"; fi
+    alert "terminal_transition_failed rc=$trans_rc successor_failed=$successor_failed watchdog_armed=$watchdog_armed successors_stopped=$successors_stopped successor_timer_active=$successor_state manual_review_required"
     write_manual_marker terminal_transition_failed FAILSAFE_TAKEOVER 1
     exit 1
   fi
@@ -617,8 +703,8 @@ if [[ $recovery_ok -eq 1 ]]; then
 fi
 
 # Recovery failed: keep takeover fact, mark RECOVERY_FAILED, arm bounded retry.
-retry="$(state_get retry_count)"; retry="${retry:-0}"
-[[ "$retry" =~ ^[0-9]+$ ]] || retry=0
+retry="$(state_get retry_count)"
+if norm_uint "$retry" 0 0 999999; then retry="$NORM_UINT"; else retry=0; fi
 pycommon state-transition --state "$STATE_FILE" --lock "$STATE_LOCK" \
   --nonce "$NONCE" --from FAILSAFE_TAKEOVER,RECOVERY_FAILED --to RECOVERY_FAILED \
   --set "result=recovery_failed" --set "retry_count=$retry" \
@@ -638,5 +724,11 @@ pycommon state-update --state "$STATE_FILE" --lock "$STATE_LOCK" \
        write_manual_marker retry_count_record_failed RECOVERY_FAILED 1; }
 # Repeating successor refires for the bounded retry; budget was consumed
 # at ensure_successor time. No successor = explicit manual marker.
-[[ $successor_failed -eq 1 ]] && alert "retry_no_successor marker_retained manual_review_required"
+if [[ $successor_failed -eq 1 ]]; then
+  if active_successor_timer; then
+    alert "retry_successor_failed successor_timer_active=$ACTIVE_SUCCESSOR successors_stopped=$successors_stopped manual_review_required"
+  else
+    alert "retry_no_successor successor_timer_active=none successors_stopped=$successors_stopped manual_review_required"
+  fi
+fi
 exit 1
