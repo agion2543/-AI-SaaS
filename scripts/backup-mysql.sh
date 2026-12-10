@@ -55,14 +55,19 @@ if [[ -e "$OUT" || -L "$OUT" ]]; then
 fi
 
 # The password reaches mysql/mysqldump only through MYSQL_PWD in that
-# child's environment; it is never an argument and never logged. Child
-# stderr is discarded so a broken client cannot echo credentials or
-# connection details into the journal; failures report stage + exit code.
+# child's environment; it is never an argument and never logged. The
+# original DB_PASSWORD variable is always removed from the child
+# environment (it may itself be an exported variable inherited from the
+# caller), and with no password configured any stale MYSQL_PWD from the
+# parent environment is removed too, so a leftover credential can never
+# be picked up. Child stderr is discarded so a broken client cannot echo
+# credentials or connection details into the journal; failures report
+# stage + exit code.
 run_db_client() {
   if [[ -n "$DB_PASSWORD" ]]; then
-    MYSQL_PWD="$DB_PASSWORD" "$@"
+    env -u DB_PASSWORD MYSQL_PWD="$DB_PASSWORD" "$@"
   else
-    env -u MYSQL_PWD "$@"
+    env -u MYSQL_PWD -u DB_PASSWORD "$@"
   fi
 }
 

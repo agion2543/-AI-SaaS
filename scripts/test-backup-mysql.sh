@@ -27,6 +27,7 @@ cat > "$MOCK_BIN/mysql" <<'EOF'
 #!/usr/bin/env bash
 if [[ -n "${MOCK_MYSQL_ARGS_FILE:-}" ]]; then printf '%s\n' "$@" >> "$MOCK_MYSQL_ARGS_FILE"; fi
 if [[ -n "${MOCK_MYSQL_PASSWORD_FILE:-}" ]]; then printf '%s' "${MYSQL_PWD-unset}" > "$MOCK_MYSQL_PASSWORD_FILE"; fi
+if [[ -n "${MOCK_MYSQL_ENV_FILE:-}" ]]; then printf 'DB_PASSWORD=%s\nMYSQL_PWD=%s\n' "${DB_PASSWORD+set}" "${MYSQL_PWD+set}" > "$MOCK_MYSQL_ENV_FILE"; fi
 sql=""
 prev=""
 for a in "$@"; do [[ "$prev" == "-e" ]] && sql="$a"; prev="$a"; done
@@ -68,6 +69,7 @@ cat > "$MOCK_BIN/mysqldump" <<'EOF'
 #!/usr/bin/env bash
 if [[ -n "${MOCK_DUMP_ARGS_FILE:-}" ]]; then printf '%s\n' "$@" > "$MOCK_DUMP_ARGS_FILE"; fi
 if [[ -n "${MOCK_DUMP_PASSWORD_FILE:-}" ]]; then printf '%s' "${MYSQL_PWD-unset}" > "$MOCK_DUMP_PASSWORD_FILE"; fi
+if [[ -n "${MOCK_DUMP_ENV_FILE:-}" ]]; then printf 'DB_PASSWORD=%s\nMYSQL_PWD=%s\n' "${DB_PASSWORD+set}" "${MYSQL_PWD+set}" > "$MOCK_DUMP_ENV_FILE"; fi
 case "${MOCK_DUMP_MODE:-success}" in
   success)
     cat <<'SQL'
@@ -166,8 +168,10 @@ run_backup() {
     MOCK_OBJECT_CALLS_FILE="$log_dir/object-calls" \
     MOCK_MYSQL_ARGS_FILE="$log_dir/mysql-args" \
     MOCK_MYSQL_PASSWORD_FILE="$log_dir/mysql-password" \
+    MOCK_MYSQL_ENV_FILE="$log_dir/mysql-env" \
     MOCK_DUMP_ARGS_FILE="$log_dir/mysqldump-args" \
     MOCK_DUMP_PASSWORD_FILE="$log_dir/mysqldump-password" \
+    MOCK_DUMP_ENV_FILE="$log_dir/mysqldump-env" \
     MOCK_AGE_ARGS_FILE="$log_dir/age-args" \
     AGE_BIN=age \
     AGE_RECIPIENTS_FILE="$RECIPIENTS_FILE" \
@@ -175,7 +179,7 @@ run_backup() {
     DB_NAME=synthetic_test_db \
     DB_USER="${DB_USER_OVERRIDE-synthetic_backup_user}" \
     DB_HOST=127.0.0.1 \
-    DB_PASSWORD="$SYNTHETIC_DB_PASSWORD" \
+    DB_PASSWORD="${DB_PASSWORD_OVERRIDE-$SYNTHETIC_DB_PASSWORD}" \
     MYSQL_PWD=preexisting-synthetic-password \
     bash "$BACKUP_SCRIPT" >"$log_dir/stdout" 2>"$log_dir/stderr"
 }
@@ -207,8 +211,17 @@ grep -q 'SYNTHETIC-AGE-MOCK-NOT-REAL-ENCRYPTION' "$SUCCESS_FILE" || fail 'publis
 if grep -q 'CREATE TABLE' "$SUCCESS_FILE"; then fail 'plaintext SQL appeared in the published artifact'; fi
 [[ "$(cat "$SUCCESS_LOG/mysqldump-password")" == "$SYNTHETIC_DB_PASSWORD" ]] || fail 'mysqldump did not receive the synthetic password through MYSQL_PWD'
 [[ "$(cat "$SUCCESS_LOG/mysql-password")" == "$SYNTHETIC_DB_PASSWORD" ]] || fail 'mysql gate did not receive the synthetic password through MYSQL_PWD'
-for f in mysqldump-args mysql-args age-args stdout stderr; do
+# Credential isolation (actual child-environment check by the mocks, not a
+# source grep): parent exported DB_PASSWORD and a stale MYSQL_PWD; both DB
+# clients must see MYSQL_PWD set (to the expected password, checked above)
+# and DB_PASSWORD completely unset.
+grep -Fqx -- 'DB_PASSWORD=' "$SUCCESS_LOG/mysql-env" || fail 'mysql child could read DB_PASSWORD'
+grep -Fqx -- 'MYSQL_PWD=set' "$SUCCESS_LOG/mysql-env" || fail 'mysql child did not receive MYSQL_PWD'
+grep -Fqx -- 'DB_PASSWORD=' "$SUCCESS_LOG/mysqldump-env" || fail 'mysqldump child could read DB_PASSWORD'
+grep -Fqx -- 'MYSQL_PWD=set' "$SUCCESS_LOG/mysqldump-env" || fail 'mysqldump child did not receive MYSQL_PWD'
+for f in mysqldump-args mysql-args age-args mysql-env mysqldump-env stdout stderr; do
   if grep -q "$SYNTHETIC_DB_PASSWORD" "$SUCCESS_LOG/$f"; then fail "password appeared in $f"; fi
+  if grep -q 'preexisting-synthetic-password' "$SUCCESS_LOG/$f"; then fail "stale parent password appeared in $f"; fi
 done
 grep -q '^MYSQL_PWD=$' "$SUCCESS_LOG/age-args" || fail 'age received MYSQL_PWD in its environment'
 grep -q '^DB_PASSWORD=$' "$SUCCESS_LOG/age-args" || fail 'age received DB_PASSWORD in its environment'
@@ -245,6 +258,30 @@ grep -Fqx -- "dump_parameters_sha256=$EXPECTED_DIGEST" "$SUCCESS_LOG/stdout" || 
 grep -Fqx -- 'database_table_count=1' "$SUCCESS_LOG/stdout" || fail 'database_table_count not reported'
 grep -Fqx -- 'database_dump_started_at=2026-11-20T12:00:00Z' "$SUCCESS_LOG/stdout" || fail 'database_dump_started_at not reported'
 ok 'success: gate passed, exact fixed argv, digest matches argv, ciphertext only, 0600'
+ok 'credential isolation with password: mysql/mysqldump see MYSQL_PWD only, DB_PASSWORD unset, age sees neither, no password in args/output'
+
+# No-password configuration: the parent environment carries a synthetic
+# DB_PASSWORD and a stale MYSQL_PWD, but the backup is invoked with an
+# explicitly empty DB_PASSWORD. Neither DB client (nor age) may inherit
+# either variable, so no leftover credential can be picked up.
+NOPASS_DIR="$TEST_ROOT/nopass"; NOPASS_LOG="$TEST_ROOT/log-nopass"
+DB_PASSWORD="$SYNTHETIC_DB_PASSWORD" MYSQL_PWD=preexisting-synthetic-password \
+  DB_PASSWORD_OVERRIDE='' run_backup success "$NOPASS_DIR" "$NOPASS_LOG" \
+  || fail 'no-password synthetic dump was rejected'
+[[ "$(cat "$NOPASS_LOG/mysql-password")" == 'unset' ]] || fail 'mysql child inherited a stale MYSQL_PWD in no-password mode'
+[[ "$(cat "$NOPASS_LOG/mysqldump-password")" == 'unset' ]] || fail 'mysqldump child inherited a stale MYSQL_PWD in no-password mode'
+grep -Fqx -- 'DB_PASSWORD=' "$NOPASS_LOG/mysql-env" || fail 'mysql child could read DB_PASSWORD in no-password mode'
+grep -Fqx -- 'MYSQL_PWD=' "$NOPASS_LOG/mysql-env" || fail 'mysql child could read MYSQL_PWD in no-password mode'
+grep -Fqx -- 'DB_PASSWORD=' "$NOPASS_LOG/mysqldump-env" || fail 'mysqldump child could read DB_PASSWORD in no-password mode'
+grep -Fqx -- 'MYSQL_PWD=' "$NOPASS_LOG/mysqldump-env" || fail 'mysqldump child could read MYSQL_PWD in no-password mode'
+grep -q '^MYSQL_PWD=$' "$NOPASS_LOG/age-args" || fail 'age received MYSQL_PWD in no-password mode'
+grep -q '^DB_PASSWORD=$' "$NOPASS_LOG/age-args" || fail 'age received DB_PASSWORD in no-password mode'
+for f in mysqldump-args mysql-args age-args mysql-env mysqldump-env stdout stderr; do
+  if grep -q "$SYNTHETIC_DB_PASSWORD" "$NOPASS_LOG/$f"; then fail "password appeared in no-password $f"; fi
+  if grep -q 'preexisting-synthetic-password' "$NOPASS_LOG/$f"; then fail "stale parent password appeared in no-password $f"; fi
+done
+assert_no_temporary_files "$NOPASS_DIR"
+ok 'credential isolation without password: mysql/mysqldump/age inherit neither DB_PASSWORD nor stale MYSQL_PWD'
 
 # Two business tables: gate count and CREATE TABLE count agree at 2.
 TWO_DIR="$TEST_ROOT/two"; TWO_LOG="$TEST_ROOT/log-two"
