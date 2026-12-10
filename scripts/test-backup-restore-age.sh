@@ -202,8 +202,9 @@ cat > "$SQL_FILE" <<SQL
 -- Synthetic restore fixture only; no business or customer data.
 CREATE DATABASE restore_validation;
 USE restore_validation;
-CREATE TABLE restore_probe (id INT PRIMARY KEY, payload VARBINARY(96) NOT NULL);
+CREATE TABLE \`restore_probe\` (id INT PRIMARY KEY, payload VARBINARY(96) NOT NULL);
 INSERT INTO restore_probe (id, payload) VALUES (1, '$PAYLOAD');
+-- Dump completed on 2026-12-10 03:17:01
 SQL
 chmod 600 "$SQL_FILE"
 
@@ -216,6 +217,19 @@ printf '%s\n' 'called' > "$MOCK_DUMP_MARKER"
 cat -- "$SYNTHETIC_SQL_FILE"
 MOCK
 chmod 700 "$TEST_ROOT/mockbin/mysqldump"
+# M2-2 gate queries use a synthetic mysql mock (no real connection).
+cat > "$TEST_ROOT/mockbin/mysql" <<'MOCK'
+#!/usr/bin/env bash
+set -euo pipefail
+sql=""; prev=""
+for a in "$@"; do [[ "$prev" == "-e" ]] && sql="$a"; prev="$a"; done
+case "$sql" in
+  *"information_schema.TABLES"*) printf 'restore_probe\tInnoDB\n' ;;
+  *"information_schema.VIEWS"*) printf '0\t0\t0\n' ;;
+  *) echo 'unexpected synthetic mysql query' >&2; exit 65 ;;
+esac
+MOCK
+chmod 700 "$TEST_ROOT/mockbin/mysql"
 
 # Guard the environment at the age boundary, then exec the real locally installed age binary.
 AGE_GUARD="$TEST_ROOT/bin/age-credential-guard"

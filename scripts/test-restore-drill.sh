@@ -44,8 +44,9 @@ cat > "$FAKEBIN/mysqldump" <<'EOS'
 [[ -n "${FAKE_DUMP_SLEEP:-}" ]] && sleep "$FAKE_DUMP_SLEEP"
 [[ -n "${FAKE_DUMP_FAIL:-}" ]] && exit 1
 echo "-- synthetic dump"
-echo "CREATE TABLE merchants (id bigint);"
-echo "CREATE TABLE orders (id bigint);"
+echo "CREATE TABLE \`merchants\` (id bigint);"
+echo "CREATE TABLE \`orders\` (id bigint);"
+echo "-- Dump completed on 2026-12-10 03:17:01"
 EOS
 cat > "$FAKEBIN/curl" <<'EOS'
 #!/usr/bin/env bash
@@ -186,6 +187,10 @@ if m:
 m = re.search(r"FROM mysql\.user WHERE User='([^']+)'", sql)
 if m:
     print("1" if os.path.exists(os.path.join(state, "user_"+m.group(1))) else "0"); sys.exit(0)
+if "SELECT TABLE_NAME, IFNULL(ENGINE,'')" in sql:
+    print("merchants\tInnoDB"); print("orders\tInnoDB"); sys.exit(0)
+if "information_schema.VIEWS" in sql:
+    print("0\t0\t0"); sys.exit(0)
 if "__section__" in sql:
     if os.environ.get("FAKE_EXP_QUERY_FAIL"): sys.exit(1)
     count = int(read("exp_count", "0")) + 1
