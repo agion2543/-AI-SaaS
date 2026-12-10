@@ -36,6 +36,9 @@ command -v "$PYTHON_BIN" >/dev/null || fail "python3 is required (no shell-parsi
 for bin in "$AGE_BIN" "$AGE_KEYGEN_BIN" mysqldump sha256sum flock "$SYSTEMCTL_BIN" "$SYSTEMD_RUN_BIN" "$MYSQL_BIN" "$CURL_BIN"; do
   command -v "$bin" >/dev/null || fail "missing required command: $bin" 2
 done
+[[ "$PRECLAIM_MAX" =~ ^[0-9]+$ ]] || PRECLAIM_MAX=5
+(( PRECLAIM_MAX < 1 )) && PRECLAIM_MAX=1
+(( PRECLAIM_MAX > 20 )) && PRECLAIM_MAX=20
 [[ "$RETENTION_DAYS" =~ ^[0-9]+$ && "$HARD_SECONDS" =~ ^[0-9]+$ && "$SOFT_MARGIN" =~ ^[0-9]+$ ]] || fail "numeric config invalid" 2
 if [[ "${SHANGQING_TEST_MODE:-}" != "1" ]]; then (( HARD_SECONDS >= 60 && HARD_SECONDS <= 3600 )) || fail "BACKUP_PAUSE_HARD_SECONDS must be 60..3600" 2; fi
 [[ "$APP_SERVICE" =~ ^[A-Za-z0-9@._-]+$ ]] || fail "APP_SERVICE invalid" 2
@@ -162,19 +165,39 @@ run_env=(--setenv="OPS_STATE_DIR=$OPS_STATE_DIR" --setenv="FAILSAFE_STATE_DIR=$S
 # its own timer. RuntimeMaxSec bounds a hung helper (Type=simple, so
 # TimeoutStartSec would not); KillMode kills the whole cgroup incl. children.
 EXEC_WRAPPER='script=$1; batch=$2; nonce=$3
-if [ -r "$script" ]; then exec /bin/bash "$script" "$batch" "$nonce"; fi
+if [ -r "$script" ] && /bin/bash -n "$script" 2>/dev/null; then exec /bin/bash "$script" "$batch" "$nonce"; fi
 dir=${FAILSAFE_STATE_DIR:-/var/lib/shangqing-ops/failsafe}
+ops=${OPS_STATE_DIR:-$(dirname "$dir")}
 kind=manual; case "$FAILSAFE_OWN_TIMER" in *-watchdog*.timer) kind="watchdog${FAILSAFE_OWN_TIMER##*-watchdog}"; kind="${kind%.timer}";; *.timer) kind=initial;; esac
-hash=$(printf %s "$nonce" | sha256sum | cut -c1-12)
+max=${FAILSAFE_PRECLAIM_MAX:-5}; case "$max" in *[!0-9]*|"") max=5;; esac
+[ "$max" -lt 1 ] && max=1; [ "$max" -gt 20 ] && max=20
+mkdir -p "$dir" "$ops" 2>/dev/null
+printf "batch_id=%s
+reason=exec_failed
+phase=unknown
+rc=127
+own_timer=%s
+" "$batch" "${FAILSAFE_OWN_TIMER:-unknown}" > "$dir/$batch.manual-review.tmp.$$" 2>/dev/null && mv -f "$dir/$batch.manual-review.tmp.$$" "$dir/$batch.manual-review" 2>/dev/null
+printf "status=manual_review
+reason=exec_failed
+phase=unknown
+batch_id=%s
+" "$batch" > "$ops/backup-failsafe-status.tmp.$$" 2>/dev/null && mv -f "$ops/backup-failsafe-status.tmp.$$" "$ops/backup-failsafe-status" 2>/dev/null
+stop_own() { [ -n "$FAILSAFE_OWN_TIMER" ] && "${SYSTEMCTL_BIN:-systemctl}" stop "$FAILSAFE_OWN_TIMER" >/dev/null 2>&1; }
+if ! command -v flock >/dev/null 2>&1; then stop_own; exit 127; fi
+exec 9>"$dir/$batch.preclaim.lock" || { stop_own; exit 127; }
+if ! flock -w 5 9; then stop_own; exit 127; fi
+hash=$(printf %s "$nonce" | sha256sum 2>/dev/null | cut -c1-12)
 file="$dir/$batch.preclaim-$kind-$hash.count"; count=0
+if [ -e "$file" ] && [ ! -f "$file" ]; then stop_own; exit 127; fi
 [ -f "$file" ] && count=$(sed -n "s/^count=//p" "$file" | head -n 1)
 case "$count" in *[!0-9]*|"") count=0;; esac
-count=$((count+1)); mkdir -p "$dir" 2>/dev/null
-printf "count=%s\nreason=exec_failed\n" "$count" > "$file.tmp.$$" 2>/dev/null && mv -f "$file.tmp.$$" "$file" 2>/dev/null
-printf "batch_id=%s\nreason=exec_failed\nphase=unknown\nrc=127\n" "$batch" > "$dir/$batch.manual-review" 2>/dev/null
-if [ "$count" -ge "${FAILSAFE_PRECLAIM_MAX:-5}" ] && [ -n "$FAILSAFE_OWN_TIMER" ]; then
-  systemctl stop "$FAILSAFE_OWN_TIMER" >/dev/null 2>&1 || true
-fi
+count=$((count+1))
+if ! printf "count=%s
+reason=exec_failed
+" "$count" > "$file.tmp.$$" 2>/dev/null || ! mv -f "$file.tmp.$$" "$file" 2>/dev/null; then stop_own; exit 127; fi
+flock -u 9; exec 9>&-
+if [ "$count" -ge "$max" ]; then stop_own; fi
 exit 127'
 "$SYSTEMD_RUN_BIN" --unit="shangqing-backup-failsafe-$BATCH_ID" --on-active="${HARD_SECONDS}s" \
   --timer-property=AccuracySec=1s --timer-property=RemainAfterElapse=yes \

@@ -40,6 +40,8 @@ ALERT_LOG_MAX="${FAILSAFE_ALERT_LOG_MAX_BYTES:-1048576}"
 SUMMARY_FILE="$OPS_STATE_DIR/backup-failsafe-status"
 MANUAL_MARKER="$STATE_DIR/$BATCH_ID.manual-review"
 LOCK_WAIT="${FAILSAFE_LOCK_WAIT_SECONDS:-15}"
+PRECLAIM_LOCK_WAIT="${FAILSAFE_PRECLAIM_LOCK_WAIT_SECONDS:-5}"
+successors_stopped=0
 
 log() { printf '%s shangqing-backup-failsafe batch=%s %s\n' "$(date -Is)" "$BATCH_ID" "$*"; }
 alert() {
@@ -77,6 +79,7 @@ preclaim_file() { echo "$STATE_DIR/$BATCH_ID.preclaim-$(chain_kind)-$(nonce_hash
 
 write_summary() { # status reason phase -- Go-readable, no nonce, atomic
   local tmp="$SUMMARY_FILE.tmp.$$"
+  if [[ -e "$SUMMARY_FILE" && ! -f "$SUMMARY_FILE" ]]; then return 1; fi
   install -d -m 700 "$OPS_STATE_DIR" 6>&- 7>&- 8>&- 2>/dev/null || return 1
   printf 'status=%s\nreason=%s\nphase=%s\nbatch_id=%s\nupdated_at=%s\n' \
     "$1" "$2" "$3" "$BATCH_ID" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$tmp" 2>/dev/null || return 1
@@ -85,6 +88,11 @@ write_summary() { # status reason phase -- Go-readable, no nonce, atomic
 }
 write_manual_marker() { # reason phase rc
   install -d -m 700 "$STATE_DIR" 6>&- 7>&- 8>&- 2>/dev/null || true
+  if [[ -e "$MANUAL_MARKER" && ! -f "$MANUAL_MARKER" ]]; then
+    alert "manual_marker_write_failed reason=$1 marker_not_regular_file"
+    write_summary manual_review "$1" "$2" || alert "failsafe_summary_write_failed reason=$1"
+    return 1
+  fi
   printf 'batch_id=%s\nreason=%s\nphase=%s\nrc=%s\nown_timer=%s\nupdated_at=%s\n' \
     "$BATCH_ID" "$1" "$2" "$3" "${OWN_TIMER:-unknown}" \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$MANUAL_MARKER.tmp.$$" 2>/dev/null \
@@ -111,10 +119,16 @@ stop_own_chain() {
 }
 stop_all_batch_timers() {
   # Only for state-class failures where no chain of THIS batch can claim.
-  local rc=0 unit count i
+  # Count unreadable (python/state/flock may be the failure): enumerate this
+  # batch's deterministic watchdog names up to the watchdog cap instead of
+  # leaving unknown repeating timers running.
+  local rc=0 unit count i limit
   stop_timer_verified "$INITIAL_TIMER" || rc=1
-  count="$(state_get watchdog_count 2>/dev/null)"; [[ "$count" =~ ^[0-9]+$ ]] || count=0
-  for ((i=1; i<=count+1; i++)); do
+  count="$(state_get watchdog_count 2>/dev/null)"
+  if [[ "$count" =~ ^[0-9]+$ ]]; then limit=$((count + 1));
+  else limit="${MAX_WATCHDOG:-180}"; [[ "$limit" =~ ^[0-9]+$ ]] || limit=180; fi
+  (( limit > 181 )) && { limit=181; rc=1; }
+  for ((i=1; i<=limit; i++)); do
     unit="shangqing-backup-failsafe-$BATCH_ID-watchdog$i.timer"
     stop_timer_verified "$unit" || rc=1
   done
@@ -134,9 +148,21 @@ preclaim_fail() { # reason exit_code scope
     if [[ "$scope" == "all" ]]; then stop_all_batch_timers || true; else stop_own_chain || true; fi
     exit "$rc"
   fi
-  if ! flock -w 5 6; then
-    alert "preclaim_counter_lock_timeout reason=$reason manual_review_required"
+  if ! flock -w "$PRECLAIM_LOCK_WAIT" 6; then
+    # Counter itself unavailable (flock missing / lock held / timeout):
+    # bounded at this invocation by stopping the chain, never refire
+    # forever without consuming budget. Marker+summary make it manual.
+    exec 6>&-
+    alert "preclaim_counter_lock_unavailable reason=$reason chain_stopped manual_review_required"
     write_manual_marker "$reason" unknown "$rc"
+    if [[ "$scope" == "all" ]]; then stop_all_batch_timers || alert "preclaim_stop_timers_unverified reason=$reason"; else stop_own_chain || alert "preclaim_stop_own_timer_unverified reason=$reason"; fi
+    exit "$rc"
+  fi
+  if [[ -e "$file" && ! -f "$file" ]]; then
+    flock -u 6; exec 6>&-
+    alert "preclaim_counter_not_regular_file reason=$reason chain_stopped manual_review_required"
+    write_manual_marker "$reason" unknown "$rc"
+    if [[ "$scope" == "all" ]]; then stop_all_batch_timers || true; else stop_own_chain || true; fi
     exit "$rc"
   fi
   if [[ -f "$file" ]]; then
@@ -177,14 +203,15 @@ preclaim_fail() { # reason exit_code scope
 # ---- config / argument validation (all bounded via preclaim_fail) ----
 if [[ ! "$WATCHDOG_SECONDS" =~ ^[0-9]+$ || ! "$MAX_WATCHDOG" =~ ^[0-9]+$ \
    || ! "$PRECLAIM_MAX" =~ ^[0-9]+$ || ! "$RUNTIME_MAX" =~ ^[0-9]+$ \
-   || ! "$LOCK_WAIT" =~ ^[0-9]+$ ]]; then
-  PRECLAIM_MAX=5
+   || ! "$LOCK_WAIT" =~ ^[0-9]+$ || ! "$PRECLAIM_LOCK_WAIT" =~ ^[0-9]+$ ]]; then
+  PRECLAIM_MAX=5; PRECLAIM_LOCK_WAIT=5
   preclaim_fail config_invalid 2 own
 fi
 (( PRECLAIM_MAX < 1 )) && PRECLAIM_MAX=1
 (( PRECLAIM_MAX > 20 )) && PRECLAIM_MAX=20
 (( RUNTIME_MAX < 60 )) && RUNTIME_MAX=60
 (( RUNTIME_MAX > 900 )) && RUNTIME_MAX=900
+(( PRECLAIM_LOCK_WAIT > 30 )) && PRECLAIM_LOCK_WAIT=30
 if [[ ! "$BATCH_ID" =~ ^[A-Za-z0-9][A-Za-z0-9-]{7,63}$ || ! "$NONCE" =~ ^[0-9a-f]{32}$ ]]; then
   echo "usage: shangqing-backup-failsafe.sh <batch_id> <nonce>" >&2
   # Deterministic, no recovery possible: stop own chain immediately if known.
@@ -232,14 +259,16 @@ timer_active() { sysctl is-active --quiet "$1" 2>/dev/null; }
 stop_successors() {
   # Stop every repeating successor timer AND verify; nonzero if any may
   # still be active or enumeration is incomplete. Callers must propagate.
-  local count i rc=0
+  local count i rc=0 limit
   stop_timer_verified "$INITIAL_TIMER" || rc=1
   count="$(state_get watchdog_count)"
-  if [[ ! "$count" =~ ^[0-9]+$ ]]; then
-    alert "stop_successors_count_unreadable enumeration_incomplete"
-    count=0; rc=1
+  if [[ "$count" =~ ^[0-9]+$ ]]; then limit=$((count + 1));
+  else
+    alert "stop_successors_count_unreadable enumeration_by_cap"
+    limit="${MAX_WATCHDOG:-180}"; [[ "$limit" =~ ^[0-9]+$ ]] || limit=180; rc=1
   fi
-  for ((i=1; i<=count+1; i++)); do
+  (( limit > 181 )) && { limit=181; rc=1; }
+  for ((i=1; i<=limit; i++)); do
     stop_timer_verified "shangqing-backup-failsafe-$BATCH_ID-watchdog$i.timer" || rc=1
   done
   return $rc
@@ -262,7 +291,7 @@ arm_envs() { # unit -> env args for systemd-run (own timer identity included)
     --setenv="HEALTH_RETRY_SLEEP=${HEALTH_RETRY_SLEEP:-2}"
     --setenv="FAILSAFE_WATCHDOG_SECONDS=$WATCHDOG_SECONDS"
     --setenv="FAILSAFE_MAX_WATCHDOG=$MAX_WATCHDOG"
-    --setenv="FAILSAFE_PRECLAIM_MAX=$PRECLAIM_MAX"
+    --setenv="FAILSAFE_PRECLAIM_MAX=$PRECLAIM_MAX" --setenv="FAILSAFE_PRECLAIM_LOCK_WAIT_SECONDS=$PRECLAIM_LOCK_WAIT"
     --setenv="FAILSAFE_RUNTIME_MAX_SECONDS=$RUNTIME_MAX"
     --setenv="FAILSAFE_OWN_TIMER=$unit.timer")
   [[ "${SHANGQING_TEST_MODE:-}" == "1" ]] && ARM_ENVS+=(--setenv="SHANGQING_TEST_MODE=1")
@@ -271,19 +300,39 @@ arm_envs() { # unit -> env args for systemd-run (own timer identity included)
 # the unit definition itself) still runs, consumes the same preclaim budget
 # and stops its own timer at the bound. Last two args stay batch/nonce.
 EXEC_WRAPPER='script=$1; batch=$2; nonce=$3
-if [ -r "$script" ]; then exec /bin/bash "$script" "$batch" "$nonce"; fi
+if [ -r "$script" ] && /bin/bash -n "$script" 2>/dev/null; then exec /bin/bash "$script" "$batch" "$nonce"; fi
 dir=${FAILSAFE_STATE_DIR:-/var/lib/shangqing-ops/failsafe}
+ops=${OPS_STATE_DIR:-$(dirname "$dir")}
 kind=manual; case "$FAILSAFE_OWN_TIMER" in *-watchdog*.timer) kind="watchdog${FAILSAFE_OWN_TIMER##*-watchdog}"; kind="${kind%.timer}";; *.timer) kind=initial;; esac
-hash=$(printf %s "$nonce" | sha256sum | cut -c1-12)
+max=${FAILSAFE_PRECLAIM_MAX:-5}; case "$max" in *[!0-9]*|"") max=5;; esac
+[ "$max" -lt 1 ] && max=1; [ "$max" -gt 20 ] && max=20
+mkdir -p "$dir" "$ops" 2>/dev/null
+printf "batch_id=%s
+reason=exec_failed
+phase=unknown
+rc=127
+own_timer=%s
+" "$batch" "${FAILSAFE_OWN_TIMER:-unknown}" > "$dir/$batch.manual-review.tmp.$$" 2>/dev/null && mv -f "$dir/$batch.manual-review.tmp.$$" "$dir/$batch.manual-review" 2>/dev/null
+printf "status=manual_review
+reason=exec_failed
+phase=unknown
+batch_id=%s
+" "$batch" > "$ops/backup-failsafe-status.tmp.$$" 2>/dev/null && mv -f "$ops/backup-failsafe-status.tmp.$$" "$ops/backup-failsafe-status" 2>/dev/null
+stop_own() { [ -n "$FAILSAFE_OWN_TIMER" ] && "${SYSTEMCTL_BIN:-systemctl}" stop "$FAILSAFE_OWN_TIMER" >/dev/null 2>&1; }
+if ! command -v flock >/dev/null 2>&1; then stop_own; exit 127; fi
+exec 9>"$dir/$batch.preclaim.lock" || { stop_own; exit 127; }
+if ! flock -w 5 9; then stop_own; exit 127; fi
+hash=$(printf %s "$nonce" | sha256sum 2>/dev/null | cut -c1-12)
 file="$dir/$batch.preclaim-$kind-$hash.count"; count=0
+if [ -e "$file" ] && [ ! -f "$file" ]; then stop_own; exit 127; fi
 [ -f "$file" ] && count=$(sed -n "s/^count=//p" "$file" | head -n 1)
 case "$count" in *[!0-9]*|"") count=0;; esac
-count=$((count+1)); mkdir -p "$dir" 2>/dev/null
-printf "count=%s\nreason=exec_failed\n" "$count" > "$file.tmp.$$" 2>/dev/null && mv -f "$file.tmp.$$" "$file" 2>/dev/null
-printf "batch_id=%s\nreason=exec_failed\nphase=unknown\nrc=127\n" "$batch" > "$dir/$batch.manual-review" 2>/dev/null
-if [ "$count" -ge "${FAILSAFE_PRECLAIM_MAX:-5}" ] && [ -n "$FAILSAFE_OWN_TIMER" ]; then
-  systemctl stop "$FAILSAFE_OWN_TIMER" >/dev/null 2>&1 || true
-fi
+count=$((count+1))
+if ! printf "count=%s
+reason=exec_failed
+" "$count" > "$file.tmp.$$" 2>/dev/null || ! mv -f "$file.tmp.$$" "$file" 2>/dev/null; then stop_own; exit 127; fi
+flock -u 9; exec 9>&-
+if [ "$count" -ge "$max" ]; then stop_own; fi
 exit 127'
 ensure_successor() {
   # Guarantee an independent successor BEFORE guard/recovery: the backup
@@ -310,7 +359,7 @@ ensure_successor() {
   if [[ $count -ge $MAX_WATCHDOG ]]; then
     alert "watchdog_budget_exhausted manual_review_required marker_retained"
     mark_arm_failed; write_manual_marker watchdog_budget_exhausted FAILSAFE_TAKEOVER 1
-    stop_successors || alert "budget_exhausted_stop_successors_unverified"
+    if stop_successors; then successors_stopped=1; else alert "budget_exhausted_stop_successors_unverified"; fi
     successor_failed=1; flock -u 7; exec 7>&-; return 1
   fi
   next=$((count + 1)); unit="shangqing-backup-failsafe-$BATCH_ID-watchdog$next"
@@ -339,13 +388,33 @@ ensure_successor() {
     --from FAILSAFE_TAKEOVER,RECOVERY_FAILED \
     --key watchdog_count --max "$MAX_WATCHDOG" 2>/dev/null)"; rc=$?
   if [[ $rc -ne 0 ]]; then
-    # Deterministic count failure: stop successors so a repeating timer
-    # cannot refire forever without consuming budget; manual marker.
-    alert "watchdog_count_update_failed rc=$rc successors_stopped manual_review_required"
+    # G-P1-2: never stop successors on count failure first. Retain the
+    # repeating timer and record the failure in a LOCAL counter file
+    # (state writes may be the failing cause) under the successor lock;
+    # only when that local budget is exhausted stop successors + manual.
+    local fail_file="$STATE_DIR/$BATCH_ID.watchdog-count-fail.count" fail_count=0 line2
+    if [[ -f "$fail_file" ]]; then
+      while IFS= read -r line2; do case "$line2" in count=*) fail_count="${line2#count=}";; esac; done < "$fail_file"
+      [[ "$fail_count" =~ ^[0-9]+$ ]] || fail_count=0
+    fi
+    fail_count=$((fail_count + 1))
+    if [[ -e "$fail_file" && ! -f "$fail_file" ]] \
+       || ! printf 'count=%s\nreason=watchdog_count_update_failed\n' "$fail_count" > "$fail_file.tmp.$$" 2>/dev/null \
+       || ! mv -f "$fail_file.tmp.$$" "$fail_file" 2>/dev/null; then
+      alert "watchdog_count_failure_counter_write_failed rc=$rc manual_review_required"
+      fail_count="$PRECLAIM_MAX"
+    fi
     mark_arm_failed; write_manual_marker watchdog_count_update_failed FAILSAFE_TAKEOVER 1
-    stop_successors || alert "count_failure_stop_successors_unverified"
-    successor_failed=1; flock -u 7; exec 7>&-; return 1
+    successor_failed=1
+    if (( fail_count >= PRECLAIM_MAX )); then
+      if stop_successors; then successors_stopped=1; fi
+      alert "watchdog_count_update_failed rc=$rc local_fail_count=$fail_count successors_stopped=$successors_stopped manual_review_required"
+    else
+      alert "watchdog_count_update_failed rc=$rc local_fail_count=$fail_count successors_stopped=0 successor_retained manual_review_required"
+    fi
+    flock -u 7; exec 7>&-; return 1
   fi
+  rm -f "$STATE_DIR/$BATCH_ID.watchdog-count-fail.count" 2>/dev/null || true
   watchdog_armed=1
   log "successor_ensured count=$next created=${created:-existing_repeating_timer}"
   pycommon state-update --state "$STATE_FILE" --lock "$STATE_LOCK" \
@@ -507,13 +576,15 @@ if [[ $recovery_ok -eq 1 ]]; then
       log "takeover_recovery_complete backup_alive_or_unknown=$alive_rc watchdog_monitoring"
       exit 0
     fi
-    alert "takeover_recovery_complete backup_alive_or_unknown=$alive_rc watchdog_arm_failed manual_review_required"
+    alert "recovery_verified_nonterminal backup_alive_or_unknown=$alive_rc watchdog_arm_failed manual_review_required"
     exit 1
   fi
-  if [[ $watchdog_armed -eq 0 && "$(state_get watchdog_arm_failed)" == "true" ]]; then
+  if [[ $successor_failed -eq 1 || ( $watchdog_armed -eq 0 && "$(state_get watchdog_arm_failed)" == "true" ) ]]; then
+    # Local successor_failed fact decides; state flag may have failed to
+    # persist under the same write-failure cause (G-P1-2).
     # Leave the non-terminal marker: it blocks new batches (gate) and is the
     # discoverable record that no watchdog兜底 exists.
-    alert "takeover_recovery_complete watchdog_arm_failed marker_retained"
+    alert "recovery_verified_nonterminal watchdog_arm_failed successor_failed=$successor_failed successors_stopped=$successors_stopped marker_retained manual_review_required"
     write_manual_marker watchdog_arm_failed FAILSAFE_TAKEOVER 1
     exit 1
   fi
@@ -531,12 +602,12 @@ if [[ $recovery_ok -eq 1 ]]; then
     esac
   fi
   if [[ $trans_rc -ne 0 || "$(state_get phase)" != "FAILED" ]]; then
-    alert "terminal_transition_failed rc=$trans_rc successors_retained manual_review_required"
+    alert "terminal_transition_failed rc=$trans_rc successor_failed=$successor_failed watchdog_armed=$watchdog_armed successors_stopped=$successors_stopped manual_review_required"
     write_manual_marker terminal_transition_failed FAILSAFE_TAKEOVER 1
     exit 1
   fi
   if ! stop_successors; then
-    alert "terminal_stop_successors_unverified manual_review_required"
+    alert "terminal_stop_successors_unverified successors_stopped=0 manual_review_required"
     write_manual_marker terminal_stop_successors_unverified FAILED 1
     exit 1
   fi
@@ -554,7 +625,7 @@ pycommon state-transition --state "$STATE_FILE" --lock "$STATE_LOCK" \
   --set "updated_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >/dev/null 2>&1
 trans_rc=$?
 if [[ $trans_rc -ne 0 ]]; then
-  alert "recovery_failed_transition_failed rc=$trans_rc successors_retained manual_review_required"
+  alert "recovery_failed_transition_failed rc=$trans_rc successor_failed=$successor_failed watchdog_armed=$watchdog_armed successors_stopped=$successors_stopped manual_review_required"
   write_manual_marker recovery_failed_transition_failed FAILSAFE_TAKEOVER 1
   exit 1
 fi
