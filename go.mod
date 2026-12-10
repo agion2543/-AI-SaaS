@@ -1,6 +1,6 @@
 module go-web-gin-health
 
-go 1.26.0
+go 1.26.11
 
 require (
 	github.com/gin-gonic/gin v1.10.1
