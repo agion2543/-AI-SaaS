@@ -74,7 +74,15 @@ read_dsn() {
   DB_USER="${BASH_REMATCH[1]}"; DB_PASSWORD="${BASH_REMATCH[2]}"
   DB_HOST="${BASH_REMATCH[3]}"; DB_PORT="${BASH_REMATCH[4]}"; DB_NAME="${BASH_REMATCH[5]}"
 }
+# The caller never consumes an inherited MYSQL_PWD: capture_expectations
+# sets it explicitly per child. Drop any stale value so no child (admin
+# mysql, age, curl, ...) can inherit it.
+unset MYSQL_PWD
 read_dsn || fail "MYSQL_DSN format is not supported" 2
+# If DB_PASSWORD arrived exported from the parent, the DSN assignment above
+# keeps its export attribute and every child would inherit the password.
+# Remove the export attribute; children that need it get it explicitly.
+export -n DB_PASSWORD
 if [[ ! -s "$IDENTITY_FILE" ]]; then
   "$AGE_KEYGEN_BIN" -o "$IDENTITY_FILE" >/dev/null 2>&1 || fail "age identity creation failed"
   chmod 600 "$IDENTITY_FILE"; echo "Created trial backup identity; copy it offline before relying on backups."
@@ -255,9 +263,20 @@ check_paused() {
   [[ "$(mysql_admin -e 'SELECT @@global.super_read_only;' 2>/dev/null | tr -d '[:space:]')" == "1" ]] || fail "super_read_only lost during pause at $1; batch void"
   [[ "$(state_phase)" == "PAUSED" ]] || fail "failsafe state changed during pause at $1"
 }
+# Expectation-capture mysql child credential isolation (M2-2 caller fix):
+# with a password it receives it only via MYSQL_PWD and DB_PASSWORD is
+# removed from its environment; without one, neither variable is inherited
+# (no stale parent MYSQL_PWD/DB_PASSWORD can be picked up).
+run_capture_mysql() {
+  if [[ -n "$DB_PASSWORD" ]]; then
+    env -u DB_PASSWORD MYSQL_PWD="$DB_PASSWORD" "$MYSQL_BIN" -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --batch --skip-column-names --binary-mode --local-infile=0 "$DB_NAME" 9>&-
+  else
+    env -u DB_PASSWORD -u MYSQL_PWD "$MYSQL_BIN" -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --batch --skip-column-names --binary-mode --local-infile=0 "$DB_NAME" 9>&-
+  fi
+}
 capture_expectations() {
   "$PYTHON_BIN" "$COMMON" expectation-sql 9>&- > "$STAGING_DIR/.tmp-exp.sql" || return 1
-  MYSQL_PWD="$DB_PASSWORD" "$MYSQL_BIN" -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --batch --skip-column-names --binary-mode --local-infile=0 "$DB_NAME" 9>&- < "$STAGING_DIR/.tmp-exp.sql" > "$STAGING_DIR/.tmp-exp.tsv" || return 1
+  run_capture_mysql < "$STAGING_DIR/.tmp-exp.sql" > "$STAGING_DIR/.tmp-exp.tsv" || return 1
   "$PYTHON_BIN" "$COMMON" summarize-expectations 9>&- < "$STAGING_DIR/.tmp-exp.tsv" > "$1" || return 1
   rm -f -- "$STAGING_DIR/.tmp-exp.sql" "$STAGING_DIR/.tmp-exp.tsv"
 }

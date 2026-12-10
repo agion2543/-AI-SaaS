@@ -142,6 +142,11 @@ with open(os.path.join(state, "mysql_calls.log"), "a") as fh:
     fh.write(f"user={user} sql={sql[:400]!r}\n")
 with open(os.path.join(state, "mysql_args.log"), "a") as fh:
     fh.write(" ".join(args) + "\n")
+# Credential-environment classification only; never log password values.
+_pwd = os.environ.get("MYSQL_PWD")
+_pwd_class = "unset" if _pwd is None else ("expected" if _pwd == os.environ.get("FAKE_EXPECTED_MYSQL_PWD", "synthetic") else "other")
+with open(os.path.join(state, "mysql_env.log"), "a") as fh:
+    fh.write(f"user={user} db_password={'set' if 'DB_PASSWORD' in os.environ else 'unset'} mysql_pwd={_pwd_class}\n")
 try:
     fds = []
     for fd in os.listdir("/proc/self/fd"):
@@ -296,6 +301,8 @@ setup_env() { # name
   export FAKE_EXPECTATIONS="$dir/expectations.tsv"
   export HEALTH_RETRY_SLEEP=0 BACKUP_PAUSE_HARD_SECONDS=120 BACKUP_PAUSE_SOFT_MARGIN_SECONDS=10
   export BACKUP_PAUSE_WAIT_SECONDS=0 RESTORE_DRILL_TMP_BASE="$dir/tmp"
+  export FAKE_EXPECTED_MYSQL_PWD=synthetic
+  unset DB_PASSWORD MYSQL_PWD
   unset FAKE_DUMP_SLEEP FAKE_DUMP_FAIL FAKE_OTHER_CONN FAKE_EXPECTATIONS_2 FAKE_TIMER_STOP_NOOP \
         FAKE_ARM_FAIL FAKE_SHOW_FAIL FAKE_RO_FAIL_ON FAKE_RO_FAIL_OFF FAKE_APP_START_FAIL \
         FAKE_HEALTH_FAIL FAKE_IMPORT_FAIL FAKE_DROP_FAIL FAKE_EXP_QUERY_FAIL FAKE_DF_AVAIL_KB \
@@ -1263,6 +1270,75 @@ printf 'plaintext-placeholder\n' > "$BACKUP_DIR/.staging-20261209-010101-aaaa111
 rc="$(run_backup)"; [[ "$rc" != 0 ]] && ok "residual staging blocks backup" || bad "residual staging blocks backup"
 [[ -z "$(latest_manifest)" ]] && ok "staging gate publishes nothing" || bad "staging gate publishes nothing"
 [[ -f "$BACKUP_DIR/.staging-20261209-010101-aaaa1111/.db.tmp" ]] && ok "staging gate does not auto-delete" || bad "staging gate does not auto-delete"
+
+# ---------- M2-2 caller credential isolation (capture_expectations) ----------
+# A/C/D full-chain: parent exports a synthetic DB_PASSWORD and a stale
+# MYSQL_PWD; the DSN password is unique so leakage is greppable. Every mysql
+# child (admin, expectation capture, dump gate) must see DB_PASSWORD unset;
+# app-user children must see MYSQL_PWD=expected, admin children unset.
+setup_env caller_cred
+sed -i 's#appuser:synthetic@#appuser:synthetic-caller-dsn-password@#' "$APP_DIR/.env"
+export FAKE_EXPECTED_MYSQL_PWD=synthetic-caller-dsn-password
+export DB_PASSWORD=synthetic-parent-db-password MYSQL_PWD=synthetic-stale-mysql-pwd
+rc="$(run_backup)"; assert_eq "$rc" 0 "caller cred backup exit"
+assert_not_contains "$FAKE_STATE/mysql_env.log" "db_password=set" "no mysql child inherits DB_PASSWORD"
+assert_not_contains "$FAKE_STATE/mysql_env.log" "mysql_pwd=other" "no mysql child sees stale MYSQL_PWD"
+[[ "$(grep -c '^user=appuser .*mysql_pwd=expected$' "$FAKE_STATE/mysql_env.log")" -ge 2 ]] \
+  && ok "expectation/gate mysql children receive MYSQL_PWD only" \
+  || bad "expectation/gate mysql children receive MYSQL_PWD only"
+assert_not_contains "$FAKE_STATE/mysql_env.log" "user=root db_password=unset mysql_pwd=expected" "admin mysql gets no MYSQL_PWD"
+for secret in synthetic-parent-db-password synthetic-stale-mysql-pwd synthetic-caller-dsn-password; do
+  assert_not_contains "$ENV_DIR/backup.out" "$secret" "caller secret absent from backup output"
+  assert_not_contains "$FAKE_STATE/mysql_args.log" "$secret" "caller secret absent from mysql args"
+  assert_not_contains "$FAKE_STATE/mysql_calls.log" "$secret" "caller secret absent from mysql call log"
+  assert_not_contains "$FAKE_STATE/mysql_env.log" "$secret" "caller secret absent from mysql env log"
+done
+unset DB_PASSWORD MYSQL_PWD
+# B no-password: DSN parsing requires a password, so exercise the extracted
+# run_capture_mysql helper directly against a real mock subprocess that
+# reads its own environment (not a source grep).
+setup_env caller_cred_nopass
+cat > "$ENV_DIR/mock-mysql" <<'EOS'
+#!/usr/bin/env bash
+pwd_class=unset
+if [[ -n "${MYSQL_PWD+x}" ]]; then
+  [[ "$MYSQL_PWD" == "synthetic-caller-dsn-password" ]] && pwd_class=expected || pwd_class=other
+fi
+printf 'db_password=%s mysql_pwd=%s args=%s\n' \
+  "${DB_PASSWORD+set}" "$pwd_class" "$*" > "$MOCK_ENV_OUT"
+cat >/dev/null
+EOS
+chmod +x "$ENV_DIR/mock-mysql"
+awk '/^run_capture_mysql\(\) \{/,/^\}/' "$SCRIPT_DIR/shangqing-backup.sh" > "$ENV_DIR/helper.sh"
+[[ -s "$ENV_DIR/helper.sh" ]] && ok "run_capture_mysql helper extracted" || bad "run_capture_mysql helper extracted"
+(
+  export DB_PASSWORD=synthetic-parent-db-password MYSQL_PWD=synthetic-stale-mysql-pwd
+  DB_PASSWORD="" DB_HOST=127.0.0.1 DB_PORT=3306 DB_USER=appuser DB_NAME=saas_billing
+  MYSQL_BIN="$ENV_DIR/mock-mysql" MOCK_ENV_OUT="$ENV_DIR/nopass.env"
+  export MOCK_ENV_OUT
+  # shellcheck disable=SC1091
+  source "$ENV_DIR/helper.sh"
+  run_capture_mysql > "$ENV_DIR/nopass.out" 2> "$ENV_DIR/nopass.err" <<< "SELECT 1;"
+)
+assert_eq "$?" 0 "no-password capture mysql exit"
+assert_eq "$(cat "$ENV_DIR/nopass.env")" "db_password= mysql_pwd=unset args=-h 127.0.0.1 -P 3306 -u appuser --batch --skip-column-names --binary-mode --local-infile=0 saas_billing" "no-password mysql inherits neither credential variable"
+for secret in synthetic-parent-db-password synthetic-stale-mysql-pwd; do
+  assert_not_contains "$ENV_DIR/nopass.out" "$secret" "no-password secret absent from stdout"
+  assert_not_contains "$ENV_DIR/nopass.err" "$secret" "no-password secret absent from stderr"
+  assert_not_contains "$ENV_DIR/nopass.env" "$secret" "no-password secret absent from args/env record"
+done
+# A helper-level with password: exported DB_PASSWORD must not reach child.
+(
+  export DB_PASSWORD=synthetic-caller-dsn-password MYSQL_PWD=synthetic-stale-mysql-pwd
+  DB_HOST=127.0.0.1 DB_PORT=3306 DB_USER=appuser DB_NAME=saas_billing
+  MYSQL_BIN="$ENV_DIR/mock-mysql" MOCK_ENV_OUT="$ENV_DIR/pass.env"
+  export MOCK_ENV_OUT
+  # shellcheck disable=SC1091
+  source "$ENV_DIR/helper.sh"
+  run_capture_mysql > "$ENV_DIR/pass.out" 2> "$ENV_DIR/pass.err" <<< "SELECT 1;"
+)
+assert_eq "$?" 0 "with-password capture mysql exit"
+assert_eq "$(cat "$ENV_DIR/pass.env")" "db_password= mysql_pwd=expected args=-h 127.0.0.1 -P 3306 -u appuser --batch --skip-column-names --binary-mode --local-infile=0 saas_billing" "with-password mysql sees expected MYSQL_PWD, DB_PASSWORD unset"
 
 # ---------- P1-5: install accepts drill incomplete (exit 3) ----------
 setup_env install_ops
