@@ -1,0 +1,303 @@
+# A 批备份恢复机制路线 C：M1 最终技术方案
+
+日期：2026-12-10。基线：M0 审计 `aafe88141ed2dc46fe6f97b24e556f483b2e573c`；依据架构决策与迁移任务书最终修订版。本文件只定版设计，未修改代码、unit、安装脚本，未连接服务器，未接触 age identity/密钥/`.env`，未执行真实备份、解密或恢复，未合并 main、未部署。M1 通过不等于 M2 获得授权；M2–M7 仍逐阶段单独授权。
+
+## 0. 定版结论
+
+1. 新批次使用 manifest v3；解析器独立接受 v1、v2、v3，未知版本失败关闭。v1 最高 `incomplete`，v2 按写暂停旧语义，v3 按单事务快照加 uploads 硬链接快照语义演练。不得把 v3 伪装成 v2，不得改写旧 manifest 或旧机外锚。
+2. 一致性顺序固定为：**先对 uploads 做硬链接快照，再做数据库单事务导出，最后从硬链接快照生成 tar**。硬链接快照冻结的是目录项集合；其后 live uploads 的删除、改名、替换（rename 覆盖）不影响快照 inode。数据库在快照之后引用新上传文件时，该文件不在本批 uploads 中，属可检测的时间差缺失，由演练全量引用比对判 `failed`，不得记 passed；备份侧另以引用预检（见 3.4）尽量在发布前发现。不得宣称 DB 与 uploads 同一时间点一致。
+3. manifest 原子发布是批次提交点；latest 切换是其后的独立成功点。已发布未切换批次有持久状态文件、清理保护与重跑门禁，不自动删除、不被新批次掩盖。
+4. 备份账号、演练管理账号、应用账号三者分离定版；仓库现状（备份借用应用 DSN、管理默认 root）不是目标状态，最小权限须 M7 实测后才可宣称。
+5. `SuccessExitStatus=3` 保留，incomplete 不走 OnFailure，改由 healthcheck 巡检演练结果文件走独立告警签名；告警五层分别记录、分别宣称。
+6. staging 四类互斥清理；明文与未知残留永不自动删除；`.sha256` sidecar 与 manifest 同属发布集，逐文件 fsync 加目录 fsync。
+
+## 1. 最终架构
+
+```text
+backup.timer(每日03:17,Persistent) -> backup.service(oneshot,Restart=no,
+  TimeoutStartSec=30min,TimeoutStopSec=2min,KillMode=control-group,
+  OnFailure=shangqing-ops-alert@backup.service)
+  顺序执行，任一步失败非零退出、不发布、不切 latest：
+  1 互斥锁(与演练共用,flock -n,打开失败失败关闭)
+  2 门禁: staging明文残留 / uploads快照残留 / latest未处置状态
+  3 磁盘预检(见6.4)与配置/依赖/DSN实例核对(server_uuid记录比对)
+  4 uploads硬链接快照 -> APP_DIR/.uploads-backup-snapshot-<batch>
+  5 期望值采集(只读,对象清单+账本+关键表行数,见3.3)
+  6 mysqldump --single-transaction 等固定参数 -> staging明文 -> age密文
+  7 从硬链接快照生成 uploads tar -> 清单哈希 -> age密文
+  8 sidecar、manifest v3 自校验、逐文件fsync+staging目录fsync
+  9 publish-link 密文与sidecar,最后 publish-link manifest(提交点)
+ 10 replace-link 切 latest;失败写持久未处置状态并专类告警
+ 11 分类清理 staging 与硬链接快照;保留清理(保护未切换批次)
+drill.timer(每周日04:17,Persistent) -> restore-drill.service(保留超时/
+  MemoryMax=512M/SuccessExitStatus=3,加Restart=no/OnFailure)
+healthcheck.timer(5min) -> latest年龄/未切换批次/演练三态/告警送达巡检
+人工: 看告警与健康状态 -> 查journal -> 按runbook处置 -> 手动重跑
+```
+
+不变量：备份不停止应用、不设置 `super_read_only`、不创建 transient unit、无 helper、无重试链；成功只由“退出码 0 且 manifest 已发布且 latest 已切换”定义；批次已发布但 latest 未切换是独立的未处置状态，不是成功也不是普通失败。
+
+## 2. manifest v3 字段规范
+
+### 2.1 通用语法（v1/v2/v3 共用）
+
+沿用现有严格 KV 解析（`shangqing-backup-common.py:66-101`）：纯 ASCII、LF 结尾、无 BOM/CR/NUL、无空行、无首尾空白、键唯一、值非空、文件上限 64KiB、单行上限 512 字节。数值字段为规范十进制无前导零（`0` 本身除外）、上限 10^15；SHA-256 为 64 位小写 hex；时间戳为 UTC RFC3339 秒级 `YYYY-MM-DDTHH:MM:SSZ`。未知键：v1/v2 维持现状（字符集校验后丢弃，未知 `rows_*` 拒绝）；**v3 未知键一律拒绝**（新格式从严，避免字段语义漂移被静默吞掉）。`format` 不是三个已知值之一时解析退出码 2，演练在解密前失败关闭。
+
+### 2.2 v3 字段表
+
+`format=shangqing-backup-manifest-v3`。下表“必填”指生产者必须写入且解析器必须校验；缺失或非法一律解析失败，不降级。
+
+| 字段 | 类型/取值 | 必填 | 语义与校验 |
+|---|---|---|---|
+| `format` | 字面量 v3 | 是 | 版本分流唯一依据 |
+| `batch_id` | `[A-Za-z0-9][A-Za-z0-9-]{7,63}` | 是 | 派生两密文文件名，规则同 v2 |
+| `created_at` | UTC 时间戳 | 是 | manifest 生成时刻；latest 年龄以此为准 |
+| `consistency` | 字面量 `single_transaction_hardlink_snapshot` | 是 | 与 v2 `write_paused` 严格区分，异值拒绝 |
+| `uploads_snapshot_at` | UTC 时间戳 | 是 | 硬链接快照完成时刻 |
+| `database_snapshot_at` | UTC 时间戳 | 是 | mysqldump 启动时刻（快照建立的近似上界，见 3.2） |
+| `uploads_archived_at` | UTC 时间戳 | 是 | tar 生成完成时刻 |
+| `snapshot_skew_seconds` | 规范整数 | 是 | `database_snapshot_at - uploads_snapshot_at` 的绝对秒数，由生产者计算、解析器复算校验相等；上限 3600，超限拒绝发布（窗口异常） |
+| `database_backup` / `uploads_backup` | 派生文件名 | 是 | 同 v2 派生规则 |
+| `database_backup_bytes` / `uploads_backup_bytes` | 规范整数 >0 | 是 | v3 拒绝 0（v2 现状 0 可过校验靠演练兜底，v3 收紧） |
+| `database_backup_sha256` / `uploads_backup_sha256` | sha256 hex | 是 | 密文哈希；sidecar 必须与之一致 |
+| `dump_parameters_sha256` | sha256 hex | 是 | 固定 mysqldump 参数清单（3.2）的规范化摘要，参数变更即摘要变化，演练只记录不比对预期值 |
+| `schema_ledger_count` / `schema_applied_count` / `schema_non_applied_count` | 规范整数 | 是 | 同 v2：non_applied=0、ledger=applied、applied>0 |
+| `schema_ledger_digest` | sha256 hex | 是 | 域串 `shangqing-schema-ledger-v1` 不变 |
+| `schema_table_inventory_sha256` / `table_count` | sha256 hex / 整数>0 | 是 | 域串不变；表清单含引擎与排序规则 |
+| `schema_trigger_inventory_sha256` | sha256 hex | 是 | 域串不变 |
+| `key_tables_version` | 规范整数，首版 `1` | 是 | 关键表集版本（见 2.4）；未知版本解析拒绝 |
+| `rows_<表>` ×12 | 规范整数 | 是 | 表集同现 `KEY_TABLES`；未知 `rows_*` 拒绝 |
+| `cross_*` ×3 | 规范整数 | 是 | 同 v2；未知 `cross_*` 在 v3 拒绝（v2 现状静默丢弃，v3 收紧） |
+| `orphan_total` | 规范整数，必须为 0 | 是 | 13 类 orphan 合计；非 0 时生产者不得发布（见 3.3） |
+| `uploads_file_count` / `uploads_entry_count` / `uploads_total_bytes` / `uploads_inventory_sha256` | 整数/sha256 | 是 | 同 v2；清单域串 `shangqing-uploads-inventory-v1` 不变 |
+| `retention_days` | 规范整数 | 是 | 记录本批生产时配置；清理仍用当次配置，语义同 v2 |
+| `off_machine_custody` / `age_identity` | 固定提示文本 | 是 | 同 v2；仅提示，不得当机外复制证据 |
+
+v3 删除字段：`pause_started_at`、`pause_ended_at`（出现即未知键拒绝）。`created_at` 必须不早于其余三个时间戳，解析器校验顺序；`uploads_snapshot_at <= database_snapshot_at <= uploads_archived_at` 为生产顺序，解析器校验该顺序，逆序拒绝。
+
+### 2.3 版本分流与演练流程
+
+解析器 `parse-manifest` 输出合成键 `manifest_version=1|2|3`。演练必须按版本显式分流，禁止以 `==2` 的 else 落入 v1 路径（M0 已指出此风险）：
+
+- v1：现行流程，最高 `incomplete`；无 uploads 清单字段，用默认限额；不做引用全量比对（无清单可比），detail 标注 `references=not_checked_v1`。
+- v2：现行流程（期望值精确相等、uploads 三方比对）；新增引用全量比对（3.5）同样适用，缺失判 failed。
+- v3：期望值按 3.3 新语义比对；uploads 三方比对；引用全量比对；`snapshot_skew_seconds` 写入演练 detail。
+- 未知版本：解析退出码 2，演练 `failed`、不解密、不建隔离库。
+
+机外锚规则不变：锚是 manifest 文件本身的 SHA-256，与版本无关；无锚最高 `incomplete`，锚不一致 `failed` 且不解密。旧批次锚对旧 manifest 有效，前提是不改写旧文件；新批次须重新记录锚。latest 可指向任一版本；healthcheck 与 observability 按 `created_at` 判年龄，不依赖版本，但必须校验 format 为已知三值之一，否则报 unavailable/告警，不得只读 `created_at` 就报 available（修正 M0 指出的现行掩盖面）。
+
+### 2.4 schema 账本、关键表与清单语义
+
+账本/表/触发器清单的采集 SQL 与摘要域串沿用现实现（common `expectation_sql`/`summarize_expectations`），保证 v2/v3 摘要可比。关键表集版本化：`key_tables_version=1` 对应现 12 表；增删关键表必须升版本并同步解析器与演练，旧版本 manifest 仍按其版本表集校验。uploads 清单四字段语义与域串不变，v3 清单来自硬链接快照而非 live 目录，manifest 不另加字段区分，靠 `consistency` 值区分。
+
+## 3. 数据库与 uploads 一致性设计
+
+### 3.1 uploads 硬链接快照
+
+- 快照根：`$APP_DIR/.uploads-backup-snapshot-<batch_id>`，与 `$APP_DIR/uploads` 同文件系统（创建前 `stat` 比对 device id，不同则整批失败并告警，不降级为普通复制）。不在 uploads 目录内，静态服务不可达。
+- 创建：逐目录建目录（0700）、逐文件 `link(2)`；拒绝软链接、特殊文件、非 UTF-8 路径（沿用 `inventory_dir` 校验）；任一失败整批失败。快照完成时刻记 `uploads_snapshot_at`。
+- 语义边界（如实定版）：硬链接冻结目录项与 inode。快照后 live 侧删除、改名、rename 替换不影响快照；**原地覆写同一 inode 会影响快照内容**。仓库现有上传路径均为新随机文件名创建（产品图）或临时文件 rename 落位（商家/平台收款码），无原地覆写已引用文件的代码路径；但外部进程或人工原地改写不在保证内，runbook 明示禁止。快照期间正在写入的新文件可能以部分内容被链接；该文件在 DB 快照时尚未被引用（引用写入发生在上传完成之后），tar 中出现部分内容只产生孤儿文件，不产生引用缺失。
+- 清理：批次结束（成功或失败）按 6.2 分类清理；进程被杀残留的快照目录由下一批门禁阻断并告警，人工确认无备份进程后删除（内容为公开图片的硬链接，删除不影响 live 文件，但仍须人工确认批次归属，禁止自动删除未知快照目录）。
+
+### 3.2 数据库导出
+
+固定参数清单（M2 写入 `backup-mysql.sh` 并加断言测试，变更须修订本节）：
+
+```text
+mysqldump -h <host> -P <port> -u <backup_user>
+  --default-character-set=utf8mb4
+  --single-transaction --quick
+  --routines --triggers
+  --set-gtid-purged=OFF
+  <db_name>
+```
+
+相对现状仅新增 `--quick`。不加 `--events`（与期望值拒绝事件非零一致）、`--lock-tables`、`--flush-logs`、`--master-data`、`--hex-blob`、`--column-statistics`。`database_snapshot_at` 取 mysqldump 启动前时刻；单事务快照在导出开始时建立，该时间戳是快照时点的近似上界，manifest 与 runbook 按此口径表述，不宣称精确时点。导出期间 DDL 会使导出失败或不一致：整批失败不发布，runbook 明示备份窗口禁止 DDL 与 schema 迁移。非 InnoDB 表、视图/例程/事件非零由期望值校验整批作废（3.3），不降级发布；若 M7 核对发现此类对象常态存在，路线 C 定时备份不成立，改人工维护窗口备份，不恢复自动接管。
+
+### 3.3 期望值新语义
+
+采集时点：硬链接快照后、mysqldump 前，单连接只读采集一次（取消双采相等）。字段去向：
+
+- 对象清单类（账本计数/摘要、表清单、触发器清单、table_count）：写入 manifest，演练隔离库重采后**精确相等**才可 passed。无写暂停时备份窗口内 DDL/迁移会使清单与导出不一致，演练判 failed 属预期保护。
+- 关键表行数与 cross 计数：写入 manifest。演练比对口径改为：隔离库重采值与 manifest 值相等。理由：行数来自快照前采集，导出快照在其后，窗口内正常写入会使两者不等——因此生产者采集必须与导出快照同事务，见下条；做不到同事务时行数不得作精确判据。
+- **同事务要求（定版）**：期望值采集与导出必须共享同一一致性快照。实现方式二选一，M2 选定并写入代码注释与测试：(a) 单连接 `START TRANSACTION WITH CONSISTENT SNAPSHOT` 后采集期望值，再以同一连接执行导出等价查询——mysqldump 不支持复用外部事务，此路不通，排除；(b) 期望值改从导出产物本身派生：演练侧对隔离库重采并与 manifest 比对，manifest 中的行数/cross/orphan 改为**备份侧对明文 dump 的静态核对结果**（表存在性、CREATE TABLE 计数），行数精确值不再写入 manifest。
+- 定版采用 (b) 的变体：manifest 保留 `rows_*`/`cross_*` 字段但语义改为“导出前采集值，仅供人工判读与量级核对”，演练不要求相等，改为要求隔离库对应表存在且行数差在 detail 中报告；`orphan_total` 同理改为报告项。对象清单类保持精确相等（DDL 在窗口内发生时演练 failed，属保护）。此语义变化只适用于 v3；v2 旧批次仍按精确相等演练。此条为 M1 关键定版，M6 审查须重点复核不得把量级核对写成 passed 依据中的精确项。
+- `object_views/routines/events` 非零：生产者整批作废不发布；演练侧非零判 failed。`schema_non_applied_count` 非零、`schema_applied_count=0`：同整批作废。
+
+### 3.4 引用预检（备份侧，发布前）
+
+目的：在发布前发现“DB 已引用但不在快照中”的文件，避免发布注定演练 failed 的批次。方法：导出完成后、加密前，从明文 dump 中提取 `/uploads/` 引用集合（提取规则同 3.5，作用于 dump 文本中的字符串字面量，须处理 MySQL 转义；提取不完整时预检结果记 `unknown` 并整批失败，不发布）。与快照清单集合比对：缺失数为 0 才继续；缺失 >0 整批失败、告警 `backup_reference_missing`、不发布，人工处置后重跑。预检是发布门禁不是完整性证明：dump 文本提取可能漏掉编码形态，演练侧隔离库全量比对（3.5）仍是最终判据。预检提取逻辑与演练提取逻辑共用同一规范化函数与测试夹具。
+
+### 3.5 引用全量比对（演练侧）
+
+- 扫描列清单（定版，M2 硬编码并以 information_schema 兜底核对）：已确认列 `store_products.image_url`、`merchant_payment_configs.alipay_qr_code`、`merchant_payment_configs.wechat_qr_code`、`system_configs.config_value`（整列扫描，不按 key 过滤）、`orders.items`（JSON 内 `image_url` 快照，解析 JSON 后取该键，JSON 解析失败的行计入无效引用）。可能列一并纳入扫描：`merchant_group_buy_links.destination_url` 及其审计 `before_state/after_state`、`merchant_payment_channels.notify_url`、两张订阅人工审核表 `evidence_reference`。兜底：以 `information_schema.COLUMNS` 列出隔离库全部字符/文本/JSON 列，清单外列逐列查 `LIKE '%/uploads/%'` 命中计数；任一清单外命中即覆盖不全，最高 `incomplete` 并登记列名，待修订清单后重演练。长文本类（announcements.body、support_tickets、AI 快照、campaign_postmortems、orders.customer_review/operation_logs、payment/refund raw_payload、audit_logs.detail）不预先硬编码，靠兜底命中机制发现。
+- 提取：清单内每列全表扫描取含 `/uploads/` 的值；`orders.items` 逐行 JSON 解析取 `image_url`。扫描失败、超时、结果截断、列不存在（schema 漂移）均记覆盖不全，最高 `incomplete`，报告已扫描列数/清单列数与未检查范围。禁止 LIMIT 抽样；代码中不得存在截断提取路径。
+- 分类与规范化：值分三类——本机相对路径（`/uploads/...`）、本机绝对 URL（`http(s)://<任意host>/uploads/...`，含 localhost/旧域名/旧 IP，剥 scheme/host 后取路径）、外部 URL（路径不含 `/uploads/` 段，或 host 为已知外部且路径非本机形态；外部计数单列，不记缺失）。含 `/uploads/` 但无法归入前两类的计入无效引用。规范化：percent-decode 一次；拒绝含 `..` 段、NUL、反斜杠、控制字符、解码后仍含 `%2e/%2f/%5c`（二次编码）的值，计无效引用；大小写敏感不折叠；查询串与 fragment 剥离后比对并计数报告。重复引用去重比对，报告引用总行数与唯一路径数。
+- 文件侧集合：解压树清单相对路径加 `/uploads/` 前缀；软链接与特殊条目计异常条目且不跟随（沿用现有 tar 清单语义）。
+- 判定：引用集合 ⊆ 文件集合、无效引用=0、异常条目=0、覆盖率 100%，才可 passed。缺失阈值 0：任一缺失或无效引用判 `failed`，detail 含计数与缺失路径的 SHA-256 前 12 位清单（不输出完整业务路径到告警）。历史无效路径同判 failed；白名单只能经修订本文件新增，运行时不得临时放行。孤儿文件只报告计数。v3 批次另报告 `snapshot_skew_seconds` 与缺失是否落在时间差窗口内，供人工判读，但不改变判定。
+
+### 3.6 时间差风险定版
+
+可接受范围：图片类静态文件，DB 快照晚于 uploads 快照的窗口内新引用文件可能缺失，预检（3.4）使此类批次不发布、人工重跑即可消除；已发布批次经演练全量比对证明引用齐全。不可接受并须走人工维护窗口的情形：需要 DB 与文件同一瞬间强一致、uploads 存在原地覆写流程、硬链接快照不可用（跨文件系统且无法调整目录布局）。恢复时 runbook 要求核对 skew 与演练 detail 后人工决定接受或换批次。
+
+
+## 4. latest 发布状态机
+
+### 4.1 状态定义
+
+| 状态 | 定义 | 退出码 | latest | 告警 |
+|---|---|---|---|---|
+| 批次未发布 | manifest 发布点之前任一步失败 | 非零 | 不变 | `backup_failed` |
+| 批次已发布、任务完成 | manifest 发布且 latest 切换成功且清理无致命失败 | 0 | 指向本批 | 无 |
+| 已发布未切换（确定） | manifest 发布成功，replace-link 明确失败（rename 未发生） | 非零 | 保持旧值 | `latest_switch_failed` 专类 |
+| 已发布未切换（不确定） | rename 已发生但目录 fsync 失败，或进程在切换中被杀，无法确认 latest 实际指向 | 非零 | 不确定，人工核对 | `latest_switch_uncertain` 专类 |
+| 人工待处置 | 上两状态写入持久状态文件后，至人工处置完成前 | 后续批次被门禁阻断（非零） | 不自动前进 | healthcheck 持续报告 |
+
+清理失败（staging 临时密文、快照目录）不改变已发布事实：latest 已切换时退出码非零并告警 `backup_cleanup_failed`，批次仍为已发布有效备份；不得因清理失败回滚 latest 或删除批次。
+
+### 4.2 持久状态与门禁
+
+- 状态文件：`$OPS_STATE_DIR/backup-latest-unresolved.txt`，KV 格式（`batch_id`、`manifest_sha256`、`state=switch_failed|switch_uncertain`、`recorded_at`、`previous_latest_batch`），原子写加 fsync，权限 600。写入失败时：退出码非零、journal 与本机 alert log 记录、healthcheck 以“存在已发布批次新于 latest 且无状态文件”兜底检出（见下），不得静默。
+- 兜底检出：healthcheck 与备份门禁扫描 backup 目录中全部 `backup-manifest-<batch>.txt`，若存在 `created_at` 晚于 latest manifest 且 batch 不同、且无人工弃用记录（4.3），即判未处置。此兜底不依赖状态文件写入成功。
+- 重跑门禁：存在未处置状态（状态文件或兜底检出）时，新备份在锁内、任何写入前非零退出并告警，不产生新批次。演练不受此门禁阻断（演练 latest 旧批次仍可进行，detail 标注存在未切换批次）。
+- 清理保护：保留清理的引用集与保护集必须包含未切换批次的 manifest 及其两密文与 sidecar；该批次不参与过期回收，直至人工处置记录完成。
+
+### 4.3 人工处置流程（runbook 细化，M5）
+
+1. 查 journal 与状态文件，确认 batch_id 与失败类别。
+2. 校验该批次 manifest 自校验、两密文 sha256 与 sidecar 一致。
+3. 二选一并记录：(a) 接受该批次——人工以原子 replace-link 将 latest 切到该 manifest，核对 latest 指向与 manifest_sha256 后删除状态文件；(b) 弃用该批次——在 `$OPS_STATE_DIR/backup-batch-disposition.log` 追加 `batch_id`、决定、时间、操作者后，才可删除该批次文件与状态文件。弃用记录是兜底检出的排除依据，日志只追加不改写。
+4. 处置后手动重跑一次完整备份或演练确认状态恢复；healthcheck 未处置报告消失才算闭环。
+禁止：直接删状态文件绕过处置、未校验就切 latest、重跑新备份掩盖未处置批次。
+
+### 4.4 healthcheck 与 observability 展示
+
+healthcheck 新增失败签名：`backup:latest-unresolved`、`backup:stale-over-36h`（改读 latest manifest `created_at`，解析失败或 format 未知判 `backup:manifest-unreadable`，不再以密文 mtime 掩盖）、`drill:failed`、`drill:incomplete`、`drill:stale`（最近演练超过 8 天或无记录）、`alert:send-failed`。observability `BackupStatus` 增加未处置布尔与 latest manifest 版本字段（只暴露枚举与布尔，不暴露文件名/哈希）；读取失败报 unavailable，不报 available。删除 Failsafe 状态消费（M0 清单）。
+
+## 5. 权限矩阵
+
+仓库事实：无专用备份账号创建/授权代码；备份导出借用应用 DSN 账号，管理账号默认 root，演练一次性受限用户有精确 grants 校验。以下为目标定版，M7 实测前不得宣称已最小权限。
+
+| 账号 | 用途 | 需要权限 | 禁止权限 | 隔离边界 |
+|---|---|---|---|---|
+| 备份账号（新建专用） | mysqldump 导出、期望值只读采集 | 目标库 `SELECT`、`TRIGGER`（导出触发器定义）；`information_schema` 只读（随 SELECT 可见范围） | `INSERT/UPDATE/DELETE/DDL`、`LOCK TABLES`、`RELOAD`、`SUPER`、`PROCESS`、`FILE`、`GRANT OPTION`、其他库任何权限 | 仅本机连接；凭据独立文件 600，不进应用 `.env`；不与应用共用 |
+| 演练管理账号 | 建删隔离库、建删一次性演练用户、残留扫描 | `CREATE/DROP` 限 `saas_restore_drill_%` 命名空间的库级权限（MySQL 无命名空间授权时以账号专用加脚本命名校验兜底，M7 记录实际授权形态）、`CREATE USER` 与对演练用户的 `GRANT`（限演练库权限集）、`SELECT` on `mysql.user` 与 `information_schema` | 对生产库的写权限、`SUPER`、`FILE`、对非演练库的 `GRANT` | 与备份账号、应用账号三方分离；默认 root 不是目标状态，M7 前记录实际形态与收窄计划 |
+| 演练一次性用户（现有） | 隔离库导入与期望值重采 | 现 `DRILL_PRIVILEGES` 精确集、仅演练库（下划线转义） | 全局权限（USAGE 除外）、`FILE/SUPER/GRANT OPTION`、兄弟库 | 每演练新建、精确校验、结束删除并验证，沿用现实现 |
+| 应用账号 | 业务运行 | 业务所需读写（不在本设计变更范围） | 不得被备份借用；其权限收窄另行评估 | 备份不再读应用 DSN 凭据（M2 改读备份专用凭据文件） |
+
+M7 必须实测：三账号实际 `SHOW GRANTS`（脱敏记录）、备份账号最小权限下导出与期望值采集成功、演练管理账号收窄后建删流程、应用账号未被备份使用（journal/连接审计证据）。账号创建与切换属部署期动作，另行授权，不在 M2 代码范围自动执行；M2 代码只改读取的凭据来源并在缺失时失败关闭。
+
+## 6. systemd、告警与文件生命周期
+
+### 6.1 unit 定版
+
+| unit | 定版配置 |
+|---|---|
+| `shangqing-backup.service` | oneshot；`Restart=no`；`TimeoutStartSec=30min`；`TimeoutStopSec=2min`；`KillMode=control-group`；`OnFailure=shangqing-ops-alert@backup.service`；`After/Requires=mysql.service` 保留 |
+| `shangqing-backup.timer` | 每日 03:17；`Persistent=true`；`RandomizedDelaySec=10m` 保留 |
+| `shangqing-restore-drill.service` | 保留 `SuccessExitStatus=3`、`TimeoutStartSec=30min`、`TimeoutStopSec=2min`、`KillMode=control-group`、`MemoryMax=512M`；加 `Restart=no`、`OnFailure=shangqing-ops-alert@drill.service` |
+| `shangqing-restore-drill.timer` | 每周日 04:17；`Persistent=true`；`RandomizedDelaySec=15m` 保留 |
+| `shangqing-ops-alert@.service` | 新增模板 oneshot；`Restart=no`；`TimeoutStartSec=60s`；参数为来源名（backup/drill），脚本写本机告警、单次尝试 webhook、记录五层状态 |
+| healthcheck service/timer | 保留 5min 周期；脚本按 4.4/6.3 改造 |
+
+超时数值依据现 drill 30min 与任务书初值；M7 以真实导出耗时复核，调整须留证据。人工重跑：`systemctl start shangqing-backup.service` 后看 journal 退出码与 latest 是否前进；失败不自动重试，timer 次日触发新批次。备份与演练共用互斥锁，后到者非零退出（退出码 2）并记录，不排队。
+
+### 6.2 告警五层与事件
+
+五层定义沿用任务书 10.4：L1 本机已记录、L2 webhook 已尝试、L3 已确认送达（2xx）、L4 发送失败、L5 healthcheck 已发现。记录文件 `$OPS_STATE_DIR/alert-state.txt`（KV：`event`、`layer`、`webhook_status=not_configured|attempted|sent|send_failed`、`recorded_at`、去重签名），原子写。事件枚举：`backup_failed`、`latest_switch_failed`、`latest_switch_uncertain`、`backup_reference_missing`、`backup_cleanup_failed`、`backup_stale`、`drill_failed`、`drill_incomplete`、`alert_send_failed`。规则：
+
+- exit 3 incomplete 不触发 OnFailure，由 healthcheck 巡检 `restore-drill-latest.txt` 的 `result=incomplete` 以 `drill_incomplete` 签名告警；记录缺失、过期、commit-failed 标记存在分别以独立签名报告。
+- webhook 未配置或 ops env 非 600：只报 L1+L5 与“无外部告警”，健康接口明示，不得声称外部告警有效。
+- 去重只抑制重复发送，不抑制状态呈现；L4 持续存在时 healthcheck 每轮报告 `alert:send-failed`，直至一次发送成功或人工确认。
+- 告警内容只含事件、unit/batch、时间；不含路径以外的敏感信息、不含 webhook URL、不含完整业务路径。
+- 告警脚本自身失败：其 unit failed 由 healthcheck 巡检 `systemctl is-failed shangqing-ops-alert@*` 发现并计入签名；不得静默。
+
+### 6.3 healthcheck 巡检清单（M3）
+
+应用 `/health`、`/ready`、关键 unit、磁盘（现行保留）；latest manifest 可解析且年龄 ≤36h；无未处置未切换批次；演练最近结果非 failed、incomplete 已告警、年龄 ≤8 天、无 commit-failed 标记；告警状态无持续 L4；无 staging 明文残留与 uploads 快照残留（只报告不删除）。任一失败进入签名与 ALERT，恢复时发 RECOVERED（webhook 已配置时）。
+
+### 6.4 文件发布、清理与磁盘
+
+发布顺序定版：staging 内生成两密文与 sidecar、manifest；逐文件 fsync；staging 目录 fsync；`publish-link` 两密文与两 sidecar（硬链接不覆盖，目标已存在即失败）；`publish-link` manifest（提交点）；backup 目录 fsync（publish-link 内含）；`replace-link` 切 latest。sidecar 内容为 `<sha256>  <文件名>\n`，与 manifest 哈希必须一致，演练三方比对（manifest、sidecar、实际密文）沿用现行。
+
+清理四类（互斥，沿用任务书 10.5 并细化）：
+
+| 类别 | 识别 | 规则 |
+|---|---|---|
+| 临时密文 | staging 内 `.tmp-*.age`、已发布批次的 staging 密文副本 | 本批流程内自动清理；失败告警 `backup_cleanup_failed`，不影响已发布批次 |
+| 明文残留 | staging 内 `.sql`/`.tar`/期望值临时文件、未知性质 `.staging-*`、uploads 快照残留目录 | 永不自动删除；门禁阻断下一批；人工按 runbook 确认无进程后处置 |
+| 已发布有效备份 | manifest 已发布且 latest 指向或保留期内 | 仅保留策略按引用回收；失败告警不连带删其他批次 |
+| 已发布未切换批次 | 4.1 未处置状态 | 清理与保留回收均保护；人工处置记录后才可删 |
+
+staging 目录禁止整体 `rm -rf`：逐项按类别清理，删除前断言无明文类文件，断言失败保留并告警。未知性质残留按明文高风险处理。磁盘预检：备份前要求 backup 目录所在文件系统可用空间 ≥ 上一批两密文总字节 ×2 + uploads 总字节 + 1GiB（无上一批时以 uploads 总字节 ×3 + 1GiB 估算），不足整批失败告警，不以删除有效备份腾空间；演练磁盘预检沿用现行（密文 ×4 + uploads 展开）。
+
+## 7. M2–M5 实施清单
+
+每阶段独立提交、独立测试、单独验收；未授权不进入下一阶段。删除顺序遵循 M0：先删 backup 武装/wrapper/state 调用与 failsafe 文件，再删 common state 子命令，最后删 install/healthcheck/Go 消费；但 M2 内须保证任一中间提交不留下引用断裂的半成品对外宣称可用。
+
+### M2 备份主体改造
+
+- 修改：`scripts/shangqing-backup.sh`（删停应用/super_read_only/state/wrapper/武装/双采相等；加硬链接快照、引用预检、v3 manifest、未处置状态与门禁、分类清理、备份专用凭据读取）；删除 `scripts/shangqing-backup-failsafe.sh`；`scripts/shangqing-backup-common.py`（删 6 个 state 子命令，保留 14 个；parse-manifest 加 v3；新增引用提取/规范化与快照子命令或等价实现；保留 `_fsync_dir/_atomic_write/parse_kv_file`）；`scripts/shangqing-restore-drill.sh`（版本显式分流、引用全量比对、v3 语义）；`scripts/backup-mysql.sh`（加 `--quick`）。
+- 前置：M1 本文件审阅通过并单独授权 M2。
+- 验收：见第 8 节矩阵 M2 行；grep 生产代码对 `failsafe|preclaim|successor|watchdog|state-(create|read|transition|update|increment|guard)` 零命中（历史 docs 除外）；`manual_review` 仅业务语义。
+- 回退： revert M2 提交回到 M1 文档状态；不回退到自动接管部署；现存备份与 latest 不动。
+
+### M3 systemd 与告警
+
+- 修改：`deploy/trial/shangqing-backup.service`、`shangqing-restore-drill.service`、新增 `shangqing-ops-alert@.service` 与告警脚本、`scripts/install-trial-ops.sh`（删 failsafe 安装与目录、加告警 unit）、`scripts/shangqing-healthcheck.sh`（4.4/6.3）、`internal/observability/status.go` 及 config/controller（删 Failsafe 消费、加未处置与版本字段）。
+- 前置：M2 验收通过并单独授权。
+- 验收：unit 静态断言齐全；fake systemctl/webhook 五层状态逐项；healthcheck 签名逐项；observability 读取失败不误判。真实送达不在本阶段宣称。
+- 回退：revert M3 提交；unit 文件变化未部署前不影响试用机。
+
+### M4 测试重构与完整回归
+
+- 修改：`scripts/test-restore-drill.sh`（删接管段、保留完整性段、新增第 8 节场景）、`scripts/test-backup-common.py`（删 state 测试、加 v3/引用/规范化测试）、相关 Go 测试；明确本地与 CI 运行入口（M0 指出现未串联）。
+- 前置：随 M2/M3 同步补测试，M4 做完整回归收口；不得删除或放宽仍有效完整性断言，删除断言须逐项说明对应机制已删除。
+- 验收：完整回归全跑报告项数与耗时；失败注入覆盖第 8 节；合成边界明示。
+- 回退：测试提交可独立 revert，不影响生产代码结论时须重新评估 M6 准入。
+
+### M5 人工恢复 runbook
+
+- 修改：`docs/production-runbook.md` 相关章节重写；最小卸载说明（停 timer、删 unit、保留备份目录与 identity、处置存量 failsafe summary/marker/state 与 transient timer 的人工核对步骤）。
+- 内容：失败判读、未切换批次处置（4.3）、staging/快照残留处置、人工重跑、维护窗口备份、灾难恢复选批与隔离验证顺序、告警巡检与无 webhook 替代、禁止事项（不删锁/状态文件绕过、未隔离验证不覆盖生产、备份窗口禁 DDL 与原地覆写 uploads）。
+- 验收：单人按手册可完成全流程判读；与 M2/M3 实际命令、退出码、状态文件逐项对齐。
+- 回退：文档 revert，不影响代码。
+
+M6 独立审查与 M7 受控真实验证按任务书执行，本文件不授权。
+
+## 8. 测试矩阵
+
+| 场景 | 阶段 | 预期 |
+|---|---|---|
+| 正常 v3 备份 | M2/M4 | 退出 0；manifest 发布；latest 前进；快照与 staging 分类清理；无停应用/只读/transient unit 调用（fake 断言） |
+| 导出/DDL/加密/磁盘/fsync 失败 | M2/M4 | 非零；不发布；latest 不变；上一批完好；明文残留阻断下一批 |
+| 硬链接快照跨文件系统/软链接/特殊文件 | M2/M4 | 整批失败不发布；不降级复制 |
+| 快照后删除/rename 替换 live 文件 | M2/M4 | tar 含快照内容；演练引用比对 passed（锚齐备时） |
+| 快照后新引用文件缺失 | M2/M4 | 预检整批失败不发布；绕过预检的合成批次演练判 failed |
+| 引用提取：重复/绝对URL/编码/特殊字符/无效/外部/清单外命中/扫描失败 | M2/M4 | 计数与判定逐项正确；覆盖 <100% 最高 incomplete；无抽样路径 |
+| manifest v1/v2/v3/未知版本/未知键/字段缺失 | M2/M4 | v1 最高 incomplete；v2 旧语义；v3 新语义；未知版本退出 2 不解密；v3 未知键拒绝 |
+| latest 切换确定失败/不确定 | M2/M4 | 非零；批次保留；状态文件与专类告警；清理不回收；下一批门禁阻断；人工处置后恢复 |
+| 锁竞争/锁打开失败 | M2/M4 | 后到者退出 2；无锁不继续；无新 unit 创建 |
+| SIGKILL/超时杀组（合成） | M4 | 不发布；latest 不变；残留阻断；锁释放 |
+| OnFailure 触发、exit3 incomplete 独立告警 | M3/M4 | failed 走 OnFailure；incomplete 由 healthcheck 签名告警；去重不掩盖状态 |
+| webhook 2xx/超时/500/未配置/ops env 非600 | M3/M4 | 五层状态逐项正确；未配置只报本机与无外部告警 |
+| healthcheck stale/未切换/drill failed/incomplete/stale/L4 | M3/M4 | 签名逐项正确；恢复发 RECOVERED |
+| staging 四类清理与清理失败注入 | M2/M4 | 有效与未切换批次完好；明文保留阻断；临时密文可清 |
+| grants 精确集、规范化、清理强制 failed（保留） | M4 | 既有断言不放宽 |
+| 备份参数清单断言 | M2/M4 | fake mysqldump 参数与 3.2 逐项精确匹配 |
+
+## 9. 风险与未决事项
+
+1. 期望值行数语义降为报告项（3.3）：完整性证明依赖对象清单精确相等、orphan 隔离库精确为 0、引用全量比对与导入成功；M6 须复核此组合不产生误报 passed。
+2. 引用预检的 dump 文本提取可能漏检编码形态：预检只作发布门禁，最终判据是演练隔离库比对；漏检批次会在演练判 failed 并告警，不静默通过。
+3. 硬链接快照依赖同文件系统与无原地覆写：M7 核对目录布局与 device；不满足时走人工维护窗口，不降级复制冒充快照。
+4. 备份/演练管理账号收窄依赖部署期账号操作：代码先行、账号后行期间最小权限不成立，健康状态与 runbook 必须明示，不得提前宣称。
+5. 告警真实送达、systemd 杀组/Persistent、MySQL 真实引擎与权限、age 全链路、fsync 语义、2GB 资源余量：全部待 M7，合成测试不证明。
+6. age identity 机外保存、SSH/服务器状态、现存批次清单：既有阻断，M7 前逐项解除，助理不接触 identity。
+7. 删除接管遗漏引用：M0 清单加 M2 grep 验收加 M4 回归三重覆盖；存量服务器 summary/marker/state/transient timer 清理属部署动作另行授权。
+
+## 10. M7 真实环境验证前置条件
+
+M6 独立审查无 P0/P1；identity 机外保存完成（用户亲自）；服务器状态核实；现存批次仅文件名/版本清单采集；告警 webhook 配置或明示无外部告警；只读采集 MySQL 版本、引擎分组、视图/例程/事件计数、触发器清单、三账号 SHOW GRANTS（脱敏）、GTID、字符集、导出耗时、磁盘余量、uploads 与快照目录 device。验证项：真实 systemd 超时杀组与锁释放、OnFailure 与 incomplete 独立告警真实送达（失败加恢复）、Persistent 补跑、单事务导出一致性与对象清单比对、硬链接快照在真实目录布局可用、drill grants 兄弟库隔离、age 错钥失败、旧 v2 批次隔离演练、新 v3 批次全流程、未切换批次人工处置演练、人工重跑。逐项记录，未完成不得记 passed；M7 通过不自动授权部署 A 批。
+
+下一步动作：暂停等待用户审阅本方案并明确授权；未授权不开始 M2、不进入真实环境验证、不部署。
