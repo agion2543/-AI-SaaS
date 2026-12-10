@@ -2,11 +2,13 @@
 
 日期：2026-12-10。基线：M0 审计 `aafe88141ed2dc46fe6f97b24e556f483b2e573c`；依据架构决策与迁移任务书最终修订版。本文件只定版设计，未修改代码、unit、安装脚本，未连接服务器，未接触 age identity/密钥/`.env`，未执行真实备份、解密或恢复，未合并 main、未部署。M1 通过不等于 M2 获得授权；M2–M7 仍逐阶段单独授权。
 
+修订记录：M1.1（2026-12-10）定向修订 orphan 语义、v3 passed 清单、mysqldump 权限、latest pending 意图记录、时间戳语义、硬链接快照约束；逐项记录见 `docs/merchant-a-batch-backup-m1-review-record-2026-12-10.md`。M1.1 仍只修订设计文档，不授权 M2。
+
 ## 0. 定版结论
 
 1. 新批次使用 manifest v3；解析器独立接受 v1、v2、v3，未知版本失败关闭。v1 最高 `incomplete`，v2 按写暂停旧语义，v3 按单事务快照加 uploads 硬链接快照语义演练。不得把 v3 伪装成 v2，不得改写旧 manifest 或旧机外锚。
 2. 一致性顺序固定为：**先对 uploads 做硬链接快照，再做数据库单事务导出，最后从硬链接快照生成 tar**。硬链接快照冻结的是目录项集合；其后 live uploads 的删除、改名、替换（rename 覆盖）不影响快照 inode。数据库在快照之后引用新上传文件时，该文件不在本批 uploads 中，属可检测的时间差缺失，由演练全量引用比对判 `failed`，不得记 passed；备份侧另以引用预检（见 3.4）尽量在发布前发现。不得宣称 DB 与 uploads 同一时间点一致。
-3. manifest 原子发布是批次提交点；latest 切换是其后的独立成功点。已发布未切换批次有持久状态文件、清理保护与重跑门禁，不自动删除、不被新批次掩盖。
+3. manifest 原子发布是批次提交点；latest 切换是其后的独立成功点。切换前先持久化 pending 意图记录并 fsync，切换与目录 fsync 成功后才清除；任一中间异常保留 pending。已发布未切换批次有 pending、持久状态、清理保护与重跑门禁，不自动删除、不被新批次掩盖。
 4. 备份账号、演练管理账号、应用账号三者分离定版；仓库现状（备份借用应用 DSN、管理默认 root）不是目标状态，最小权限须 M7 实测后才可宣称。
 5. `SuccessExitStatus=3` 保留，incomplete 不走 OnFailure，改由 healthcheck 巡检演练结果文件走独立告警签名；告警五层分别记录、分别宣称。
 6. staging 四类互斥清理；明文与未知残留永不自动删除；`.sha256` sidecar 与 manifest 同属发布集，逐文件 fsync 加目录 fsync。
@@ -27,7 +29,7 @@ backup.timer(每日03:17,Persistent) -> backup.service(oneshot,Restart=no,
   7 从硬链接快照生成 uploads tar -> 清单哈希 -> age密文
   8 sidecar、manifest v3 自校验、逐文件fsync+staging目录fsync
   9 publish-link 密文与sidecar,最后 publish-link manifest(提交点)
- 10 replace-link 切 latest;失败写持久未处置状态并专类告警
+ 10 写 latest pending 意图记录并fsync -> replace-link 切 latest -> 目录fsync -> 清除pending;任一异常保留pending并专类告警
  11 分类清理 staging 与硬链接快照;保留清理(保护未切换批次)
 drill.timer(每周日04:17,Persistent) -> restore-drill.service(保留超时/
   MemoryMax=512M/SuccessExitStatus=3,加Restart=no/OnFailure)
@@ -35,7 +37,7 @@ healthcheck.timer(5min) -> latest年龄/未切换批次/演练三态/告警送�
 人工: 看告警与健康状态 -> 查journal -> 按runbook处置 -> 手动重跑
 ```
 
-不变量：备份不停止应用、不设置 `super_read_only`、不创建 transient unit、无 helper、无重试链；成功只由“退出码 0 且 manifest 已发布且 latest 已切换”定义；批次已发布但 latest 未切换是独立的未处置状态，不是成功也不是普通失败。
+不变量：备份不停止应用、不设置 `super_read_only`、不创建 transient unit、无 helper、无重试链；成功只由“退出码 0 且 manifest 已发布且 latest 已切换且 pending 已清除”定义；批次已发布但 latest 未切换或 pending 残留是独立的未处置状态，不是成功也不是普通失败。
 
 ## 2. manifest v3 字段规范
 
@@ -53,10 +55,10 @@ healthcheck.timer(5min) -> latest年龄/未切换批次/演练三态/告警送�
 | `batch_id` | `[A-Za-z0-9][A-Za-z0-9-]{7,63}` | 是 | 派生两密文文件名，规则同 v2 |
 | `created_at` | UTC 时间戳 | 是 | manifest 生成时刻；latest 年龄以此为准 |
 | `consistency` | 字面量 `single_transaction_hardlink_snapshot` | 是 | 与 v2 `write_paused` 严格区分，异值拒绝 |
-| `uploads_snapshot_at` | UTC 时间戳 | 是 | 硬链接快照完成时刻 |
-| `database_snapshot_at` | UTC 时间戳 | 是 | mysqldump 启动时刻（快照建立的近似上界，见 3.2） |
+| `uploads_snapshot_completed_at` | UTC 时间戳 | 是 | 硬链接快照全部目录项链接完成时刻（M1.1 改名，旧名未实现不得使用） |
+| `database_dump_started_at` | UTC 时间戳 | 是 | mysqldump 进程启动前时刻；真实一致性快照在此之后建立，准确时刻不可得，不得称精确快照时间（见 3.2） |
 | `uploads_archived_at` | UTC 时间戳 | 是 | tar 生成完成时刻 |
-| `snapshot_skew_seconds` | 规范整数 | 是 | `database_snapshot_at - uploads_snapshot_at` 的绝对秒数，由生产者计算、解析器复算校验相等；上限 3600，超限拒绝发布（窗口异常） |
+| `snapshot_window_seconds` | 规范整数 | 是 | `database_dump_started_at - uploads_snapshot_completed_at` 的秒数（非绝对值，生产顺序保证非负），生产者计算、解析器复算校验相等；上限 3600，超限拒绝发布。它是真实 DB 快照与 uploads 快照时间差的**下界**，不是实际 skew（见 3.2） |
 | `database_backup` / `uploads_backup` | 派生文件名 | 是 | 同 v2 派生规则 |
 | `database_backup_bytes` / `uploads_backup_bytes` | 规范整数 >0 | 是 | v3 拒绝 0（v2 现状 0 可过校验靠演练兜底，v3 收紧） |
 | `database_backup_sha256` / `uploads_backup_sha256` | sha256 hex | 是 | 密文哈希；sidecar 必须与之一致 |
@@ -66,14 +68,14 @@ healthcheck.timer(5min) -> latest年龄/未切换批次/演练三态/告警送�
 | `schema_table_inventory_sha256` / `table_count` | sha256 hex / 整数>0 | 是 | 域串不变；表清单含引擎与排序规则 |
 | `schema_trigger_inventory_sha256` | sha256 hex | 是 | 域串不变 |
 | `key_tables_version` | 规范整数，首版 `1` | 是 | 关键表集版本（见 2.4）；未知版本解析拒绝 |
-| `rows_<表>` ×12 | 规范整数 | 是 | 表集同现 `KEY_TABLES`；未知 `rows_*` 拒绝 |
-| `cross_*` ×3 | 规范整数 | 是 | 同 v2；未知 `cross_*` 在 v3 拒绝（v2 现状静默丢弃，v3 收紧） |
-| `orphan_total` | 规范整数，必须为 0 | 是 | 13 类 orphan 合计；非 0 时生产者不得发布（见 3.3） |
+| `rows_<表>` ×12 | 规范整数 | 是 | 表集同现 `KEY_TABLES`；未知 `rows_*` 拒绝。语义为导出前期望值采集值，纯报告项（见 2.5/3.3） |
+| `cross_*` ×3 | 规范整数 | 是 | 同 v2 字段；未知 `cross_*` 在 v3 拒绝（v2 现状静默丢弃，v3 收紧）。纯报告项（见 2.5/3.3） |
+| `orphan_total` | 规范整数（可非 0） | 是 | 导出前采集的 13 类 orphan 合计（定义见 3.3）；纯报告项，不阻断生产发布、不决定演练 passed（见 2.5） |
 | `uploads_file_count` / `uploads_entry_count` / `uploads_total_bytes` / `uploads_inventory_sha256` | 整数/sha256 | 是 | 同 v2；清单域串 `shangqing-uploads-inventory-v1` 不变 |
 | `retention_days` | 规范整数 | 是 | 记录本批生产时配置；清理仍用当次配置，语义同 v2 |
 | `off_machine_custody` / `age_identity` | 固定提示文本 | 是 | 同 v2；仅提示，不得当机外复制证据 |
 
-v3 删除字段：`pause_started_at`、`pause_ended_at`（出现即未知键拒绝）。`created_at` 必须不早于其余三个时间戳，解析器校验顺序；`uploads_snapshot_at <= database_snapshot_at <= uploads_archived_at` 为生产顺序，解析器校验该顺序，逆序拒绝。
+v3 删除字段：`pause_started_at`、`pause_ended_at`（出现即未知键拒绝）。`created_at` 必须不早于其余三个时间戳，解析器校验顺序；`uploads_snapshot_completed_at <= database_dump_started_at <= uploads_archived_at` 为生产顺序，解析器校验该顺序，逆序拒绝。旧字段名 `uploads_snapshot_at`、`database_snapshot_at`、`snapshot_skew_seconds` 在 v3 中属未知键，出现即拒绝。
 
 ### 2.3 版本分流与演练流程
 
@@ -81,7 +83,7 @@ v3 删除字段：`pause_started_at`、`pause_ended_at`（出现即未知键拒�
 
 - v1：现行流程，最高 `incomplete`；无 uploads 清单字段，用默认限额；不做引用全量比对（无清单可比），detail 标注 `references=not_checked_v1`。
 - v2：现行流程（期望值精确相等、uploads 三方比对）；新增引用全量比对（3.5）同样适用，缺失判 failed。
-- v3：期望值按 3.3 新语义比对；uploads 三方比对；引用全量比对；`snapshot_skew_seconds` 写入演练 detail。
+- v3：按 2.5 passed 清单判定；uploads 三方比对；引用全量比对；`snapshot_window_seconds` 写入演练 detail。
 - 未知版本：解析退出码 2，演练 `failed`、不解密、不建隔离库。
 
 机外锚规则不变：锚是 manifest 文件本身的 SHA-256，与版本无关；无锚最高 `incomplete`，锚不一致 `failed` 且不解密。旧批次锚对旧 manifest 有效，前提是不改写旧文件；新批次须重新记录锚。latest 可指向任一版本；healthcheck 与 observability 按 `created_at` 判年龄，不依赖版本，但必须校验 format 为已知三值之一，否则报 unavailable/告警，不得只读 `created_at` 就报 available（修正 M0 指出的现行掩盖面）。
@@ -90,13 +92,29 @@ v3 删除字段：`pause_started_at`、`pause_ended_at`（出现即未知键拒�
 
 账本/表/触发器清单的采集 SQL 与摘要域串沿用现实现（common `expectation_sql`/`summarize_expectations`），保证 v2/v3 摘要可比。关键表集版本化：`key_tables_version=1` 对应现 12 表；增删关键表必须升版本并同步解析器与演练，旧版本 manifest 仍按其版本表集校验。uploads 清单四字段语义与域串不变，v3 清单来自硬链接快照而非 live 目录，manifest 不另加字段区分，靠 `consistency` 值区分。
 
+### 2.5 v3 passed 判定清单（M1.1 定版，唯一判据）
+
+本节是 v3 演练结果的唯一判定标准；2.2、3.3、3.5、9.1 与本节冲突时以本节为准。判定优先级：任一 failed 条件成立即 `failed`；否则任一 incomplete 条件成立即 `incomplete`；否则全部硬门槛满足才 `passed`。报告项不升级、不降级结果。
+
+| 类别 | 检查项 | 判定 |
+|---|---|---|
+| 必须精确相等（硬门槛） | manifest 字段/版本/未知键校验；两密文 bytes、sha256 与 manifest、sidecar 三方一致；机外锚与 manifest 文件 sha256 一致；schema 账本 count/applied/digest、表清单摘要、`table_count`、触发器清单摘要（隔离库重采 vs manifest）；uploads 清单四字段三方比对（manifest、tar 清单、解压树）；dump 静态核对：`CREATE TABLE` 计数与 `table_count` 相等、dump 完整结束标记存在 | 任一不等或缺失即 failed |
+| 必须为零（硬门槛） | `schema_non_applied_count`（manifest 与隔离库）；隔离库 `object_views/object_routines/object_events`；引用缺失数、无效引用数、tar 异常条目数；演练残留资源数（清理失败） | 任一非零即 failed |
+| 覆盖率/完整性（硬门槛） | 引用扫描覆盖率 100%（清单内列全扫、清单外字符/文本/JSON 列兜底命中为 0）；引用集合 ⊆ 文件集合；隔离库导入成功且关键表全部存在；机外锚存在 | 覆盖 <100% 或无锚最高 incomplete；导入失败、关键表缺失、引用缺失为 failed |
+| 纯报告项 | `rows_*`、`cross_*`、`orphan_total` 及隔离库重采的对应值与差值、13 类 orphan 明细；外部 URL 计数、孤儿文件计数、查询串剥离计数；`snapshot_window_seconds`；`dump_parameters_sha256` | 只写入 detail 供人工判读；数值大小与差值不影响 passed/incomplete/failed |
+| incomplete 条件 | v1 批次；无机外锚；引用扫描失败/超时/截断/列不存在/清单外命中（覆盖不全） | 最高 incomplete，detail 报告覆盖率与未检查范围 |
+| failed 条件 | 未知 manifest 版本或字段非法；锚不一致；哈希/清单/对象清单不等；导入失败；引用缺失/无效；异常条目；对象非零；清理失败；解密失败 | failed，不解密或不继续的情形按各节规定 |
+
+特别定版：`rows_*`、`cross_*`、`orphan_total` 在 v3 中全部是纯报告项。理由：三者采集于导出之前、与导出快照不同事务，窗口内正常写入即可造成差值；orphan 是源数据质量问题，忠实恢复含 orphan 的数据仍是成功备份。完整性证明由对象清单精确相等、dump 静态核对、导入成功、引用全量比对与哈希/锚承担（见 9.1）。v2 旧批次维持旧语义（行数/cross 精确相等、orphan 必须为 0），不因本节放宽。
+
 ## 3. 数据库与 uploads 一致性设计
 
 ### 3.1 uploads 硬链接快照
 
 - 快照根：`$APP_DIR/.uploads-backup-snapshot-<batch_id>`，与 `$APP_DIR/uploads` 同文件系统（创建前 `stat` 比对 device id，不同则整批失败并告警，不降级为普通复制）。不在 uploads 目录内，静态服务不可达。
-- 创建：逐目录建目录（0700）、逐文件 `link(2)`；拒绝软链接、特殊文件、非 UTF-8 路径（沿用 `inventory_dir` 校验）；任一失败整批失败。快照完成时刻记 `uploads_snapshot_at`。
+- 创建：逐目录建目录（0700）、逐文件 `link(2)`；拒绝软链接、特殊文件、非 UTF-8 路径（沿用 `inventory_dir` 校验）；任一失败整批失败。快照全部链接完成时刻记 `uploads_snapshot_completed_at`。
 - 语义边界（如实定版）：硬链接冻结目录项与 inode。快照后 live 侧删除、改名、rename 替换不影响快照；**原地覆写同一 inode 会影响快照内容**。仓库现有上传路径均为新随机文件名创建（产品图）或临时文件 rename 落位（商家/平台收款码），无原地覆写已引用文件的代码路径；但外部进程或人工原地改写不在保证内，runbook 明示禁止。快照期间正在写入的新文件可能以部分内容被链接；该文件在 DB 快照时尚未被引用（引用写入发生在上传完成之后），tar 中出现部分内容只产生孤儿文件，不产生引用缺失。
+- 实现约束（M1.1 定版，理论硬链接语义不等于实现安全）：遍历必须以目录 fd 为基准逐级 `openat`，目录以 `O_DIRECTORY|O_NOFOLLOW` 打开并 `fstat` 确认类型与 device；条目以 `fstatat(..., AT_SYMLINK_NOFOLLOW)` 检查，软链接、FIFO、socket、设备等特殊文件一律拒绝整批失败，禁止跟随软链接、禁止以路径字符串递归遍历后另行打开（TOCTOU）。普通文件链接前记录 `(st_dev, st_ino, st_size)` 且要求 `st_nlink==1`（预先多链接文件与 uploads 外 inode 共享，原地覆写风险不可控，拒绝）；以 `linkat(src_dir_fd, name, dst_dir_fd, name, 0)` 链接后对快照条目 `fstatat` 复核 `(st_dev, st_ino)` 与检查对象一致且 `st_nlink==2`，不一致即整批失败并按明文残留类保留快照待人工确认，不得静默跳过或重试掩盖。目录遍历期间条目消失、类型变化、目录 inode 变化均整批失败；遍历后新出现的文件不入快照（由引用预检/演练比对兜底，见 3.4/3.5）。快照目录 0700、属主为备份运行账号；tar 生成前对快照树复跑清单校验（无软链接/特殊文件、与清单一致），不一致整批失败。文件名非 UTF-8、含控制字符或超长沿用清单校验拒绝。
 - 清理：批次结束（成功或失败）按 6.2 分类清理；进程被杀残留的快照目录由下一批门禁阻断并告警，人工确认无备份进程后删除（内容为公开图片的硬链接，删除不影响 live 文件，但仍须人工确认批次归属，禁止自动删除未知快照目录）。
 
 ### 3.2 数据库导出
@@ -106,23 +124,24 @@ v3 删除字段：`pause_started_at`、`pause_ended_at`（出现即未知键拒�
 ```text
 mysqldump -h <host> -P <port> -u <backup_user>
   --default-character-set=utf8mb4
-  --single-transaction --quick
-  --routines --triggers
+  --single-transaction --quick --no-tablespaces
+  --triggers
   --set-gtid-purged=OFF
   <db_name>
 ```
 
-相对现状仅新增 `--quick`。不加 `--events`（与期望值拒绝事件非零一致）、`--lock-tables`、`--flush-logs`、`--master-data`、`--hex-blob`、`--column-statistics`。`database_snapshot_at` 取 mysqldump 启动前时刻；单事务快照在导出开始时建立，该时间戳是快照时点的近似上界，manifest 与 runbook 按此口径表述，不宣称精确时点。导出期间 DDL 会使导出失败或不一致：整批失败不发布，runbook 明示备份窗口禁止 DDL 与 schema 迁移。非 InnoDB 表、视图/例程/事件非零由期望值校验整批作废（3.3），不降级发布；若 M7 核对发现此类对象常态存在，路线 C 定时备份不成立，改人工维护窗口备份，不恢复自动接管。
+相对现状：新增 `--quick`、`--no-tablespaces`，**删除 `--routines`**（M1.1 定版，理由见第 5 节：例程非零即整批作废的政策下，`--routines` 在 MySQL 8.0 要求全局 `SELECT`，与最小权限冲突且无收益）。不加 `--events`（与期望值拒绝事件非零一致）、`--lock-tables`、`--flush-logs`、`--master-data`、`--hex-blob`、`--column-statistics`。删除 `--routines` 后例程竞态由双重核对兜底：导出前期望值 `object_routines=0` 且导出后复采对象计数仍为 0、dump 静态扫描无 `CREATE PROCEDURE/FUNCTION`，任一不满足整批作废不发布；视图同理（`object_views` 前后为 0、dump 无 `CREATE VIEW`），事件同理。`database_dump_started_at` 取 mysqldump 进程启动前时刻；真实一致性快照在导出开始后的某时刻建立，准确时刻不可得，该时间戳只是快照时点的**下界**，manifest 与 runbook 不得称其为精确快照时间。`snapshot_window_seconds` 因此是 uploads 快照与 DB 快照真实时间差的下界：窗口内新引用缺失的风险窗口只会比该值大，判读时按此方向理解。导出期间 DDL 会使导出失败或不一致：整批失败不发布，runbook 明示备份窗口禁止 DDL 与 schema 迁移。非 InnoDB 表、视图/例程/事件非零由期望值校验整批作废（3.3），不降级发布；若 M7 核对发现此类对象常态存在，路线 C 定时备份不成立，改人工维护窗口备份，不恢复自动接管。
 
 ### 3.3 期望值新语义
 
 采集时点：硬链接快照后、mysqldump 前，单连接只读采集一次（取消双采相等）。字段去向：
 
 - 对象清单类（账本计数/摘要、表清单、触发器清单、table_count）：写入 manifest，演练隔离库重采后**精确相等**才可 passed。无写暂停时备份窗口内 DDL/迁移会使清单与导出不一致，演练判 failed 属预期保护。
-- 关键表行数与 cross 计数：写入 manifest。演练比对口径改为：隔离库重采值与 manifest 值相等。理由：行数来自快照前采集，导出快照在其后，窗口内正常写入会使两者不等——因此生产者采集必须与导出快照同事务，见下条；做不到同事务时行数不得作精确判据。
+- 关键表行数与 cross 计数：写入 manifest，纯报告项（2.5）。理由：行数来自导出前采集，导出快照在其后，窗口内正常写入会使两者不等，不得作精确判据。
 - **同事务要求（定版）**：期望值采集与导出必须共享同一一致性快照。实现方式二选一，M2 选定并写入代码注释与测试：(a) 单连接 `START TRANSACTION WITH CONSISTENT SNAPSHOT` 后采集期望值，再以同一连接执行导出等价查询——mysqldump 不支持复用外部事务，此路不通，排除；(b) 期望值改从导出产物本身派生：演练侧对隔离库重采并与 manifest 比对，manifest 中的行数/cross/orphan 改为**备份侧对明文 dump 的静态核对结果**（表存在性、CREATE TABLE 计数），行数精确值不再写入 manifest。
-- 定版采用 (b) 的变体：manifest 保留 `rows_*`/`cross_*` 字段但语义改为“导出前采集值，仅供人工判读与量级核对”，演练不要求相等，改为要求隔离库对应表存在且行数差在 detail 中报告；`orphan_total` 同理改为报告项。对象清单类保持精确相等（DDL 在窗口内发生时演练 failed，属保护）。此语义变化只适用于 v3；v2 旧批次仍按精确相等演练。此条为 M1 关键定版，M6 审查须重点复核不得把量级核对写成 passed 依据中的精确项。
-- `object_views/routines/events` 非零：生产者整批作废不发布；演练侧非零判 failed。`schema_non_applied_count` 非零、`schema_applied_count=0`：同整批作废。
+- 定版采用 (b) 的变体：manifest 保留 `rows_*`/`cross_*`/`orphan_total` 字段，语义统一为“导出前采集值，纯报告项”（2.5）；演练要求隔离库对应关键表存在，行数/cross/orphan 的隔离库重采值与差值写入 detail，不要求相等、不要求为零。对象清单类保持精确相等（DDL 在窗口内发生时演练 failed，属保护）。此语义变化只适用于 v3；v2 旧批次仍按精确相等与 orphan 为零演练。M6 审查须复核实现未把报告项写成 passed 判据。
+- orphan 统一定义（M1.1）：13 类为 `orphan_stores_merchant`、`orphan_products_store`、`orphan_orders_merchant`、`orphan_orders_store`、`orphan_orders_user`、`orphan_items_order`、`orphan_items_product`、`orphan_payments_order`、`orphan_refunds_order`、`orphan_refunds_merchant`、`orphan_refunds_store`、`orphan_customers_merchant`、`orphan_users_merchant`，定义沿用现 `expectation_sql` 的 LEFT JOIN 计数（子表外键非空但父行不存在）。采集时点：生产侧为 uploads 快照后、mysqldump 前的期望值采集（与导出快照不同事务）；演练侧为隔离库导入后重采。`orphan_total` 为生产侧 13 类之和写入 manifest。门禁归属：生产发布门禁不含 orphan（非零照常发布，detail/health 可见数据质量提示）；隔离恢复门禁不含 orphan（重采非零或与 manifest 不等均不判 failed/incomplete）；纯报告项。
+- `object_views/routines/events` 非零：生产者导出前与导出后复采任一非零均整批作废不发布；演练侧隔离库非零判 failed。对象计数可见性受账号权限影响，见第 5 节未决项。`schema_non_applied_count` 非零、`schema_applied_count=0`：同整批作废。
 
 ### 3.4 引用预检（备份侧，发布前）
 
@@ -134,7 +153,7 @@ mysqldump -h <host> -P <port> -u <backup_user>
 - 提取：清单内每列全表扫描取含 `/uploads/` 的值；`orders.items` 逐行 JSON 解析取 `image_url`。扫描失败、超时、结果截断、列不存在（schema 漂移）均记覆盖不全，最高 `incomplete`，报告已扫描列数/清单列数与未检查范围。禁止 LIMIT 抽样；代码中不得存在截断提取路径。
 - 分类与规范化：值分三类——本机相对路径（`/uploads/...`）、本机绝对 URL（`http(s)://<任意host>/uploads/...`，含 localhost/旧域名/旧 IP，剥 scheme/host 后取路径）、外部 URL（路径不含 `/uploads/` 段，或 host 为已知外部且路径非本机形态；外部计数单列，不记缺失）。含 `/uploads/` 但无法归入前两类的计入无效引用。规范化：percent-decode 一次；拒绝含 `..` 段、NUL、反斜杠、控制字符、解码后仍含 `%2e/%2f/%5c`（二次编码）的值，计无效引用；大小写敏感不折叠；查询串与 fragment 剥离后比对并计数报告。重复引用去重比对，报告引用总行数与唯一路径数。
 - 文件侧集合：解压树清单相对路径加 `/uploads/` 前缀；软链接与特殊条目计异常条目且不跟随（沿用现有 tar 清单语义）。
-- 判定：引用集合 ⊆ 文件集合、无效引用=0、异常条目=0、覆盖率 100%，才可 passed。缺失阈值 0：任一缺失或无效引用判 `failed`，detail 含计数与缺失路径的 SHA-256 前 12 位清单（不输出完整业务路径到告警）。历史无效路径同判 failed；白名单只能经修订本文件新增，运行时不得临时放行。孤儿文件只报告计数。v3 批次另报告 `snapshot_skew_seconds` 与缺失是否落在时间差窗口内，供人工判读，但不改变判定。
+- 判定：引用集合 ⊆ 文件集合、无效引用=0、异常条目=0、覆盖率 100%，才可 passed。缺失阈值 0：任一缺失或无效引用判 `failed`，detail 含计数与缺失路径的 SHA-256 前 12 位清单（不输出完整业务路径到告警）。历史无效路径同判 failed；白名单只能经修订本文件新增，运行时不得临时放行。孤儿文件只报告计数。v3 批次另报告 `snapshot_window_seconds`（真实时间差下界）与缺失是否可能落在时间差窗口内，供人工判读，但不改变判定。
 
 ### 3.6 时间差风险定版
 
@@ -157,22 +176,24 @@ mysqldump -h <host> -P <port> -u <backup_user>
 
 ### 4.2 持久状态与门禁
 
-- 状态文件：`$OPS_STATE_DIR/backup-latest-unresolved.txt`，KV 格式（`batch_id`、`manifest_sha256`、`state=switch_failed|switch_uncertain`、`recorded_at`、`previous_latest_batch`），原子写加 fsync，权限 600。写入失败时：退出码非零、journal 与本机 alert log 记录、healthcheck 以“存在已发布批次新于 latest 且无状态文件”兜底检出（见下），不得静默。
-- 兜底检出：healthcheck 与备份门禁扫描 backup 目录中全部 `backup-manifest-<batch>.txt`，若存在 `created_at` 晚于 latest manifest 且 batch 不同、且无人工弃用记录（4.3），即判未处置。此兜底不依赖状态文件写入成功。
-- 重跑门禁：存在未处置状态（状态文件或兜底检出）时，新备份在锁内、任何写入前非零退出并告警，不产生新批次。演练不受此门禁阻断（演练 latest 旧批次仍可进行，detail 标注存在未切换批次）。
+- pending 意图记录（M1.1 定版，主证据）：`$BACKUP_DIR/backup-latest-pending.txt`，与 latest 同目录。KV 格式（`batch_id`、`manifest_sha256`、`previous_latest_batch` 或 `none`、`previous_latest_sha256` 或 `none`、`recorded_at`），权限 600。顺序固定：manifest 发布后、replace-link 之前，以临时文件写全、fsync 文件、rename 到 pending 名、fsync backup 目录；pending 持久化失败则**禁止切换 latest**，批次按已发布未切换处置并告警。replace-link 后 fsync backup 目录成功，才删除 pending 并再次 fsync 目录；rename 明确失败、目录 fsync 失败、进程被杀、pending 删除失败，任一情形 pending 保留。pending 存在（无论可否解析）即未处置，healthcheck 与备份门禁必须检出；不得以状态文件不存在为由忽略 pending。
+- 状态文件（次级摘要）：`$OPS_STATE_DIR/backup-latest-unresolved.txt`，KV 格式（`batch_id`、`manifest_sha256`、`state=switch_failed|switch_uncertain`、`recorded_at`、`previous_latest_batch`），原子写加 fsync，权限 600。写入失败时 pending 仍在（失败路径不清除 pending），退出码非零、journal 与本机 alert log 记录，不得静默。成功路径不依赖状态文件：pending 清除成功即切换闭环。
+- 恢复顺序与判定：人工/ healthcheck 先看 pending，再看 latest 实际指向的 manifest 及其 sha256，最后看状态文件。latest 与 pending 的 `batch_id/manifest_sha256` 一致表示切换已发生；与 `previous_*` 一致表示未发生；两者皆不一致或 pending 不可解析表示状态不确定，停止自动处置、人工升级。清理与保留回收在 pending 存在期间保护 pending 指向批次与 previous 批次。
+- 兜底检出：healthcheck 与备份门禁扫描 backup 目录中全部 `backup-manifest-<batch>.txt`，若存在 `created_at` 晚于 latest manifest 且 batch 不同、且无人工弃用记录（4.3），即判未处置。此兜底不依赖 pending 与状态文件写入成功，三者任一检出即门禁。
+- 重跑门禁：存在未处置状态（pending、状态文件或兜底检出任一）时，新备份在锁内、任何写入前非零退出并告警，不产生新批次。演练不受此门禁阻断（演练 latest 旧批次仍可进行，detail 标注存在未切换批次）。
 - 清理保护：保留清理的引用集与保护集必须包含未切换批次的 manifest 及其两密文与 sidecar；该批次不参与过期回收，直至人工处置记录完成。
 
 ### 4.3 人工处置流程（runbook 细化，M5）
 
 1. 查 journal 与状态文件，确认 batch_id 与失败类别。
 2. 校验该批次 manifest 自校验、两密文 sha256 与 sidecar 一致。
-3. 二选一并记录：(a) 接受该批次——人工以原子 replace-link 将 latest 切到该 manifest，核对 latest 指向与 manifest_sha256 后删除状态文件；(b) 弃用该批次——在 `$OPS_STATE_DIR/backup-batch-disposition.log` 追加 `batch_id`、决定、时间、操作者后，才可删除该批次文件与状态文件。弃用记录是兜底检出的排除依据，日志只追加不改写。
+3. 先按 4.2 恢复顺序判定 latest 实际指向。二选一并记录：(a) 接受该批次——latest 未切换时人工以原子 replace-link 切换，核对 latest 指向与 manifest_sha256、fsync 目录后，删除 pending 与状态文件并 fsync 相关目录；latest 已切换时核对一致后同样清除 pending 与状态文件。(b) 弃用该批次——latest 仍指向 previous 时，在 `$OPS_STATE_DIR/backup-batch-disposition.log` 追加 `batch_id`、决定、时间、操作者后，才可删除该批次文件、pending 与状态文件；latest 已指向该批次时不得直接弃用删除，须先人工切回 previous 并核对，再按弃用记录处置。弃用记录是兜底检出的排除依据，日志只追加不改写。
 4. 处置后手动重跑一次完整备份或演练确认状态恢复；healthcheck 未处置报告消失才算闭环。
-禁止：直接删状态文件绕过处置、未校验就切 latest、重跑新备份掩盖未处置批次。
+禁止：直接删 pending 或状态文件绕过处置、未校验就切 latest、重跑新备份掩盖未处置批次。
 
 ### 4.4 healthcheck 与 observability 展示
 
-healthcheck 新增失败签名：`backup:latest-unresolved`、`backup:stale-over-36h`（改读 latest manifest `created_at`，解析失败或 format 未知判 `backup:manifest-unreadable`，不再以密文 mtime 掩盖）、`drill:failed`、`drill:incomplete`、`drill:stale`（最近演练超过 8 天或无记录）、`alert:send-failed`。observability `BackupStatus` 增加未处置布尔与 latest manifest 版本字段（只暴露枚举与布尔，不暴露文件名/哈希）；读取失败报 unavailable，不报 available。删除 Failsafe 状态消费（M0 清单）。
+healthcheck 新增失败签名：`backup:latest-unresolved`（pending 存在、状态文件存在或兜底检出任一触发）、`backup:stale-over-36h`（改读 latest manifest `created_at`，解析失败或 format 未知判 `backup:manifest-unreadable`，不再以密文 mtime 掩盖）、`drill:failed`、`drill:incomplete`、`drill:stale`（最近演练超过 8 天或无记录）、`alert:send-failed`。observability `BackupStatus` 增加未处置布尔与 latest manifest 版本字段（只暴露枚举与布尔，不暴露文件名/哈希）；读取失败报 unavailable，不报 available。删除 Failsafe 状态消费（M0 清单）。
 
 ## 5. 权限矩阵
 
@@ -180,12 +201,14 @@ healthcheck 新增失败签名：`backup:latest-unresolved`、`backup:stale-over
 
 | 账号 | 用途 | 需要权限 | 禁止权限 | 隔离边界 |
 |---|---|---|---|---|
-| 备份账号（新建专用） | mysqldump 导出、期望值只读采集 | 目标库 `SELECT`、`TRIGGER`（导出触发器定义）；`information_schema` 只读（随 SELECT 可见范围） | `INSERT/UPDATE/DELETE/DDL`、`LOCK TABLES`、`RELOAD`、`SUPER`、`PROCESS`、`FILE`、`GRANT OPTION`、其他库任何权限 | 仅本机连接；凭据独立文件 600，不进应用 `.env`；不与应用共用 |
+| 备份账号（新建专用） | mysqldump 导出、期望值只读采集 | 目标库 `SELECT`、`TRIGGER`（`--triggers` 导出触发器定义必需）；`information_schema` 只读（随权限可见范围，见下未决项） | `INSERT/UPDATE/DELETE/DDL`、`LOCK TABLES`、`RELOAD`、`FLUSH_TABLES`、`SUPER`、`PROCESS`、`FILE`、`GRANT OPTION`、全局 `SELECT`、`SHOW_ROUTINE`、`SHOW VIEW`、其他库任何权限 | 仅本机连接；凭据独立文件 600，不进应用 `.env`；不与应用共用 |
 | 演练管理账号 | 建删隔离库、建删一次性演练用户、残留扫描 | `CREATE/DROP` 限 `saas_restore_drill_%` 命名空间的库级权限（MySQL 无命名空间授权时以账号专用加脚本命名校验兜底，M7 记录实际授权形态）、`CREATE USER` 与对演练用户的 `GRANT`（限演练库权限集）、`SELECT` on `mysql.user` 与 `information_schema` | 对生产库的写权限、`SUPER`、`FILE`、对非演练库的 `GRANT` | 与备份账号、应用账号三方分离；默认 root 不是目标状态，M7 前记录实际形态与收窄计划 |
 | 演练一次性用户（现有） | 隔离库导入与期望值重采 | 现 `DRILL_PRIVILEGES` 精确集、仅演练库（下划线转义） | 全局权限（USAGE 除外）、`FILE/SUPER/GRANT OPTION`、兄弟库 | 每演练新建、精确校验、结束删除并验证，沿用现实现 |
 | 应用账号 | 业务运行 | 业务所需读写（不在本设计变更范围） | 不得被备份借用；其权限收窄另行评估 | 备份不再读应用 DSN 凭据（M2 改读备份专用凭据文件） |
 
-M7 必须实测：三账号实际 `SHOW GRANTS`（脱敏记录）、备份账号最小权限下导出与期望值采集成功、演练管理账号收窄后建删流程、应用账号未被备份使用（journal/连接审计证据）。账号创建与切换属部署期动作，另行授权，不在 M2 代码范围自动执行；M2 代码只改读取的凭据来源并在缺失时失败关闭。
+mysqldump 权限依据（M1.1 复核）：`--routines` 在 MySQL 8.0 要求全局 `SELECT`（8.0 前为 `mysql.proc` 的 `SELECT`），`SHOW_ROUTINE`（8.0.20 起的动态权限）只保证例程定义可见，不作为 mysqldump `--routines` 的充分权限依据；例程非零即作废政策下删除 `--routines`，不授予全局 `SELECT` 或 `SHOW_ROUTINE`。`--no-tablespaces` 避免 8.0.21 起无此参数时所需的 `PROCESS`。`--single-transaction` 本身不需 `LOCK TABLES`；8.0.32 起仅当 `gtid_mode=ON` 且 `--set-gtid-purged=ON|AUTO` 时需 `RELOAD` 或 `FLUSH_TABLES`，本设计固定 `OFF` 故不授予；但 mysqldump 客户端 8.0.32 存在无条件 FTWRL 的已知回归（8.0.33 修复），M7 须核对客户端与服务端版本，命中受影响版本时升级客户端或人工维护窗口，不得为此常态授予 `RELOAD`。`--triggers` 需目标库 `TRIGGER`，表数据需目标库 `SELECT`，两者保留。
+对象计数可见性未决项：`information_schema.routines` 仅对 DEFINER、`SHOW_ROUTINE`、全局 `SELECT` 或具 `CREATE/ALTER ROUTINE`、`EXECUTE` 的账号可见，备份账号三者皆无时 `object_routines` 可能假报 0；视图与事件计数同理受 `SHOW VIEW`、`EVENT` 可见性影响。M7 必须以隔离测试库植入例程/视图/事件实测备份账号计数可见性；不可见时二选一并修订本节后才可宣称最小权限：(a) 仅为检测授予 `SHOW_ROUTINE`（及经实测必需的 `SHOW VIEW`/`EVENT`，逐项记录理由），或 (b) 对象非零检测改由演练管理账号只读执行。M7 前不得宣称对象非零检测已可靠。
+M7 必须实测：三账号实际 `SHOW GRANTS`（脱敏记录）、备份账号最小权限下导出与期望值采集成功、对象计数可见性植入测试、mysqldump 客户端/服务端版本与 `gtid_mode`、演练管理账号收窄后建删流程、应用账号未被备份使用（journal/连接审计证据）。账号创建与切换属部署期动作，另行授权，不在 M2 代码范围自动执行；M2 代码只改读取的凭据来源并在缺失时失败关闭。
 
 ## 6. systemd、告警与文件生命周期
 
@@ -271,12 +294,15 @@ M6 独立审查与 M7 受控真实验证按任务书执行，本文件不授权�
 |---|---|---|
 | 正常 v3 备份 | M2/M4 | 退出 0；manifest 发布；latest 前进；快照与 staging 分类清理；无停应用/只读/transient unit 调用（fake 断言） |
 | 导出/DDL/加密/磁盘/fsync 失败 | M2/M4 | 非零；不发布；latest 不变；上一批完好；明文残留阻断下一批 |
-| 硬链接快照跨文件系统/软链接/特殊文件 | M2/M4 | 整批失败不发布；不降级复制 |
+| 硬链接快照跨文件系统/软链接/特殊文件/预先多链接/遍历中消失或替换/inode 复核不一致 | M2/M4 | 整批失败不发布；不跟随软链接；不降级复制；残留按明文类保留待人工确认 |
 | 快照后删除/rename 替换 live 文件 | M2/M4 | tar 含快照内容；演练引用比对 passed（锚齐备时） |
 | 快照后新引用文件缺失 | M2/M4 | 预检整批失败不发布；绕过预检的合成批次演练判 failed |
 | 引用提取：重复/绝对URL/编码/特殊字符/无效/外部/清单外命中/扫描失败 | M2/M4 | 计数与判定逐项正确；覆盖 <100% 最高 incomplete；无抽样路径 |
 | manifest v1/v2/v3/未知版本/未知键/字段缺失 | M2/M4 | v1 最高 incomplete；v2 旧语义；v3 新语义；未知版本退出 2 不解密；v3 未知键拒绝 |
-| latest 切换确定失败/不确定 | M2/M4 | 非零；批次保留；状态文件与专类告警；清理不回收；下一批门禁阻断；人工处置后恢复 |
+| latest pending 写入失败 | M2/M4 | 禁止切换；latest 不变；批次保留；专类告警；兜底检出门禁阻断下一批 |
+| latest 切换确定失败/rename 后 fsync 失败/切换中 SIGKILL/pending 删除失败 | M2/M4 | 非零；pending 保留且 healthcheck 检出；批次保留；清理不回收；下一批门禁阻断；人工按恢复顺序处置后恢复 |
+| orphan/rows/cross 非零或与隔离库不等（v3） | M2/M4 | 照常发布；演练不因此 failed/incomplete；detail 报告三方值与差值 |
+| 例程/视图/事件导出前或导出后非零 | M2/M4 | 整批作废不发布；latest 不变；参数清单无 `--routines`、含 `--no-tablespaces` |
 | 锁竞争/锁打开失败 | M2/M4 | 后到者退出 2；无锁不继续；无新 unit 创建 |
 | SIGKILL/超时杀组（合成） | M4 | 不发布；latest 不变；残留阻断；锁释放 |
 | OnFailure 触发、exit3 incomplete 独立告警 | M3/M4 | failed 走 OnFailure；incomplete 由 healthcheck 签名告警；去重不掩盖状态 |
@@ -288,7 +314,7 @@ M6 独立审查与 M7 受控真实验证按任务书执行，本文件不授权�
 
 ## 9. 风险与未决事项
 
-1. 期望值行数语义降为报告项（3.3）：完整性证明依赖对象清单精确相等、orphan 隔离库精确为 0、引用全量比对与导入成功；M6 须复核此组合不产生误报 passed。
+1. 期望值行数/cross/orphan 语义降为报告项（2.5/3.3）：完整性证明依赖对象清单精确相等、dump 静态核对、引用全量比对与导入成功，不依赖 orphan 为零；M6 须复核此组合不产生误报 passed。
 2. 引用预检的 dump 文本提取可能漏检编码形态：预检只作发布门禁，最终判据是演练隔离库比对；漏检批次会在演练判 failed 并告警，不静默通过。
 3. 硬链接快照依赖同文件系统与无原地覆写：M7 核对目录布局与 device；不满足时走人工维护窗口，不降级复制冒充快照。
 4. 备份/演练管理账号收窄依赖部署期账号操作：代码先行、账号后行期间最小权限不成立，健康状态与 runbook 必须明示，不得提前宣称。
@@ -298,6 +324,6 @@ M6 独立审查与 M7 受控真实验证按任务书执行，本文件不授权�
 
 ## 10. M7 真实环境验证前置条件
 
-M6 独立审查无 P0/P1；identity 机外保存完成（用户亲自）；服务器状态核实；现存批次仅文件名/版本清单采集；告警 webhook 配置或明示无外部告警；只读采集 MySQL 版本、引擎分组、视图/例程/事件计数、触发器清单、三账号 SHOW GRANTS（脱敏）、GTID、字符集、导出耗时、磁盘余量、uploads 与快照目录 device。验证项：真实 systemd 超时杀组与锁释放、OnFailure 与 incomplete 独立告警真实送达（失败加恢复）、Persistent 补跑、单事务导出一致性与对象清单比对、硬链接快照在真实目录布局可用、drill grants 兄弟库隔离、age 错钥失败、旧 v2 批次隔离演练、新 v3 批次全流程、未切换批次人工处置演练、人工重跑。逐项记录，未完成不得记 passed；M7 通过不自动授权部署 A 批。
+M6 独立审查无 P0/P1；identity 机外保存完成（用户亲自）；服务器状态核实；现存批次仅文件名/版本清单采集；告警 webhook 配置或明示无外部告警；只读采集 MySQL 版本、引擎分组、视图/例程/事件计数、触发器清单、三账号 SHOW GRANTS（脱敏）、GTID、字符集、导出耗时、磁盘余量、uploads 与快照目录 device。验证项：真实 systemd 超时杀组与锁释放、OnFailure 与 incomplete 独立告警真实送达（失败加恢复）、Persistent 补跑、单事务导出一致性与对象清单比对、硬链接快照在真实目录布局可用、drill grants 兄弟库隔离、age 错钥失败、旧 v2 批次隔离演练、新 v3 批次全流程、未切换批次人工处置演练（含 pending 残留与 latest 已切换两种形态）、对象计数可见性植入测试、人工重跑。逐项记录，未完成不得记 passed；M7 通过不自动授权部署 A 批。
 
 下一步动作：暂停等待用户审阅本方案并明确授权；未授权不开始 M2、不进入真实环境验证、不部署。

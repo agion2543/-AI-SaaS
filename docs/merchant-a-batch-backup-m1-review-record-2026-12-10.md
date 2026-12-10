@@ -1,0 +1,55 @@
+# A 批备份恢复机制路线 C：M1.1 修订记录
+
+日期：2026-12-10。基线：M0 `aafe88141ed2dc46fe6f97b24e556f483b2e573c`，M1 设计 `docs/merchant-a-batch-backup-m1-final-design-2026-12-10.md`。本次只读复核并修订 M1 设计文档，未修改生产代码、测试、systemd unit、安装脚本，未连接服务器，未接触 age identity/密钥/`.env`，未执行真实备份、解密或恢复，未合并 main、未部署。本次不授权 M2。
+
+## 1. orphan_total 语义统一
+
+- 原设计：第 2.2 节要求 `orphan_total` 必须为 0、非 0 不得发布；第 3.3 节又将其改为报告项；第 9.1 节称完整性依赖 orphan 隔离库精确为 0。三处冲突。
+- 发现的问题：同一字段同时是生产发布门禁、报告项与隔离恢复门禁，实现者无法判定；且 orphan 采集于导出前、与导出快照不同事务，窗口内正常写入即可变化，作精确门禁会误杀忠实备份；源数据存在历史 orphan 时备份将永远无法发布。
+- 修订后的最终规则：13 类 orphan 定义沿用现 `expectation_sql`（`scripts/shangqing-backup-common.py` 的 `ORPHAN_KEYS` 与 LEFT JOIN 计数）；生产侧采集时点为 uploads 快照后、mysqldump 前，`orphan_total` 为 13 类之和写入 manifest，可非 0；演练侧隔离库导入后重采 13 类明细。门禁归属：生产发布门禁不含 orphan，隔离恢复门禁不含 orphan，纯报告项。v2 旧批次维持 orphan 为零旧语义。
+- 尚未解决：orphan 数据质量问题本身的治理不在备份机制范围；health/detail 呈现方式由 M2/M3 实现时定版，不得把提示写成备份失败。
+- 责任：M2 按新语义实现 manifest 写入与演练 detail；M4 补 orphan 非零照常发布与演练不降级测试；M7 无专项实测（合成覆盖即可）。
+
+## 2. v3 passed 判定清单
+
+- 原设计：判定规则散布在 2.2、3.3、3.5、9.1，`rows_*`/`cross_*`/`orphan_total` 地位互相矛盾。
+- 发现的问题：无单一判据表，M2 实现与 M6 审查无统一验收口径。
+- 修订后的最终规则：新增 M1 第 2.5 节为唯一判据，分必须精确相等、必须为零、覆盖率/完整性、纯报告项、incomplete 条件、failed 条件六类，优先级 failed > incomplete > passed；`rows_*`、`cross_*`、`orphan_total` 全部纯报告项；新增 dump 静态核对（CREATE TABLE 计数等于 `table_count`、完整结束标记存在）为精确相等硬门槛，补足行数降级后的完整性证明。
+- 尚未解决：dump 静态核对的解析实现须防字符串字面量误判，M2 实现时以合成夹具覆盖。
+- 责任：M2 按 2.5 实现判定；M4 逐类补判定测试；M6 复核报告项未被写成判据。
+
+## 3. mysqldump 权限
+
+- 原设计：固定参数含 `--routines`，备份账号只授予目标库 `SELECT`、`TRIGGER`，未核对 `--routines` 实际权限要求。
+- 发现的问题：`--routines` 在 MySQL 8.0 要求全局 `SELECT`（8.0 前为 `mysql.proc` 的 `SELECT`）；`SHOW_ROUTINE`（8.0.20 起）只保证例程定义可见，不是 mysqldump `--routines` 的充分权限依据。原设计参数与权限矩阵自相矛盾：要么导出失败，要么被迫授予全局权限。另原参数无 `--no-tablespaces`，8.0.21 起可能需要 `PROCESS`。且备份账号无例程相关权限时 `information_schema.routines` 计数可能假报 0，对象非零检测不可靠。
+- 修订后的最终规则：删除 `--routines`（例程非零即作废政策下无收益），新增 `--no-tablespaces`；竞态由导出前后对象计数复采与 dump 静态扫描无 `CREATE PROCEDURE/FUNCTION/VIEW` 兜底。备份账号保留目标库 `SELECT`（表数据）与 `TRIGGER`（`--triggers` 必需）；不授予全局 `SELECT`、`SHOW_ROUTINE`、`SHOW VIEW`、`PROCESS`、`RELOAD`、`FLUSH_TABLES`。`--single-transaction` 不需 `LOCK TABLES`；8.0.32 起仅 `gtid_mode=ON` 且 `--set-gtid-purged=ON|AUTO` 时需 `RELOAD`/`FLUSH_TABLES`，本设计固定 `OFF` 不授予；mysqldump 客户端 8.0.32 无条件 FTWRL 回归（8.0.33 修复）命中时升级客户端或人工维护窗口，不常态授予 `RELOAD`。
+- 尚未解决：对象计数可见性（routines/views/events）须 M7 植入测试实测；不可见时在“仅为检测授予 `SHOW_ROUTINE` 等”与“检测改由演练管理账号执行”之间二选一并修订 M1 第 5 节后，才可宣称最小权限与检测可靠。
+- 责任：M2 改参数清单与断言测试、实现导出后复采与静态扫描；M7 核对客户端/服务端版本、`gtid_mode`、三账号 SHOW GRANTS 与对象计数可见性。
+
+## 4. latest 切换意图记录
+
+- 原设计：manifest 发布后直接 replace-link 切 latest，失败后写未处置状态文件；状态文件写入失败靠 healthcheck 扫描兜底。
+- 发现的问题：rename 已发生但目录 fsync 失败、切换中进程被杀、状态文件写入失败时，latest 可能已切换而系统无持久证据，只能靠扫描推断，无法区分“已切换”与“未切换”，人工处置缺少判定依据。
+- 修订后的最终规则：切换前在 backup 目录持久化 `backup-latest-pending.txt` 意图记录（batch、manifest sha256、previous batch/sha、时间），临时文件写全、fsync、rename、fsync 目录；pending 持久化失败禁止切换。replace-link 后 fsync 目录成功才删除 pending 并再 fsync；任一中间异常保留 pending。pending 存在（无论可否解析）即未处置，healthcheck 与重跑门禁必须检出，清理保护 pending 与 previous 两批次。恢复顺序：先 pending，再 latest 实际指向与 sha256，最后状态文件；与 pending 一致为已切换、与 previous 一致为未切换、皆不一致为不确定并升级人工。状态文件降为次级摘要，写入失败不影响 pending 证据；扫描兜底保留为第三层。
+- 尚未解决：pending 与状态文件双写的一致性细节由 M2 实现并以故障注入覆盖；真实 fsync 语义待 M7。
+- 责任：M2 实现 pending 全流程与门禁；M3 healthcheck 检出；M4 覆盖 pending 写入失败、rename 后 fsync 失败、切换中 SIGKILL、pending 删除失败；M7 未切换批次人工处置演练（含 pending 残留两种形态）。
+
+## 5. 时间戳语义
+
+- 原设计：`database_snapshot_at` 取 mysqldump 启动时刻，称快照建立的“近似上界”；`snapshot_skew_seconds` 为两时间戳差的绝对值。
+- 发现的问题：真实一致性快照在 mysqldump 启动之后建立，启动时刻是快照时点的下界而非上界，误差方向写反；字段名暗示精确快照时间，实际不可得；绝对值掩盖生产顺序。
+- 修订后的最终规则：v3 字段改名为 `uploads_snapshot_completed_at`、`database_dump_started_at`、`snapshot_window_seconds`（旧名未实现，出现即未知键拒绝）；window 为 dump 启动减 uploads 快照完成，非负、解析器复算、上限 3600；window 是真实时间差的下界，风险窗口只会更大，判读按此方向。manifest 与 runbook 不得称 dump 启动时刻为精确快照时间。
+- 尚未解决：无。真实快照建立延迟不可测属固有边界，已如实定版。
+- 责任：M2 按新字段名实现并补逆序/旧字段名拒绝测试。
+
+## 6. 硬链接快照实现约束
+
+- 原设计：逐目录建目录、逐文件 `link(2)`，拒绝软链接与特殊文件；未规定遍历方式与竞态防护。
+- 发现的问题：路径字符串遍历存在 TOCTOU，检查对象与链接对象可能不一致；目录遍历期间条目消失/替换、预先多链接文件共享 uploads 外 inode 等情形未定版，理论硬链接语义不等于实现安全。
+- 修订后的最终规则：以目录 fd 逐级 `openat`，目录 `O_DIRECTORY|O_NOFOLLOW` 打开并 fstat；条目 `fstatat(AT_SYMLINK_NOFOLLOW)` 检查，软链接与特殊文件拒绝整批失败、禁止跟随；普通文件要求链接前 `st_nlink==1` 并记录 `(st_dev, st_ino, st_size)`，`linkat` 后复核快照条目 inode 一致且 `st_nlink==2`，不一致整批失败；遍历期间消失、类型或目录 inode 变化整批失败；遍历后新文件不入快照，由引用预检/演练比对兜底；tar 前对快照树复跑清单校验。
+- 尚未解决：真实目录布局、device 一致性、`fs.protected_hardlinks` 等环境条件待 M7 核对；不满足时走人工维护窗口，不降级复制。
+- 责任：M2 按约束实现；M4 覆盖软链接、特殊文件、预先多链接、遍历中消失/替换、inode 复核不一致；M7 核对真实目录布局。
+
+## 结论
+
+六项均已在 M1 设计中定版，无互相矛盾的字段含义残留（已全文 grep 复核旧字段名与 orphan 判据）。未解决事项：对象计数可见性与最小权限实测（M7）、pending 双写细节（M2 实现、M4 注入）、dump 静态核对解析（M2/M4）、硬链接真实环境条件（M7）。下一步动作：暂停等待用户审阅；未授权不开始 M2、不进入真实环境验证、不部署。
