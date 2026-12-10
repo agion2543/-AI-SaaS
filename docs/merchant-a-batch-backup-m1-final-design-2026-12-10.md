@@ -2,13 +2,13 @@
 
 日期：2026-12-10。基线：M0 审计 `aafe88141ed2dc46fe6f97b24e556f483b2e573c`；依据架构决策与迁移任务书最终修订版。本文件只定版设计，未修改代码、unit、安装脚本，未连接服务器，未接触 age identity/密钥/`.env`，未执行真实备份、解密或恢复，未合并 main、未部署。M1 通过不等于 M2 获得授权；M2–M7 仍逐阶段单独授权。
 
-修订记录：M1.1（2026-12-10）定向修订 orphan 语义、v3 passed 清单、mysqldump 权限、latest pending 意图记录、时间戳语义、硬链接快照约束；逐项记录见 `docs/merchant-a-batch-backup-m1-review-record-2026-12-10.md`。M1.1 仍只修订设计文档，不授权 M2。M1.2（2026-12-10）定向收口 pending 提前、非 InnoDB 前置门禁、对象可见性阻断项、3.3 同事务表述、机外锚判定、snapshot_window 能力边界；逐项记录见同一修订记录。M1.2 仍只修订设计文档，不授权 M2。
+修订记录：M1.1（2026-12-10）定向修订 orphan 语义、v3 passed 清单、mysqldump 权限、latest pending 意图记录、时间戳语义、硬链接快照约束；逐项记录见 `docs/merchant-a-batch-backup-m1-review-record-2026-12-10.md`。M1.1 仍只修订设计文档，不授权 M2。M1.2（2026-12-10）定向收口 pending 提前、非 InnoDB 前置门禁、对象可见性阻断项、3.3 同事务表述、机外锚判定、snapshot_window 能力边界；逐项记录见同一修订记录。M1.2 仍只修订设计文档，不授权 M2。M1.3（2026-12-10）定向修复第 4.2 节扫描兜底同秒批次误判：引入逐批次完成记录作为已完成判据，`created_at` 不再参与未处置判定；逐项记录见同一修订记录。M1.3 仍只修订设计文档，不授权 M2。
 
 ## 0. 定版结论
 
 1. 新批次使用 manifest v3；解析器独立接受 v1、v2、v3，未知版本失败关闭。v1 最高 `incomplete`，v2 按写暂停旧语义，v3 按单事务快照加 uploads 硬链接快照语义演练。不得把 v3 伪装成 v2，不得改写旧 manifest 或旧机外锚。
 2. 一致性顺序固定为：**先对 uploads 做硬链接快照，再做数据库单事务导出，最后从硬链接快照生成 tar**。硬链接快照冻结的是目录项集合；其后 live uploads 的删除、改名、替换（rename 覆盖）不影响快照 inode。数据库在快照之后引用新上传文件时，该文件不在本批 uploads 中，属可检测的时间差缺失，由演练全量引用比对判 `failed`，不得记 passed；备份侧另以引用预检（见 3.4）尽量在发布前发现。不得宣称 DB 与 uploads 同一时间点一致。
-3. manifest 原子发布是批次提交点；latest 切换是其后的独立成功点。**manifest 发布之前**先持久化 pending 意图记录（含预期 manifest SHA-256）并 fsync，pending 成功才允许发布 manifest，manifest 发布成功才允许切换 latest，切换与目录 fsync 成功后才清除 pending；任一中间异常保留 pending。已发布未切换、以及 pending 已写但 manifest 未发布的批次均有 pending、持久状态、清理保护与重跑门禁，不自动删除、不被新批次掩盖。
+3. manifest 原子发布是批次提交点；latest 切换是其后的独立成功点。**manifest 发布之前**先持久化 pending 意图记录（含预期 manifest SHA-256）并 fsync，pending 成功才允许发布 manifest，manifest 发布成功才允许切换 latest，切换与目录 fsync 成功后先持久化逐批次完成记录（4.2），完成记录持久化成功后才清除 pending；任一中间异常保留 pending。正常完成批次以完成记录证明已完成，后续扫描不得凭 `created_at` 与 latest 相同或更晚将其误判为未处置。已发布未切换、以及 pending 已写但 manifest 未发布的批次均有 pending、持久状态、清理保护与重跑门禁，不自动删除、不被新批次掩盖。
 4. 备份账号、演练管理账号、应用账号三者分离定版；仓库现状（备份借用应用 DSN、管理默认 root）不是目标状态，最小权限须 M7 实测后才可宣称。
 5. `SuccessExitStatus=3` 保留，incomplete 不走 OnFailure，改由 healthcheck 巡检演练结果文件走独立告警签名；告警五层分别记录、分别宣称。
 6. staging 四类互斥清理；明文与未知残留永不自动删除；`.sha256` sidecar 与 manifest 同属发布集，逐文件 fsync 加目录 fsync。
@@ -30,7 +30,7 @@ backup.timer(每日03:17,Persistent) -> backup.service(oneshot,Restart=no,
   8 sidecar、manifest v3 自校验、逐文件fsync+staging目录fsync
   9 写 pending 意图记录(batch/预期manifest sha256/previous latest batch+sha256/记录时间)并fsync;失败则不发布
  10 publish-link 密文与sidecar,最后 publish-link manifest(提交点);任一失败保留pending人工待处置
- 11 replace-link 切 latest -> 目录fsync -> 清除pending并fsync目录;任一异常保留pending并专类告警
+ 11 replace-link 切 latest -> 目录fsync -> 持久化完成记录并fsync目录 -> 清除pending并fsync目录;任一异常保留pending并专类告警
  12 分类清理 staging 与硬链接快照;保留清理(保护未切换批次)
 drill.timer(每周日04:17,Persistent) -> restore-drill.service(保留超时/
   MemoryMax=512M/SuccessExitStatus=3,加Restart=no/OnFailure)
@@ -38,7 +38,7 @@ healthcheck.timer(5min) -> latest年龄/未切换批次/演练三态/告警送�
 人工: 看告警与健康状态 -> 查journal -> 按runbook处置 -> 手动重跑
 ```
 
-不变量：备份不停止应用、不设置 `super_read_only`、不创建 transient unit、无 helper、无重试链；成功只由“退出码 0 且 manifest 已发布且 latest 已切换且 pending 已清除”定义；批次已发布但 latest 未切换、pending 已写但 manifest 未发布、或 pending 残留均是独立的未处置状态，不是成功也不是普通失败。
+不变量：备份不停止应用、不设置 `super_read_only`、不创建 transient unit、无 helper、无重试链；成功只由“退出码 0 且 manifest 已发布且 latest 已切换且完成记录已持久化且 pending 已清除”定义；批次已发布但 latest 未切换、pending 已写但 manifest 未发布、或 pending 残留均是独立的未处置状态，不是成功也不是普通失败。
 
 ## 2. manifest v3 字段规范
 
@@ -168,33 +168,36 @@ mysqldump -h <host> -P <port> -u <backup_user>
 |---|---|---|---|---|
 | 批次未发布 | pending 持久化之前任一步失败（含 pending 写入/fsync 失败，此时禁止发布 manifest） | 非零 | 不变 | `backup_failed` |
 | pending 已写、manifest 未发布 | pending 持久化成功后，密文/sidecar/manifest 发布任一步失败、fsync 失败或进程被杀 | 非零 | 不变 | `latest_switch_failed` 专类（人工待处置，不自动删 pending 与已发布密文） |
-| 批次已发布、任务完成 | manifest 发布且 latest 切换成功且清理无致命失败 | 0 | 指向本批 | 无 |
+| 已切换、完成记录未持久化 | latest 已切换且目录 fsync 成功，但完成记录写入/fsync 失败或进程被杀 | 非零 | 指向本批 | `latest_switch_uncertain` 专类（pending 保留，人工核对后补记完成记录） |
+| 批次已发布、任务完成 | manifest 发布、latest 切换、完成记录持久化、pending 清除均成功且清理无致命失败 | 0 | 指向本批 | 无；后续 latest 前进后本批凭完成记录仍判已完成，与 `created_at` 无关 |
 | 已发布未切换（确定） | manifest 发布成功，replace-link 明确失败（rename 未发生） | 非零 | 保持旧值 | `latest_switch_failed` 专类 |
 | 已发布未切换（不确定） | rename 已发生但目录 fsync 失败，或进程在切换中被杀，无法确认 latest 实际指向 | 非零 | 不确定，人工核对 | `latest_switch_uncertain` 专类 |
 | 人工待处置 | 上两状态写入持久状态文件后，至人工处置完成前 | 后续批次被门禁阻断（非零） | 不自动前进 | healthcheck 持续报告 |
 
-清理失败（staging 临时密文、快照目录）不改变已发布事实：latest 已切换时退出码非零并告警 `backup_cleanup_failed`，批次仍为已发布有效备份；不得因清理失败回滚 latest 或删除批次。
+清理失败（staging 临时密文、快照目录）不改变已发布事实：latest 已切换且完成记录已持久化时退出码非零并告警 `backup_cleanup_failed`，批次仍为已发布有效备份；不得因清理失败回滚 latest、删除批次或删除完成记录。完成记录本身写入失败不属清理失败，按上表未处置状态处理，不得误报成功。
 
 ### 4.2 持久状态与门禁
 
-- pending 意图记录（M1.2 定版，主证据）：`$BACKUP_DIR/backup-latest-pending.txt`，与 latest 同目录。KV 格式（`batch_id`、`manifest_sha256` 为 staging 中已定版 manifest 的预期 SHA-256、`previous_latest_batch` 或 `none`、`previous_latest_sha256` 或 `none`、`recorded_at`），权限 600。顺序固定：staging 内 manifest 内容定版并算出预期 SHA-256 后、**任何 publish-link 之前**，以临时文件写全、fsync 文件、rename 到 pending 名、fsync backup 目录；pending 持久化成功才允许发布密文、sidecar 与 manifest，manifest 发布成功才允许 replace-link 切 latest，切换后 fsync backup 目录成功才删除 pending 并再次 fsync 目录。pending 写入或 fsync 失败：禁止发布 manifest、禁止切换 latest，整批失败告警。pending 已写但密文/sidecar/manifest 发布失败、发布中 fsync 失败或进程被 SIGKILL：保留 pending，进入人工待处置，不自动删除 pending、已发布密文或 staging 证据，latest 不变，重跑被门禁阻断。manifest 已发布但 latest rename 明确失败、rename 后目录 fsync 失败、切换中被杀、pending 删除失败：任一情形 pending 保留。pending 存在（无论可否解析）即未处置，healthcheck 与备份门禁必须检出；不得以状态文件不存在为由忽略 pending。崩溃窗口逐项：pending rename 前被杀则 pending 不存在且 manifest 未发布（无未处置批次，staging 按明文类门禁处置）；pending rename 后、目录 fsync 前被杀则 pending 可能存在或不存在，但 manifest 尚未发布，不存在已发布未切换批次，pending 若存在按人工待处置；manifest publish-link 后被杀则 pending 必已持久化（顺序保证），未切换批次必可检出；latest rename 后被杀则 pending 仍在，按恢复顺序判定已切换。
-- 状态文件（次级摘要）：`$OPS_STATE_DIR/backup-latest-unresolved.txt`，KV 格式（`batch_id`、`manifest_sha256`、`state=switch_failed|switch_uncertain`、`recorded_at`、`previous_latest_batch`），原子写加 fsync，权限 600。写入失败时 pending 仍在（失败路径不清除 pending），退出码非零、journal 与本机 alert log 记录，不得静默。成功路径不依赖状态文件：pending 清除成功即切换闭环。
-- 恢复顺序与判定：人工/ healthcheck 先看 pending，再看 latest 实际指向的 manifest 及其 sha256，最后看状态文件。latest 与 pending 的 `batch_id/manifest_sha256` 一致表示切换已发生；与 `previous_*` 一致表示未发生（再核对 pending 批次 manifest 是否已发布：已发布为已发布未切换，未发布为 pending 已写未发布）；两者皆不一致、pending 不可解析、或已发布 manifest 的实际 SHA-256 与 pending 预期不一致，表示状态不确定，停止自动处置、人工升级。清理与保留回收在 pending 存在期间保护 pending 指向批次与 previous 批次。
-- 兜底检出（M1.2 修订，不得只依赖秒级 `created_at` 严格大于 latest）：healthcheck 与备份门禁扫描 backup 目录中全部 `backup-manifest-<batch>.txt` 并解析 `batch_id/created_at`；候选未切换批次为 batch 不同于 latest、且无人工处置记录（4.3）、且 `created_at` **晚于或等于** latest manifest `created_at` 的批次——时间戳相同不得漏检，同秒旧批次造成的误报按失败关闭处理，由人工核对后以处置记录排除，不得自动放行。解析失败的 manifest 文件本身即判未处置。pending 与扫描结果冲突（扫描候选批次与 pending `batch_id` 不一致、pending 指向批次 manifest 缺失但扫描另有候选、或 pending 预期 SHA 与已发布 manifest 不一致）必须失败关闭：门禁阻断、专类告警、人工升级，不得自动清除 pending 或采信任一单方结果。此兜底不依赖 pending 与状态文件写入成功，三者任一检出即门禁。
-- 重跑门禁：存在未处置状态（pending、状态文件或兜底检出任一）时，新备份在锁内、任何写入前非零退出并告警，不产生新批次。演练不受此门禁阻断（演练 latest 旧批次仍可进行，detail 标注存在未切换批次）。
-- 清理保护：保留清理的引用集与保护集必须包含未切换批次的 manifest 及其两密文与 sidecar；该批次不参与过期回收，直至人工处置记录完成。
+- pending 意图记录（M1.2 定版，主证据）：`$BACKUP_DIR/backup-latest-pending.txt`，与 latest 同目录。KV 格式（`batch_id`、`manifest_sha256` 为 staging 中已定版 manifest 的预期 SHA-256、`previous_latest_batch` 或 `none`、`previous_latest_sha256` 或 `none`、`recorded_at`），权限 600。顺序固定：staging 内 manifest 内容定版并算出预期 SHA-256 后、**任何 publish-link 之前**，以临时文件写全、fsync 文件、rename 到 pending 名、fsync backup 目录；pending 持久化成功才允许发布密文、sidecar 与 manifest，manifest 发布成功才允许 replace-link 切 latest，切换后 fsync backup 目录成功才允许写完成记录，完成记录持久化成功后才删除 pending 并再次 fsync 目录。pending 写入或 fsync 失败：禁止发布 manifest、禁止切换 latest，整批失败告警。pending 已写但密文/sidecar/manifest 发布失败、发布中 fsync 失败或进程被 SIGKILL：保留 pending，进入人工待处置，不自动删除 pending、已发布密文或 staging 证据，latest 不变，重跑被门禁阻断。manifest 已发布但 latest rename 明确失败、rename 后目录 fsync 失败、切换中被杀、完成记录写入/fsync 失败、pending 删除失败：任一情形 pending 保留，退出码非零，不得报成功。pending 存在（无论可否解析）即未处置，healthcheck 与备份门禁必须检出；不得以状态文件不存在为由忽略 pending。崩溃窗口逐项：pending rename 前被杀则 pending 不存在且 manifest 未发布（无未处置批次，staging 按明文类门禁处置）；pending rename 后、目录 fsync 前被杀则 pending 可能存在或不存在，但 manifest 尚未发布，不存在已发布未切换批次，pending 若存在按人工待处置；manifest publish-link 后被杀则 pending 必已持久化（顺序保证），未切换批次必可检出；latest rename 后、完成记录持久化前被杀则 pending 仍在且完成记录不存在或未确认持久化，按恢复顺序判定为已切换但完成未证明，人工待处置；完成记录持久化后、pending 删除前被杀则 pending 与完成记录并存，仍属未处置，人工核对三者一致后才可清除 pending，不得自动清除。
+- 状态文件（次级摘要）：`$OPS_STATE_DIR/backup-latest-unresolved.txt`，KV 格式（`batch_id`、`manifest_sha256`、`state=switch_failed|switch_uncertain`、`recorded_at`、`previous_latest_batch`），原子写加 fsync，权限 600。写入失败时 pending 仍在（失败路径不清除 pending），退出码非零、journal 与本机 alert log 记录，不得静默。成功路径不依赖状态文件：完成记录持久化且 pending 清除成功才切换闭环。
+- 完成记录（M1.3 定版，已完成判据）：`$BACKUP_DIR/backup-batch-completed-<batch_id>.txt`，与 manifest、pending、latest 同目录同文件系统，逐批次一份、不可变。严格 KV（沿用 2.1 语法，权限 600）：`format=shangqing-backup-batch-completed-v1`、`batch_id`、`manifest_sha256`、`previous_latest_batch` 或 `none`、`previous_latest_sha256` 或 `none`、`completed_at`（UTC RFC3339 秒级）。写入顺序固定：latest replace-link 成功且 backup 目录 fsync 成功之后，以同目录临时文件写全、fsync 文件、publish-link（硬链接不覆盖，目标已存在即失败）到完成记录名、fsync backup 目录；全部成功后才允许删除 pending 并 fsync 目录。完成记录内容取自 pending（batch、预期 manifest SHA-256、previous 两字段），写入前须复核 latest 实际指向的 manifest batch 与实际 SHA-256 与 pending 一致，不一致禁止写完成记录、保留 pending 人工升级。完成记录写入、publish-link 或任一 fsync 失败：保留 pending、退出码非零、专类告警，不得误报成功、不得删除或覆盖已出现的完成记录文件（其持久化状态不确定，人工核对）。有效完成记录的判定：文件可严格解析、文件名 batch 与字段 `batch_id` 一致、字段 `manifest_sha256` 与该批次已发布 manifest 文件实际 SHA-256 一致；任一不满足即无效，按未处置处理。普通日志、journal、`created_at`、文件存在本身均不是完成证据。批次先后关系由 pending 与完成记录中的 `previous_latest_batch/previous_latest_sha256` 链判定，不引入单调序号计数器（计数器分配与 fsync 会新增崩溃窗口与复用风险，且序号只能证明顺序、不能证明完成；latest 人工回切后序号判据还会误判已完成批次）。`batch_id` 含时间戳与随机后缀，唯一性不依赖时间：同秒两批次 batch 不同，完成记录逐批独立；batch 碰撞时 manifest publish-link 不覆盖而整批失败、pending 保留，不会覆盖既有完成记录。
+- 恢复顺序与判定：人工/ healthcheck 先看 pending，再看 latest 实际指向的 manifest 及其 sha256，最后看状态文件。先看 pending，再看 latest 实际指向及其 SHA-256，再看 pending 批次的完成记录，最后看状态文件。latest 与 pending 的 `batch_id/manifest_sha256` 一致表示切换已发生：此时完成记录有效且与 pending 一致为“已完成、pending 待人工清除”，完成记录缺失为“已切换、完成未证明”，完成记录无效或与 pending 不一致为状态不确定；后两类均人工待处置，禁止自动补写完成记录或自动清 pending（人工核对后按 4.3 补记或处置）。latest 与 `previous_*` 一致表示未发生（再核对 pending 批次 manifest 是否已发布：已发布为已发布未切换，未发布为 pending 已写未发布；此情形若该批次完成记录已存在，与顺序矛盾，判状态不确定）。两者皆不一致、pending 不可解析、或已发布 manifest 的实际 SHA-256 与 pending 预期不一致，表示状态不确定，停止自动处置、人工升级。无 pending 时，批次完成与否只看有效完成记录（或处置记录、历史基线记录，见下），不看 latest 指向与时间戳。清理与保留回收在 pending 存在期间保护 pending 指向批次与 previous 批次。
+- 兜底检出（M1.3 修订，`created_at` 不参与判定）：healthcheck 与备份门禁扫描 backup 目录中全部 `backup-manifest-<batch>.txt` 并严格解析。latest 指向的 v3 批次本身无有效完成记录且无对应 pending 时同样判未处置（完成记录被删或人工切换未补记不得靠成为 latest 掩盖；v1/v2 latest 按历史基线判定）。候选未处置批次为：batch 不同于 latest，且无有效完成记录，且无有效人工处置记录（4.3），且不在历史基线记录内（见下）的批次——不比较 `created_at` 与 latest 的先后或相等关系。由此同秒生成的 A、B 两正常批次在 B 切换为 latest 后，A 凭自身有效完成记录判已完成，下一次备份不被阻断；反之无完成记录的批次无论 `created_at` 早于、等于或晚于 latest 均判未处置，不因时间戳较旧被放行。完成记录存在但无效（不可解析、batch 不符、SHA 与 manifest 不符）判未处置，不得以文件存在放行。解析失败的 manifest 文件本身即判未处置。处置记录排除须 batch 与 manifest SHA-256 均匹配，处置日志不可解析或 SHA 不符时不排除、判未处置。pending 与扫描结果冲突（扫描候选批次与 pending `batch_id` 不一致、pending 指向批次 manifest 缺失但扫描另有候选、pending 预期 SHA 与已发布 manifest 不一致、或 pending 批次已有完成记录但 latest 仍指向 previous）必须失败关闭：门禁阻断、专类告警、人工升级，不得自动清除 pending、删除完成记录或采信任一单方结果。此兜底不依赖 pending 与状态文件写入成功，三者任一检出即门禁。孤儿完成记录（对应 manifest 不存在、且非 latest/pending 指向批次）不单独构成未处置候选（保留回收删至该步崩溃的残留，见清理保护），healthcheck 报告清理残留；若 latest 或 pending 指向该 batch 则失败关闭。
+- 历史兼容（M1.3 定版）：路线 C 切换前遗留的 v1/v2 批次无完成记录，不得凭 `created_at` 推断其已完成，也不得为其补造完成记录。首次路线 C 备份前须人工盘点存量 manifest（仅文件名、batch、版本、SHA-256），逐批分类为保留有效或未处置，在 `$OPS_STATE_DIR/backup-legacy-baseline.txt` 持久化基线记录（每行 batch、manifest SHA-256、分类、记录时间、操作者；临时文件写全、fsync、rename、fsync 目录，权限 600）后才允许首批路线 C 备份。扫描时 v1/v2 批次仅当 batch 与 SHA 均命中基线“保留有效”分类才排除；未命中、SHA 不符、基线不可解析或分类为未处置均判未处置。基线只覆盖盘点时存量批次，路线 C 后新批次（v3）一律以完成记录判定，基线不得用于排除 v3 批次。存量 pending、状态文件按 4.2/4.3 先行处置，基线盘点不得掩盖存量 pending；存量 failsafe summary/marker/state 的清理仍属部署动作（第 7 节 M5）。
+- 重跑门禁：存在未处置状态（pending、状态文件、兜底检出或历史基线缺失/不可解析任一）时，新备份在锁内、任何写入前非零退出并告警，不产生新批次。演练不受此门禁阻断（演练 latest 旧批次仍可进行，detail 标注存在未切换批次）。
+- 清理保护：保留清理的引用集与保护集必须包含未切换批次的 manifest、两密文、sidecar 与其完成记录（若存在）；该批次不参与过期回收，直至人工处置记录完成。已完成批次在保留期内其完成记录与 manifest 同等保护，禁止单独删除完成记录（删除后该批次将被扫描误判未处置）；过期回收顺序固定为先删两密文与 sidecar、再删 manifest、fsync 目录、最后删完成记录并 fsync 目录，任一步失败保留剩余文件并告警，不得先删完成记录。回收中崩溃留下的孤儿完成记录按上条报告残留、由后续保留回收在确认 manifest 不存在后删除，不阻断备份；latest、pending、previous 指向批次永不回收。
 
 ### 4.3 人工处置流程（runbook 细化，M5）
 
 1. 查 journal 与状态文件，确认 batch_id 与失败类别。
 2. 校验该批次 manifest 自校验、两密文 sha256 与 sidecar 一致。
-3. 先按 4.2 恢复顺序判定 latest 实际指向与 pending 批次 manifest 是否已发布。manifest 未发布时二选一并记录：(a) 弃用本批——确认 latest 仍指向 previous、记录处置后才可删除 pending、已发布密文/sidecar 与 staging 残留；(b) 不得人工补发 manifest 或补切 latest（内容完整性未经发布流程验证），只能弃用后完整重跑。manifest 已发布时：二选一并记录：(a) 接受该批次——latest 未切换时人工以原子 replace-link 切换，核对 latest 指向与 manifest_sha256、fsync 目录后，删除 pending 与状态文件并 fsync 相关目录；latest 已切换时核对一致后同样清除 pending 与状态文件。(b) 弃用该批次——latest 仍指向 previous 时，在 `$OPS_STATE_DIR/backup-batch-disposition.log` 追加 `batch_id`、决定、时间、操作者后，才可删除该批次文件、pending 与状态文件；latest 已指向该批次时不得直接弃用删除，须先人工切回 previous 并核对，再按弃用记录处置。弃用记录是兜底检出的排除依据，日志只追加不改写。
+3. 先按 4.2 恢复顺序判定 latest 实际指向与 pending 批次 manifest 是否已发布。manifest 未发布时二选一并记录：(a) 弃用本批——确认 latest 仍指向 previous、记录处置后才可删除 pending、已发布密文/sidecar 与 staging 残留；(b) 不得人工补发 manifest 或补切 latest（内容完整性未经发布流程验证），只能弃用后完整重跑。manifest 已发布时：二选一并记录：(a) 接受该批次——latest 未切换时人工以原子 replace-link 切换并 fsync 目录；latest 已切换时核对 latest 指向与 manifest_sha256 一致。两种情形均须在清除 pending 前按 4.2 顺序补记完成记录（已存在有效完成记录时核对一致即可，不得覆盖；存在无效完成记录时停止处置、人工升级，不得删除后重写掩盖证据），完成记录持久化后才删除 pending 与状态文件并 fsync 相关目录。(b) 弃用该批次——latest 仍指向 previous 时，在 `$OPS_STATE_DIR/backup-batch-disposition.log` 追加 `batch_id`、`manifest_sha256`、决定、时间、操作者并 fsync 日志文件与所在目录后，才可删除该批次文件、pending 与状态文件；latest 已指向该批次时不得直接弃用删除，须先人工切回 previous 并核对，再按弃用记录处置；弃用删除批次文件时完成记录（若存在）最后删除并 fsync 目录，处置记录保留。manifest 未发布却存在完成记录属顺序矛盾，停止处置人工升级，不得按弃用直接删除。弃用记录是兜底检出的排除依据，日志只追加不改写。
 4. 处置后手动重跑一次完整备份或演练确认状态恢复；healthcheck 未处置报告消失才算闭环。
-禁止：直接删 pending 或状态文件绕过处置、未校验就切 latest、重跑新备份掩盖未处置批次。
+禁止：直接删 pending、状态文件或完成记录绕过处置、未校验就切 latest、补造历史批次完成记录、重跑新备份掩盖未处置批次。
 
 ### 4.4 healthcheck 与 observability 展示
 
-healthcheck 新增失败签名：`backup:latest-unresolved`（pending 存在、状态文件存在或兜底检出任一触发）、`backup:stale-over-36h`（改读 latest manifest `created_at`，解析失败或 format 未知判 `backup:manifest-unreadable`，不再以密文 mtime 掩盖）、`drill:failed`、`drill:incomplete`、`drill:stale`（最近演练超过 8 天或无记录）、`alert:send-failed`。observability `BackupStatus` 增加未处置布尔与 latest manifest 版本字段（只暴露枚举与布尔，不暴露文件名/哈希）；读取失败报 unavailable，不报 available。删除 Failsafe 状态消费（M0 清单）。
+healthcheck 新增失败签名：`backup:latest-unresolved`（pending 存在、状态文件存在、兜底检出或历史基线异常任一触发；已完成批次凭有效完成记录不触发，与 `created_at` 无关）、`backup:stale-over-36h`（改读 latest manifest `created_at`，解析失败或 format 未知判 `backup:manifest-unreadable`，不再以密文 mtime 掩盖）、`drill:failed`、`drill:incomplete`、`drill:stale`（最近演练超过 8 天或无记录）、`alert:send-failed`。observability `BackupStatus` 增加未处置布尔与 latest manifest 版本字段（只暴露枚举与布尔，不暴露文件名/哈希）；读取失败报 unavailable，不报 available。删除 Failsafe 状态消费（M0 清单）。
 
 ## 5. 权限矩阵
 
@@ -242,7 +245,7 @@ M7 必须实测：三账号实际 `SHOW GRANTS`（脱敏记录）、备份账号
 
 ### 6.4 文件发布、清理与磁盘
 
-发布顺序定版：staging 内生成两密文与 sidecar、manifest 并定版预期 manifest SHA-256；逐文件 fsync；staging 目录 fsync；先持久化 pending 意图记录并 fsync backup 目录（失败禁止发布）；`publish-link` 两密文与两 sidecar（硬链接不覆盖，目标已存在即失败）；`publish-link` manifest（提交点）；backup 目录 fsync（publish-link 内含）；`replace-link` 切 latest；目录 fsync 成功后清除 pending 并再 fsync 目录。pending 已写后的任一失败均保留 pending 人工待处置（4.2）。sidecar 内容为 `<sha256>  <文件名>\n`，与 manifest 哈希必须一致，演练三方比对（manifest、sidecar、实际密文）沿用现行。
+发布顺序定版：staging 内生成两密文与 sidecar、manifest 并定版预期 manifest SHA-256；逐文件 fsync；staging 目录 fsync；先持久化 pending 意图记录并 fsync backup 目录（失败禁止发布）；`publish-link` 两密文与两 sidecar（硬链接不覆盖，目标已存在即失败）；`publish-link` manifest（提交点）；backup 目录 fsync（publish-link 内含）；`replace-link` 切 latest；目录 fsync 成功后持久化完成记录（临时文件 fsync、publish-link 不覆盖、目录 fsync）；完成记录持久化成功后清除 pending 并再 fsync 目录。pending 已写后的任一失败均保留 pending 人工待处置（4.2），完成记录失败不得误报成功。sidecar 内容为 `<sha256>  <文件名>\n`，与 manifest 哈希必须一致，演练三方比对（manifest、sidecar、实际密文）沿用现行。
 
 清理四类（互斥，沿用任务书 10.5 并细化）：
 
@@ -250,8 +253,8 @@ M7 必须实测：三账号实际 `SHOW GRANTS`（脱敏记录）、备份账号
 |---|---|---|
 | 临时密文 | staging 内 `.tmp-*.age`、已发布批次的 staging 密文副本 | 本批流程内自动清理；失败告警 `backup_cleanup_failed`，不影响已发布批次 |
 | 明文残留 | staging 内 `.sql`/`.tar`/期望值临时文件、未知性质 `.staging-*`、uploads 快照残留目录 | 永不自动删除；门禁阻断下一批；人工按 runbook 确认无进程后处置 |
-| 已发布有效备份 | manifest 已发布且 latest 指向或保留期内 | 仅保留策略按引用回收；失败告警不连带删其他批次 |
-| 已发布未切换批次 | 4.1 未处置状态 | 清理与保留回收均保护；人工处置记录后才可删 |
+| 已发布有效备份 | manifest 已发布且（latest 指向或有有效完成记录或命中历史基线保留分类）且在保留期内 | 仅保留策略按 4.2 顺序回收（完成记录最后删）；失败告警不连带删其他批次；禁止单独删完成记录 |
+| 已发布未切换批次 | 4.1 未处置状态（含无有效完成记录的非 latest 批次） | 清理与保留回收均保护；人工处置记录后才可删 |
 
 staging 目录禁止整体 `rm -rf`：逐项按类别清理，删除前断言无明文类文件，断言失败保留并告警。未知性质残留按明文高风险处理。磁盘预检：备份前要求 backup 目录所在文件系统可用空间 ≥ 上一批两密文总字节 ×2 + uploads 总字节 + 1GiB（无上一批时以 uploads 总字节 ×3 + 1GiB 估算），不足整批失败告警，不以删除有效备份腾空间；演练磁盘预检沿用现行（密文 ×4 + uploads 展开）。
 
@@ -261,7 +264,7 @@ staging 目录禁止整体 `rm -rf`：逐项按类别清理，删除前断言无
 
 ### M2 备份主体改造
 
-- 修改：`scripts/shangqing-backup.sh`（删停应用/super_read_only/state/wrapper/武装/双采相等；加硬链接快照、非 InnoDB 前置门禁、引用预检、v3 manifest、pending 提前持久化、未处置状态与门禁、分类清理、备份专用凭据读取）；删除 `scripts/shangqing-backup-failsafe.sh`；`scripts/shangqing-backup-common.py`（删 6 个 state 子命令，保留 14 个；parse-manifest 加 v3；新增引用提取/规范化与快照子命令或等价实现；保留 `_fsync_dir/_atomic_write/parse_kv_file`）；`scripts/shangqing-restore-drill.sh`（版本显式分流、引用全量比对、v3 语义）；`scripts/backup-mysql.sh`（加 `--quick`）。
+- 修改：`scripts/shangqing-backup.sh`（删停应用/super_read_only/state/wrapper/武装/双采相等；加硬链接快照、非 InnoDB 前置门禁、引用预检、v3 manifest、pending 提前持久化、逐批次完成记录与同秒扫描判据、历史基线门禁、未处置状态与门禁、分类清理、备份专用凭据读取）；删除 `scripts/shangqing-backup-failsafe.sh`；`scripts/shangqing-backup-common.py`（删 6 个 state 子命令，保留 14 个；parse-manifest 加 v3；新增引用提取/规范化与快照子命令或等价实现；保留 `_fsync_dir/_atomic_write/parse_kv_file`）；`scripts/shangqing-restore-drill.sh`（版本显式分流、引用全量比对、v3 语义）；`scripts/backup-mysql.sh`（加 `--quick`）。
 - 前置：M1 本文件审阅通过并单独授权 M2。
 - 验收：见第 8 节矩阵 M2 行；grep 生产代码对 `failsafe|preclaim|successor|watchdog|state-(create|read|transition|update|increment|guard)` 零命中（历史 docs 除外）；`manual_review` 仅业务语义。
 - 回退： revert M2 提交回到 M1 文档状态；不回退到自动接管部署；现存备份与 latest 不动。
@@ -283,7 +286,7 @@ staging 目录禁止整体 `rm -rf`：逐项按类别清理，删除前断言无
 ### M5 人工恢复 runbook
 
 - 修改：`docs/production-runbook.md` 相关章节重写；最小卸载说明（停 timer、删 unit、保留备份目录与 identity、处置存量 failsafe summary/marker/state 与 transient timer 的人工核对步骤）。
-- 内容：失败判读、未切换批次处置（4.3）、staging/快照残留处置、人工重跑、维护窗口备份、灾难恢复选批与隔离验证顺序、告警巡检与无 webhook 替代、禁止事项（不删锁/状态文件绕过、未隔离验证不覆盖生产、备份窗口禁 DDL 与原地覆写 uploads）。
+- 内容：失败判读、未切换批次处置与完成记录补记（4.3）、历史基线盘点、staging/快照残留处置、人工重跑、维护窗口备份、灾难恢复选批与隔离验证顺序、告警巡检与无 webhook 替代、禁止事项（不删锁/状态文件绕过、未隔离验证不覆盖生产、备份窗口禁 DDL 与原地覆写 uploads）。
 - 验收：单人按手册可完成全流程判读；与 M2/M3 实际命令、退出码、状态文件逐项对齐。
 - 回退：文档 revert，不影响代码。
 
@@ -303,8 +306,19 @@ M6 独立审查与 M7 受控真实验证按任务书执行，本文件不授权�
 | 非 InnoDB 表非零/引擎查询失败（导出前） | M2/M4 | 整批失败；不执行 mysqldump；不发布 manifest；latest 不变；失败事件记录 |
 | latest pending 写入/fsync 失败 | M2/M4 | 禁止发布 manifest 与切换；latest 不变；整批失败告警 |
 | pending 已写后密文/manifest 发布失败、fsync 失败、SIGKILL | M2/M4 | pending 保留；latest 不变；不自动删 pending/已发布密文；门禁阻断下一批；人工处置后恢复 |
-| 扫描兜底同秒 created_at/pending 与扫描冲突 | M2/M4 | 同秒候选不漏检（误报失败关闭）；冲突失败关闭专类告警，不自动清 pending |
+| 同秒 A、B 两正常批次，B 切 latest 后下一次备份 | M2/M4 | A 凭有效完成记录判已完成；不误判未处置；下一次备份正常启动（`created_at` 相等不参与判定） |
+| A 完成、B 不同秒完成并切 latest | M2/M4 | 同上，A 不误判；latest 指向 B |
+| 完成记录缺失/无效/SHA 不符的非 latest 批次（created_at 早于/等于/晚于 latest 三种） | M2/M4 | 均判未处置并阻断；不以时间戳或文件存在放行 |
+| pending 与扫描冲突 | M2/M4 | 失败关闭专类告警，不自动清 pending、不删完成记录 |
 | latest 切换确定失败/rename 后 fsync 失败/切换中 SIGKILL/pending 删除失败 | M2/M4 | 非零；pending 保留且 healthcheck 检出；批次保留；清理不回收；下一批门禁阻断；人工按恢复顺序处置后恢复 |
+| latest 已切换、完成记录写入/fsync/publish-link 失败或此前 SIGKILL | M2/M4 | 非零不误报成功；pending 保留；判已切换完成未证明；人工核对补记完成记录后才清 pending |
+| 完成记录已持久化、pending 删除前 SIGKILL/删除失败 | M2/M4 | pending 与完成记录并存判未处置；不自动清 pending；人工核对三者一致后清除恢复 |
+| pending 存在但对应 manifest 不存在 | M2/M4 | 判 pending 已写未发布；门禁阻断；不自动删 pending；弃用记录后完整重跑 |
+| 首次备份 latest 为空（previous=none） | M2/M4 | pending/完成记录 previous 两字段为 none；切换与完成记录成功后退出 0；下一批不误判 |
+| latest 指向批次与完成记录不一致（SHA/batch 不符、完成记录属另一批次） | M2/M4 | 判未处置/状态不确定；失败关闭；不覆盖或删除完成记录 |
+| 多批次并发/连续执行 | M2/M4 | flock 后到者退出 2 不产生批次；连续批次 previous 链与完成记录逐批一致；同秒连续批次不误判 |
+| 历史 v1/v2 批次与存量 pending/manifest/状态文件兼容 | M2/M4 | 无基线或基线不可解析阻断首批；基线保留分类且 SHA 命中才排除；未命中/SHA 不符判未处置；不补造完成记录；存量 pending 先行处置 |
+| 保留回收删完成记录顺序/回收中崩溃 | M2/M4 | 完成记录最后删；孤儿完成记录只报告残留不阻断（latest/pending 指向时失败关闭）；保留期内单独删完成记录被断言禁止 |
 | orphan/rows/cross 非零或与隔离库不等（v3） | M2/M4 | 照常发布；演练不因此 failed/incomplete；detail 报告三方值与差值 |
 | 例程/视图/事件导出前或导出后非零 | M2/M4 | 整批作废不发布；latest 不变；参数清单无 `--routines`、含 `--no-tablespaces` |
 | 锁竞争/锁打开失败 | M2/M4 | 后到者退出 2；无锁不继续；无新 unit 创建 |
@@ -325,10 +339,11 @@ M6 独立审查与 M7 受控真实验证按任务书执行，本文件不授权�
 5. 告警真实送达、systemd 杀组/Persistent、MySQL 真实引擎与权限、age 全链路、fsync 语义、2GB 资源余量：全部待 M7，合成测试不证明。
 6. age identity 机外保存、SSH/服务器状态、现存批次清单：既有阻断，M7 前逐项解除，助理不接触 identity。
 7. `snapshot_window_seconds` 只是真实时间差下界，3600 阈值不证明真实差 ≤3600 秒；完整性靠预检与演练全量比对，不靠该值。
-8. 删除接管遗漏引用：M0 清单加 M2 grep 验收加 M4 回归三重覆盖；存量服务器 summary/marker/state/transient timer 清理属部署动作另行授权。
+8. 完成记录与历史基线是新增持久状态：其写入顺序、无效判定与回收顺序由 4.2 定版，M4 故障注入覆盖各崩溃窗口，M7 人工处置演练含完成记录缺失/并存 pending 两形态；合成测试不证明真实 fsync 语义。历史基线依赖人工盘点分类，分类错误会把未处置旧批次误排除，盘点须双人或独立复核并留记录。
+9. 删除接管遗漏引用：M0 清单加 M2 grep 验收加 M4 回归三重覆盖；存量服务器 summary/marker/state/transient timer 清理属部署动作另行授权。
 
 ## 10. M7 真实环境验证前置条件
 
-M6 独立审查无 P0/P1；identity 机外保存完成（用户亲自）；服务器状态核实；现存批次仅文件名/版本清单采集；告警 webhook 配置或明示无外部告警；只读采集 MySQL 版本、引擎分组、视图/例程/事件计数、触发器清单、三账号 SHOW GRANTS（脱敏）、GTID、字符集、导出耗时、磁盘余量、uploads 与快照目录 device。验证项：真实 systemd 超时杀组与锁释放、OnFailure 与 incomplete 独立告警真实送达（失败加恢复）、Persistent 补跑、单事务导出一致性与对象清单比对、硬链接快照在真实目录布局可用、drill grants 兄弟库隔离、age 错钥失败、旧 v2 批次隔离演练、新 v3 批次全流程、未切换批次人工处置演练（含 pending 残留与 latest 已切换两种形态）、对象计数可见性植入测试（routines/views/events 逐项，生产切换阻断项，未通过不得切换真实备份机制）、人工重跑。逐项记录，未完成不得记 passed；M7 通过不自动授权部署 A 批。
+M6 独立审查无 P0/P1；identity 机外保存完成（用户亲自）；服务器状态核实；现存批次仅文件名/版本清单采集；告警 webhook 配置或明示无外部告警；只读采集 MySQL 版本、引擎分组、视图/例程/事件计数、触发器清单、三账号 SHOW GRANTS（脱敏）、GTID、字符集、导出耗时、磁盘余量、uploads 与快照目录 device。验证项：真实 systemd 超时杀组与锁释放、OnFailure 与 incomplete 独立告警真实送达（失败加恢复）、Persistent 补跑、单事务导出一致性与对象清单比对、硬链接快照在真实目录布局可用、drill grants 兄弟库隔离、age 错钥失败、旧 v2 批次隔离演练、新 v3 批次全流程、未切换批次人工处置演练（含 pending 残留、latest 已切换完成记录缺失、完成记录与 pending 并存三种形态）、历史基线盘点与首批门禁、对象计数可见性植入测试（routines/views/events 逐项，生产切换阻断项，未通过不得切换真实备份机制）、人工重跑。逐项记录，未完成不得记 passed；M7 通过不自动授权部署 A 批。
 
 下一步动作：暂停等待用户审阅本方案并明确授权；未授权不开始 M2、不进入真实环境验证、不部署。
