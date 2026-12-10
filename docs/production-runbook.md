@@ -54,6 +54,13 @@
    转换成功后停止该批次全部 failsafe timer 并逐个确认 inactive，再删除 `<batch>.manual-review` 标记；摘要状态由下一次 helper/备份运行刷新，人工处置记录保留在运维日志中。
 6. **禁止事项**：不得直接删除锁文件、state 文件、preclaim 计数或 manual-review 标记来绕过保护；不得手改 state 的 `phase/watchdog_count`；不得在未验证数据库只读与应用健康前终态化；不得把该批次备份当作已发布（接管批次永不发布 manifest，需重新跑一次完整备份并做机外锚记录）。
 
+### 受控真实恢复验证强制人工核对清单（P2-9 / P2-10，未完成不得认定验证通过）
+
+以下两项为第五轮遗留 P2，第六轮未纳入代码修改。受控真实环境验证时必须逐项人工核对并记录操作者、时间、批次号、命令输出摘要与结论；任一项未核对或核对不通过，真实恢复验证结论只能记为未通过/不完整，不得记为 passed。
+
+- **P2-9 SIGKILL 明文滞留**：验证前后检查备份目录下 `.staging-*` 及其中明文 dump/临时文件是否存在；若备份进程曾被 SIGKILL 或异常终止，须确认明文临时文件已按事故流程安全处置（记录路径、大小、处置方式，不打开/不外传明文内容），并确认下一次备份的 gate 阻断原因已查清。仍有未处置明文滞留时验证不通过。
+- **P2-10 恢复顺序与实例一致性**：核对应用启动与 `super_read_only` 解除的实际顺序（只读解除失败时应用不得被当作已正常恢复）；记录管理连接与应用 DSN 所指实例的 `SELECT @@global.server_uuid;` 并确认一致；核对应用服务 InvocationID 与 state/日志记录是否对应同一实例。任一不一致或无法确认时验证不通过，不得以健康接口成功代替实例一致性证据。
+
 ## 4. 数据库迁移规则
 
 `docker-compose.prod.yml` 保留现有 `mysql_prod_data` 卷键，但命名卷带项目名前缀；切换时沿用旧部署相同的 `-p` 项目名，若旧命令未指定 `-p`，则从同一项目目录执行。不再挂载 `sql/init.sql` 或历史 SQL；Compose 先等待 MySQL healthy，再运行 `/app/schema-migrate`，只有迁移成功后才启动 API，并显式关闭 `DB_AUTO_MIGRATE` 与 `INITIAL_DATA_SEED_ENABLED`。运行前确认 `.env.production` 的 `MYSQL_DSN` 指向此 Compose 的 `mysql:3306/saas_billing`，密码与 `MYSQL_APP_PASSWORD` 相同；生产与全新安装 Compose 都要求 `MYSQL_ROOT_PASSWORD`、`MYSQL_APP_PASSWORD` 非空，否则拒绝启动。独立 MySQL 使用 `docker-compose.managed.yml`。迁移器只接受真正空 schema（安装 v1→v24）、精确受管 v1–v23（升级至 v24）或精确受管 v24（no-op）；未知历史库、部分初始化或结构漂移会拒绝，backend 不会启动，也不会回退到 GORM `AutoMigrate`。全新安装请使用 `docker-compose.new-install.yml`，不要同时运行两条路径：它使用独立专用卷，从版本化 v1 基线安装，并保留初始管理员和默认套餐种子。v1 候选来源为 HEAD `15274c8` 加 2026-11-13 生成时的本地未提交模型改动，仅批准用于全新安装，不适用于历史库。
