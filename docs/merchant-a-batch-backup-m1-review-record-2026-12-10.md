@@ -1,4 +1,4 @@
-# A 批备份恢复机制路线 C：M1.1 修订记录
+# A 批备份恢复机制路线 C：M1.1/M1.2 修订记录
 
 日期：2026-12-10。基线：M0 `aafe88141ed2dc46fe6f97b24e556f483b2e573c`，M1 设计 `docs/merchant-a-batch-backup-m1-final-design-2026-12-10.md`。本次只读复核并修订 M1 设计文档，未修改生产代码、测试、systemd unit、安装脚本，未连接服务器，未接触 age identity/密钥/`.env`，未执行真实备份、解密或恢复，未合并 main、未部署。本次不授权 M2。
 
@@ -53,3 +53,42 @@
 ## 结论
 
 六项均已在 M1 设计中定版，无互相矛盾的字段含义残留（已全文 grep 复核旧字段名与 orphan 判据）。未解决事项：对象计数可见性与最小权限实测（M7）、pending 双写细节（M2 实现、M4 注入）、dump 静态核对解析（M2/M4）、硬链接真实环境条件（M7）。下一步动作：暂停等待用户审阅；未授权不开始 M2、不进入真实环境验证、不部署。
+
+## M1.2 定向修订（2026-12-10）
+
+基线 M1.1 `754f72acbe74d1f4067ec1ec72228f87adfedd78`。只修订 M1 设计文档与本记录，未改代码、未连服务器、未接触密钥、未演练、未合并 main、未部署，不授权 M2。
+
+### M1.2-1 latest pending 意图记录提前（M1 第 0、1、4.1、4.2、4.3、6.4、7、8 节）
+
+- 原设计：manifest 发布后、latest 切换前写 pending；扫描兜底只认 `created_at` 严格晚于 latest。
+- 问题：manifest 发布与 pending 持久化之间崩溃时，已发布未切换批次无 pending 证据；同秒 `created_at` 会漏检。
+- 最终规则：staging manifest 定版并算预期 SHA-256 后、任何 publish-link 前持久化 pending（batch_id、预期 manifest SHA-256、previous latest batch 与 SHA-256、recorded_at）并 fsync；pending 成功才发布 manifest，manifest 成功才切 latest，切换与目录 fsync 成功才清 pending。pending 写失败禁止发布；pending 已写但 manifest 未发布保留 pending 人工待处置、不自动删除、不得人工补发，只能弃用记录后完整重跑。逐崩溃窗口（pending rename 前/后目录 fsync 前、manifest 发布后、latest rename 后被 SIGKILL 及各 fsync/rename 失败）已在 4.2 定版。扫描兜底改 `created_at` 晚于或等于 latest 且 batch 不同、无处置记录即候选，同秒不漏检、误报失败关闭人工排除；pending 与扫描冲突失败关闭。
+- 未解决/M7：真实 fsync 语义与人工处置演练（含 pending 已写未发布形态）待 M7；M2 实现、M4 故障注入覆盖各窗口。
+
+### M1.2-2 非 InnoDB 生产前置门禁（M1 第 1、3.2、8 节）
+
+- 原设计：非 InnoDB 靠期望值校验整批作废，未定版导出前门禁时点。
+- 最终规则：mysqldump 前查询目标库全部业务表引擎（`information_schema.TABLES`，`TABLE_TYPE='BASE TABLE'`），非 InnoDB 或引擎为空计数非零、或查询失败，整批失败：不导出、不发布 manifest、不切 latest，记录失败事件。已入测试矩阵。
+- 未解决/M7：真实引擎分组只读核对仍为 M7 前置，但不再是唯一发现手段。
+
+### M1.2-3 对象可见性生产切换阻断项（M1 第 5、10 节）
+
+- 原设计：可见性为未决项，M7 植入测试后二选一。
+- 最终规则：routines/views/events 计数可见性明确为生产切换阻断项；M7 植入测试逐项通过前不得宣称检测可靠，真实备份机制切换前必须完成验证；不可见时修订权限矩阵或改演练管理账号检测，不能默认为 0，不以全局 `SELECT` 为默认解法，保留不授予不必要全局权限原则。
+
+### M1.2-4 清理 3.3 同事务表述矛盾（M1 第 3.3 节）
+
+- 原设计：同事务要求与报告项定版并存，含已排除的二选一实现。
+- 最终规则：删除同事务要求。`rows_*`、`cross_*`、`orphan_total` 为导出前采集报告值，不代表 mysqldump 事务快照精确行数，不参与 v3 passed；隔离库重采与差值仅入 detail。完整性由对象清单、dump 静态核对、隔离导入、引用全量比对、哈希/锚承担。
+
+### M1.2-5 机外锚判定统一（M1 第 2.3、2.5 节）
+
+- 最终规则：无机外锚 `incomplete`；有锚且匹配继续检查；有锚但不匹配 `failed` 且不解密。2.5 精确相等行与覆盖率行已拆分，缺失与不匹配不再被同一规则混淆。
+
+### M1.2-6 snapshot_window_seconds 能力边界（M1 第 2.2、3.2、3.5、3.6、9 节）
+
+- 最终规则：该值是实际时间差下界，不是精确差值；3600 秒只保证记录下界不超阈值，不能证明真实差 ≤3600 秒；文档与 runbook 禁止称其为实际 skew 硬上限。完整性靠预检与演练全量比对。
+
+### M1.2 结论
+
+六项已定版并全文复核 pending 顺序、锚判定、window 表述无新旧冲突。保留 M7 前置：对象可见性植入测试（生产切换阻断）、真实 fsync 与 pending 人工处置演练、引擎分组与三账号权限实测、identity 机外保存等第 10 节事项。下一步动作：暂停等待用户与独立审查；未授权不开始 M2、不进入真实环境验证、不部署。
