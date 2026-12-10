@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Shared strict helpers for Shangqing backup / restore-drill scripts.
 
-Single implementation of: manifest v1/v2 non-executing parsing, uploads
+Single implementation of: manifest v1/v2/v3 non-executing parsing, uploads
 inventory aggregation, tar entry validation + safe extraction, expectation
 summarisation (schema ledger / table / trigger digests), failsafe state-file
 transitions under a state lock, and atomic publish primitives.
 Standard library only. Never prints credentials or file contents.
 """
 import argparse
+import calendar
 import fcntl
 import hashlib
 import os
@@ -40,6 +41,37 @@ BATCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{7,63}$")
 TS_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 KEY_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 UNKNOWN_VALUE_RE = re.compile(r"^[A-Za-z0-9._:/+-]{1,128}$")
+
+MANIFEST_FORMATS = {
+    "shangqing-backup-manifest-v1": 1,
+    "shangqing-backup-manifest-v2": 2,
+    "shangqing-backup-manifest-v3": 3,
+}
+KEY_TABLES_VERSION = 1
+KEY_TABLES_BY_VERSION = {1: KEY_TABLES}
+V3_CONSISTENCY = "single_transaction_hardlink_snapshot"
+V3_SNAPSHOT_WINDOW_MAX_SECONDS = 3600
+V3_OFF_MACHINE_CUSTODY = (
+    "copy_ciphertext_and_manifest_off_machine_record_manifest_sha256_separately")
+V3_AGE_IDENTITY = "store_separately_offline_never_with_backup"
+# M1 section 2.2 field table, in producer order. rows_*/cross_* expand from
+# KEY_TABLES_BY_VERSION[KEY_TABLES_VERSION] / CROSS_KEYS.
+MANIFEST_V3_FIELDS = (
+    "format", "batch_id", "created_at", "consistency",
+    "uploads_snapshot_completed_at", "database_dump_started_at",
+    "uploads_archived_at", "snapshot_window_seconds",
+    "database_backup", "database_backup_bytes", "database_backup_sha256",
+    "uploads_backup", "uploads_backup_bytes", "uploads_backup_sha256",
+    "dump_parameters_sha256",
+    "schema_ledger_count", "schema_applied_count",
+    "schema_non_applied_count", "schema_ledger_digest",
+    "schema_table_inventory_sha256", "table_count",
+    "schema_trigger_inventory_sha256", "key_tables_version",
+    "orphan_total",
+    "uploads_file_count", "uploads_entry_count", "uploads_total_bytes",
+    "uploads_inventory_sha256", "retention_days",
+    "off_machine_custody", "age_identity",
+)
 
 
 class Fail(Exception):
@@ -101,26 +133,60 @@ def parse_kv_file(path, max_bytes=65536, max_line=512):
     return out
 
 
-def validate_manifest(fields):
-    fmt = fields.get("format", "")
-    if fmt not in ("shangqing-backup-manifest-v1", "shangqing-backup-manifest-v2"):
-        raise Fail("unknown or missing manifest format", code=2)
-    if fmt.endswith("v1"):
-        required = ["created_at", "database_backup", "database_backup_bytes",
-                    "database_backup_sha256", "uploads_backup",
-                    "uploads_backup_bytes", "uploads_backup_sha256"]
-        for k in required:
-            if k not in fields:
-                raise Fail(f"v1 manifest missing {k}")
-        _num(fields["database_backup_bytes"], "database_backup_bytes")
-        _num(fields["uploads_backup_bytes"], "uploads_backup_bytes")
-        _sha(fields["database_backup_sha256"], "database_backup_sha256")
-        _sha(fields["uploads_backup_sha256"], "uploads_backup_sha256")
-        for k in ("database_backup", "uploads_backup"):
-            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", fields[k]):
-                raise Fail(f"invalid filename in {k}")
-        return 1
-    # v2
+def _timestamp_epoch(value, field):
+    if not TS_RE.fullmatch(value or ""):
+        raise Fail(f"{field} is not UTC RFC3339")
+    try:
+        parts = [int(value[i:j]) for i, j in
+                 ((0, 4), (5, 7), (8, 10), (11, 13), (14, 16), (17, 19))]
+        # calendar.timegm alone would normalise e.g. Feb 30; validate ranges
+        # against the real calendar first.
+        import datetime
+        datetime.datetime(*parts, tzinfo=datetime.timezone.utc)
+    except ValueError:
+        raise Fail(f"{field} is not a valid calendar timestamp")
+    return calendar.timegm(tuple(parts) + (0, 0, 0))
+
+
+def _validate_v1(fields):
+    required = ["created_at", "database_backup", "database_backup_bytes",
+                "database_backup_sha256", "uploads_backup",
+                "uploads_backup_bytes", "uploads_backup_sha256"]
+    for k in required:
+        if k not in fields:
+            raise Fail(f"v1 manifest missing {k}")
+    _num(fields["database_backup_bytes"], "database_backup_bytes")
+    _num(fields["uploads_backup_bytes"], "uploads_backup_bytes")
+    _sha(fields["database_backup_sha256"], "database_backup_sha256")
+    _sha(fields["uploads_backup_sha256"], "uploads_backup_sha256")
+    for k in ("database_backup", "uploads_backup"):
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", fields[k]):
+            raise Fail(f"invalid filename in {k}")
+    return 1
+
+
+def _validate_batch_filenames(fields, version):
+    batch = fields["batch_id"]
+    if not BATCH_RE.fullmatch(batch):
+        raise Fail("invalid batch_id")
+    if fields["database_backup"] != f"database-{batch}.sql.age":
+        raise Fail("database_backup does not derive from batch_id")
+    if fields["uploads_backup"] != f"uploads-{batch}.tar.age":
+        raise Fail("uploads_backup does not derive from batch_id")
+
+
+def _validate_schema_counts(fields):
+    if int(fields["schema_non_applied_count"]) != 0:
+        raise Fail("schema_non_applied_count must be 0")
+    if int(fields["schema_ledger_count"]) != int(fields["schema_applied_count"]):
+        raise Fail("schema ledger/applied counts differ")
+    if int(fields["schema_applied_count"]) <= 0:
+        raise Fail("schema_applied_count must be > 0")
+    if int(fields["table_count"]) <= 0:
+        raise Fail("table_count must be > 0")
+
+
+def _validate_v2(fields):
     required = [
         "batch_id", "created_at", "consistency", "pause_started_at",
         "pause_ended_at", "database_snapshot_at", "uploads_archived_at",
@@ -135,13 +201,7 @@ def validate_manifest(fields):
     for k in required:
         if k not in fields:
             raise Fail(f"v2 manifest missing {k}")
-    batch = fields["batch_id"]
-    if not BATCH_RE.fullmatch(batch):
-        raise Fail("invalid batch_id")
-    if fields["database_backup"] != f"database-{batch}.sql.age":
-        raise Fail("database_backup does not derive from batch_id")
-    if fields["uploads_backup"] != f"uploads-{batch}.tar.age":
-        raise Fail("uploads_backup does not derive from batch_id")
+    _validate_batch_filenames(fields, 2)
     if fields["consistency"] != "write_paused":
         raise Fail("consistency must be write_paused")
     for k in ("created_at", "pause_started_at", "pause_ended_at",
@@ -155,15 +215,77 @@ def validate_manifest(fields):
               "schema_ledger_digest", "schema_table_inventory_sha256",
               "schema_trigger_inventory_sha256", "uploads_inventory_sha256"):
         _sha(fields[k], k)
-    if int(fields["schema_non_applied_count"]) != 0:
-        raise Fail("schema_non_applied_count must be 0")
-    if int(fields["schema_ledger_count"]) != int(fields["schema_applied_count"]):
-        raise Fail("schema ledger/applied counts differ")
-    if int(fields["schema_applied_count"]) <= 0:
-        raise Fail("schema_applied_count must be > 0")
-    if int(fields["table_count"]) <= 0:
-        raise Fail("table_count must be > 0")
+    _validate_schema_counts(fields)
     return 2
+
+
+def _validate_v3(fields):
+    # Unknown keys are rejected outright (M1 2.1): this also rejects the
+    # deleted pause_* fields and the pre-M1.1 timestamp names.
+    known = _known_keys(3)
+    for k in sorted(fields):
+        if k not in known:
+            raise Fail(f"v3 manifest unknown key: {k}")
+    required = [k for k in MANIFEST_V3_FIELDS if k != "format"] + \
+        [f"rows_{t}" for t in KEY_TABLES_BY_VERSION[KEY_TABLES_VERSION]] + \
+        CROSS_KEYS
+    for k in required:
+        if k not in fields:
+            raise Fail(f"v3 manifest missing {k}")
+    _validate_batch_filenames(fields, 3)
+    if fields["consistency"] != V3_CONSISTENCY:
+        raise Fail(f"consistency must be {V3_CONSISTENCY}")
+    epochs = {k: _timestamp_epoch(fields[k], k) for k in (
+        "created_at", "uploads_snapshot_completed_at",
+        "database_dump_started_at", "uploads_archived_at")}
+    if not (epochs["uploads_snapshot_completed_at"]
+            <= epochs["database_dump_started_at"]
+            <= epochs["uploads_archived_at"]):
+        raise Fail("v3 timestamp order must be uploads snapshot <= "
+                   "database dump start <= uploads archived")
+    if epochs["created_at"] < max(epochs[k] for k in epochs
+                                   if k != "created_at"):
+        raise Fail("created_at must not precede snapshot/dump/archive times")
+    numeric = [k for k in required if k.endswith(
+        ("_bytes", "_count", "_days", "_seconds", "_version", "_total"))
+        or k.startswith(("rows_", "cross_")) or k == "table_count"]
+    for k in numeric:
+        _num(fields[k], k)
+    window = (epochs["database_dump_started_at"]
+              - epochs["uploads_snapshot_completed_at"])
+    if int(fields["snapshot_window_seconds"]) != window:
+        raise Fail("snapshot_window_seconds does not match timestamps")
+    if window > V3_SNAPSHOT_WINDOW_MAX_SECONDS:
+        raise Fail("snapshot_window_seconds exceeds 3600")
+    for k in ("database_backup_bytes", "uploads_backup_bytes"):
+        if int(fields[k]) <= 0:
+            raise Fail(f"{k} must be > 0")
+    for k in ("database_backup_sha256", "uploads_backup_sha256",
+              "dump_parameters_sha256", "schema_ledger_digest",
+              "schema_table_inventory_sha256",
+              "schema_trigger_inventory_sha256", "uploads_inventory_sha256"):
+        _sha(fields[k], k)
+    if int(fields["key_tables_version"]) not in KEY_TABLES_BY_VERSION:
+        raise Fail("unknown key_tables_version")
+    if int(fields["key_tables_version"]) != KEY_TABLES_VERSION:
+        raise Fail("key_tables_version does not match rows_ table set")
+    _validate_schema_counts(fields)
+    if fields["off_machine_custody"] != V3_OFF_MACHINE_CUSTODY:
+        raise Fail("off_machine_custody must be the fixed hint text")
+    if fields["age_identity"] != V3_AGE_IDENTITY:
+        raise Fail("age_identity must be the fixed hint text")
+    return 3
+
+
+def validate_manifest(fields):
+    version = MANIFEST_FORMATS.get(fields.get("format", ""))
+    if version is None:
+        raise Fail("unknown or missing manifest format", code=2)
+    if version == 1:
+        return _validate_v1(fields)
+    if version == 2:
+        return _validate_v2(fields)
+    return _validate_v3(fields)
 
 
 def cmd_parse_manifest(args):
@@ -193,6 +315,10 @@ def _known_keys(version):
             "age_identity"}
     if version == 1:
         return base
+    if version == 3:
+        return set(MANIFEST_V3_FIELDS) | {
+            f"rows_{t}" for t in KEY_TABLES_BY_VERSION[KEY_TABLES_VERSION]
+        } | set(CROSS_KEYS)
     return base | {
         "batch_id", "consistency", "pause_started_at", "pause_ended_at",
         "database_snapshot_at", "uploads_archived_at", "schema_ledger_count",

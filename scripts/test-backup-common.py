@@ -49,6 +49,39 @@ def v2_manifest(**over):
     return fields
 
 
+def v3_manifest(**over):
+    fields = {
+        "format": "shangqing-backup-manifest-v3", "batch_id": BATCH,
+        "created_at": "2026-12-09T03:20:00Z",
+        "consistency": "single_transaction_hardlink_snapshot",
+        "uploads_snapshot_completed_at": "2026-12-09T03:17:00Z",
+        "database_dump_started_at": "2026-12-09T03:17:30Z",
+        "uploads_archived_at": "2026-12-09T03:18:00Z",
+        "snapshot_window_seconds": "30",
+        "database_backup": f"database-{BATCH}.sql.age",
+        "database_backup_bytes": "100", "database_backup_sha256": SHA,
+        "uploads_backup": f"uploads-{BATCH}.tar.age",
+        "uploads_backup_bytes": "50", "uploads_backup_sha256": SHA,
+        "dump_parameters_sha256": SHA,
+        "schema_ledger_count": "2", "schema_applied_count": "2",
+        "schema_non_applied_count": "0", "schema_ledger_digest": SHA,
+        "schema_table_inventory_sha256": SHA, "table_count": "40",
+        "schema_trigger_inventory_sha256": SHA, "key_tables_version": "1",
+        "orphan_total": "0",
+        "uploads_file_count": "1", "uploads_entry_count": "2",
+        "uploads_total_bytes": "3", "uploads_inventory_sha256": SHA,
+        "retention_days": "14",
+        "off_machine_custody": common.V3_OFF_MACHINE_CUSTODY,
+        "age_identity": common.V3_AGE_IDENTITY,
+    }
+    for t in common.KEY_TABLES:
+        fields[f"rows_{t}"] = "0"
+    for k in common.CROSS_KEYS:
+        fields[k] = "0"
+    fields.update(over)
+    return fields
+
+
 def write_manifest(dirpath, fields, raw=None):
     path = os.path.join(dirpath, "manifest.txt")
     with open(path, "wb") as fh:
@@ -106,6 +139,105 @@ class ManifestTest(unittest.TestCase):
     def test_leading_zero_number(self):
         with self.assertRaises(common.Fail):
             self.parse(v2_manifest(table_count="040"))
+
+    def test_v3_ok_and_cli_emits_version3(self):
+        version, _ = self.parse(v3_manifest())
+        self.assertEqual(version, 3)
+        with tempfile.TemporaryDirectory() as d:
+            path = write_manifest(d, v3_manifest(orphan_total="7"))
+            out = subprocess.run(
+                [sys.executable, os.path.join(HERE, "shangqing-backup-common.py"),
+                 "parse-manifest", path],
+                capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertIn("manifest_version=3", out.stdout.splitlines())
+            self.assertIn("orphan_total=7", out.stdout.splitlines())
+
+    def test_v3_unknown_version_code2(self):
+        for fmt in ("shangqing-backup-manifest-v4",
+                    "shangqing-backup-manifest-v3x"):
+            with self.assertRaises(common.Fail) as ctx:
+                self.parse(v3_manifest(format=fmt))
+            self.assertEqual(ctx.exception.code, 2, fmt)
+
+    def test_v3_unknown_and_legacy_keys_rejected(self):
+        for key in ("pause_started_at", "pause_ended_at",
+                    "database_snapshot_at", "uploads_snapshot_at",
+                    "snapshot_skew_seconds", "future_field",
+                    "rows_unknown_table", "cross_unknown"):
+            f = v3_manifest(); f[key] = "0"
+            with self.assertRaises(common.Fail, msg=key):
+                self.parse(f)
+
+    def test_v3_missing_fields_rejected(self):
+        for key in ("batch_id", "consistency",
+                    "uploads_snapshot_completed_at", "database_dump_started_at",
+                    "snapshot_window_seconds", "dump_parameters_sha256",
+                    "key_tables_version", "orphan_total", "rows_orders",
+                    "cross_orders_store_merchant", "off_machine_custody",
+                    "age_identity", "retention_days"):
+            f = v3_manifest(); del f[key]
+            with self.assertRaises(common.Fail, msg=key):
+                self.parse(f)
+
+    def test_v3_consistency_and_hints_exact(self):
+        for over in ({"consistency": "write_paused"},
+                     {"off_machine_custody": "copy_it"},
+                     {"age_identity": "with_backup"}):
+            with self.assertRaises(common.Fail, msg=str(over)):
+                self.parse(v3_manifest(**over))
+
+    def test_v3_zero_ciphertext_bytes_rejected(self):
+        for key in ("database_backup_bytes", "uploads_backup_bytes"):
+            with self.assertRaises(common.Fail, msg=key):
+                self.parse(v3_manifest(**{key: "0"}))
+
+    def test_v3_window_recomputed_and_capped(self):
+        with self.assertRaises(common.Fail):  # mismatch with timestamps
+            self.parse(v3_manifest(snapshot_window_seconds="31"))
+        with self.assertRaises(common.Fail):  # >3600 lower bound
+            self.parse(v3_manifest(
+                database_dump_started_at="2026-12-09T04:17:01Z",
+                uploads_archived_at="2026-12-09T04:18:00Z",
+                created_at="2026-12-09T04:20:00Z",
+                snapshot_window_seconds="3601"))
+        version, _ = self.parse(v3_manifest(  # exactly 3600 allowed
+            database_dump_started_at="2026-12-09T04:17:00Z",
+            uploads_archived_at="2026-12-09T04:18:00Z",
+            created_at="2026-12-09T04:20:00Z",
+            snapshot_window_seconds="3600"))
+        self.assertEqual(version, 3)
+
+    def test_v3_timestamp_order_and_calendar(self):
+        bad = [
+            {"uploads_snapshot_completed_at": "2026-12-09T03:17:31Z",
+             "snapshot_window_seconds": "0"},  # snapshot after dump start
+            {"uploads_archived_at": "2026-12-09T03:17:29Z"},
+            {"created_at": "2026-12-09T03:17:59Z"},
+            {"created_at": "2026-02-30T03:20:00Z"},
+            {"created_at": "2026-12-09T24:00:00Z"},
+            {"created_at": "2026-12-09T03:20:00+08:00"},
+        ]
+        for over in bad:
+            with self.assertRaises(common.Fail, msg=str(over)):
+                self.parse(v3_manifest(**over))
+
+    def test_v3_key_tables_version_and_numbers(self):
+        for over in ({"key_tables_version": "2"},
+                     {"key_tables_version": "01"},
+                     {"orphan_total": "-1"},
+                     {"orphan_total": "1000000000000001"},
+                     {"table_count": "0"},
+                     {"schema_non_applied_count": "1"},
+                     {"dump_parameters_sha256": "A" * 64}):
+            with self.assertRaises(common.Fail, msg=str(over)):
+                self.parse(v3_manifest(**over))
+
+    def test_v3_batch_filename_derivation(self):
+        with self.assertRaises(common.Fail):
+            self.parse(v3_manifest(uploads_backup="uploads-other.tar.age"))
+        with self.assertRaises(common.Fail):
+            self.parse(v3_manifest(batch_id="short"))
 
 
 class UploadsTest(unittest.TestCase):
