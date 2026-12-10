@@ -54,12 +54,16 @@
    转换成功后停止该批次全部 failsafe timer 并逐个确认 inactive，再删除 `<batch>.manual-review` 标记；摘要状态由下一次 helper/备份运行刷新，人工处置记录保留在运维日志中。
 6. **禁止事项**：不得直接删除锁文件、state 文件、preclaim 计数或 manual-review 标记来绕过保护；不得手改 state 的 `phase/watchdog_count`；不得在未验证数据库只读与应用健康前终态化；不得把该批次备份当作已发布（接管批次永不发布 manifest，需重新跑一次完整备份并做机外锚记录）。
 
-### 受控真实恢复验证强制人工核对清单（P2-9 / P2-10，未完成不得认定验证通过）
+### 受控真实恢复验证强制人工核对清单（P2-9 / P2-10 与真实语义，未完成不得认定验证通过）
 
-以下两项为第五轮遗留 P2，第六轮未纳入代码修改。受控真实环境验证时必须逐项人工核对并记录操作者、时间、批次号、命令输出摘要与结论；任一项未核对或核对不通过，真实恢复验证结论只能记为未通过/不完整，不得记为 passed。
+以下为遗留 P2 与真实环境语义核对。受控真实环境验证时必须逐项人工核对并记录操作者、时间、批次号、命令输出摘要与结论；任一项未核对或不通过，结论只能记为未通过/不完整，不得记为 passed。合成测试（fake systemd/MySQL/age）通过不证明下列任何一项。
 
-- **P2-9 SIGKILL 明文滞留**：验证前后检查备份目录下 `.staging-*` 及其中明文 dump/临时文件是否存在；若备份进程曾被 SIGKILL 或异常终止，须确认明文临时文件已按事故流程安全处置（记录路径、大小、处置方式，不打开/不外传明文内容），并确认下一次备份的 gate 阻断原因已查清。仍有未处置明文滞留时验证不通过。
-- **P2-10 恢复顺序与实例一致性**：核对应用启动与 `super_read_only` 解除的实际顺序（只读解除失败时应用不得被当作已正常恢复）；记录管理连接与应用 DSN 所指实例的 `SELECT @@global.server_uuid;` 并确认一致；核对应用服务 InvocationID 与 state/日志记录是否对应同一实例。任一不一致或无法确认时验证不通过，不得以健康接口成功代替实例一致性证据。
+- **P2-9 SIGKILL 明文滞留（检查/处置/复查/禁跑条件）**：验证前后及每次备份前检查备份目录下 `.staging-*` 目录及其中的隐藏临时文件（`.*.tmp`、`.tmp-*`、`uploads.tar`、明文 `.sql`）是否存在，只记录路径、大小、修改时间，不打开、不复制、不外传明文内容。发现残留时：先确认无备份/恢复进程运行且该批次 state 为终态或已人工终态化，再按事故流程安全删除整个 `.staging-<batch>`（记录处置人、时间、方式），随后复查 `.staging-*` 为空。代码已加 gate：残留 staging 存在时新备份直接失败且不自动删除；未处置、处置未复查或批次身份不清时，禁止启动下一轮备份，验证不通过。
+- **P2-10 恢复顺序与 MySQL 实例一致性**：核对实际顺序为先解除本批次设置的 `super_read_only` 并复查 OFF、再启动应用并健康检查；解除失败时应用不得被当作已正常恢复。`server_uuid` 查询方法与时点：备份暂停前、恢复动作后各查一次——管理连接用管理员账号执行 `SELECT @@global.server_uuid;`；应用 DSN 所指实例用 DSN 中的 host/port/user（密码只经受控环境变量/配置文件提供，不写命令行、不记录）执行同一查询。两次及两连接的 `server_uuid` 必须一致并记录摘要。注意：应用服务 `InvocationID` 只标识该 service 的一次启动实例，重启后必然变化，与 MySQL 实例身份无关，不得用它判断数据库实例一致性；它仅可用于确认应用确实重启过。任一不一致或无法确认时验证不通过，不得以健康接口成功代替实例一致性证据。
+- **真实 systemd**：核对 python3 路径、应用 unit 名、健康端点与脚本配置一致；`systemctl list-timers` 确认 failsafe timer 的 NextElapse 与重复触发（OnUnitActiveSec）行为、终态后无残留 timer；helper 挂死时 RuntimeMaxSec 杀整个 cgroup、锁释放、后继 timer 独立接管；停 timer 不杀正在运行的 service 时后到 helper 不停 holder 后继。drill unit 超时（TimeoutStartSec）后进程组终止、锁释放、无错误 latest。
+- **真实 MySQL**：记录 MySQL 版本；核对 drill 受限用户 `SHOW GRANTS` 原文与作用域转义、兄弟数据库不可访问、`--binary-mode` 下客户端命令不执行；触发器/外键/视图/例程/事件与 GTID 剥离后导入完整性；管理连接与 DSN 的 `server_uuid` 一致（见 P2-10）。
+- **真实 age 与机外锚**：identity 与 recipients 一致性（由 identity 派生 recipient 与备份所用一致）、错钥解密失败、机外 manifest SHA-256 锚与本地 manifest 一致、latest 时间戳/batch 与保留清理结果核对。
+- **状态判读**：以退出码、journal、manual-review 标记、summary 文件与管理端健康状态接口共同判读，不以单条日志宣称（如 complete/retained）为准；确认备份进程非僵尸（pid+starttime）、`/tmp` 文件系统类型与 MemoryMax 在 2GB 机器上的实际余量。
 
 ## 4. 数据库迁移规则
 
