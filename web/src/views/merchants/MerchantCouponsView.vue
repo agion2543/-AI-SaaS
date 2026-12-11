@@ -19,6 +19,7 @@
 
     <section class="filter-card page-card">
       <el-input
+        v-if="!pageActions.isStaff"
         v-model="filters.phone"
         clearable
         maxlength="11"

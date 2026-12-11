@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"go-web-gin-health/internal/model"
+	"go-web-gin-health/internal/utils"
 )
 
 type ShareService struct {
@@ -102,12 +103,15 @@ type ShareStatsParams struct {
 }
 
 type CouponListParams struct {
-	Phone    string
-	Status   string
-	StoreID  uint
-	Keyword  string
-	Page     int
-	PageSize int
+	// MaskCustomerPhones is set for merchant_staff: phone filter is ignored
+	// and owner/source-order/share-campaign phones are returned masked.
+	MaskCustomerPhones bool
+	Phone              string
+	Status             string
+	StoreID            uint
+	Keyword            string
+	Page               int
+	PageSize           int
 }
 
 type CouponSourceOrder struct {
@@ -546,7 +550,7 @@ func (s *ShareService) ListMerchantCoupons(merchantID uint, params CouponListPar
 	query := s.db.Preload("Store").Preload("ShareCampaign").
 		Where("merchant_id = ?", merchantID).
 		Model(&model.ReferralCoupon{})
-	if phone := normalizePhone(params.Phone); phone != "" {
+	if phone := normalizePhone(params.Phone); phone != "" && !params.MaskCustomerPhones {
 		query = query.Where("owner_phone LIKE ?", "%"+phone+"%")
 	}
 	if params.Status != "" {
@@ -610,6 +614,21 @@ func (s *ShareService) ListMerchantCoupons(merchantID uint, params CouponListPar
 		if coupon.OrderID != nil {
 			if order, ok := orderMap[*coupon.OrderID]; ok {
 				item.SourceOrder = &order
+			}
+		}
+		if params.MaskCustomerPhones {
+			item.OwnerPhone = utils.MaskPhone(item.OwnerPhone)
+			if item.SourceOrder != nil {
+				sourceOrder := *item.SourceOrder
+				sourceOrder.CustomerPhone = utils.MaskPhone(sourceOrder.CustomerPhone)
+				item.SourceOrder = &sourceOrder
+			}
+			if item.ShareCampaign != nil {
+				// Copy before masking so a shared preloaded campaign object
+				// is never mutated for other items or the owner view.
+				campaign := *item.ShareCampaign
+				campaign.CustomerPhone = utils.MaskPhone(campaign.CustomerPhone)
+				item.ShareCampaign = &campaign
 			}
 		}
 		items = append(items, item)

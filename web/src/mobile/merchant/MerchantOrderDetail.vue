@@ -35,7 +35,7 @@
         <van-cell
           title="顾客电话"
           :value="maskedCustomerPhone"
-          :is-link="Boolean(order.customer_phone)"
+          :is-link="canContactCustomer"
           @click="callCustomer"
         />
         <van-cell v-if="order.payment_channel || order.pay_type" class="payment-method-cell" title="支付方式" :value="getPayTypeText(order.payment_channel || order.pay_type)" />
@@ -263,6 +263,7 @@ import { clearRefundIdempotency, getOrCreateRefundIdempotency } from '@/utils/re
 import { createSubmitGuard } from '@/utils/submitGuard'
 import { formatCents } from '@/utils/productPricing'
 import { cachedMobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
+import { isContactableCustomerPhone } from '@/utils/customerPhone'
 
 const route = useRoute()
 const router = useRouter()
@@ -280,6 +281,7 @@ const refundReason = ref('')
 const refundIdempotencyKey = ref('')
 const refundIdempotencyPayload = ref('')
 const isConfirmedPaid = computed(() => Boolean(order.value?.paid_at) && Number(order.value?.total_amount ?? order.value?.amount ?? 0) > 0)
+const canContactCustomer = computed(() => isContactableCustomerPhone(order.value?.customer_phone))
 const maskedCustomerPhone = computed(() => {
   const phone = String(order.value?.customer_phone || '')
   return /^1\d{10}$/.test(phone) ? `${phone.slice(0, 3)}****${phone.slice(-4)}` : (phone || '未留手机号')
@@ -384,7 +386,7 @@ async function loadOrder() {
 }
 
 function callCustomer() {
-  if (!order.value?.customer_phone) return
+  if (!isContactableCustomerPhone(order.value?.customer_phone)) return
   window.location.href = `tel:${order.value.customer_phone}`
 }
 

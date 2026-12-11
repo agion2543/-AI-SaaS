@@ -1248,8 +1248,8 @@ func (s *OrderService) ConfirmMerchantSubscriptionPayment(orderID uint, remark s
 	return &result, nil
 }
 
-func (s *OrderService) MerchantOrders(merchantID uint, status string, storeID *uint, keyword string, page, pageSize int) ([]model.Order, int64, error) {
-	orders, total, err := s.orders.ListByMerchant(merchantID, status, storeID, keyword, (page-1)*pageSize, pageSize)
+func (s *OrderService) MerchantOrders(merchantID uint, status string, storeID *uint, keyword string, page, pageSize int, allowPhoneSearch bool) ([]model.Order, int64, error) {
+	orders, total, err := s.orders.ListByMerchant(merchantID, status, storeID, keyword, (page-1)*pageSize, pageSize, allowPhoneSearch)
 	if err != nil {
 		return nil, 0, err
 	}

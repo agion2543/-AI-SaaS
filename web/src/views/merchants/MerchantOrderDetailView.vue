@@ -4,7 +4,7 @@
       <template #actions>
         <el-button plain @click="router.push('/merchant/orders')">返回订单列表</el-button>
         <el-button plain @click="copyOrderNo">复制订单号</el-button>
-        <el-button v-if="order.customer_phone" plain @click="callCustomer">联系顾客</el-button>
+        <el-button v-if="canContactCustomer" plain @click="callCustomer">联系顾客</el-button>
         <el-button type="primary" plain @click="printOrder">打印订单小票</el-button>
         <el-button v-if="pageActions.orderDetail.refundEntry" type="warning" plain :disabled="!canRefund(order) && !canManualRefundRecord" @click="openRefund">售后退款</el-button>
         <el-button v-if="pageActions.orderDetail.refundRecordsEntry" plain @click="openRefund">退款记录</el-button>
@@ -77,7 +77,7 @@
       </div>
       <div class="payment-check-actions">
         <el-button v-if="canWrite" type="warning" size="large" :loading="confirmPaymentSaving" @click="confirmPayment">已核对到账，确认收款</el-button>
-        <el-button size="large" :disabled="!order.customer_phone" @click="callCustomer">联系顾客</el-button>
+        <el-button v-if="canContactCustomer" size="large" @click="callCustomer">联系顾客</el-button>
         <el-button size="large" plain @click="copyText(order.order_no, '订单号已复制')">复制订单号</el-button>
       </div>
     </section>
@@ -93,8 +93,8 @@
         <span>顾客联系</span>
         <strong>{{ order.customer_phone || '未留手机号' }}</strong>
         <div class="inline-actions">
-          <el-button v-if="order.customer_phone" size="small" text type="primary" @click="callCustomer">拨打</el-button>
-          <el-button v-if="order.customer_phone" size="small" text @click="copyText(order.customer_phone, '手机号已复制')">复制</el-button>
+          <el-button v-if="canContactCustomer" size="small" text type="primary" @click="callCustomer">拨打</el-button>
+          <el-button v-if="canContactCustomer" size="small" text @click="copyText(order.customer_phone, '手机号已复制')">复制</el-button>
         </div>
       </div>
       <div class="fulfillment-card">
@@ -469,6 +469,7 @@ import {
 import DataPanel from '../../components/design/DataPanel.vue'
 import PageHeader from '../../components/design/PageHeader.vue'
 import { orderReceiptPrintability, printStoreOrderReceipt } from '../../utils/orderReceipt'
+import { isContactableCustomerPhone } from '../../utils/customerPhone'
 import { createSubmitGuard } from '../../utils/submitGuard'
 import { merchantPaymentTimelineStage } from '../../utils/merchantPaymentTimeline'
 import { clearRefundIdempotency, getOrCreateRefundIdempotency } from '../../utils/refundIdempotency'
@@ -488,6 +489,7 @@ const authStore = useMerchantAuthStore()
 const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
 const pageActions = computed(() => merchantPcActionVisibility(merchantRoleFromToken(authStore.token), canWrite.value))
 const order = ref({})
+const canContactCustomer = computed(() => isContactableCustomerPhone(order.value.customer_phone))
 const noteDialogVisible = ref(false)
 const refundDialogVisible = ref(false)
 const refundDrawerVisible = ref(false)
@@ -964,7 +966,7 @@ const copyText = async (text, message = '已复制') => {
 }
 const copyOrderNo = () => copyText(order.value.order_no, '订单号已复制')
 const callCustomer = () => {
-  if (!order.value.customer_phone) return
+  if (!isContactableCustomerPhone(order.value.customer_phone)) return
   window.location.href = `tel:${order.value.customer_phone}`
 }
 const canClose = (row) => ['submitted', 'payment_confirming', 'received', 'preparing', 'accepted'].includes(row.status)

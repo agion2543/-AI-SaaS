@@ -202,7 +202,7 @@ func TestMerchantOrderDTOJSONContract(t *testing.T) {
 		}
 	}
 
-	detailJSON, err := json.Marshal(serializeMerchantOrderDetail(order))
+	detailJSON, err := json.Marshal(serializeMerchantOrderDetail(order, "merchant_admin"))
 	if err != nil {
 		t.Fatalf("marshal merchant order detail: %v", err)
 	}

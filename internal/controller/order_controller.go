@@ -382,7 +382,7 @@ func (ctl *OrderController) MerchantOrders(c *gin.Context) {
 		storeID = &value
 	}
 
-	list, total, err := ctl.service.MerchantOrders(merchantID, status, storeID, keyword, page, pageSize)
+	list, total, err := ctl.service.MerchantOrders(merchantID, status, storeID, keyword, page, pageSize, c.GetString("role") == "merchant_admin")
 	if err != nil {
 		utils.Error(c, http.StatusBadRequest, err.Error())
 		return
@@ -422,7 +422,7 @@ func (ctl *OrderController) MerchantOrderDetail(c *gin.Context) {
 		utils.Error(c, http.StatusInternalServerError, "failed to record sensitive access audit")
 		return
 	}
-	utils.Success(c, gin.H{"order": serializeMerchantOrderDetail(order)})
+	utils.Success(c, gin.H{"order": serializeMerchantOrderDetail(order, c.GetString("role"))})
 }
 
 func (ctl *OrderController) AcceptMerchantOrder(c *gin.Context) {
@@ -1106,12 +1106,16 @@ func merchantOrderFinanceException(order *model.Order) bool {
 	return (order.Status == "received" || order.Status == "accepted" || order.Status == "completed") && order.TotalAmount > 0 && order.PaidAt == nil
 }
 
-func serializeMerchantOrderDetail(order *model.Order) merchantOrderResponseDTO {
+func serializeMerchantOrderDetail(order *model.Order, role string) merchantOrderResponseDTO {
 	row := serializeMerchantOrderSummary(order)
 	if order == nil {
 		return row
 	}
-	row.CustomerPhone = order.CustomerPhone
+	// P0-B: only the merchant owner (merchant_admin) sees the full customer
+	// phone; staff (and any unexpected role) keep the masked summary value.
+	if role == "merchant_admin" {
+		row.CustomerPhone = order.CustomerPhone
+	}
 	row.CustomerNote = order.CustomerNote
 	row.MerchantNote = order.MerchantNote
 	row.Items = serializeMerchantOrderItems(order.Items, true)

@@ -184,6 +184,8 @@ func (ctl *ShareController) MerchantCoupons(c *gin.Context) {
 		StoreID:  uint(atoi(c.Query("store_id"))),
 		Page:     atoi(c.DefaultQuery("page", "1")),
 		PageSize: atoi(c.DefaultQuery("page_size", "20")),
+		// P0-B: staff get masked phones and their phone filter is ignored.
+		MaskCustomerPhones: c.GetString("role") != "merchant_admin",
 	})
 	if err != nil {
 		utils.Error(c, http.StatusBadRequest, err.Error())

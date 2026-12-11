@@ -46,7 +46,7 @@ func (r *OrderRepository) ListAll() ([]model.Order, error) {
 	return orders, err
 }
 
-func (r *OrderRepository) ListByMerchant(merchantID uint, status string, storeID *uint, keyword string, offset, limit int) ([]model.Order, int64, error) {
+func (r *OrderRepository) ListByMerchant(merchantID uint, status string, storeID *uint, keyword string, offset, limit int, allowPhoneSearch bool) ([]model.Order, int64, error) {
 	var orders []model.Order
 	var total int64
 
@@ -59,7 +59,12 @@ func (r *OrderRepository) ListByMerchant(merchantID uint, status string, storeID
 	}
 	if keyword != "" {
 		like := "%" + keyword + "%"
-		query = query.Where("order_no LIKE ? OR customer_phone LIKE ? OR items LIKE ?", like, like, like)
+		if allowPhoneSearch {
+			query = query.Where("order_no LIKE ? OR customer_phone LIKE ? OR items LIKE ?", like, like, like)
+		} else {
+			// P0-B: staff keyword search must not probe customer phone fragments.
+			query = query.Where("order_no LIKE ? OR items LIKE ?", like, like)
+		}
 	}
 
 	query.Count(&total)

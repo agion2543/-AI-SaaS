@@ -321,7 +321,7 @@ func TestMerchantOrderServiceEnforcesTenantBoundaryForReadsAndWrites(t *testing.
 	if _, err := service.MerchantOrderDetail(other.ID, order.ID); err == nil {
 		t.Fatal("other merchant must not read order detail")
 	}
-	orders, total, err := service.MerchantOrders(other.ID, "", nil, "", 1, 20)
+	orders, total, err := service.MerchantOrders(other.ID, "", nil, "", 1, 20, true)
 	if err != nil || total != 0 || len(orders) != 0 {
 		t.Fatalf("other merchant order list must be empty: total=%d orders=%d err=%v", total, len(orders), err)
 	}

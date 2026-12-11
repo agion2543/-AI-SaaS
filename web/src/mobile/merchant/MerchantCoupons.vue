@@ -25,6 +25,7 @@
     </section>
 
     <van-search
+      v-if="!isStaff"
       v-model="phone"
       shape="round"
       inputmode="tel"
@@ -129,8 +130,10 @@ import {
   normalizeMerchantCouponPage
 } from '@/utils/mobileMerchantCoupons'
 import { cachedMobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
+import { isMerchantStaff } from '@/utils/merchantStaff'
 
 const router = useRouter()
+const isStaff = isMerchantStaff(window.localStorage)
 const subscriptionState = computed(() => cachedMobileMerchantSubscriptionState())
 // Reward coupons are a growth feature: only an active subscription can
 // redeem/void; an expired subscription keeps this page read-only.
@@ -159,7 +162,7 @@ const statCards = computed(() => [
 
 const emptyDescription = computed(() => {
   if (loadError.value) return '奖励券加载失败'
-  if (phone.value.trim()) return '该手机号暂无符合条件的奖励券'
+  if (!isStaff && phone.value.trim()) return '该手机号暂无符合条件的奖励券'
   const tab = merchantCouponStatusTabs.find((item) => item.value === activeStatus.value)
   return tab?.value ? `暂无${tab.label}奖励券` : '暂无奖励券'
 })
@@ -190,7 +193,7 @@ async function loadCoupons() {
   loadError.value = false
   try {
     const res = await fetchMerchantCoupons(buildMerchantCouponParams({
-      phone: phone.value,
+      phone: isStaff ? '' : phone.value,
       status: activeStatus.value,
       page: page.value,
       pageSize
