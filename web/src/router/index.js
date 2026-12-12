@@ -139,7 +139,7 @@ const routes = [
       { path: 'platform-costs/ai-budget', component: PlatformCostAiBudgetView, meta: { title: 'AI 预算与风控' } },
       { path: 'platform-costs/time-logs', component: PlatformCostTimeLogsView, meta: { title: '时间成本' } },
       { path: 'platform-costs/income', component: PlatformCostIncomeView, meta: { title: '收入台账' } },
-      { path: 'platform-costs/mrr', component: PlatformCostMrrView, meta: { title: 'MRR 与保本' } },
+      { path: 'platform-costs/mrr', component: PlatformCostMrrView, meta: { title: 'MRR 与保本分析' } },
       { path: 'announcements', component: AnnouncementsView },
       { path: 'maintenance-plans', component: MaintenancePlansView },
       { path: 'access', component: AdminAccessView },

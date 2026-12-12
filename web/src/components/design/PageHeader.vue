@@ -29,38 +29,37 @@ import { useRoute } from 'vue-router'
 // 各页不再传 title prop）；只有动态标题才传 prop（如商家详情传商家名，
 // prop 优先于 meta）。面包屑目前仍是这里的 ROUTE_CRUMBS 集中映射，
 // 后续把面包屑也收进路由 meta 后可删掉该映射。
-// 已知局限：只读账号在菜单里看到的同一路由是另一套标签（如“商家资料”），
-// 映射用的是主标签（“商家运营”）；等面包屑进路由 meta 后该差异自然消失。
+// 1-2B 起菜单与面包屑同名（只读账号不再有另一套标签）。
 const ROUTE_CRUMBS = {
   '/admin/dashboard': [
     { label: '平台总览' },
     { label: '运营总览', to: '/admin/dashboard' }
   ],
   '/admin/merchants': [
-    { label: '商家管理' },
+    { label: '商家与门店' },
     { label: '商家运营', to: '/admin/merchants' }
   ],
   '/admin/subscriptions/pending': [
-    { label: '财务' },
+    { label: '交易与财务' },
     { label: '订阅营收', to: '/admin/subscriptions/pending' },
     { label: '待确认收款' }
   ],
   '/admin/subscriptions/income': [
-    { label: '财务' },
+    { label: '交易与财务' },
     { label: '订阅营收', to: '/admin/subscriptions/pending' },
     { label: '收入记录' }
   ],
   '/admin/subscriptions/expiring': [
-    { label: '财务' },
+    { label: '交易与财务' },
     { label: '订阅营收', to: '/admin/subscriptions/pending' },
     { label: '到期与续费' }
   ],
   '/admin/orders': [
-    { label: '财务' },
+    { label: '交易与财务' },
     { label: '订单与支付', to: '/admin/orders' }
   ],
   '/admin/orders/anomalies': [
-    { label: '财务' },
+    { label: '交易与财务' },
     { label: '订单与支付', to: '/admin/orders' },
     { label: '异常中心' }
   ],
@@ -86,24 +85,24 @@ const ROUTE_CRUMBS = {
   ],
   '/admin/platform-costs/mrr': [
     { label: '成本与经营' },
-    { label: 'MRR 与保本' }
+    { label: 'MRR 与保本分析' }
   ],
   '/admin/system/config': [
-    { label: '系统管理' },
+    { label: '系统与安全' },
     { label: '系统配置', to: '/admin/system/config' }
   ],
   '/admin/system/patrol': [
-    { label: '系统管理' },
+    { label: '系统与安全' },
     { label: '系统配置', to: '/admin/system/config' },
     { label: '巡检与备份' }
   ],
   '/admin/system/ai': [
-    { label: '系统管理' },
+    { label: '系统与安全' },
     { label: '系统配置', to: '/admin/system/config' },
     { label: 'AI 模块' }
   ],
   '/admin/system/health': [
-    { label: '系统管理' },
+    { label: '系统与安全' },
     { label: '系统配置', to: '/admin/system/config' },
     { label: '系统健康' }
   ],
@@ -162,7 +161,7 @@ const crumbs = computed(() => {
   // 商家详情：/admin/merchants/:id，末级是商家名（动态标题）。
   if (path.startsWith('/admin/merchants/')) {
     return [
-      { label: '商家管理' },
+      { label: '商家与门店' },
       { label: '商家运营', to: '/admin/merchants' },
       { label: props.title || '商家详情' }
     ]

@@ -54,21 +54,21 @@ test('1-2A three super-only pages are hidden from operations and denied by URL',
   }
 })
 
-test('1-2A role menus keep the pre-existing sections and items', () => {
+test('1-2B role menus use the six business domains with unchanged access', () => {
   assert.deepEqual(sectionTitles(roles.super_admin),
-    ['平台总览', '商家管理', '财务', '成本与经营', '审核与服务', '系统管理'])
-  assert.deepEqual(sectionTitles(roles.operations), ['平台总览', '商家管理'])
+    ['平台总览', '商家与门店', '交易与财务', '内容与服务', '成本与经营', '系统与安全'])
+  assert.deepEqual(sectionTitles(roles.operations), ['平台总览', '商家与门店'])
   assert.deepEqual(menuLeafPaths(roles.operations),
     ['/admin/todos', '/admin/merchants', '/admin/group-buy-links', '/admin/users'])
   assert.deepEqual(menuLeafPaths(roles.operations_read),
     ['/admin/dashboard', '/admin/todos', '/admin/merchants', '/admin/group-buy-links', '/admin/users'])
-  assert.deepEqual(sectionTitles(roles.read_only), ['只读查询'])
-  const readOnlyItems = adminVisibleSections(roles.read_only)[0].items
-  assert.deepEqual(readOnlyItems.map(item => item.title), ['运营总览', '商家资料', '团购入口', '顾客数据'])
-  assert.deepEqual(sectionTitles(roles.finance), ['财务'])
+  assert.deepEqual(sectionTitles(roles.read_only), ['平台总览', '商家与门店'])
+  const readOnlyItems = adminVisibleSections(roles.read_only).flatMap(section => section.items)
+  assert.deepEqual(readOnlyItems.map(item => item.title), ['运营总览', '商家运营', '团购入口审核', '顾客运营'])
+  assert.deepEqual(sectionTitles(roles.finance), ['交易与财务'])
   assert.equal(menuLeafPaths(roles.finance).includes('/admin/refund-reviews'), false)
   assert.equal(menuLeafPaths(roles.finance).includes('/admin/subscriptions/pending'), true)
-  assert.deepEqual(sectionTitles(roles.system_admin), ['系统管理'])
+  assert.deepEqual(sectionTitles(roles.system_admin), ['系统与安全'])
   assert.deepEqual(menuLeafPaths(roles.system_admin),
     ['/admin/audit-logs', '/admin/system', '/admin/system/config', '/admin/system/patrol', '/admin/system/ai', '/admin/system/health'])
   for (const role of ['contact_only', 'unknown', 'missing', 'undefined_permissions']) {
@@ -121,4 +121,26 @@ test('1-2A registry covers every admin child route and is the single frontend so
   assert.doesNotMatch(layout, /has\('operations'\)|has\('finance'\)/)
   const ids = adminNavEntries.map(item => item.id)
   assert.equal(new Set(ids).size, ids.length)
+})
+
+test('1-2B six-domain placement and unified names, no access change', () => {
+  const superSections = adminVisibleSections(roles.super_admin)
+  const byTitle = Object.fromEntries(superSections.map(section => [section.title, section.items.map(item => item.title)]))
+  assert.deepEqual(byTitle['平台总览'], ['运营总览', '待办中心'])
+  assert.deepEqual(byTitle['商家与门店'], ['商家运营', '门店运营总览', '团购入口审核', '顾客运营', '历史待处理商家'])
+  assert.deepEqual(byTitle['内容与服务'], ['平台矩阵与内容排期', '平台运营日报/月报', '平台公告', '服务工单'])
+  assert.ok(byTitle['交易与财务'].includes('退款复核'))
+  assert.ok(byTitle['成本与经营'].includes('MRR 与保本分析'))
+  assert.deepEqual(byTitle['系统与安全'].slice(-2), ['维护计划', '账号与权限'])
+  // Same entry, same name for every role (no read-only alternate labels).
+  for (const role of ['super_admin', 'operations', 'read_only']) {
+    const titles = adminVisibleSections(roles[role]).flatMap(section => section.items).map(item => item.title)
+    assert.ok(titles.includes('商家运营'), `${role} must see unified 商家运营`)
+    assert.equal(titles.includes('商家资料'), false)
+  }
+  // Regrouping must not widen access: super-only pages stay hidden/denied.
+  for (const path of ['/admin/announcements', '/admin/support-tickets', '/admin/merchant-reviews', '/admin/access']) {
+    assert.equal(menuLeafPaths(roles.operations).includes(path), false)
+    assert.equal(adminPathAllowed(path, roles.operations), false)
+  }
 })

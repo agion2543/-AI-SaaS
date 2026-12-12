@@ -194,7 +194,7 @@
             type="info"
             show-icon
             :closable="false"
-            title="结算口径：只归集已确认实收且可结算订单，净结算 = 订单实付 - 已记录退款。"
+            title="结算口径：只归集商家已确认收款且可结算订单；系统记录待结算净额 = 订单实付 - 系统记录退款，非渠道到账金额，也不等于商家完整经营净收入。"
           />
 
           <div class="table-scroll">
@@ -206,7 +206,7 @@
             <el-table-column prop="order_count" label="订单数" width="90" />
             <el-table-column label="实付" width="120"><template #default="{ row }">{{ formatMoney(row.total_amount_cents) }}</template></el-table-column>
             <el-table-column label="退款" width="120"><template #default="{ row }">{{ formatMoney(row.refund_amount_cents) }}</template></el-table-column>
-            <el-table-column label="净结算" width="130"><template #default="{ row }"><strong>{{ formatMoney(row.net_amount_cents) }}</strong></template></el-table-column>
+            <el-table-column label="系统记录待结算净额" width="130"><template #default="{ row }"><strong>{{ formatMoney(row.net_amount_cents) }}</strong></template></el-table-column>
             <el-table-column label="退款影响" min-width="150">
               <template #default="{ row }">
                 <el-tag :type="Number(row.refund_amount_cents || 0) > 0 ? 'warning' : 'success'">
@@ -390,14 +390,14 @@
         <div><span>订单数</span><strong>{{ settlementPrepare.order_count || 0 }}</strong></div>
         <div><span>订单实付</span><strong>{{ formatMoney(settlementPrepare.total_amount_cents) }}</strong></div>
         <div><span>退款金额</span><strong>{{ formatMoney(settlementPrepare.refund_amount_cents) }}</strong></div>
-        <div><span>净结算</span><strong>{{ formatMoney(settlementPrepare.net_amount_cents) }}</strong></div>
+        <div><span>系统记录待结算净额</span><strong>{{ formatMoney(settlementPrepare.net_amount_cents) }}</strong></div>
       </section>
       <el-alert
         class="settlement-net-alert"
         type="warning"
         show-icon
         :closable="false"
-        title="请按净结算金额人工打款；已记录退款会从本次结算中扣除。"
+        title="请按系统记录待结算净额人工打款，并先核对实际到账；系统记录退款会从本次结算中扣除。"
       />
       <el-input v-model="settlementRemark" class="remark-input" placeholder="结算备注，例如：2026年5月第一期人工转账" />
       <el-table :data="settlementPrepare.orders || []" max-height="320" empty-text="暂无可结算订单">
@@ -776,7 +776,7 @@ const createSettlement = async () => {
 }
 
 const markSettlementPaid = async (row) => {
-  const { value } = await ElMessageBox.prompt(`本次应按净结算 ${formatMoney(row.net_amount_cents)} 打款。请输入人工转账备注，例如付款流水号`, '标记已付款', {
+  const { value } = await ElMessageBox.prompt(`本次应按系统记录待结算净额 ${formatMoney(row.net_amount_cents)} 打款（请先核对实际到账）。请输入人工转账备注，例如付款流水号`, '标记已付款', {
     confirmButtonText: '确认',
     cancelButtonText: '取消',
     inputValue: row.remark || ''
