@@ -7,6 +7,7 @@ import { fetchMerchantInfo, fetchAdminSession } from '../api/modules'
 import { merchantAccessState, merchantRoleFromToken } from '../utils/merchantSubscriptionState'
 import { merchantPcNavEntries, merchantPcNavEntryForPath } from '../utils/navigation'
 import { pcMobileFallbackUrl } from '../utils/mobileEntry'
+import { adminFirstAllowedPath, adminPathAllowed } from '../utils/adminNavigation'
 const AdminLayout = () => import('../layout/AdminLayout.vue')
 const MerchantLayout = () => import('../layout/MerchantLayout.vue')
 const UserLayout = () => import('../layout/UserLayout.vue')
@@ -303,38 +304,15 @@ router.beforeEach(async (to) => {
         return '/login'
       }
     }
-    const isSuperAdmin = adminStore.isSuperAdmin
-    const hasAny = (...codes) => isSuperAdmin || codes.some(code => adminStore.hasPermission(code))
-    const firstAllowedPath = () => {
-      if (isSuperAdmin || adminStore.hasPermission('read_only')) return '/admin/dashboard'
-      if (adminStore.hasPermission('operations')) return '/admin/todos'
-      if (adminStore.hasPermission('finance')) return '/admin/packages'
-      if (adminStore.hasPermission('system_admin')) return '/admin/audit-logs'
-      return '/admin/limited-access'
-    }
-    let allowed = false
-    if (to.path === '/admin/limited-access') allowed = true
-    else if (to.path === '/admin/access') allowed = isSuperAdmin
-    else if (/^\/admin\/platform-costs(\/|$)/.test(to.path)) allowed = isSuperAdmin
-    else if (to.path === '/admin/announcements' || to.path === '/admin/maintenance-plans') allowed = isSuperAdmin
-    else if (to.path === '/admin/refund-reviews') allowed = isSuperAdmin
-    else if (to.path === '/admin/merchant-reviews') allowed = isSuperAdmin
-    else if (to.path === '/admin/support-tickets') allowed = isSuperAdmin
-    else if (['/admin/store-ops', '/admin/platform-matrix', '/admin/platform-report'].includes(to.path)) allowed = isSuperAdmin
-    else if (to.path === '/admin/dashboard') allowed = hasAny('read_only')
-    else if (to.path === '/admin/todos') allowed = hasAny('operations')
-    else if (/^\/admin\/(merchants|group-buy-links|users)(\/|$)/.test(to.path)) allowed = hasAny('read_only', 'operations')
-    else if (/^\/admin\/(packages|subscriptions|orders|refund-reconciliations|cards)(\/|$)/.test(to.path)) allowed = hasAny('finance')
-    else if (/^\/admin\/(audit-logs|system)(\/|$)/.test(to.path)) allowed = hasAny('system_admin')
-    if (!allowed) return firstAllowedPath()
+    // 1-2A: guard reads the same registry as the admin menu; unknown
+    // /admin paths and unknown permissions default to deny. Backend
+    // adminaccess permissions remain the real boundary.
+    const adminContext = { isSuperAdmin: adminStore.isSuperAdmin, permissions: adminStore.permissions }
+    if (!adminPathAllowed(to.path, adminContext)) return adminFirstAllowedPath(adminContext)
   }
 
   if (to.path === '/login' && adminStore.token) {
-    if (adminStore.isSuperAdmin || adminStore.hasPermission('read_only')) return '/admin/dashboard'
-    if (adminStore.hasPermission('operations')) return '/admin/todos'
-    if (adminStore.hasPermission('finance')) return '/admin/packages'
-    if (adminStore.hasPermission('system_admin')) return '/admin/audit-logs'
-    return '/admin/limited-access'
+    return adminFirstAllowedPath({ isSuperAdmin: adminStore.isSuperAdmin, permissions: adminStore.permissions })
   }
 })
 

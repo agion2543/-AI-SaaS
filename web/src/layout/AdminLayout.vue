@@ -126,6 +126,7 @@ import {
   Wallet
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
+import { adminVisibleSections } from '../utils/adminNavigation'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -197,105 +198,13 @@ const menuIconByPath = {
 }
 const iconFor = path => icons[menuIconByPath[path]] || Document
 
-const item = (path, title, description, children) => ({ path, title, description, children })
-const visibleSections = computed(() => {
-  const sections = []
-  const isSuperAdmin = authStore.isSuperAdmin
-  const has = code => isSuperAdmin || authStore.hasPermission(code)
-
-  if (has('read_only') && !has('operations')) {
-    sections.push({
-      title: '只读查询',
-      items: [
-        item('/admin/dashboard', '运营总览', '经营概览与平台指标'),
-        item('/admin/merchants', '商家资料', '查看商家与门店运营资料'),
-        item('/admin/group-buy-links', '团购入口', '查看团购入口与审核记录'),
-        item('/admin/users', '顾客数据', '查看顾客资料与消费沉淀')
-      ]
-    })
-  }
-  if (has('operations')) {
-    const items = []
-    if (has('read_only')) items.push(item('/admin/dashboard', '运营总览', '经营概览与平台指标'))
-    items.push(item('/admin/todos', '待办中心', '风险、退款、结算、复查入口'))
-    sections.push({ title: '平台总览', items })
-  }
-  if (has('operations')) {
-    sections.push({
-      title: '商家管理',
-      items: [
-        item('/admin/merchants', '商家运营', '商家、门店与线索管理'),
-        item('/admin/store-ops', '门店运营总览', '每店健康、订单、顾客、活动与 AI 用量'),
-        item('/admin/platform-matrix', '平台矩阵与内容排期', '手工录入各平台数据、内容排期与预警'),
-        item('/admin/platform-report', '平台运营日报/月报', '注册、订阅、活跃、钩子、AI 成本与异常'),
-        item('/admin/group-buy-links', '团购入口审核', '审核入口、暂停与恢复'),
-        item('/admin/users', '顾客运营', '维护顾客状态与资料')
-      ]
-    })
-  }
-  if (has('finance')) {
-    const items = [
-      item('/admin/packages', '平台套餐', '商家月付与年付方案'),
-      item('/admin/subscriptions', '订阅营收', '待确认、收入与到期续费', [
-        item('/admin/subscriptions/pending', '待确认收款', '订阅到账确认与人工核验'),
-        item('/admin/subscriptions/income', '收入记录', '已确认订阅收入与订单明细'),
-        item('/admin/subscriptions/expiring', '到期与续费', '7 天内到期商家与续费跟进')
-      ]),
-      item('/admin/orders', '订单与支付', '订阅收入、顾客交易与退款', [
-        item('/admin/orders', '订单与支付', '订阅收款、订单、支付与退款记录'),
-        item('/admin/orders/anomalies', '异常中心', '高风险与待核对订单处理')
-      ]),
-      item('/admin/refund-reconciliations', '退款异常核对', '逾期预留、凭证与核验')
-    ]
-    if (isSuperAdmin) items.push(item('/admin/refund-reviews', '退款复核', '超阈值退款通过 / 拒绝与阈值'))
-    items.push(item('/admin/cards', '卡密工具', '生成和查看兑换卡密'))
-    sections.push({ title: '财务', items })
-  }
-  if (isSuperAdmin) {
-    sections.push({
-      title: '成本与经营',
-      submenu: true,
-      icon: 'DataBoard',
-      description: '平台支出、AI 用量与经营指标',
-      items: [
-        item('/admin/platform-costs/expenses', '平台支出', '费用录入、费用表、冲正与月度汇总'),
-        item('/admin/platform-costs/ai-usage', 'AI 用量与账单', '用量统计、模型价格与供应商账单'),
-        item('/admin/platform-costs/ai-budget', 'AI 预算与风控', '商家预算、预算预警与紧急关闭'),
-        item('/admin/platform-costs/time-logs', '时间成本', '时间投入记录与成本核算'),
-        item('/admin/platform-costs/income', '收入台账', '平台真实收入记录与状态流转'),
-        item('/admin/platform-costs/mrr', 'MRR 与保本', '月经常性收入与保本测算')
-      ]
-    })
-    sections.push({
-      title: '审核与服务',
-      submenu: true,
-      icon: 'ChatDotRound',
-      description: '历史待处理、风险处置与商家服务工单',
-      items: [
-        item('/admin/merchant-reviews', '历史待处理商家', '历史 pending / 风险处置'),
-        item('/admin/support-tickets', '服务工单', '商家服务请求处理与回复')
-      ]
-    })
-  }
-  if (has('system_admin')) {
-    const items = [
-      item('/admin/audit-logs', '操作审计', '审核、退款与配置变更留痕'),
-      item('/admin/system', '系统配置', '站点、策略、巡检与 AI 模块', [
-        item('/admin/system/config', '系统配置', '站点名称、收款策略与公告设置'),
-        item('/admin/system/patrol', '巡检与备份', '健康摘要、巡检、备份与上线检查'),
-        item('/admin/system/ai', 'AI 模块', '已接入试用，用量成本在成本中心'),
-        item('/admin/system/health', '系统健康', '数据质量与运行状态只读检查')
-      ])
-    ]
-    if (isSuperAdmin) items.push(item('/admin/announcements', '平台公告', '发布系统更新、促销与价格变动'))
-    if (isSuperAdmin) items.push(item('/admin/maintenance-plans', '维护计划', '排期维护窗口与在途订单安全'))
-    if (isSuperAdmin) items.push(item('/admin/access', '账号与权限', '管理员账号、角色与权限组'))
-    sections.push({ title: '系统管理', items })
-  } else if (isSuperAdmin) {
-    sections.push({ title: '系统管理', items: [item('/admin/access', '账号与权限', '管理员账号、角色与权限组')] })
-  }
-  return sections.filter(section => section.items.length)
-})
+/* 1-2A: menu sections derive from the shared admin navigation registry;
+   item visibility uses the same path->permission definition as the router
+   guard, so visible-but-unreachable entries cannot drift back in. */
+const visibleSections = computed(() => adminVisibleSections({
+  isSuperAdmin: authStore.isSuperAdmin,
+  permissions: authStore.permissions
+}))
 
 const logout = () => {
   authStore.logout()

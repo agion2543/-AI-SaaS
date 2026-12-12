@@ -25,13 +25,15 @@ test('UI V1 system health page wires read-only endpoints and menu entry', () => 
   const api = readFileSync(new URL('../api/modules.js', import.meta.url), 'utf8')
   const router = readFileSync(new URL('../router/index.js', import.meta.url), 'utf8')
   const layout = readFileSync(new URL('../layout/AdminLayout.vue', import.meta.url), 'utf8')
+  const registry = readFileSync(new URL('./adminNavigation.js', import.meta.url), 'utf8')
   assert.match(api, /fetchAdminDataQuality.*\/admin\/data-quality/)
   assert.match(api, /fetchAdminRuntimeStatus.*\/admin\/runtime-status/)
   assert.match(view, /数据质量/)
   assert.match(view, /运行状态/)
   assert.doesNotMatch(view, /DSN|password|secret/i)
   assert.match(router, /system\/health/)
-  assert.match(layout, /\/admin\/system\/health/)
+  assert.match(layout, /adminVisibleSections/)
+  assert.match(registry, /\/admin\/system\/health/)
 })
 
 test('UI V1 ops dashboard light convergence keeps PageHeader and 12px panels', () => {
