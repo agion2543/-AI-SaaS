@@ -10,8 +10,8 @@ const incomeExportRow = (row = {}) => ({
   门店: row.门店 || '',
   支付渠道: row.支付渠道 || '',
   实付金额: row.实付金额 ?? '',
-  退款金额: row.退款金额 ?? '',
-  净收入: row.净收入 ?? '',
+  系统记录退款: row.系统记录退款 ?? '',
+  系统记录净额: row.系统记录净额 ?? '',
   异常类型: row.异常类型 || '',
   结算状态: row.结算状态 || '',
   订单状态: row.订单状态 || '',
@@ -33,8 +33,8 @@ export const buildMerchantIncomeExportRows = ({ summaryItems = [], details = [] 
     门店: row.storeName,
     支付渠道: row.paymentChannel,
     实付金额: row.paidAmount,
-    退款金额: row.refundAmount,
-    净收入: row.netIncome,
+    系统记录退款: row.refundAmount,
+    系统记录净额: row.netIncome,
     异常类型: row.exceptionType,
     结算状态: row.settlementStatus,
     订单状态: row.orderStatus,
@@ -51,8 +51,8 @@ export const buildMerchantSettlementExportRows = (settlements = [], {
   结算周期: `${formatDate(row.settlement_period_start)} - ${formatDate(row.settlement_period_end)}`,
   订单数: row.order_count || 0,
   订单实付: centsToYuan(row.total_amount_cents),
-  退款金额: centsToYuan(row.refund_amount_cents),
-  净结算: centsToYuan(row.net_amount_cents),
+  系统记录退款: centsToYuan(row.refund_amount_cents),
+  对账净额参考: centsToYuan(row.net_amount_cents),
   状态: row.status === 'paid' ? '已付款' : '待付款',
   付款时间: formatTime(row.paid_at),
   备注: row.remark || '-'
@@ -82,10 +82,10 @@ const promotionExportRow = (row = {}) => ({
   带单数: row.orderCount ?? 0,
   有效支付数: row.paidCount ?? 0,
   优惠金额: row.discountAmount ?? '0.00',
-  活动实收: row.revenueAmount ?? '0.00',
-  转化率: row.conversionRate || '0%',
+  活动关联已确认金额: row.revenueAmount ?? '0.00',
+  带单支付比例: row.conversionRate || '0%',
   让利比例: row.discountRate || '',
-  ROI判断: row.roiLabel || '',
+  效果判断: row.roiLabel || '',
   运营建议: row.advice || ''
 })
 
@@ -105,11 +105,11 @@ const reconciliationExportRow = (row = {}) => ({
   类型: row.类型 || '',
   日期: row.日期 || '',
   订单数: row.订单数 ?? '',
-  实收金额: row.实收金额 ?? '',
+  已确认收款金额: row.已确认收款金额 ?? '',
   折扣金额: row.折扣金额 ?? '',
   赠券金额: row.赠券金额 ?? '',
   成功退款笔数: row.成功退款笔数 ?? '',
-  成功退款金额: row.成功退款金额 ?? '',
+  系统记录退款: row.系统记录退款 ?? '',
   净额: row.净额 ?? '',
   说明: row.说明 || ''
 })
@@ -119,11 +119,11 @@ export const buildMerchantReconciliationExportRows = ({ summary = {}, centsToYua
   const periodLabel = summary.period === 'week' ? '周对账' : summary.period === 'month' ? '月对账' : '自定义对账'
   const amounts = (row = {}) => ({
     订单数: row.order_count ?? 0,
-    实收金额: yuan(row.paid_amount),
+    已确认收款金额: yuan(row.paid_amount),
     折扣金额: yuan(row.discount_amount),
     赠券金额: yuan(row.coupon_amount),
     成功退款笔数: row.refund_count ?? 0,
-    成功退款金额: yuan(row.refund_amount),
+    系统记录退款: yuan(row.refund_amount),
     净额: yuan(row.net_amount)
   })
   return [
@@ -131,7 +131,7 @@ export const buildMerchantReconciliationExportRows = ({ summary = {}, centsToYua
     reconciliationExportRow({
       类型: '周期',
       日期: `${summary.start_date || ''} 至 ${summary.end_date || ''}`,
-      说明: `${periodLabel}；金额单位：元；实收按支付日期归集，成功退款按退款日期归集`
+      说明: `${periodLabel}；金额单位：元；已确认收款按支付日期归集，系统记录退款按退款日期归集`
     }),
     reconciliationExportRow({
       类型: '口径',

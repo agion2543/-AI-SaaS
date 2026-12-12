@@ -687,6 +687,30 @@ func (s *MerchantService) UpdateInfo(merchantID uint, req dto.UpdateMerchantInfo
 		return nil, errors.New("\u5546\u5bb6\u4fe1\u606f\u4e0d\u5b58\u5728")
 	}
 
+	// Batch 1-1: PUT /merchant/info sits outside the subscription
+	// middleware so a pending merchant can fix name/phone/email and
+	// resubmit. The service layer therefore re-checks status (and, for
+	// active merchants, the same subscription entitlement the
+	// middleware used to enforce) so moving the route out does not
+	// widen access. Only name/contact_phone/contact_email are writable
+	// (DTO whitelist); staff are rejected by the staff route whitelist
+	// before reaching here.
+	switch merchant.Status {
+	case "pending":
+		// Allowed: profile fix-up before (re)review.
+	case "active":
+		if merchant.SubscriptionStatus == "paused" {
+			return nil, errors.New("订阅已被平台暂停")
+		}
+		if !merchant.HasActiveSubscriptionAt(time.Now()) && !merchant.IsBasicFree() {
+			return nil, errors.New("订阅当前不可用")
+		}
+	case "suspended":
+		return nil, errors.New("商家已被禁用")
+	default:
+		return nil, errors.New("商家账号当前不可用")
+	}
+
 	if merchant.Name != req.Name {
 		if existing, err := s.merchants.FindByName(req.Name); err == nil && existing.ID != merchantID {
 			return nil, errors.New("\u5546\u5bb6\u540d\u79f0\u5df2\u5b58\u5728\uff0c\u8bf7\u66f4\u6362\u540e\u91cd\u8bd5")

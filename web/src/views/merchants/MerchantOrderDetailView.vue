@@ -529,7 +529,7 @@ const confirmedNetAmount = computed(() => {
 // can_refund 为 false）：只看已付款、商户收款码渠道、订单状态与剩余可退金额。
 const canManualRefundRecord = computed(() => canShowManualRefundRecord(order.value))
 const netAmountHint = computed(() => {
-  if (!isConfirmedPaid.value) return '未确认收款，不计入实收'
+  if (!isConfirmedPaid.value) return '未确认收款，不计入已确认收款'
   if (Number(order.value.refunded_amount || 0) > 0) return '已扣除退款'
   return '已确认收款'
 })
@@ -555,10 +555,10 @@ const waitText = computed(() => {
 })
 const paymentState = computed(() => {
   if (receivableAmount.value <= 0) {
-    return { title: '无需付款', hint: '本单应付金额为 0 元，不计入实收或结算。' }
+    return { title: '无需付款', hint: '本单应付金额为 0 元，不计入已确认收款或对账。' }
   }
   if (order.value.status === 'pending') {
-    return { title: '等待顾客支付', hint: '未付款订单不计入实收，也不建议提前处理。' }
+    return { title: '等待顾客支付', hint: '未付款订单不计入已确认收款，也不建议提前处理。' }
   }
   if (order.value.status === 'failed') {
     return { title: '支付未完成', hint: '顾客可在订单状态页重新支付，商家先不要接单处理。' }
@@ -585,8 +585,8 @@ const refundRiskTitle = computed(() => {
 })
 const settlementState = computed(() => {
   if (order.value.settlement_id && isConfirmedPaid.value) return { title: '已进结算单', hint: '该订单已被纳入结算记录，退款后需同步核对结算。' }
-  if (isConfirmedPaid.value && ['accepted', 'completed'].includes(order.value.status)) return { title: '待结算核对', hint: '可在财务对账中按周期汇总，退款后以净实收为准。' }
-  return { title: '未进入结算', hint: '未付款或异常订单不会进入实收结算。' }
+  if (isConfirmedPaid.value && ['accepted', 'completed'].includes(order.value.status)) return { title: '待结算核对', hint: '可在财务对账中按周期汇总，退款后以确认后净额为准。' }
+  return { title: '未进入结算', hint: '未付款或异常订单不会进入已确认收款对账。' }
 })
 const briefTone = computed(() => {
   if (order.value.status === 'received') return 'primary'
@@ -604,7 +604,7 @@ const nextStep = computed(() => {
     return {
       label: '支付待完成',
       title: '等待顾客完成支付',
-      text: '这笔订单还没有形成实收，顾客可在订单状态页继续支付；商家只需核对，不建议提前处理。'
+      text: '这笔订单还没有形成已确认收款，顾客可在订单状态页继续支付；商家只需核对，不建议提前处理。'
     }
   }
   if (order.value.status === 'failed') {
@@ -625,7 +625,7 @@ const nextStep = computed(() => {
     return {
       label: '建议动作',
       title: '核对到账并确认收款',
-      text: '顾客已点击“我已付款”。请先核对支付宝/微信实际到账，再确认收款；确认后订单才会计入实收。'
+      text: '顾客已点击“我已付款”。请先核对支付宝/微信实际到账，再确认收款；确认后订单才会计入已确认收款。'
     }
   }
   if (order.value.status === 'received') {

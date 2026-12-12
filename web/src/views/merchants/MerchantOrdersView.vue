@@ -16,9 +16,9 @@
       </div>
       <div class="strip-metrics">
         <div><span>本页待确认收款</span><strong>{{ formatMoney(pageConfirmingAmount) }}</strong><small>顾客已标记付款，需核对到账</small></div>
-        <div><span>本页已确认实收</span><strong>{{ formatMoney(pageNetReceived) }}</strong><small>已确认收款扣除已记录退款</small></div>
+        <div><span>本页确认后净额</span><strong>{{ formatMoney(pageNetReceived) }}</strong><small>已确认收款扣除已记录退款</small></div>
         <div><span>本页应收</span><strong>{{ formatMoney(pageReceivableAmount) }}</strong><small>含待付款和待确认，不等于到账</small></div>
-        <div><span>本页待顾客付款</span><strong>{{ formatMoney(pagePendingPayAmount) }}</strong><small>待支付、支付失败不计入实收</small></div>
+        <div><span>本页待顾客付款</span><strong>{{ formatMoney(pagePendingPayAmount) }}</strong><small>待支付、支付失败不计入已确认收款</small></div>
       </div>
     </section>
 
@@ -426,7 +426,7 @@ const orderNotice = computed(() => {
       tone: 'warning',
       label: '优先处理',
       title: `${pageStatusCount.value.payment_confirming} 笔订单待确认收款`,
-      text: '顾客已标记付款，确认到账后才会计入净实收。建议先处理这些订单。',
+      text: '顾客已标记付款，确认到账后才会计入确认后净额。建议先处理这些订单。',
       button: '只看确认收款',
       go: () => setStatus('payment_confirming')
     }
@@ -486,7 +486,7 @@ const quickModes = computed(() => [
   { label: '超时待办', value: 'overdue', count: overdueActionRows.value.length, hint: '等待超过 10 分钟', tone: 'danger' },
   { label: '待处理', value: 'received', count: (pageStatusCount.value.received || 0) + (pageStatusCount.value.submitted || 0), hint: '优先确认并打印', tone: 'warning' },
   { label: '处理中', value: 'accepted', count: (pageStatusCount.value.accepted || 0) + (pageStatusCount.value.preparing || 0), hint: '完成后及时标记', tone: 'success' },
-  { label: '售后异常', value: 'refund', count: pageRefundCount.value, hint: '核对退款与实收', tone: 'danger' },
+  { label: '售后异常', value: 'refund', count: pageRefundCount.value, hint: '核对退款与已确认收款', tone: 'danger' },
   { label: '顾客备注', value: 'note', count: pageNoteCount.value, hint: '处理前重点看', tone: 'note' }
 ])
 const priorityOrders = computed(() => [...orders.value].sort((a, b) => {
@@ -511,7 +511,7 @@ const selectedAcceptedRows = computed(() => selectedRows.value.filter((item) => 
 const workflowNotice = computed(() => {
   if (!canWrite.value) return { type: 'info', title: '订阅到期后订单仅供只读查看；确认收款、接单、完成、关闭、备注和退款处理需续费后恢复。' }
   if (pagePaymentIssueCount.value && activeQuickMode.value === 'pay_issue') {
-    return { type: 'warning', title: `当前页有 ${pagePaymentIssueCount.value} 笔支付未完成订单。它们不计入实收，顾客可在订单状态页继续支付，商家无需提前处理。` }
+    return { type: 'warning', title: `当前页有 ${pagePaymentIssueCount.value} 笔支付未完成订单。它们不计入已确认收款，顾客可在订单状态页继续支付，商家无需提前处理。` }
   }
   if (pageStatusCount.value.payment_confirming) {
     return { type: 'warning', title: `当前页有 ${pageStatusCount.value.payment_confirming} 笔订单等待确认收款。请先核对支付宝/微信到账，再点击确认。` }
@@ -524,9 +524,9 @@ const workflowNotice = computed(() => {
     return { type: 'warning', title: `当前页有 ${waitingCount} 笔待处理订单，建议优先使用“接单并打印”，避免顾客等待。` }
   }
   if (pageRefundCount.value) {
-    return { type: 'warning', title: `当前页有 ${pageRefundCount.value} 笔售后/退款订单，建议核对退款渠道和净实收。` }
+    return { type: 'warning', title: `当前页有 ${pageRefundCount.value} 笔售后/退款订单，建议核对退款渠道和确认后净额。` }
   }
-  return { type: 'info', title: '应收用于核对订单规模；待顾客付款、待确认收款不计入实收；退款后净额 = 已确认实收 - 已记录退款。' }
+  return { type: 'info', title: '应收用于核对订单规模；待顾客付款、待确认收款不计入已确认收款；退款后净额 = 已确认收款 - 已记录退款。' }
 })
 const emptyText = computed(() => activeQuickMode.value === 'all' ? '暂无扫码点单订单' : '当前快捷视图暂无订单')
 const autoRefreshText = computed(() => (
@@ -540,7 +540,7 @@ const handoffSummary = computed(() => {
   if (pageStatusCount.value.payment_confirming > 0) {
     return {
       title: `先确认 ${pageStatusCount.value.payment_confirming} 笔收款`,
-      text: '顾客已标记付款，确认到账后订单才会计入实收和财务对账。',
+      text: '顾客已标记付款，确认到账后订单才会计入已确认收款和财务对账。',
       button: '只看确认收款',
       quick: 'payment_confirming'
     }
@@ -580,7 +580,7 @@ const handoffSummary = computed(() => {
   if (pageRefundCount.value > 0) {
     return {
       title: `${pageRefundCount.value} 笔售后需要核对`,
-      text: '建议进入详情核对退款金额、原因和订单净实收。',
+      text: '建议进入详情核对退款金额、原因和订单确认后净额。',
       button: '只看售后',
       quick: 'refund'
     }
@@ -597,13 +597,13 @@ const cashierCards = computed(() => [
   { label: '待付款', value: formatMoney(pagePendingPayAmount.value), hint: `${pagePaymentIssueCount.value} 笔未完成支付`, tone: pagePaymentIssueCount.value ? 'warning' : 'muted' },
   { label: '待确认', value: formatMoney(pageConfirmingAmount.value), hint: `${pageStatusCount.value.payment_confirming || 0} 笔需核对到账`, tone: pageStatusCount.value.payment_confirming ? 'warning' : 'muted' },
   { label: '已退款', value: formatMoney(pageRefundAmount.value), hint: `${pageRefundCount.value} 笔售后记录`, tone: pageRefundCount.value ? 'danger' : 'muted' },
-  { label: '净实收', value: formatMoney(pageNetReceived.value), hint: '本页已确认实收 - 已记录退款', tone: 'success' }
+  { label: '确认后净额', value: formatMoney(pageNetReceived.value), hint: '本页确认后净额 - 已记录退款', tone: 'success' }
 ])
 const cashierHandoff = computed(() => {
   if (pageStatusCount.value.payment_confirming > 0) {
     return {
       title: '先核对顾客已标记付款的订单',
-      text: `当前页还有 ${pageStatusCount.value.payment_confirming} 笔待确认收款，确认前不计入净实收。`,
+      text: `当前页还有 ${pageStatusCount.value.payment_confirming} 笔待确认收款，确认前不计入确认后净额。`,
       button: '只看待确认收款',
       quick: 'payment_confirming'
     }
@@ -619,14 +619,14 @@ const cashierHandoff = computed(() => {
   if (pageRefundCount.value > 0) {
     return {
       title: '退款订单需要交班核对',
-      text: `当前页已记录退款 ${formatMoney(pageRefundAmount.value)}，请确认真实退款渠道和净实收一致。`,
+      text: `当前页已记录退款 ${formatMoney(pageRefundAmount.value)}，请确认真实退款渠道和确认后净额一致。`,
       button: '只看售后异常',
       quick: 'refund'
     }
   }
   return {
     title: '当前页收银口径清楚',
-    text: `净实收 ${formatMoney(pageNetReceived.value)}，暂无待确认收款。收店前可进入财务对账做日期维度复核。`,
+    text: `确认后净额 ${formatMoney(pageNetReceived.value)}，暂无待确认收款。收店前可进入财务对账做日期维度复核。`,
     button: '查看全部订单',
     quick: 'all'
   }
@@ -642,9 +642,9 @@ const netReceived = (row) => {
 const paymentLedgerTitle = (row) => {
   if (['pending', 'failed'].includes(row.status)) return '待顾客付款'
   if (row.status === 'payment_confirming') return '待确认收款'
-  if (isPaidOrder(row)) return '已确认实收'
+  if (isPaidOrder(row)) return '已确认收款'
   if (['submitted', 'preparing'].includes(row.status)) return '已提交未结算'
-  return '不计入实收'
+  return '不计入已确认收款'
 }
 const paymentLedgerTone = (row) => {
   if (['pending', 'failed'].includes(row.status)) return 'pending'
@@ -656,7 +656,7 @@ const paymentLedgerTone = (row) => {
 const paymentLedgerHint = (row) => {
   if (['pending', 'failed'].includes(row.status)) return '顾客未完成付款'
   if (row.status === 'payment_confirming') return '需核对到账后确认'
-  if (isPaidOrder(row)) return '已进入财务实收'
+  if (isPaidOrder(row)) return '已计入财务对账'
   if (['submitted', 'preparing'].includes(row.status)) return '可后续统一结算'
   return '关闭或异常订单'
 }

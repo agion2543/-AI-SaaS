@@ -175,7 +175,7 @@ test('expired merchants can read opened business data but cannot write', () => {
 })
 
 test('expired read-only notice names opened data without promising every business function', () => {
-  for (const label of ['历史订单', '顾客名单', '优惠券', '营业额', '只读查看', '经营处理', '未开放功能', '续费']) {
+  for (const label of ['历史订单', '顾客名单', '优惠券', '经营系统记录', '只读查看', '经营处理', '未开放功能', '续费']) {
     assert.match(expiredMerchantReadOnlyNotice, new RegExp(label))
   }
   assert.doesNotMatch(expiredMerchantReadOnlyNotice, /全部经营数据|每日总结|沉睡顾客/)

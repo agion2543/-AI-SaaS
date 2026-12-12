@@ -48,9 +48,9 @@
         <small class="summary-strip__hint">活动实际让利金额</small>
       </div>
       <div class="summary-strip__item">
-        <span class="summary-strip__label">活动实收</span>
+        <span class="summary-strip__label">活动关联已确认金额</span>
         <strong class="summary-strip__value">{{ formatCurrency(promotionSummary.revenue_amount) }}</strong>
-        <small class="summary-strip__hint">扣除优惠后的订单实收</small>
+        <small class="summary-strip__hint">扣除优惠后的活动关联订单已确认金额</small>
       </div>
     </section>
 
@@ -121,12 +121,12 @@
           <template #default="{ row }">
             <div class="effect-cell">
               <strong>{{ promotionEffect(row).paid_count }} / {{ promotionEffect(row).order_count }} 单</strong>
-              <span>优惠 {{ formatCurrency(promotionEffect(row).discount_amount) }} · 实收 {{ formatCurrency(promotionEffect(row).revenue_amount) }}</span>
+              <span>优惠 {{ formatCurrency(promotionEffect(row).discount_amount) }} · 已确认金额 {{ formatCurrency(promotionEffect(row).revenue_amount) }}</span>
               <small>{{ promotionEffectAdvice(row) }}</small>
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="ROI 判断" min-width="170">
+        <el-table-column label="效果判断" min-width="170">
           <template #default="{ row }">
             <div class="roi-cell">
               <strong>{{ promotionRoi(row).label }}</strong>
@@ -367,7 +367,7 @@ const marketingTone = computed(() => {
   return 'normal'
 })
 const marketingBrief = computed(() => {
-  if (!canWrite.value) return { title: '优惠活动仅供只读查看', text: '可核对已有活动、带单和实收效果；经营处理与未开放的复盘功能需续费后恢复。' }
+  if (!canWrite.value) return { title: '优惠活动仅供只读查看', text: '可核对已有活动、带单和已确认金额效果；经营处理与未开放的复盘功能需续费后恢复。' }
   if (!promotions.value.length) {
     return { title: '还没有活动，先做一个低风险满减测试', text: '建议先用 7 天小活动验证顾客是否愿意下单，不要一开始给太大优惠。' }
   }
@@ -378,14 +378,14 @@ const marketingBrief = computed(() => {
     return { title: '让利比例偏高，建议核对毛利', text: `当前活动让利约 ${marketingDiscountRate.value}%，如果毛利不够，建议提高门槛或缩短有效期。` }
   }
   if (marketingConversionRate.value < 30) {
-    return { title: '活动转化偏低，建议重写权益表达', text: `当前支付转化率 ${marketingConversionRate.value}%，可尝试降低门槛、绑定热销商品或更换活动标题。` }
+    return { title: '活动带单支付比例偏低，建议重写权益表达', text: `当前带单支付比例 ${marketingConversionRate.value}%，可尝试降低门槛、绑定热销商品或更换活动标题。` }
   }
-  return { title: '活动正在带来有效订单', text: `当前支付转化率 ${marketingConversionRate.value}%，活动实收 ${formatCurrency(promotionSummary.value.revenue_amount)}，可继续观察复购。` }
+  return { title: '活动正在带来有效订单', text: `当前带单支付比例 ${marketingConversionRate.value}%，活动关联已确认金额 ${formatCurrency(promotionSummary.value.revenue_amount)}，可继续观察复购。` }
 })
 const marketingMetrics = computed(() => [
-  { label: '支付转化率', value: `${marketingConversionRate.value}%`, hint: '有效支付 / 活动带单', tone: marketingConversionRate.value >= 60 ? 'good' : 'normal' },
+  { label: '带单支付比例', value: `${marketingConversionRate.value}%`, hint: '有效支付 / 活动带单', tone: marketingConversionRate.value >= 60 ? 'good' : 'normal' },
   { label: '让利比例', value: `${marketingDiscountRate.value}%`, hint: '优惠金额 / 活动成交额', tone: marketingDiscountRate.value > 35 ? 'risk' : 'normal' },
-  { label: '最佳活动', value: bestPromotion.value?.item?.title || '暂无', hint: bestPromotion.value ? `实收 ${formatCurrency(bestPromotion.value.effect.revenue_amount)}` : '需要先产生支付订单', tone: 'normal' },
+  { label: '最佳活动', value: bestPromotion.value?.item?.title || '暂无', hint: bestPromotion.value ? `已确认金额 ${formatCurrency(bestPromotion.value.effect.revenue_amount)}` : '需要先产生支付订单', tone: 'normal' },
   { label: '低效活动', value: `${weakPromotionCount.value} 个`, hint: '发布中但暂无订单', tone: weakPromotionCount.value ? 'risk' : 'good' },
   { label: '发布中活动', value: `${publishedCount.value} 个`, hint: '顾客扫码页可见', tone: publishedCount.value ? 'normal' : 'risk' }
 ])
@@ -493,7 +493,7 @@ const exportPromotionEffects = () => {
       revenueAmount: centsToYuan(summary.revenue_amount).toFixed(2),
       conversionRate: summary.order_count ? `${Math.round((summary.paid_count / summary.order_count) * 100)}%` : '0%',
       discountRate: `${marketingDiscountRate.value}%`,
-      advice: '用于快速判断活动整体带单、让利和实收表现。'
+      advice: '用于快速判断活动整体带单、让利和已确认金额表现。'
     },
     details: promotions.value.map((item) => {
       const effect = promotionEffect(item)

@@ -17,6 +17,7 @@
     <van-tabs v-if="stores.length > 1" v-model:active="currentStoreIndex" sticky @change="onStoreChange">
       <van-tab v-for="store in stores" :key="store.id" :title="store.name" />
     </van-tabs>
+    <div v-else-if="stores.length === 1" class="single-store-name">{{ stores[0].name }}</div>
 
     <!-- 筛选和搜索 -->
     <div class="filter-bar">
@@ -505,6 +506,13 @@ onBeforeUnmount(() => {
   min-height: 100vh;
   background: #f7f8fa;
   padding-bottom: 20px;
+}
+
+.single-store-name {
+  padding: 10px 16px 0;
+  color: #323233;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .filter-bar {

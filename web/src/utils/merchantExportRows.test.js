@@ -58,7 +58,7 @@ test('merchant income export keeps finance fields without customer identifiers',
   assertNoCustomerIdentifiers(rows)
   assert.equal(rows.at(-1).订单号, 'ORDER-1')
   assert.equal(rows.at(-1).实付金额, 88.5)
-  assert.equal(rows.at(-1).净收入, 88.5)
+  assert.equal(rows.at(-1).系统记录净额, 88.5)
 })
 
 test('merchant settlement export contains settlement totals only', () => {
@@ -83,7 +83,7 @@ test('merchant settlement export contains settlement totals only', () => {
 
   assertNoCustomerIdentifiers(rows)
   assert.equal(rows[0].订单实付, 177)
-  assert.equal(rows[0].净结算, 177)
+  assert.equal(rows[0].对账净额参考, 177)
 })
 
 test('merchant daily and promotion exports stay aggregate-only', () => {
@@ -126,7 +126,7 @@ test('merchant daily and promotion exports stay aggregate-only', () => {
   assertNoCustomerIdentifiers(dailyRows)
   assertNoCustomerIdentifiers(promotionRows)
   assert.equal(dailyRows[0].数值, '2 单')
-  assert.equal(promotionRows[1].活动实收, '88.50')
+  assert.equal(promotionRows[1].活动关联已确认金额, '88.50')
 })
 
 test('merchant reconciliation export pack carries disclaimer, summary and daily rows without customer identifiers', () => {
@@ -159,10 +159,10 @@ test('merchant reconciliation export pack carries disclaimer, summary and daily 
   assert.equal(rows[0].类型, '免责标注')
   assert.equal(rows[0].说明, '业务流水，非计税凭证；仅本平台交易，不等于门店全部营收')
   const summaryRow = rows.find((row) => row.类型 === '汇总')
-  assert.equal(summaryRow.实收金额, '150.00')
+  assert.equal(summaryRow.已确认收款金额, '150.00')
   assert.equal(summaryRow.折扣金额, '6.00')
   assert.equal(summaryRow.赠券金额, '4.00')
-  assert.equal(summaryRow.成功退款金额, '20.00')
+  assert.equal(summaryRow.系统记录退款, '20.00')
   assert.equal(summaryRow.净额, '130.00')
   const dailyRows = rows.filter((row) => row.类型 === '每日')
   assert.equal(dailyRows.length, 2)

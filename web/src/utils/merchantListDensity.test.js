@@ -69,7 +69,7 @@ test('Doubao P0: small confirms are Popconfirm, batch submits guard double-click
   assert.ok(orders.includes(':loading="batchSaving" @click="batchComplete"'))
   // Product off-shelf had no confirm at all; now a Popconfirm.
   assert.ok(products.includes('@confirm="disableProduct(row)"'))
-  assert.ok(products.includes('title="下架后顾客端不再展示，可随时重新上架。"'))
+  assert.ok(products.includes('下架「${storeLabel}」的该商品后顾客端不再展示，可随时重新上架。'))
   // Empty states carry a reason and a primary action.
   assert.ok(orders.includes('<el-button type="primary" plain @click="resetFilters">清空筛选</el-button>'))
   assert.ok(products.includes(':description="emptyDescription"')) // wording in merchantProductEmptyDescription, covered by merchantPcCountScope.test.js

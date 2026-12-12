@@ -1,6 +1,6 @@
 <template>
   <div class="products-page">
-    <PageHeader :description="canWrite ? '当前门店商品 · 分类、图片、价格、上下架与排序同步顾客扫码页' : '订阅到期，仅查看当前门店已有商品'">
+    <PageHeader :description="canWrite ? `${storeLabel}商品 · 分类、图片、价格、上下架与排序同步顾客扫码页` : `订阅到期，仅查看${storeLabel}已有商品`">
       <template #actions>
         <el-button plain @click="router.push('/merchant/stores')">返回门店</el-button>
         <el-button plain @click="openCustomerPreview">预览顾客端</el-button>
@@ -225,7 +225,7 @@
               <el-button size="small" @click="moveSort(row, 10)">下移</el-button>
               <el-popconfirm
                 v-if="row.status === 'active'"
-                title="下架后顾客端不再展示，可随时重新上架。"
+                :title="`下架「${storeLabel}」的该商品后顾客端不再展示，可随时重新上架。`"
                 confirm-button-text="下架"
                 cancel-button-text="取消"
                 @confirm="disableProduct(row)"
@@ -253,7 +253,7 @@
       </div>
     </DataPanel>
 
-    <el-dialog v-model="dialogVisible" :title="dialogMode === 'create' ? '新增商品' : '编辑商品'" width="min(720px, calc(100vw - 32px))">
+    <el-dialog v-model="dialogVisible" :title="dialogMode === 'create' ? `新增商品 · ${storeLabel}` : `编辑商品 · ${storeLabel}`" width="min(720px, calc(100vw - 32px))">
       <el-form :model="form" label-position="top">
         <div class="form-grid">
           <el-form-item label="商品名称">
@@ -383,7 +383,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="importVisible" title="批量导入商品" width="min(860px, calc(100vw - 32px))">
+    <el-dialog v-model="importVisible" :title="`批量导入商品 · ${storeLabel}`" width="min(860px, calc(100vw - 32px))">
       <div class="product-import">
         <p>支持 .xlsx、.csv、.tsv，单次最多 500 行、2MB。必填列：商品名称、价格（元）；可选：分类、描述、状态、排序、销售单位、规格、最低购买量、图片URL。先预览校验，有错误时整批不导入。</p>
         <div class="import-actions">
@@ -420,7 +420,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="batchCategoryVisible" title="批量修改商品分类" width="min(520px, calc(100vw - 32px))">
+    <el-dialog v-model="batchCategoryVisible" :title="`批量修改商品分类 · ${storeLabel}`" width="min(520px, calc(100vw - 32px))">
       <div class="batch-category-dialog">
         <p>已选择 {{ selectedProducts.length }} 个商品，修改后会同步影响顾客扫码页的分类展示。</p>
         <el-form label-position="top">
@@ -459,6 +459,7 @@ import {
   createMerchantStoreProduct,
   deleteMerchantStoreProduct,
   fetchMerchantStoreProducts,
+  fetchMerchantStores,
   importMerchantStoreProducts,
   updateMerchantStoreProduct,
   uploadMerchantProductImage
@@ -474,6 +475,26 @@ const authStore = useMerchantAuthStore()
 const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
 const isBasicFree = computed(() => merchantSubscriptionAccessState(authStore.merchant || {}) === 'free')
 const storeId = Number(route.params.storeId)
+// Store context (batch 1-1 C): name comes from the real stores API and
+// is only accepted when its id matches the route storeId; until then
+// (or on failure) the label falls back to the store ID, never a stale
+// or guessed name.
+const storeName = ref('')
+const storeLabel = computed(() => storeName.value || `门店 ID ${storeId}`)
+let storeNameRequestSeq = 0
+const loadStoreName = async () => {
+  const seq = ++storeNameRequestSeq
+  storeName.value = ''
+  try {
+    const res = await fetchMerchantStores({ page: 1, page_size: 100 })
+    if (seq !== storeNameRequestSeq) return
+    const list = Array.isArray(res.data?.list) ? res.data.list : (Array.isArray(res.data) ? res.data : [])
+    const match = list.find((item) => Number(item.id) === storeId)
+    storeName.value = match?.name ? String(match.name) : ''
+  } catch {
+    if (seq === storeNameRequestSeq) storeName.value = ''
+  }
+}
 const defaultCategory = '默认分类'
 const products = ref([])
 const serverCategories = ref([])
@@ -1115,8 +1136,21 @@ const batchUpdate = async (extraFactory, successText) => {
   }
 }
 
-const batchEnable = () => batchUpdate(() => ({ status: 'active' }), '已批量上架')
-const batchDisable = () => batchUpdate(() => ({ status: 'inactive' }), '已批量下架')
+const confirmBatchStatus = async (actionLabel) => {
+  await ElMessageBox.confirm(
+    `确认将「${storeLabel.value}」已选 ${selectedProducts.value.length} 个商品${actionLabel}？`,
+    `批量${actionLabel} · ${storeLabel.value}`,
+    { confirmButtonText: `确认${actionLabel}`, cancelButtonText: '取消', type: 'warning' }
+  )
+}
+const batchEnable = async () => {
+  try { await confirmBatchStatus('上架') } catch { return }
+  await batchUpdate(() => ({ status: 'active' }), '已批量上架')
+}
+const batchDisable = async () => {
+  try { await confirmBatchStatus('下架') } catch { return }
+  await batchUpdate(() => ({ status: 'inactive' }), '已批量下架')
+}
 const batchMoveFront = () => batchUpdate((row, index) => ({ sort: 10 + index * 10, status: 'active' }), '已将选中商品排到前面')
 
 const openBatchCategory = () => {
@@ -1157,7 +1191,7 @@ const changePage = async (nextPage) => {
   await load()
 }
 
-onMounted(load)
+onMounted(() => { loadStoreName(); load() })
 </script>
 
 <style scoped>

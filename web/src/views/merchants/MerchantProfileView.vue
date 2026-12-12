@@ -120,7 +120,11 @@ const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {
 const merchant = ref({})
 const resubmitting = ref(false)
 const isRejected = computed(() => isMerchantOnboardingRejected(merchant.value))
-const canEditProfile = computed(() => canWrite.value || merchant.value.status === 'pending' || authStore.merchant?.status === 'pending')
+// Server status (GET /info) is the only source of truth; never let a
+// cached merchant_current copy re-enable editing.
+// Server status (GET /info) is the only source of truth; a cached
+// merchant_current copy must not re-enable editing.
+const canEditProfile = computed(() => canWrite.value || merchant.value.status === 'pending')
 const formatTime = (value) => value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '—'
 const form = reactive({
   name: '',

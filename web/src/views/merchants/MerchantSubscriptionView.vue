@@ -220,7 +220,7 @@ const payFlowSteps = [
 ]
 const valueCards = [
   { label: '下单', title: '扫码下单与订单处理', text: '顾客扫码选商品，商家端集中处理待付款、待确认收款、接单和完成。' },
-  { label: '财务', title: '经营看板与财务对账', text: '区分应收、待确认、实收、退款和净收入，每天收店前更容易核账。' },
+  { label: '财务', title: '经营看板与财务对账', text: '区分应收、待确认、已确认收款、系统记录退款和系统记录净额，每天收店前更容易核账。' },
   { label: '增长', title: '优惠活动与经营复盘', text: '从商品和活动入手，帮助小商家低成本试运营；AI 经营建议暂未开放。' }
 ]
 const platformQrItems = computed(() => [

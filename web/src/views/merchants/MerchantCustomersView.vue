@@ -17,7 +17,7 @@
         <div><span>定向券已发</span><strong>{{ repurchaseMetric('issuedCount') }}</strong><small>系统记录</small></div>
         <div><span>已核销</span><strong>{{ repurchaseMetric('redeemedCount') }}</strong><small>核销率 {{ formatRedemptionRate(overallRedemptionRate) }}</small></div>
         <div><span>复购顾客</span><strong>{{ repurchaseMetric('repeatCustomers') }}</strong><small>用券且此前有已付订单</small></div>
-        <div><span>券单实收</span><strong>{{ repurchase ? formatCents(repurchaseTotalsData.orderAmountCents) : '—' }}</strong><small>平台内交易，非门店全部营收</small></div>
+        <div><span>券关联订单已确认金额</span><strong>{{ repurchase ? formatCents(repurchaseTotalsData.orderAmountCents) : '—' }}</strong><small>平台内交易，非门店全部营收</small></div>
       </div>
     </section>
 
@@ -37,7 +37,7 @@
       <el-empty v-else-if="repurchaseEmpty" :image-size="72" description="暂无分层顾客，也未发过定向券；有顾客完成有效交易后，这里会显示分层与复购数据。" />
       <div v-else class="repurchase-rows">
         <div class="repurchase-row repurchase-row--head" aria-hidden="true">
-          <span>分层</span><span>当前人数</span><span>已发券</span><span>已核销</span><span>核销率</span><span>复购顾客</span><span>券单实收</span>
+          <span>分层</span><span>当前人数</span><span>已发券</span><span>已核销</span><span>核销率</span><span>复购顾客</span><span>券关联订单已确认金额</span>
         </div>
         <div v-for="segment in repurchase.segments" :key="segment.segment" class="repurchase-row">
           <strong>{{ segment.segment_name }}</strong>

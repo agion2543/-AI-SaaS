@@ -2,7 +2,7 @@
   <div class="finance-page">
     <PageHeader
       title="财务对账"
-      :description="canWrite ? '只处理顾客扫码点单经营流水，商家订阅费用不计入本页；应收、待付款、待确认、实收和退款口径与订单中心保持一致。' : '订阅到期后仅可只读核对历史营业额、退款和结算记录；确认收款、退款处理和数据导出需续费后恢复。'"
+      :description="canWrite ? '只处理顾客扫码点单经营流水，商家订阅费用不计入本页；应收、待付款、待确认、已确认收款和系统记录退款口径与订单中心保持一致。' : '订阅到期后仅可只读核对历史系统记录、系统记录退款和对账记录；确认收款、退款处理和数据导出需续费后恢复。'"
     >
       <template #actions>
         <el-button v-if="canWrite" plain @click="exportIncomeXlsx">导出收入 XLSX</el-button>
@@ -40,7 +40,7 @@
       <div v-if="canWrite" class="reconcile-export">
         <div class="reconcile-export__text">
           <strong>对账导出包</strong>
-          <p>按周/月汇总实收、折扣、赠券、成功退款与净额（含每日明细）。业务流水，非计税凭证；仅本平台交易，不等于门店全部营收。</p>
+          <p>按周/月汇总已确认收款、折扣、赠券、系统记录退款与净额（含每日明细）。业务流水，非计税凭证；仅本平台交易，不等于门店全部营收。</p>
         </div>
         <div class="reconcile-export__controls">
           <el-select v-model="reconcilePeriod" aria-label="对账周期">
@@ -209,7 +209,7 @@
             <el-table-column label="门店" min-width="130">
               <template #default="{ row }">{{ storeName(row.store_id || row.order?.store_id) }}</template>
             </el-table-column>
-            <el-table-column label="退款金额" width="120">
+            <el-table-column label="系统记录退款" width="120">
               <template #default="{ row }">{{ formatMoney(row.amount) }}</template>
             </el-table-column>
             <el-table-column prop="reason" label="退款原因" min-width="180" show-overflow-tooltip />
@@ -242,7 +242,7 @@
             type="info"
             show-icon
             :closable="false"
-            title="结算单按净额核对：订单实付 - 已记录退款 = 净结算。商家收款码模式下，平台结算仅作对账参考。"
+            title="结算单按净额核对：订单实付 - 已记录退款 = 对账净额（参考，非平台结算打款）。商家收款码模式下，平台仅作对账参考。"
           />
           <div class="finance-table-wrap">
           <el-table v-loading="loading" :data="settlements">
@@ -262,7 +262,7 @@
             <el-table-column label="退款" width="120">
               <template #default="{ row }">{{ formatMoney(row.refund_amount_cents) }}</template>
             </el-table-column>
-            <el-table-column label="净结算" width="130">
+            <el-table-column label="对账净额（参考）" width="130">
               <template #default="{ row }"><strong>{{ formatMoney(row.net_amount_cents) }}</strong></template>
             </el-table-column>
             <el-table-column label="退款影响" min-width="150">
@@ -364,7 +364,7 @@ const summaryItems = computed(() => [
   {
     label: '待顾客付款',
     value: formatMoney(customerPendingAmount.value),
-    hint: `${financeSummary.value.pending_customer_count} 笔待支付/支付失败，不计入实收`
+    hint: `${financeSummary.value.pending_customer_count} 笔待支付/支付失败，不计入已确认收款`
   },
   {
     label: '待确认收款',
@@ -372,7 +372,7 @@ const summaryItems = computed(() => [
     hint: `${financeSummary.value.unconfirmed_count} 笔顾客已标记付款，需核对到账`
   },
   {
-    label: '退款金额',
+    label: '系统记录退款',
     value: formatMoney(totalRefunded.value),
     hint: `退款率 ${refundRate.value}%`
   },
@@ -414,11 +414,11 @@ const reconcileShortcuts = computed(() => [
   }
 ])
 const reconcileBrief = computed(() => {
-  if (!canWrite.value) return { title: '财务记录仅供只读核对', content: '可查看历史营业额、退款和结算状态；确认收款、退款处理及导出需续费后恢复。' }
+  if (!canWrite.value) return { title: '财务记录仅供只读核对', content: '可查看历史系统记录、系统记录退款和对账状态；确认收款、退款处理及导出需续费后恢复。' }
   if (financeSummary.value.unconfirmed_count > 0) {
     return {
       title: `${financeSummary.value.unconfirmed_count} 笔订单等待确认收款`,
-      content: `待确认金额 ${formatMoney(unconfirmedAmount.value)}。这些订单暂不计入经营净收入，请先核对支付宝/微信到账，再到订单详情确认收款。`
+      content: `待确认金额 ${formatMoney(unconfirmedAmount.value)}。这些订单暂不计入系统记录净额，请先核对支付宝/微信到账，再到订单详情确认收款。`
     }
   }
   if (!financeSummary.value.paid_count) {
@@ -430,17 +430,17 @@ const reconcileBrief = computed(() => {
   if (refundRate.value >= 20) {
     return {
       title: `退款率 ${refundRate.value}% 偏高，建议优先复盘售后`,
-      content: `当前筛选内 ${financeSummary.value.paid_count} 笔已支付订单，净收入 ${formatMoney(netIncome.value)}，退款 ${formatMoney(totalRefunded.value)}。建议查看退款售后标签页定位原因。`
+      content: `当前筛选内 ${financeSummary.value.paid_count} 笔已支付订单，系统记录净额 ${formatMoney(netIncome.value)}，退款 ${formatMoney(totalRefunded.value)}。建议查看退款售后标签页定位原因。`
     }
   }
   if (financeSummary.value.pending_settlement_count > 0) {
     return {
       title: `${financeSummary.value.pending_settlement_count} 笔订单待进入结算`,
-      content: `当前净收入 ${formatMoney(netIncome.value)}，待结算净额 ${formatMoney(settlementSummary.value?.pending_net_amount)}。可导出账单后与平台结算记录核对。`
+      content: `当前系统记录净额 ${formatMoney(netIncome.value)}，待结算净额 ${formatMoney(settlementSummary.value?.pending_net_amount)}。可导出账单后与平台结算记录核对。`
     }
   }
   return {
-    title: `当前净收入 ${formatMoney(netIncome.value)}，账面状态稳定`,
+    title: `当前系统记录净额 ${formatMoney(netIncome.value)}，账面状态稳定`,
     content: `当前筛选内 ${financeSummary.value.paid_count} 笔已支付订单，退款率 ${refundRate.value}%；可直接导出 XLSX 留存或与平台结算单核对。`
   }
 })
@@ -598,7 +598,7 @@ const exceptionType = (row) => {
     return { label: '待确认收款', tag: 'warning', hint: '顾客已标记付款，请核对商家收款账户到账后再确认收款。' }
   }
   if (row.status === 'pending') {
-    return { label: '待支付', tag: 'warning', hint: '未付款订单不计入实收，顾客可继续支付，商家不要提前制作。' }
+    return { label: '待支付', tag: 'warning', hint: '未付款订单不计入已确认收款，顾客可继续支付，商家不要提前制作。' }
   }
   if (row.status === 'failed') {
     return { label: '支付失败', tag: 'danger', hint: '顾客可回到订单页重新支付，商家只需保留订单记录。' }
@@ -607,7 +607,7 @@ const exceptionType = (row) => {
     return { label: '退款核对', tag: 'warning', hint: '核对退款原因、退款金额和支付渠道到账状态。' }
   }
   if (['accepted', 'completed'].includes(row.status) && !row.settlement_id) {
-    return { label: '待结算', tag: 'primary', hint: '订单已形成实收但未进入结算单，可在结算周期内归集。' }
+    return { label: '待结算', tag: 'primary', hint: '订单已确认收款但未进入对账单，可在对账周期内归集。' }
   }
   return { label: '需核对', tag: 'info', hint: '请进入订单详情核对状态。' }
 }
@@ -669,9 +669,9 @@ const exportIncomeXlsx = async () => {
       { label: '待确认收款', value: `${financeSummary.value.unconfirmed_count} 笔 / ${centsToYuan(unconfirmedAmount.value)}` },
       { label: '已确认收款订单数', value: `${financeSummary.value.paid_count} 笔` },
       { label: '已确认收款金额', value: centsToYuan(totalPaid.value) },
-      { label: '退款金额', value: centsToYuan(totalRefunded.value) },
+      { label: '系统记录退款', value: centsToYuan(totalRefunded.value) },
       { label: '退款处理说明', value: '商家收款码订单的退款记录仅用于系统财务核对，真实退款需在支付宝、微信或线下收款账户执行。' },
-      { label: '经营净收入', value: centsToYuan(netIncome.value) },
+      { label: '系统记录净额', value: centsToYuan(netIncome.value) },
       { label: '退款率', value: `${refundRate.value}%` },
       { label: '待结算订单', value: `${financeSummary.value.pending_settlement_count} 笔` },
       { label: '异常核对订单', value: `${financeSummary.value.exception_count} 笔` }

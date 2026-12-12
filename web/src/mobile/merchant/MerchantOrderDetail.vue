@@ -286,7 +286,7 @@ const maskedCustomerPhone = computed(() => {
   const phone = String(order.value?.customer_phone || '')
   return /^1\d{10}$/.test(phone) ? `${phone.slice(0, 3)}****${phone.slice(-4)}` : (phone || '未留手机号')
 })
-const receiptAmountLabel = computed(() => isConfirmedPaid.value ? '已确认实收' : order.value?.status === 'payment_confirming' ? '待核对金额' : '已确认实收')
+const receiptAmountLabel = computed(() => isConfirmedPaid.value ? '已确认收款' : order.value?.status === 'payment_confirming' ? '待核对金额' : '已确认收款')
 const receiptAmount = computed(() => (isConfirmedPaid.value || order.value?.status === 'payment_confirming') ? Number(order.value?.total_amount ?? order.value?.amount ?? 0) : 0)
 const canRefund = computed(() => Boolean(order.value?.can_refund))
 // 线下登记入口不依赖 can_refund：只看已付款、商户收款码渠道、订单状态与剩余可退金额。

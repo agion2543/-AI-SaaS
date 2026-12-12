@@ -30,7 +30,7 @@
       </section>
       <div class="ops-grid2">
         <section class="ops-section">
-          <div class="ops-section__head"><h3>近 6 个月走势</h3><small>交易金额 / 单量 / 客单价</small></div>
+          <div class="ops-section__head"><h3>近 6 个月走势</h3><small>系统确认交易金额 / 单量 / 客单价</small></div>
           <OpsTrendChart :labels="data.trend.map(p => p.month.slice(2))" :series="trendSeries" />
         </section>
         <section v-if="data.actions?.length" class="ops-section">

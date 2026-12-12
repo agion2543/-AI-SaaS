@@ -183,7 +183,7 @@ function productSummary(order) {
   return `${first} · 共${total}件`
 }
 function amountLabel(order) {
-  if (isConfirmedPaid(order)) return '实收'
+  if (isConfirmedPaid(order)) return '已确认收款'
   if (order?.status === 'payment_confirming') return '待核对'
   return '应付'
 }

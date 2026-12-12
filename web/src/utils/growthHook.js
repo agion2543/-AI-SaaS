@@ -19,7 +19,7 @@ export const renewalHookFromMerchant = (merchant = {}, now = Date.now()) => {
   const expiresAt = expiry ? new Date(expiry).getTime() : NaN
   if (!Number.isFinite(expiresAt)) return null
   const days = Math.ceil((expiresAt - now) / 864e5)
-  if (days <= 0) return { source: 'renewal_expired', days, title: '订阅已到期，当前只读查看', text: '历史订单、顾客、优惠券与营业额可查看；经营处理续费后恢复。' }
+  if (days <= 0) return { source: 'renewal_expired', days, title: '订阅已到期，当前只读查看', text: '历史订单、顾客、优惠券与经营系统记录可查看；经营处理续费后恢复。' }
   if (days > 14) return null
   const stage = days > 7 ? 14 : days > 3 ? 7 : days > 1 ? 3 : 1
   return { source: `renewal_${stage}d`, days, title: `增长版还有 ${days} 天到期`, text: '提前续费可避免到期后进入只读；当前经营操作不受影响。' }

@@ -23,7 +23,7 @@ test('segment coupon draft payload and confirm gate', () => {
 test('segment coupon review text uses system-recorded counts only', () => {
   assert.equal(
     segmentCouponReviewText({ issued_count: 10, redeemed_count: 3, order_count: 3, order_amount_cents: 13500 }),
-    '发券 10 张 · 核销 3 张 · 用券订单 3 单 · 实收 ¥135.00'
+    '发券 10 张 · 核销 3 张 · 用券订单 3 单 · 已确认金额 ¥135.00'
   )
 })
 

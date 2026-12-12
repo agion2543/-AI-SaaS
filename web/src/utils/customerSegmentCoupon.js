@@ -1,7 +1,7 @@
 export const segmentCouponMoney = (cents) => `¥${(Number(cents || 0) / 100).toFixed(2)}`
 
 export const segmentCouponReviewText = (batch = {}) =>
-  `发券 ${batch.issued_count || 0} 张 · 核销 ${batch.redeemed_count || 0} 张 · 用券订单 ${batch.order_count || 0} 单 · 实收 ${segmentCouponMoney(batch.order_amount_cents)}`
+  `发券 ${batch.issued_count || 0} 张 · 核销 ${batch.redeemed_count || 0} 张 · 用券订单 ${batch.order_count || 0} 单 · 已确认金额 ${segmentCouponMoney(batch.order_amount_cents)}`
 
 export const segmentCouponDraftPayload = (draft = {}) => ({
   draft_id: draft.draft_id,
