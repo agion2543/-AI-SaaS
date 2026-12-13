@@ -23,9 +23,9 @@
     <template v-else>
     <section class="summary-strip admin-summary-strip" aria-label="平台运营汇总">
       <article class="summary-strip__item summary-strip__item--hero">
-        <div class="summary-strip__label">时间段流水净额（商家交易+订阅）</div>
+        <div class="summary-strip__label">区间流水参考（支付记录口径）</div>
         <strong class="summary-strip__value">{{ formatMoney(heroNetDisplay) }}</strong>
-        <p class="summary-strip__hint">商家交易与平台订阅混合口径，仅作流水参考 · {{ rangeText }}</p>
+        <p class="summary-strip__hint">商家交易与平台订阅混合的区间流水参考，非累计系统记录交易净额 · {{ rangeText }}</p>
       </article>
       <article v-for="item in cards" :key="item.label" class="summary-strip__item">
         <div class="summary-strip__label">{{ item.label }}</div>
@@ -35,7 +35,33 @@
     </section>
 
 
-    <DataPanel title="平台销售（SaaS 自身）" description="只统计平台订阅销售，与全平台商家系统确认交易严格分开；订阅付费含人工确认，不等于渠道验收到账。">
+    <section v-if="hasActionItems" class="action-tiers" aria-label="平台行动排序">
+      <div v-for="tier in actionTiers" :key="tier.key" v-show="tier.items.length" class="action-tier">
+        <h3 class="action-tier__title" :class="`action-tier__title--${tier.key}`">{{ tier.label }}</h3>
+        <div class="action-tier__items">
+          <article v-for="item in tier.items" :key="item.key" class="action-item">
+            <div class="action-item__main">
+              <strong>{{ item.title }}</strong>
+              <span>{{ item.value }}</span>
+              <small>{{ item.note }}</small>
+              <div v-if="item.merchants?.length" class="action-item__merchants">
+                <el-button
+                  v-for="m in item.merchants"
+                  :key="m.merchant_id"
+                  size="small"
+                  plain
+                  :disabled="!canMerchantDetail"
+                  @click="router.push(`/admin/merchants/${m.merchant_id}`)"
+                >{{ m.merchant_name }} · 商家详情</el-button>
+              </div>
+            </div>
+            <el-button v-if="item.buttonText" size="small" :type="item.buttonType" plain @click="item.action">{{ item.buttonText }}</el-button>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <DataPanel v-if="isSuperAdmin" title="平台销售（SaaS 自身）" description="只统计平台订阅销售，与全平台商家系统确认交易严格分开；订阅付费含人工确认，不等于渠道验收到账。">
       <template #actions>
         <el-radio-group v-model="salesPeriod" size="small" @change="loadPlatformSales">
           <el-radio-button value="day">今日</el-radio-button>
@@ -49,7 +75,7 @@
             <strong class="summary-strip__value">{{ formatMoney(platformSales.subscription_paid_cents) }}</strong>
             <p class="summary-strip__hint">{{ platformSales.subscription_paid_count }} 单付费 · 含人工确认，非渠道到账</p>
           </article>
-          <article class="summary-strip__item"><div class="summary-strip__label">新增商家</div><strong class="summary-strip__value">{{ platformSales.new_merchants }} 家</strong><p class="summary-strip__hint">商家总数 {{ platformSales.total_merchants }} 家</p></article>
+          <article class="summary-strip__item"><div class="summary-strip__label">{{ salesPeriod === 'day' ? '今日' : '本月' }}新增商家</div><strong class="summary-strip__value">{{ platformSales.new_merchants }} 家</strong><p class="summary-strip__hint">{{ salesPeriod === 'day' ? '今日' : '本月' }}新注册商家（与总览区间无关）</p></article>
           <article class="summary-strip__item"><div class="summary-strip__label">订阅中商家</div><strong class="summary-strip__value">{{ platformSales.active_subscriptions }} 家</strong><p class="summary-strip__hint">免费版 {{ platformSales.free_merchants }} 家</p></article>
           <article class="summary-strip__item"><div class="summary-strip__label">新增订阅单</div><strong class="summary-strip__value">{{ platformSales.subscription_orders_created }} 单</strong><p class="summary-strip__hint">含未付费订单</p></article>
         </section>
@@ -58,7 +84,7 @@
             <h4 class="sales-subtitle">套餐档位销售占比（{{ salesPeriod === 'day' ? '今日' : '本月' }}付费额）</h4>
             <div class="donut-wrap">
               <div class="donut" :style="{ background: planDonutGradient }">
-                <div class="donut-hole"><strong>{{ formatMoney(platformSales.subscription_paid_cents) }}</strong><span>订阅付费额</span></div>
+                <div class="donut-hole"><strong>{{ formatMoney(platformSales.subscription_paid_cents) }}</strong><span>{{ salesPeriod === 'day' ? '今日' : '本月' }}订阅付费额</span></div>
               </div>
               <div class="legend-list">
                 <p v-if="!planSalesRows.length" class="empty-note">本期暂无订阅付费</p>
@@ -85,7 +111,7 @@
       <el-empty v-else description="平台销售数据加载中或暂不可用" />
     </DataPanel>
 
-    <DataPanel title="商家转化漏斗" description="系统记录的商家数与上一阶段转化率；无数据时显示 0，不估算。">
+    <DataPanel title="商家转化漏斗" description="各阶段为系统记录商家数，非同批商家严格漏斗，转化率为阶段间比值；无数据时显示 0，不估算。">
       <div v-if="funnelStages.length" class="funnel-grid">
         <article v-for="stage in funnelStages" :key="stage.key"><span>{{ stage.label }}</span><strong>{{ stage.merchants }}</strong><small>转化率 {{ Number(stage.conversion_rate || 0).toFixed(1) }}%</small></article>
       </div>
@@ -104,42 +130,13 @@
       <p v-else-if="funnelStages.length" class="funnel-note">暂无钩子来源数据，不估算曝光或转化。</p>
     </DataPanel>
 
-    <section class="action-strip">
-      <ActionCard
-        v-for="item in actionCards"
-        :key="item.title"
-        :label="item.kicker"
-        :title="item.value"
-        :description="item.title"
-        :tone="item.tone"
-      >
-        <template #actions>
-          <el-button size="small" :type="item.buttonType" plain @click="item.action">{{ item.buttonText }}</el-button>
-        </template>
-      </ActionCard>
-    </section>
-
-    <section class="risk-overview">
-      <div
-        v-for="item in riskSummaryCards"
-        :key="item.label"
-        class="risk-summary-card"
-        :class="`risk-summary-card--${item.tone}`"
-      >
-        <span>{{ item.kicker }}</span>
-        <strong>{{ item.value }}</strong>
-        <p>{{ item.label }}</p>
-        <small>{{ item.hint }}</small>
-      </div>
-    </section>
-
     <section class="chart-grid">
       <DataPanel title="流水结构（商家交易与平台订阅分开列示）" :description="`当前统计周期：${rangeText}`">
         <div class="donut-wrap">
           <div class="donut" :style="{ background: revenueDonutGradient }">
             <div class="donut-hole">
               <strong>{{ formatMoney(rangeRevenue) }}</strong>
-              <span>时间段流水</span>
+              <span>区间流水</span>
             </div>
           </div>
           <div class="legend-list">
@@ -148,16 +145,6 @@
               <i :style="{ background: item.color }"></i>
               <span>{{ item.label }}</span>
               <strong>{{ formatMoney(item.amount) }}</strong>
-            </div>
-            <div class="legend-item refund-line">
-              <i style="background:#ef4444"></i>
-              <span>退款金额</span>
-              <strong>-{{ formatMoney(dashboard.range_refund_amount) }}</strong>
-            </div>
-            <div class="legend-item net-line">
-              <i style="background:#0f172a"></i>
-              <span>净额参考</span>
-              <strong>{{ formatMoney(dashboard.range_net_revenue) }}</strong>
             </div>
           </div>
         </div>
@@ -182,7 +169,7 @@
 
     <DataPanel
       title="商家经营排行"
-      description="默认展示前 20 名，按交易额和订单数排序，帮助平台快速识别高价值商家与经营异常。"
+      description="交易额前 20 商家样本、所选区间口径，按交易额和订单数排序；样本外商家不在此列。"
      
     >
       <el-table :data="merchantOpsRows" empty-text="暂无商家经营数据">
@@ -191,13 +178,13 @@
         </el-table-column>
         <el-table-column prop="merchant_name" label="商家" min-width="160" />
         <el-table-column prop="order_count" label="订单数" width="100" />
-        <el-table-column label="交易额" width="130">
+        <el-table-column label="系统记录交易额（区间）" width="170">
           <template #default="{ row }">{{ formatMoney(row.trade_amount) }}</template>
         </el-table-column>
-        <el-table-column label="退款" width="120">
+        <el-table-column label="系统记录退款（区间）" width="160">
           <template #default="{ row }">{{ formatMoney(row.refund_amount) }}</template>
         </el-table-column>
-        <el-table-column label="净收入" width="130">
+        <el-table-column label="系统记录净额（区间）" width="170">
           <template #default="{ row }"><strong>{{ formatMoney(row.net_amount) }}</strong></template>
         </el-table-column>
         <el-table-column label="客单价" width="130">
@@ -224,7 +211,7 @@
       </el-table>
     </DataPanel>
 
-    <DataPanel title="商家风险预警" description="按退款率、取消率、接单率、净额和冻结状态综合判断，优先处理高风险商家。">
+    <DataPanel title="商家风险预警" description="仅交易额前 20 商家样本、所选区间口径，按退款率、取消率、接单率、净额和冻结状态判断，非全平台风险总数。">
         <el-table :data="riskRows" empty-text="暂无异常商家">
           <el-table-column prop="merchant_name" label="商家" min-width="150" />
           <el-table-column label="等级" width="90">
@@ -255,7 +242,7 @@
           </el-table-column>
           <el-table-column label="操作" width="160" fixed="right">
             <template #default="{ row }">
-              <el-button size="small" text type="primary" @click="router.push(`/admin/merchants/${row.merchant_id}`)">跟进</el-button>
+              <el-button v-if="canMerchantDetail" size="small" text type="primary" @click="router.push(`/admin/merchants/${row.merchant_id}`)">跟进</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -325,7 +312,7 @@
           </DataPanel>
           <DataPanel title="最近操作审计" description="关键动作留痕，包括审核收款、开通订阅、冻结商家、退款售后等。">
             <template #actions>
-              <el-button size="small" plain @click="router.push('/admin/audit-logs')">查看全部</el-button>
+              <el-button v-if="canAudit" size="small" plain @click="router.push('/admin/audit-logs')">查看全部</el-button>
             </template>
             <el-table :data="dashboard.recent_audit_logs || []" empty-text="暂无审计记录">
               <el-table-column prop="actor_name" label="操作人" width="120" />
@@ -348,12 +335,19 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { fetchAdminConversionFunnel, fetchAdminPlatformReport, fetchDashboard } from '../../api/modules'
 import OpsTrendChart from '../../components/design/OpsTrendChart.vue'
-import ActionCard from '../../components/design/ActionCard.vue'
 import DataPanel from '../../components/design/DataPanel.vue'
 import PageHeader from '../../components/design/PageHeader.vue'
 import { animateCountUp } from '../../utils/countUp'
+import { useAuthStore } from '../../stores/auth'
+import { adminPathAllowed } from '../../utils/adminNavigation.js'
 
 const router = useRouter()
+const authStore = useAuthStore()
+const isSuperAdmin = computed(() => authStore.isSuperAdmin)
+const navContext = computed(() => ({ isSuperAdmin: authStore.isSuperAdmin, permissions: authStore.permissions }))
+const canOrders = computed(() => adminPathAllowed('/admin/orders', navContext.value))
+const canAudit = computed(() => adminPathAllowed('/admin/audit-logs', navContext.value))
+const canMerchantDetail = computed(() => adminPathAllowed('/admin/merchants/1', navContext.value))
 const now = new Date()
 const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 const loading = ref(false)
@@ -396,6 +390,7 @@ const load = async () => {
 }
 
 const loadPlatformSales = async () => {
+  if (!isSuperAdmin.value) { platformSales.value = null; return }
   try { platformSales.value = (await fetchAdminPlatformReport({ period: salesPeriod.value })).data || null } catch { platformSales.value = null }
 }
 const planSalesRows = computed(() => (platformSales.value?.plan_sales || []).map((item, index) => ({ ...item, color: colors[index % colors.length] })))
@@ -433,55 +428,22 @@ const rangeText = computed(() => {
   return `${start} 至 ${end}`
 })
 const rangeRevenue = computed(() => Number(dashboard.value.range_revenue || 0))
-// 时间段净额 = 时间段流水 − 时间段退款，与“顾客交易净额”（流水 − 退款）同一口径。
+// 区间流水参考 = 区间支付记录流水 − 区间成功退款（混合口径），与累计系统记录交易净额不是同一口径。
 const rangeNetRevenue = computed(() => Number(dashboard.value.range_revenue || 0) - Number(dashboard.value.range_refund_amount || 0))
 
 const cards = computed(() => [
-  { label: '商家总数', value: dashboard.value.merchant_count || 0, hint: '平台入驻商家规模' },
-  { label: '平台订阅收入', value: formatMoney(dashboard.value.platform_subscription_revenue), hint: '含人工确认，非渠道到账' },
-  { label: '全平台商家系统确认交易', value: formatMoney(dashboard.value.customer_trade_revenue), hint: '商家自身交易，非平台收入' },
-  { label: '累计退款金额', value: formatMoney(dashboard.value.total_refund_amount), hint: '售后退款留痕金额' },
-  { label: '顾客交易净额', value: formatMoney(dashboard.value.customer_trade_net), hint: '顾客流水 - 退款金额' }
+  { label: '商家总数', value: dashboard.value.merchant_count || 0, hint: '平台入驻商家规模（主定义）' },
+  { label: '累计订阅付费（含人工确认）', value: formatMoney(dashboard.value.platform_subscription_revenue), hint: '累计口径，含人工确认，非渠道到账' },
+  { label: '累计商家系统确认交易', value: formatMoney(dashboard.value.customer_trade_revenue), hint: '累计口径，商家自身交易，非平台收入' },
+  { label: '累计系统记录退款', value: formatMoney(dashboard.value.total_refund_amount), hint: '累计成功退款金额' },
+  { label: '累计系统记录交易净额', value: formatMoney(dashboard.value.customer_trade_net), hint: '累计交易 − 累计系统记录退款' }
 ])
 
-const actionCards = computed(() => [
-  {
-    kicker: '结算',
-    title: '待人工结算金额',
-    value: `${dashboard.value.pending_settlement_count || 0} 笔 / ${formatMoney(dashboard.value.pending_settlement_amount)}`,
-    buttonText: '去商家管理',
-    buttonType: 'primary',
-    tone: 'blue',
-    action: () => router.push('/admin/merchants')
-  },
-  {
-    kicker: '退款',
-    title: '当前时间段退款记录',
-    value: `${dashboard.value.range_refund_count || 0} 笔 / ${formatMoney(dashboard.value.range_refund_amount)}`,
-    buttonText: '去订单财务',
-    buttonType: 'warning',
-    tone: 'orange',
-    action: () => router.push('/admin/orders')
-  },
-  {
-    kicker: '审计',
-    title: '最近关键操作留痕',
-    value: `${(dashboard.value.recent_audit_logs || []).length} 条`,
-    buttonText: '查看审计',
-    buttonType: 'info',
-    tone: 'slate',
-    action: () => router.push('/admin/audit-logs')
-  }
-])
-
-const countByStatus = (rows, status) => rows.filter((item) => item.status === status).length
-const orderPatrolRows = computed(() => dashboard.value.order_patrol || [])
-const settlementPatrolRows = computed(() => dashboard.value.settlement_patrol || [])
 
 const revenueMixRows = computed(() => {
   const labelMap = {
-    merchant_subscription: '平台订阅付费（含人工确认）',
-    store_order: '全平台商家系统确认交易（非平台收入）',
+    merchant_subscription: '平台订阅付费（区间，含人工确认）',
+    store_order: '商家系统确认交易（区间，非平台收入）',
     user_membership: '用户会员充值'
   }
   return (dashboard.value.revenue_mix || []).map((item, index) => ({
@@ -539,7 +501,7 @@ const merchantOpsRows = computed(() => (dashboard.value.merchant_ops || []).map(
     ...row,
     trade_amount: tradeAmount,
     refund_amount: refundAmount,
-    net_amount: Math.max(netAmount, 0),
+    net_amount: netAmount,
     avg_order_amount: Number(row.avg_order_amount || 0),
     accept_rate: orderCount ? acceptedCount / orderCount : 0,
     cancel_rate: orderCount ? closedCount / orderCount : 0,
@@ -576,44 +538,82 @@ const riskRows = computed(() => merchantOpsRows.value
   .filter((row) => riskLevel(row).score > 0)
   .sort((a, b) => riskLevel(b).score - riskLevel(a).score || Number(b.trade_amount || 0) - Number(a.trade_amount || 0)))
 
-const riskSummaryCards = computed(() => {
-  const pendingOrders = countByStatus(orderPatrolRows.value, 'pending')
-  const failedOrders = countByStatus(orderPatrolRows.value, 'failed')
-  const receivedOrders = countByStatus(orderPatrolRows.value, 'received')
-  const pendingSettlements = settlementPatrolRows.value.filter((item) => item.status !== 'paid')
-  const highRiskCount = merchantOpsRows.value.filter((row) => riskLevel(row).score >= 3).length
-  const refundRiskCount = merchantOpsRows.value.filter((row) => row.refund_rate > 0.2).length
-  return [
-    {
-      kicker: '高风险',
-      label: '高风险商家',
-      value: `${highRiskCount} 家`,
-      hint: '冻结、退款过高、取消过高或净额异常',
-      tone: highRiskCount ? 'danger' : 'safe'
-    },
-    {
-      kicker: '退款',
-      label: '退款率偏高商家',
-      value: `${refundRiskCount} 家`,
-      hint: '退款率超过 20%，建议核对售后原因',
-      tone: refundRiskCount ? 'warning' : 'safe'
-    },
-    {
-      kicker: '订单',
-      label: '支付/履约待处理',
-      value: `${pendingOrders + failedOrders + receivedOrders} 单`,
-      hint: `待支付 ${pendingOrders}，支付失败 ${failedOrders}，待接单 ${receivedOrders}`,
-      tone: pendingOrders + failedOrders + receivedOrders ? 'warning' : 'safe'
-    },
-    {
-      kicker: '结算',
-      label: '待结算巡检',
-      value: `${pendingSettlements.length} 笔`,
-      hint: `待结算金额 ${formatMoney(dashboard.value.pending_settlement_amount)}`,
-      tone: pendingSettlements.length ? 'primary' : 'safe'
+const actionTiers = computed(() => {
+  const pendingCount = Number(dashboard.value.pending_settlement_count || 0)
+  const highRisk = merchantOpsRows.value.filter((row) => riskLevel(row).score >= 3)
+  const refundHigh = merchantOpsRows.value.filter((row) => row.refund_rate > 0.2)
+  const immediate = []
+  if (pendingCount > 0) {
+    immediate.push({
+      key: 'pending-settlements',
+      title: '待付款结算单',
+      value: `${pendingCount} 张 / ${formatMoney(dashboard.value.pending_settlement_amount)}`,
+      note: isSuperAdmin.value
+        ? '已生成的 status=pending 结算单累计存量（非未入结算订单）；入口为宽口径商家列表，进详情后处理'
+        : '已生成的 status=pending 结算单累计存量（非未入结算订单）；当前账号无处理权限',
+      buttonText: isSuperAdmin.value ? '去商家列表处理' : '',
+      buttonType: 'primary',
+      action: () => router.push('/admin/merchants?risk=settlement')
+    })
+  }
+  if (highRisk.length) {
+    immediate.push({
+      key: 'high-risk',
+      title: '高风险商家',
+      value: `样本内 ${highRisk.length} 家`,
+      note: `交易额前 20 商家样本、${rangeText.value} 区间口径，非全平台风险总数`,
+      merchants: highRisk
+    })
+  }
+  const watch = []
+  if (refundHigh.length) {
+    watch.push({
+      key: 'refund-rate-high',
+      title: '退款率偏高商家（>20%）',
+      value: `样本内 ${refundHigh.length} 家`,
+      note: `交易额前 20 商家样本、${rangeText.value} 区间口径；小额商家退款率易波动`,
+      merchants: refundHigh
+    })
+  }
+  const info = []
+  if (isSuperAdmin.value && platformSales.value) {
+    const periodLabel = salesPeriod.value === 'day' ? '今日' : '本月'
+    if (Number(platformSales.value.new_merchants || 0) > 0) {
+      info.push({ key: 'merchant-growth', title: '商家增长', value: `${periodLabel}新增 ${platformSales.value.new_merchants} 家`, note: `${periodLabel}新注册商家，与总览区间无关` })
     }
+    if (Number(platformSales.value.subscription_paid_count || 0) > 0) {
+      info.push({ key: 'subscription-paid', title: '订阅付费摘要', value: `${periodLabel} ${formatMoney(platformSales.value.subscription_paid_cents)} / ${platformSales.value.subscription_paid_count} 单`, note: `${periodLabel}口径，含人工确认，非渠道到账` })
+    }
+  }
+  if (Number(dashboard.value.range_refund_count || 0) > 0) {
+    info.push({
+      key: 'range-refunds',
+      title: '区间退款',
+      value: `成功退款 ${formatMoney(dashboard.value.range_refund_amount)} · 全状态退款记录 ${dashboard.value.range_refund_count} 笔`,
+      note: `${rangeText.value} 区间口径；金额为成功退款、数量为全状态记录，不代表异常`,
+      buttonText: canOrders.value ? '去订单财务' : '',
+      buttonType: 'warning',
+      action: () => router.push('/admin/orders')
+    })
+  }
+  if (canAudit.value && (dashboard.value.recent_audit_logs || []).length) {
+    info.push({
+      key: 'audit',
+      title: '最近关键操作留痕',
+      value: `${dashboard.value.recent_audit_logs.length} 条`,
+      note: '关键动作审计记录',
+      buttonText: '查看审计',
+      buttonType: 'info',
+      action: () => router.push('/admin/audit-logs')
+    })
+  }
+  return [
+    { key: 'immediate', label: '立即处理', items: immediate },
+    { key: 'watch', label: '需关注', items: watch },
+    { key: 'info', label: '普通信息', items: info }
   ]
 })
+const hasActionItems = computed(() => actionTiers.value.some((tier) => tier.items.length))
 
 const merchantStatus = (status) => ({ pending: '待审核', active: '正常', suspended: '已冻结' }[status] || status || '-')
 const riskAdvice = (row) => {
@@ -673,13 +673,24 @@ onMounted(load)
   font-weight: 400;
 }
 
-.chart-grid,
-.action-strip {
+.chart-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
 }
 
+.action-tiers{display:grid;gap:12px}
+.action-tier{display:grid;gap:8px}
+.action-tier__title{margin:0;font-size:15px}
+.action-tier__title--immediate{color:#b91c1c}
+.action-tier__title--watch{color:#b45309}
+.action-tier__title--info{color:#475569}
+.action-tier__items{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.action-item{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:16px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;box-shadow:none}
+.action-item__main{display:grid;gap:4px}
+.action-item__main span{font-size:20px;font-weight:700;color:#0f172a}
+.action-item__main small{color:#64748b;line-height:1.55}
+.action-item__merchants{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .risk-overview {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -856,9 +867,7 @@ onMounted(load)
 }
 
 @media (max-width: 860px) {
-  .chart-grid,
-  .action-strip,
-  .risk-overview {
+  .chart-grid {
     grid-template-columns: 1fr;
   }
 
