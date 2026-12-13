@@ -48,3 +48,52 @@ test('interaction leftovers: login shells and old portal converged to UI V1', as
     }
   }
 })
+
+test('theme mapping 1-2G-B-1: EP variables reference existing tokens, no second palette', () => {
+  // 主色/语义色必须引用既有 token，不得再写一份同义色值。
+  for (const [elVar, token] of [
+    ['--el-color-primary', '--brand'],
+    ['--el-color-success', '--success'],
+    ['--el-color-warning', '--warning'],
+    ['--el-color-danger', '--danger'],
+    ['--el-color-error', '--danger'],
+    ['--el-color-info', '--muted'],
+    ['--el-text-color-primary', '--text'],
+    ['--el-text-color-secondary', '--muted'],
+    ['--el-border-color', '--border'],
+    ['--el-bg-color', '--panel'],
+    ['--el-bg-color-page', '--bg'],
+    ['--el-bg-color-overlay', '--panel'],
+    ['--el-fill-color-blank', '--panel'],
+    ['--el-box-shadow', '--shadow-soft']
+  ]) {
+    assert.ok(mainCss.includes(`${elVar}: var(${token});`), `${elVar} 应引用 var(${token})`)
+  }
+  // 阶梯与 rgb 必须齐全，否则 Tag/Alert/禁用态回落 EP 默认色系。
+  for (const name of ['primary', 'success', 'warning', 'danger', 'error', 'info']) {
+    for (const suffix of ['rgb', 'light-3', 'light-5', 'light-7', 'light-8', 'light-9', 'dark-2']) {
+      assert.match(mainCss, new RegExp(`--el-color-${name}-${suffix}:`), `缺 --el-color-${name}-${suffix}`)
+    }
+  }
+  for (const decl of [
+    '--el-text-color-regular:', '--el-text-color-placeholder:', '--el-text-color-disabled:',
+    '--el-border-color-light:', '--el-border-color-lighter:', '--el-border-color-extra-light:',
+    '--el-border-color-dark:', '--el-border-color-darker:', '--el-border-color-hover:',
+    '--el-fill-color:', '--el-fill-color-light:', '--el-fill-color-lighter:',
+    '--el-fill-color-extra-light:', '--el-fill-color-dark:', '--el-fill-color-darker:',
+    '--el-disabled-bg-color:', '--el-disabled-text-color:', '--el-disabled-border-color:',
+    '--el-border-radius-base: 12px;', '--el-border-radius-small: 6px;', '--el-font-family:'
+  ]) {
+    assert.ok(mainCss.includes(decl), `缺 ${decl}`)
+  }
+  // EP 默认色不得作为映射值残留（注释里提及除外，只查声明行）。
+  for (const epDefault of ['#409eff', '#67c23a', '#e6a23c', '#f56c6c', '#909399']) {
+    assert.ok(!new RegExp(`--el-[a-z0-9-]+:\\s*${epDefault}`, 'i').test(mainCss), `残留 EP 默认色 ${epDefault}`)
+  }
+  // 打包后 main.css 排在 EP 基础样式之前，映射须挂 html:root 才不被覆盖。
+  assert.match(mainCss, /html:root \{\s*--el-color-primary: var\(--brand\);/)
+  // 输入框不再 !important 强压圆角/边框，聚焦外圈保留。
+  assert.ok(!mainCss.includes('border-radius: 12px !important'))
+  assert.ok(!mainCss.includes('#d8e5f5'))
+  assert.ok(mainCss.includes('0 0 0 4px rgba(37, 99, 235, 0.1)'))
+})

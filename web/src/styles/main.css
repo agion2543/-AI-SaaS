@@ -26,6 +26,97 @@
   --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Element Plus 主题映射（1-2G-B-1）：变量名以锁定版 element-plus 2.14.9
+     theme-chalk/base.css 为准。主色/语义色直接引用上方既有 token，不另立
+     同义定义；light/dark 阶梯按 EP 官方混色比例（向白 30/50/70/80/90%、
+     向黑 20%）由对应 token 色值预混。商家 PC 共用同一入口，同步受益。打包后本文件排在 EP 基础样式之前，
+     故用 html:root 提高特异性，确保映射不被 EP 默认 :root 覆盖。 */
+html:root {
+  --el-color-primary: var(--brand);
+  --el-color-primary-rgb: 37, 99, 235;
+  --el-color-primary-light-3: #6692f1;
+  --el-color-primary-light-5: #92b1f5;
+  --el-color-primary-light-7: #bed0f9;
+  --el-color-primary-light-8: #d3e0fb;
+  --el-color-primary-light-9: #e9effd;
+  --el-color-primary-dark-2: #1e4fbc;
+  --el-color-success: var(--success);
+  --el-color-success-rgb: 34, 197, 94;
+  --el-color-success-light-3: #64d68e;
+  --el-color-success-light-5: #90e2ae;
+  --el-color-success-light-7: #bdeecf;
+  --el-color-success-light-8: #d3f3df;
+  --el-color-success-light-9: #e9f9ef;
+  --el-color-success-dark-2: #1b9e4b;
+  --el-color-warning: var(--warning);
+  --el-color-warning-rgb: 249, 115, 22;
+  --el-color-warning-light-3: #fb9d5c;
+  --el-color-warning-light-5: #fcb98a;
+  --el-color-warning-light-7: #fdd5b9;
+  --el-color-warning-light-8: #fee3d0;
+  --el-color-warning-light-9: #fef1e8;
+  --el-color-warning-dark-2: #c75c12;
+  --el-color-danger: var(--danger);
+  --el-color-danger-rgb: 239, 68, 68;
+  --el-color-danger-light-3: #f47c7c;
+  --el-color-danger-light-5: #f7a2a2;
+  --el-color-danger-light-7: #fac7c7;
+  --el-color-danger-light-8: #fcdada;
+  --el-color-danger-light-9: #fdecec;
+  --el-color-danger-dark-2: #bf3636;
+  /* error 与 danger 同义，EP 表单校验走 error 一组，必须同步映射。 */
+  --el-color-error: var(--danger);
+  --el-color-error-rgb: 239, 68, 68;
+  --el-color-error-light-3: #f47c7c;
+  --el-color-error-light-5: #f7a2a2;
+  --el-color-error-light-7: #fac7c7;
+  --el-color-error-light-8: #fcdada;
+  --el-color-error-light-9: #fdecec;
+  --el-color-error-dark-2: #bf3636;
+  --el-color-info: var(--muted);
+  --el-color-info-rgb: 100, 116, 139;
+  --el-color-info-light-3: #929eae;
+  --el-color-info-light-5: #b2bac5;
+  --el-color-info-light-7: #d0d5dc;
+  --el-color-info-light-8: #e0e3e8;
+  --el-color-info-light-9: #f0f1f3;
+  --el-color-info-dark-2: #505d6f;
+  /* 文字色与状态色分开：正文/次要引用既有 token，常规取现行表头色。 */
+  --el-text-color-primary: var(--text);
+  --el-text-color-regular: #334155;
+  --el-text-color-secondary: var(--muted);
+  --el-text-color-placeholder: #94a3b8;
+  --el-text-color-disabled: #b6c2d2;
+  --el-border-color: var(--border);
+  --el-border-color-light: #e6eef8;
+  --el-border-color-lighter: #eef3fa;
+  --el-border-color-extra-light: #f4f8fc;
+  --el-border-color-dark: #c9d9ec;
+  --el-border-color-darker: #b7cbe4;
+  --el-border-color-hover: #b7cbe4;
+  --el-fill-color: #eef3fa;
+  --el-fill-color-light: #f4f8fc;
+  --el-fill-color-lighter: #f8fbfe;
+  --el-fill-color-extra-light: #fbfdff;
+  --el-fill-color-dark: #e2ebf6;
+  --el-fill-color-darker: #d7e3f2;
+  --el-fill-color-blank: var(--panel);
+  --el-bg-color: var(--panel);
+  --el-bg-color-page: var(--bg);
+  --el-bg-color-overlay: var(--panel);
+  --el-disabled-bg-color: var(--el-fill-color-light);
+  --el-disabled-text-color: var(--el-text-color-placeholder);
+  --el-disabled-border-color: var(--el-border-color-light);
+  /* 圆角与全站卡片/输入框既有 12px 对齐；small 供 Tag 等小件。 */
+  --el-border-radius-base: 12px;
+  --el-border-radius-small: 6px;
+  --el-font-family: "Segoe UI", "PingFang SC", sans-serif;
+  --el-box-shadow: var(--shadow-soft);
+  --el-box-shadow-light: 0 8px 24px rgba(15, 39, 71, 0.08);
+  --el-box-shadow-lighter: 0 4px 16px rgba(15, 39, 71, 0.06);
+  --el-box-shadow-dark: 0 16px 48px rgba(15, 39, 71, 0.12);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -146,17 +237,12 @@ h3 {
   font-weight: 600;
 }
 
-.el-input__wrapper,
-.el-select__wrapper,
-.el-textarea__inner {
-  border-radius: 12px !important;
-  box-shadow: 0 0 0 1px #d8e5f5 inset !important;
-}
-
+/* 输入框圆角/边框已由 --el-border-radius-base 与 --el-border-color 映射
+   承接（1-2G-B-1），不再 !important 强压；仅保留聚焦外圈。 */
 .el-input__wrapper.is-focus,
 .el-select__wrapper.is-focused,
 .el-textarea__inner:focus {
-  box-shadow: 0 0 0 1px var(--brand) inset, 0 0 0 4px rgba(37, 99, 235, 0.1) !important;
+  box-shadow: 0 0 0 1px var(--brand) inset, 0 0 0 4px rgba(37, 99, 235, 0.1);
 }
 
 /* ==========================================================================
