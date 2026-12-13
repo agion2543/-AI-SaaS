@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   adminFirstAllowedPath,
+  adminMenuSections,
   adminNavEntries,
   adminNavEntryForPath,
   adminPathAllowed,
@@ -142,5 +143,49 @@ test('1-2B six-domain placement and unified names, no access change', () => {
   for (const path of ['/admin/announcements', '/admin/support-tickets', '/admin/merchant-reviews', '/admin/access']) {
     assert.equal(menuLeafPaths(roles.operations).includes(path), false)
     assert.equal(adminPathAllowed(path, roles.operations), false)
+  }
+})
+
+test('1-2B six-domain menu leaf IDs are complete, unique and correctly placed', () => {
+  // Navigable leaf entries only: a parent with children renders as a submenu
+  // title (subscriptions / orders / system), its children are the leaves.
+  const expectedBySection = {
+    '平台总览': ['dashboard', 'todos'],
+    '商家与门店': ['merchants', 'storeOps', 'groupBuyLinks', 'users', 'merchantReviews'],
+    '交易与财务': ['packages', 'subscriptionsPending', 'subscriptionsIncome', 'subscriptionsExpiring',
+      'orders', 'ordersAnomalies', 'refundReconciliations', 'refundReviews', 'cards'],
+    '内容与服务': ['platformMatrix', 'platformReport', 'announcements', 'supportTickets'],
+    '成本与经营': ['platformCostExpenses', 'platformCostAiUsage', 'platformCostAiBudget',
+      'platformCostTimeLogs', 'platformCostIncome', 'platformCostMrr'],
+    '系统与安全': ['auditLogs', 'systemConfig', 'systemPatrol', 'systemAi', 'systemHealth',
+      'maintenancePlans', 'access']
+  }
+  const leafIdsBySection = {}
+  for (const section of adminMenuSections) {
+    const leafIds = []
+    const walk = items => items.forEach(item => {
+      if (item.children) walk(item.children)
+      else leafIds.push(item.id)
+    })
+    walk(section.items)
+    leafIdsBySection[section.title] = leafIds
+  }
+  assert.deepEqual(leafIdsBySection, expectedBySection)
+  const allLeafIds = Object.values(leafIdsBySection).flat()
+  assert.equal(allLeafIds.length, 33)
+  assert.equal(new Set(allLeafIds).size, allLeafIds.length, 'each nav ID must appear exactly once')
+  // Every leaf ID exists in the registry and its registry section matches
+  // the menu domain it is placed in (no omission, no misplacement).
+  const registryById = new Map(adminNavEntries.map(item => [item.id, item]))
+  for (const [sectionTitle, ids] of Object.entries(expectedBySection)) {
+    for (const id of ids) {
+      assert.ok(registryById.has(id), `menu leaf ${id} missing from registry`)
+      assert.equal(registryById.get(id).section, sectionTitle, `${id} placed outside its registry section`)
+    }
+  }
+  // Non-menu registry entries stay out of the menu: root redirect, detail
+  // page, redirect parents and the limited-access page.
+  for (const id of ['adminRoot', 'merchantDetail', 'subscriptions', 'platformCosts', 'system', 'limitedAccess']) {
+    assert.equal(allLeafIds.includes(id), false, `${id} must not be a menu leaf`)
   }
 })

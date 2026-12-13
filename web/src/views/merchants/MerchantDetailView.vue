@@ -187,14 +187,14 @@
             <div><span>待结算订单</span><strong>{{ settlementPrepare.order_count || 0 }}</strong></div>
             <div><span>订单实付</span><strong>{{ formatMoney(settlementPrepare.total_amount_cents) }}</strong></div>
             <div><span>退款金额</span><strong>{{ formatMoney(settlementPrepare.refund_amount_cents) }}</strong></div>
-            <div><span>待结算净额</span><strong>{{ formatMoney(settlementPrepare.net_amount_cents) }}</strong></div>
+            <div><span>系统记录待结算净额</span><strong>{{ formatMoney(settlementPrepare.net_amount_cents) }}</strong></div>
           </section>
           <el-alert
             class="settlement-net-alert"
             type="info"
             show-icon
             :closable="false"
-            title="结算口径：只归集商家已确认收款且可结算订单；系统记录待结算净额 = 订单实付 - 系统记录退款，非渠道到账金额，也不等于商家完整经营净收入。"
+            title="结算口径：只归集系统记录已支付且符合结算条件的门店订单；系统记录待结算净额 = 订单金额合计 - 系统记录退款金额，非渠道实际到账金额，也不等于商家完整经营净收入。"
           />
 
           <div class="table-scroll">

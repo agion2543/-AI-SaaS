@@ -273,7 +273,7 @@
                 <el-table :data="dashboard.settlement_patrol || []" empty-text="暂无结算记录">
                   <el-table-column prop="merchant_name" label="商家" min-width="130" />
                   <el-table-column prop="order_count" label="订单数" width="90" />
-                  <el-table-column label="净结算" width="120">
+                  <el-table-column label="系统记录结算净额" width="150">
                     <template #default="{ row }">{{ formatMoney(row.net_amount_cents) }}</template>
                   </el-table-column>
                   <el-table-column label="状态" width="100">
