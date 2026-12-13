@@ -10,7 +10,7 @@
       </PageHeader>
 
       <section class="summary-strip">
-        <div v-for="item in summaryCards" :key="item.label" class="summary-strip__item" :class="{ 'summary-strip__item--hero': item.label === '近期交易额' }">
+        <div v-for="item in summaryCards" :key="item.label" class="summary-strip__item" :class="{ 'summary-strip__item--hero': item.label === '系统记录订单金额' }">
           <span class="summary-strip__label">{{ item.label }}</span>
           <strong class="summary-strip__value">{{ item.value }}</strong>
           <small class="summary-strip__hint">{{ item.hint }}</small>
@@ -41,7 +41,7 @@
           <el-menu-item index="followUps">
             <div class="menu-item"><strong>跟进记录</strong><span>人工处理记录</span></div>
           </el-menu-item>
-          <el-menu-item index="suggestions">
+          <el-menu-item v-if="canViewSuggestions" index="suggestions">
             <div class="menu-item"><strong>诊断建议</strong><span>审核后发布给商家</span></div>
           </el-menu-item>
         </el-menu>
@@ -185,8 +185,8 @@
 
           <section class="settlement-stats">
             <div><span>待结算订单</span><strong>{{ settlementPrepare.order_count || 0 }}</strong></div>
-            <div><span>订单实付</span><strong>{{ formatMoney(settlementPrepare.total_amount_cents) }}</strong></div>
-            <div><span>退款金额</span><strong>{{ formatMoney(settlementPrepare.refund_amount_cents) }}</strong></div>
+            <div><span>系统记录订单金额</span><strong>{{ formatMoney(settlementPrepare.total_amount_cents) }}</strong></div>
+            <div><span>系统记录退款金额</span><strong>{{ formatMoney(settlementPrepare.refund_amount_cents) }}</strong></div>
             <div><span>系统记录待结算净额</span><strong>{{ formatMoney(settlementPrepare.net_amount_cents) }}</strong></div>
           </section>
           <el-alert
@@ -194,7 +194,7 @@
             type="info"
             show-icon
             :closable="false"
-            title="结算口径：只归集系统记录已支付且符合结算条件的门店订单；系统记录待结算净额 = 订单金额合计 - 系统记录退款金额，非渠道实际到账金额，也不等于商家完整经营净收入。"
+            title="结算口径：仅归集具有系统支付记录且符合结算条件的门店订单；系统记录待结算净额 = 系统记录订单金额合计 - 系统记录退款金额，非渠道实际到账金额，也不等于商家完整经营净收入。"
           />
 
           <div class="table-scroll">
@@ -204,8 +204,8 @@
               <template #default="{ row }">{{ formatDate(row.settlement_period_start) }} - {{ formatDate(row.settlement_period_end) }}</template>
             </el-table-column>
             <el-table-column prop="order_count" label="订单数" width="90" />
-            <el-table-column label="实付" width="120"><template #default="{ row }">{{ formatMoney(row.total_amount_cents) }}</template></el-table-column>
-            <el-table-column label="退款" width="120"><template #default="{ row }">{{ formatMoney(row.refund_amount_cents) }}</template></el-table-column>
+            <el-table-column label="系统记录订单金额" width="120"><template #default="{ row }">{{ formatMoney(row.total_amount_cents) }}</template></el-table-column>
+            <el-table-column label="系统记录退款金额" width="120"><template #default="{ row }">{{ formatMoney(row.refund_amount_cents) }}</template></el-table-column>
             <el-table-column label="系统记录待结算净额" width="130"><template #default="{ row }"><strong>{{ formatMoney(row.net_amount_cents) }}</strong></template></el-table-column>
             <el-table-column label="退款影响" min-width="150">
               <template #default="{ row }">
@@ -222,7 +222,7 @@
             <el-table-column label="付款时间" min-width="170"><template #default="{ row }">{{ formatTime(row.paid_at) }}</template></el-table-column>
             <el-table-column label="操作" width="170" fixed="right">
               <template #default="{ row }">
-                <el-button size="small" @click="downloadSettlement(row)">导出</el-button>
+                <el-button v-if="canExportSettlement" size="small" @click="downloadSettlement(row)">导出</el-button>
                 <el-button v-if="row.status === 'pending'" size="small" type="success" @click="markSettlementPaid(row)">标记已付款</el-button>
               </template>
             </el-table-column>
@@ -240,10 +240,10 @@
             <el-table-column prop="order_no" label="订单号" min-width="180" />
             <el-table-column label="门店" min-width="130"><template #default="{ row }">{{ row.store?.name || '-' }}</template></el-table-column>
             <el-table-column prop="customer_phone" label="顾客手机号" min-width="130" />
-            <el-table-column label="实付金额" width="120"><template #default="{ row }">{{ formatMoney(orderGrossAmount(row)) }}</template></el-table-column>
+            <el-table-column label="系统记录订单金额" width="120"><template #default="{ row }">{{ formatMoney(orderGrossAmount(row)) }}</template></el-table-column>
             <el-table-column label="优惠" width="110"><template #default="{ row }">{{ formatMoney(row.discount_amount) }}</template></el-table-column>
-            <el-table-column label="已退款" width="110"><template #default="{ row }">{{ formatMoney(row.refunded_amount) }}</template></el-table-column>
-            <el-table-column label="退款后净额" width="130"><template #default="{ row }"><strong>{{ formatMoney(orderNetAmount(row)) }}</strong></template></el-table-column>
+            <el-table-column label="系统记录退款金额" width="110"><template #default="{ row }">{{ formatMoney(row.refunded_amount) }}</template></el-table-column>
+            <el-table-column label="系统记录退款后净额" width="130"><template #default="{ row }"><strong>{{ formatMoney(orderNetAmount(row)) }}</strong></template></el-table-column>
             <el-table-column label="结算状态" width="110">
               <template #default="{ row }">
                 <el-tag :type="row.settlement_id ? 'success' : 'info'">{{ row.settlement_id ? '已归集' : '未结算' }}</el-tag>
@@ -263,7 +263,7 @@
             <el-table-column prop="refund_no" label="退款号" min-width="160" />
             <el-table-column label="关联订单" min-width="180"><template #default="{ row }">{{ row.order?.order_no || '-' }}</template></el-table-column>
             <el-table-column label="门店" min-width="120"><template #default="{ row }">{{ row.order?.store?.name || '-' }}</template></el-table-column>
-            <el-table-column label="退款金额" width="120"><template #default="{ row }">{{ formatMoney(row.amount) }}</template></el-table-column>
+            <el-table-column label="系统记录退款金额" width="120"><template #default="{ row }">{{ formatMoney(row.amount) }}</template></el-table-column>
             <el-table-column prop="reason" label="退款原因" min-width="180" show-overflow-tooltip />
             <el-table-column prop="operator_role" label="操作方" width="100" />
             <el-table-column prop="status" label="状态" width="100" />
@@ -347,7 +347,7 @@
           </el-table>
           </div>
           </div>
-        <div v-show="activeTab === 'suggestions'">
+        <div v-if="canViewSuggestions" v-show="activeTab === 'suggestions'">
           <div class="toolbar settlement-toolbar">
             <div>
               <h3>经营诊断建议</h3>
@@ -388,8 +388,8 @@
     <el-dialog v-if="canFinance" v-model="settlementDialogVisible" title="发起人工结算" width="min(760px,calc(100vw-32px))">
       <section class="settlement-stats compact">
         <div><span>订单数</span><strong>{{ settlementPrepare.order_count || 0 }}</strong></div>
-        <div><span>订单实付</span><strong>{{ formatMoney(settlementPrepare.total_amount_cents) }}</strong></div>
-        <div><span>退款金额</span><strong>{{ formatMoney(settlementPrepare.refund_amount_cents) }}</strong></div>
+        <div><span>系统记录订单金额</span><strong>{{ formatMoney(settlementPrepare.total_amount_cents) }}</strong></div>
+        <div><span>系统记录退款金额</span><strong>{{ formatMoney(settlementPrepare.refund_amount_cents) }}</strong></div>
         <div><span>系统记录待结算净额</span><strong>{{ formatMoney(settlementPrepare.net_amount_cents) }}</strong></div>
       </section>
       <el-alert
@@ -397,15 +397,15 @@
         type="warning"
         show-icon
         :closable="false"
-        title="请按系统记录待结算净额人工打款，并先核对实际到账；系统记录退款会从本次结算中扣除。"
+        title="请按系统记录待结算净额人工打款，并先核对实际到账；系统记录退款金额会从本次结算中扣除。"
       />
       <el-input v-model="settlementRemark" class="remark-input" placeholder="结算备注，例如：2026年5月第一期人工转账" />
       <el-table :data="settlementPrepare.orders || []" max-height="320" empty-text="暂无可结算订单">
         <el-table-column prop="order_no" label="订单号" min-width="180" />
         <el-table-column label="门店" min-width="120"><template #default="{ row }">{{ row.store?.name || '-' }}</template></el-table-column>
-        <el-table-column label="实付" width="110"><template #default="{ row }">{{ formatMoney(orderGrossAmount(row)) }}</template></el-table-column>
-        <el-table-column label="退款" width="110"><template #default="{ row }">{{ formatMoney(row.refunded_amount) }}</template></el-table-column>
-        <el-table-column label="净额" width="110"><template #default="{ row }"><strong>{{ formatMoney(orderNetAmount(row)) }}</strong></template></el-table-column>
+        <el-table-column label="系统记录订单金额" width="110"><template #default="{ row }">{{ formatMoney(orderGrossAmount(row)) }}</template></el-table-column>
+        <el-table-column label="系统记录退款金额" width="110"><template #default="{ row }">{{ formatMoney(row.refunded_amount) }}</template></el-table-column>
+        <el-table-column label="系统记录净额" width="110"><template #default="{ row }"><strong>{{ formatMoney(orderNetAmount(row)) }}</strong></template></el-table-column>
         <el-table-column label="状态" width="100"><template #default="{ row }">{{ orderStatusLabel(row.status) }}</template></el-table-column>
       </el-table>
       <template #footer>
@@ -517,6 +517,9 @@ const canFinance = computed(() => authStore.isSuperAdmin || authStore.hasPermiss
 const canOperate = computed(() => authStore.isSuperAdmin || authStore.hasPermission('operations'))
 const canSystem = computed(() => authStore.isSuperAdmin || authStore.hasPermission('system_admin'))
 const canViewCustomerContact = computed(() => authStore.hasPermission('customer_contact_view'))
+const canViewSuggestions = computed(() => authStore.isSuperAdmin)
+const canExportSettlement = computed(() => authStore.isSuperAdmin ||
+  (authStore.hasPermission('finance') && authStore.hasPermission('customer_order_export')))
 const loading = ref(false)
 const storeOrderLoading = ref(false)
 const showStoreOrderContacts = ref(false)
@@ -570,13 +573,18 @@ const completedCount = computed(() => storeOrders.value.filter((item) => item.st
 const unsettledCount = computed(() => storeOrders.value.filter((item) => item.order_type === 'store_order' && !item.settlement_id && ['accepted', 'completed'].includes(item.status)).length)
 const pendingSettlementCount = computed(() => settlements.value.filter((item) => item.status === 'pending').length)
 const riskLevel = computed(() => {
-  if (merchant.value.status === 'suspended' || refundRate.value >= 0.35 || cancelRate.value >= 0.3 || failedPayCount.value >= 3) return '高风险'
+  if (merchant.value.status === 'suspended') return '高风险'
+  if (!canFinance.value) return subscriptionValid.value ? '部分可见' : '关注'
+  if (refundRate.value >= 0.35 || cancelRate.value >= 0.3 || failedPayCount.value >= 3) return '高风险'
   if (!subscriptionValid.value || refundRate.value >= 0.15 || merchantRefunds.value.length > 0 || cancelRate.value >= 0.15 || waitingAcceptCount.value > 0 || pendingSettlementCount.value > 0) return '关注'
   return '正常'
 })
-const riskLevelType = computed(() => riskLevel.value === '高风险' ? 'danger' : riskLevel.value === '关注' ? 'warning' : 'success')
+const riskLevelType = computed(() => riskLevel.value === '高风险' ? 'danger' : riskLevel.value === '关注' ? 'warning' : riskLevel.value === '部分可见' ? 'info' : 'success')
 const riskSummary = computed(() => {
-  if (merchant.value.status === 'suspended') return '商家已被冻结，建议复核收款、订单和售后记录。'
+  if (merchant.value.status === 'suspended') return canFinance.value
+    ? '商家已被冻结，建议复核收款、订单和售后记录。'
+    : '商家已被冻结；当前账号无财务权限，财务风险未评估。'
+  if (!canFinance.value) return '当前账号无财务权限，风险画像仅显示商家状态、订阅与跟进信息，财务风险未评估。'
   if (refundRate.value >= 0.35) return '退款率明显偏高，优先核对退款原因、顾客投诉和结算金额。'
   if (cancelRate.value >= 0.3) return '近期取消率偏高，建议检查履约能力、支付体验或商品信息准确性。'
   if (failedPayCount.value >= 3) return '支付失败订单偏多，建议检查支付配置、顾客端提示和门店收款链路。'
@@ -586,36 +594,41 @@ const riskSummary = computed(() => {
   return '当前未发现明显风险，可保持正常观察。'
 })
 
-const riskMetricCards = computed(() => [
+const riskMetricCards = computed(() => canFinance.value ? [
   { label: '退款率', value: percent(refundRate.value), hint: `${merchantRefunds.value.length} 笔退款 / ${formatMoney(refundedAmount.value)}`, tone: refundRate.value >= 0.2 ? 'danger' : 'safe' },
   { label: '取消率', value: percent(cancelRate.value), hint: `${storeOrders.value.filter((item) => item.status === 'closed').length} 单关闭`, tone: cancelRate.value >= 0.3 ? 'danger' : cancelRate.value >= 0.15 ? 'warning' : 'safe' },
-  { label: '待接单', value: `${waitingAcceptCount.value} 单`, hint: '顾客已支付，等待商家处理', tone: waitingAcceptCount.value ? 'warning' : 'safe' },
+  { label: '待接单', value: `${waitingAcceptCount.value} 单`, hint: '系统记录已支付，等待商家处理', tone: waitingAcceptCount.value ? 'warning' : 'safe' },
   { label: '待结算', value: `${unsettledCount.value} 单`, hint: `${pendingSettlementCount.value} 张结算单待付款`, tone: pendingSettlementCount.value || unsettledCount.value ? 'warning' : 'safe' },
   { label: '支付异常', value: `${failedPayCount.value} 单`, hint: `${pendingPayCount.value} 单仍待支付`, tone: failedPayCount.value ? 'danger' : 'safe' },
   { label: '打开跟进', value: `${openFollowUps.value.length} 条`, hint: `${completedCount.value} 单近期完成`, tone: openFollowUps.value.length ? 'warning' : 'safe' }
+] : [
+  { label: '商家状态', value: statusLabel(merchant.value.status), hint: '平台档案状态', tone: merchant.value.status === 'suspended' ? 'danger' : 'safe' },
+  { label: '订阅状态', value: subscriptionStatusLabel.value, hint: formatTime(merchant.value.subscription_expire_at || merchant.value.subscription_expired_at), tone: subscriptionValid.value ? 'safe' : 'warning' },
+  { label: '门店数量', value: `${stores.value.length} 家`, hint: '当前商家门店', tone: 'safe' },
+  { label: '打开跟进', value: `${openFollowUps.value.length} 条`, hint: '待处理人工跟进', tone: openFollowUps.value.length ? 'warning' : 'safe' }
 ])
 
 const riskTasks = computed(() => {
   const tasks = []
   if (merchant.value.status === 'suspended') {
-    tasks.push({ title: '复核冻结原因', desc: '核对最近退款、支付失败、顾客投诉和结算记录，再决定恢复或下线。', tone: 'danger' })
+    tasks.push({ title: '复核冻结原因', desc: canFinance.value ? '核对最近退款、支付失败、顾客投诉和结算记录，再决定恢复或下线。' : '核对冻结原因与跟进记录；财务风险需财务权限评估。', tone: 'danger' })
   }
-  if (refundRate.value >= 0.2) {
+  if (canFinance.value && (refundRate.value >= 0.2)) {
     tasks.push({ title: '核对退款异常', desc: '查看退款记录里的原因、操作方和关联订单，必要时暂停该商家营销活动。', tone: 'danger' })
   }
-  if (cancelRate.value >= 0.15) {
+  if (canFinance.value && (cancelRate.value >= 0.15)) {
     tasks.push({ title: '检查履约能力', desc: '重点看商品上下架状态、营业时间和商家接单速度，减少顾客下单后关闭。', tone: 'warning' })
   }
-  if (waitingAcceptCount.value > 0) {
-    tasks.push({ title: '催办待接单', desc: '顾客已完成支付，建议联系商家尽快接单或主动退款。', tone: 'warning' })
+  if (canFinance.value && (waitingAcceptCount.value > 0)) {
+    tasks.push({ title: '催办待接单', desc: '系统记录已支付，建议联系商家尽快接单或主动退款。', tone: 'warning' })
   }
-  if (failedPayCount.value > 0) {
+  if (canFinance.value && (failedPayCount.value > 0)) {
     tasks.push({ title: '排查支付失败', desc: '检查支付配置、回跳页提示和订单状态流转，避免顾客重复付款。', tone: 'danger' })
   }
   if (!subscriptionValid.value) {
     tasks.push({ title: '确认订阅状态', desc: '订阅过期可能影响商家继续经营，需确认续费、停用或测试开通。', tone: 'warning' })
   }
-  if (pendingSettlementCount.value > 0 || unsettledCount.value > 0) {
+  if (canFinance.value && (pendingSettlementCount.value > 0 || unsettledCount.value > 0)) {
     tasks.push({ title: '处理结算', desc: '核对待结算订单、退款抵扣和人工转账状态，确保资金账能对上。', tone: 'primary' })
   }
   return tasks
@@ -691,9 +704,13 @@ const summaryCards = computed(() => [
   { label: '联系人手机号', value: merchant.value.contact_phone || '-', hint: '商家注册联系人' },
   { label: '订阅状态', value: subscriptionStatusLabel.value, hint: formatTime(merchant.value.subscription_expire_at || merchant.value.subscription_expired_at) },
   { label: '门店数量', value: stores.value.length, hint: '当前商家门店' },
-  { label: '近期订单', value: storeOrders.value.length, hint: '最近门店订单' },
-  { label: '近期交易额', value: formatMoney(storeOrderAmount.value), hint: '顾客扫码订单实付' },
-  { label: '退款金额', value: formatMoney(refundedAmount.value), hint: '当前商家退款留痕' }
+  ...(canFinance.value ? [
+    { label: '近期订单', value: storeOrders.value.length, hint: '最近门店订单' },
+    { label: '系统记录订单金额', value: formatMoney(storeOrderAmount.value), hint: '近 50 单系统记录订单金额合计' },
+    { label: '系统记录退款金额', value: formatMoney(refundedAmount.value), hint: '当前商家系统记录退款' }
+  ] : [
+    { label: '打开跟进', value: openFollowUps.value.length, hint: '待处理人工跟进' }
+  ])
 ])
 
 const load = async () => {
@@ -996,6 +1013,7 @@ const formatDate = (value) => value ? String(value).slice(0, 10) : '-'
 const dateValue = (value) => value ? new Date(value).getTime() || 0 : 0
 
 const loadSuggestions = async () => {
+  if (!canViewSuggestions.value) return
   try {
     const res = await fetchAdminSuggestionExecutions({ merchant_id: merchantID(), page_size: 50 })
     suggestions.value = res.data.rows || []
@@ -1004,18 +1022,20 @@ const loadSuggestions = async () => {
   }
 }
 const createSuggestion = async () => {
+  if (!canViewSuggestions.value) return
   await recordAdminSuggestionExecution(merchantID(), { source: 'ai_diagnosis', ...suggestionForm })
   ElMessage.success('已保存为内部待审核，商家尚不可见')
   Object.assign(suggestionForm, { title: '', content_snapshot: '', evidence_snapshot: '', evidence_period: '', internal_note: '' })
   loadSuggestions()
 }
 const publishSuggestion = async (row) => {
+  if (!canViewSuggestions.value) return
   await updateAdminSuggestionExecution(row.id, { status: row.status, visibility: 'merchant_visible' })
   ElMessage.success('已审核发布给商家')
   loadSuggestions()
 }
 
-onMounted(() => { load(); loadSuggestions() })
+onMounted(() => { load(); if (canViewSuggestions.value) loadSuggestions() })
 </script>
 
 <style scoped>
