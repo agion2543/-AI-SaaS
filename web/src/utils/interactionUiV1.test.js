@@ -14,8 +14,9 @@ test('interactive modules: dialog/drawer widths responsive on narrow screens', (
   assert.ok(store.includes('width="min(420px, 92vw)"'))
 })
 
-test('interactive modules: global dialog 12px no shadow, pagination wraps, focus visible', () => {
-  assert.match(mainCss, /\.el-dialog,\s*\.el-message-box \{\s*border-radius: 12px;\s*box-shadow: none;/)
+test('interactive modules: global dialog 12px shadow-soft, pagination wraps, focus visible', () => {
+  assert.match(mainCss, /html:root \.el-dialog \{\s*--el-dialog-box-shadow: var\(--shadow-soft\);\s*border-radius: 12px;\s*box-shadow: var\(--el-dialog-box-shadow\);/)
+  assert.match(mainCss, /html:root \.el-message-box \{\s*--el-messagebox-box-shadow: var\(--shadow-soft\);/)
   assert.match(mainCss, /\.el-pagination \{\s*flex-wrap: wrap;/)
   assert.ok(mainCss.includes('.el-button:focus-visible'))
 })
@@ -60,6 +61,7 @@ test('theme mapping 1-2G-B-1: EP variables reference existing tokens, no second 
     ['--el-color-info', '--muted'],
     ['--el-text-color-primary', '--text'],
     ['--el-text-color-secondary', '--muted'],
+    ['--el-text-color-placeholder', '--muted'],
     ['--el-border-color', '--border'],
     ['--el-bg-color', '--panel'],
     ['--el-bg-color-page', '--bg'],
@@ -96,4 +98,7 @@ test('theme mapping 1-2G-B-1: EP variables reference existing tokens, no second 
   assert.ok(!mainCss.includes('border-radius: 12px !important'))
   assert.ok(!mainCss.includes('#d8e5f5'))
   assert.ok(mainCss.includes('0 0 0 4px rgba(37, 99, 235, 0.1)'))
+  // B2-1: placeholder 加深至 muted，禁用文字保持原色不连带变化。
+  assert.ok(mainCss.includes('--el-disabled-text-color: #94a3b8;'))
+  assert.ok(!mainCss.includes('--el-text-color-placeholder: #94a3b8'))
 })
