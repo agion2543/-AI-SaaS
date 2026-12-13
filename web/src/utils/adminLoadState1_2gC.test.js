@@ -22,19 +22,19 @@ test('1-2G-C system config: failed load clears loaded flag and records error, su
   assert.match(composable, /configsLoaded\.value = false\n\s+configsLoadError\.value =/)
   assert.match(composable, /maintenanceNoticeLoaded\.value = true\n\s+maintenanceNoticeLoadError\.value = ''/)
   assert.match(composable, /maintenanceNoticeLoaded\.value = false\n\s+maintenanceNoticeLoadError\.value =/)
-  // 加载失败不再向上抛未捕获异常（两处 load 均有 catch 返回 false）
-  assert.equal((composable.match(/return false/g) || []).length, 2)
+  // P1-2: load returns whether a complete load was applied
+  assert.equal((composable.match(/return applied/g) || []).length, 2)
 })
 
 test('1-2G-C system config: save is gated in composable, not only by disabled button', () => {
-  assert.match(composable, /const save = async \(\) => \{\n\s+if \(!configsLoaded\.value\) \{/)
+  assert.match(composable, /const save = async \(\) => \{\n\s+if \(configsSaving\.value\) return\n\s+if \(!configsLoaded\.value\) \{/)
   assert.match(composable, /const saveMaintenanceNotice = async \(\) => \{\n\s+if \(!maintenanceNoticeLoaded\.value\) \{/)
   assert.ok(composable.includes('不能保存，以免默认空值覆盖真实配置'))
   assert.ok(composable.includes('不能保存，以免默认空值覆盖真实公告'))
 })
 
 test('1-2G-C system config view: buttons, forms, uploads disabled until loaded; error alert retries', () => {
-  assert.ok(configView.includes(':disabled="!configsLoaded" @click="save"'))
+  assert.ok(configView.includes(':disabled="!configsLoaded || configsSaving" @click="save"'))
   assert.ok(configView.includes(':disabled="!maintenanceNoticeLoaded" @click="saveMaintenanceNotice"'))
   assert.ok(configView.includes(':disabled="!configsLoaded">'))
   assert.ok(configView.includes(':disabled="!maintenanceNoticeLoaded">'))
@@ -44,7 +44,7 @@ test('1-2G-C system config view: buttons, forms, uploads disabled until loaded; 
   assert.ok(configView.includes('v-if="maintenanceNoticeLoadError"'))
   assert.ok(configView.includes('@click="loadMaintenanceNotice">重新加载</el-button>'))
   // 未加载成功前汇总不把默认值当事实
-  assert.ok(configView.includes("configsLoaded ? (platformQrReady ? '已配置' : '待配置') : '—'"))
+  assert.ok(configView.includes("!isSuperAdmin ? '超管维护'"))
   assert.ok(configView.includes("maintenanceNoticeLoaded ? (maintenanceNoticeForm.published ? '商家可见' : '未发布') : '—'"))
 })
 

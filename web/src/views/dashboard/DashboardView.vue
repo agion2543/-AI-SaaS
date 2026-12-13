@@ -21,7 +21,7 @@
       <template #default><el-button size="small" plain @click="load">重试</el-button></template>
     </el-alert>
     <template v-else>
-    <el-alert v-if="loadError" type="warning" :closable="false" show-icon title="运营总览刷新失败，以下为上次成功加载的数据" description="未取得本次真实接口数据，旧数据不冒充本次结果。">
+    <el-alert v-if="loadError" type="warning" :closable="false" show-icon :title="`运营总览刷新失败，以下为上次成功加载的数据（${rangeText} 区间）`" description="未取得本次真实接口数据，旧数据不冒充本次结果。">
       <template #default><el-button size="small" plain :loading="loading" @click="load">重试</el-button></template>
     </el-alert>
     <section class="summary-strip admin-summary-strip" aria-label="平台运营汇总">
@@ -351,6 +351,7 @@ import DataPanel from '../../components/design/DataPanel.vue'
 import PageHeader from '../../components/design/PageHeader.vue'
 import { useAuthStore } from '../../stores/auth'
 import { adminPathAllowed } from '../../utils/adminNavigation.js'
+import { createLatestRequestGuard } from '../../utils/latestRequest.js'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -378,23 +379,32 @@ const salesError = ref(false)
 const salesLoadedPeriod = ref('day')
 let funnelSeq = 0
 let salesSeq = 0
+// P1-1: main request race guard + loaded-range binding. Only the latest
+// request may apply; displayed data always carries its own query range.
+const dashboardGuard = createLatestRequestGuard()
+const loadedRange = ref(null)
 const colors = ['#2563eb', '#16a34a', '#f97316', '#9333ea']
 const load = async () => {
+  const [start, end] = dateRange.value?.length === 2 ? dateRange.value : [today, today]
+  const requestedRange = [start, end]
   loading.value = true
-  loadError.value = false
-  try {
-    const [start, end] = dateRange.value?.length === 2 ? dateRange.value : [today, today]
-    const res = await fetchDashboard({ start_date: start, end_date: end })
-    dashboard.value = res.data || {}
-    loadError.value = false
-    // 子块独立成败：漏斗/平台销售失败不清空总览与彼此已成功取得的数据。
-    void loadFunnel()
-    void loadPlatformSales()
-  } catch {
-    loadError.value = true
-  } finally {
-    loading.value = false
-  }
+  // Keep the stale-data warning during retry; only a latest-request
+  // success clears it. Old data keeps its own loadedRange label.
+  await dashboardGuard.run(
+    () => fetchDashboard({ start_date: start, end_date: end }),
+    {
+      onSuccess: (res) => {
+        dashboard.value = res.data || {}
+        loadedRange.value = requestedRange
+        loadError.value = false
+        // 子块独立成败：漏斗/平台销售失败不清空总览与彼此已成功取得的数据。
+        void loadFunnel()
+        void loadPlatformSales()
+      },
+      onError: () => { loadError.value = true },
+      onSettled: () => { loading.value = false }
+    }
+  )
 }
 
 const loadFunnel = async () => {
@@ -461,9 +471,11 @@ const shortDate = (date) => String(date || '').slice(5)
 const refundStatusLabel = (status) => ({ success: '退款成功', processing: '处理中', pending_review: '待复核', unknown: '状态待确认', failed: '退款失败', rejected: '已驳回' }[status] || `未知状态（${status || '空'}）`)
 const formatDate = (date) => date ? String(date).replace('T', ' ').slice(0, 19) : '-'
 
+// Range label binds to the range the displayed data was actually loaded
+// for, never to the (possibly changed) picker selection.
 const rangeText = computed(() => {
-  const [start, end] = dateRange.value?.length === 2 ? dateRange.value : [today, today]
-  return `${start} 至 ${end}`
+  const range = loadedRange.value?.length === 2 ? loadedRange.value : (dateRange.value?.length === 2 ? dateRange.value : [today, today])
+  return `${range[0]} 至 ${range[1]}`
 })
 const rangeRevenue = computed(() => Number(dashboard.value.range_revenue || 0))
 // 区间流水参考 = 区间支付记录流水 − 区间成功退款（混合口径），与累计系统记录交易净额不是同一口径。

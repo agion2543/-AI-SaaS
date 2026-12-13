@@ -1,6 +1,9 @@
 import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { useAuthStore } from '../../../stores/auth'
+import { createLatestRequestGuard } from '../../../utils/latestRequest.js'
+import { validateConfigList, validateMaintenanceNotice } from '../../../utils/systemConfigCompleteness.js'
 import { fetchAdminAIConfigStatus, fetchAdminAIUsageOverview, fetchAdminMaintenanceNotice, fetchConfigs, fetchSecurityCheck, saveAdminAIConfigPolicy, saveAdminMaintenanceNotice, saveConfigs, uploadPlatformPaymentQRCode } from '../../../api/modules'
 
 // 系统配置共享逻辑：3 个系统配置子页共用。
@@ -8,6 +11,11 @@ import { fetchAdminAIConfigStatus, fetchAdminAIUsageOverview, fetchAdminMaintena
 // 只去掉整页统一加载，各子页在 onMounted 里只加载自己需要的数据。
 // AI 状态页读取服务端真实配置状态；密钥只在服务器环境，不进后台页面。
 export function useSystemConfig() {
+  const authStore = useAuthStore()
+  const isSuperAdmin = computed(() => authStore.isSuperAdmin)
+  const configsGuard = createLatestRequestGuard()
+  const maintenanceGuard = createLatestRequestGuard()
+  const configsSaving = ref(false)
   const checking = ref(false)
   const aiChecking = ref(false)
   // 1-2G-A 子集C：系统配置与维护公告各自独立的加载成功状态。
@@ -219,41 +227,60 @@ export function useSystemConfig() {
   })[report.value.overall_status] || '请重新检查系统状态。')
 
   const loadConfigs = async () => {
+    // P1-2: lock first; only a complete load (every required key for the
+    // current role returned as a string) unlocks saving. Partial or
+    // role-filtered responses never count as loaded.
+    configsLoaded.value = false
     configsLoading.value = true
-    try {
-      const res = await fetchConfigs()
-      ;(res.data || []).forEach((item) => {
-        if (item.config_key in form) {
-          form[item.config_key] = item.config_value
+    let applied = false
+    await configsGuard.run(() => fetchConfigs(), {
+      onSuccess: (res) => {
+        const { ok, missing, values } = validateConfigList(res.data, isSuperAdmin.value)
+        if (!ok) {
+          configsLoaded.value = false
+          configsLoadError.value = `系统配置加载不完整（缺少 ${missing.join('、')}），不能保存，以免默认空值覆盖真实配置；请重新加载。`
+          return
         }
-      })
-      configsLoaded.value = true
-      configsLoadError.value = ''
-      return true
-    } catch (error) {
-      configsLoaded.value = false
-      configsLoadError.value = error?.response?.data?.message || '系统配置加载失败，当前表单为默认值，不能保存，请重试加载。'
-      return false
-    } finally {
-      configsLoading.value = false
-    }
+        for (const key of Object.keys(values)) {
+          if (key in form) form[key] = values[key]
+        }
+        configsLoaded.value = true
+        configsLoadError.value = ''
+        applied = true
+      },
+      onError: (error) => {
+        configsLoaded.value = false
+        configsLoadError.value = error?.response?.data?.message || '系统配置加载失败，当前表单为默认值，不能保存，请重试加载。'
+      },
+      onSettled: () => { configsLoading.value = false }
+    })
+    return applied
   }
 
   const loadMaintenanceNotice = async () => {
+    maintenanceNoticeLoaded.value = false
     maintenanceNoticeLoading.value = true
-    try {
-      const res = await fetchAdminMaintenanceNotice()
-      Object.assign(maintenanceNoticeForm, res.data || {})
-      maintenanceNoticeLoaded.value = true
-      maintenanceNoticeLoadError.value = ''
-      return true
-    } catch (error) {
-      maintenanceNoticeLoaded.value = false
-      maintenanceNoticeLoadError.value = error?.response?.data?.message || '维护公告加载失败，当前表单为默认值，不能保存，请重试加载。'
-      return false
-    } finally {
-      maintenanceNoticeLoading.value = false
-    }
+    let applied = false
+    await maintenanceGuard.run(() => fetchAdminMaintenanceNotice(), {
+      onSuccess: (res) => {
+        const { ok, missing } = validateMaintenanceNotice(res.data)
+        if (!ok) {
+          maintenanceNoticeLoaded.value = false
+          maintenanceNoticeLoadError.value = `维护公告加载不完整（缺少 ${missing.join('、')}），不能保存，请重新加载。`
+          return
+        }
+        Object.assign(maintenanceNoticeForm, res.data)
+        maintenanceNoticeLoaded.value = true
+        maintenanceNoticeLoadError.value = ''
+        applied = true
+      },
+      onError: (error) => {
+        maintenanceNoticeLoaded.value = false
+        maintenanceNoticeLoadError.value = error?.response?.data?.message || '维护公告加载失败，当前表单为默认值，不能保存，请重试加载。'
+      },
+      onSettled: () => { maintenanceNoticeLoading.value = false }
+    })
+    return applied
   }
 
   const loadSecurityCheck = async () => {
@@ -309,6 +336,7 @@ export function useSystemConfig() {
   }
 
   const save = async () => {
+    if (configsSaving.value) return
     if (!configsLoaded.value) {
       ElMessage.warning('系统配置尚未成功加载，不能保存，以免默认空值覆盖真实配置；请先重新加载。')
       return
@@ -318,9 +346,11 @@ export function useSystemConfig() {
       platform_alipay_qr_upload_id: pendingPlatformQrUploads.alipay,
       platform_wechat_qr_upload_id: pendingPlatformQrUploads.wechat
     }
+    configsSaving.value = true
     try {
       await saveConfigs(payload)
     } catch (error) {
+      configsSaving.value = false
       const hadStagedQRCode = Boolean(payload.platform_alipay_qr_upload_id || payload.platform_wechat_qr_upload_id)
       pendingPlatformQrUploads.alipay = ''
       pendingPlatformQrUploads.wechat = ''
@@ -329,8 +359,13 @@ export function useSystemConfig() {
     }
     pendingPlatformQrUploads.alipay = ''
     pendingPlatformQrUploads.wechat = ''
-    await loadConfigs()
-    ElMessage.success('配置已保存')
+    const reloaded = await loadConfigs()
+    configsSaving.value = false
+    if (reloaded) {
+      ElMessage.success('配置已保存')
+    } else {
+      ElMessage.warning('配置已提交保存，但回读未完整加载，表单已锁定，请重新加载核对后再保存。')
+    }
   }
 
   const saveMaintenanceNotice = async () => {
@@ -341,7 +376,13 @@ export function useSystemConfig() {
     maintenanceNoticeSaving.value = true
     try {
       const res = await saveAdminMaintenanceNotice({ ...maintenanceNoticeForm })
-      Object.assign(maintenanceNoticeForm, res.data?.notice || maintenanceNoticeForm)
+      if (!validateMaintenanceNotice(res.data?.notice).ok) {
+        maintenanceNoticeLoaded.value = false
+        maintenanceNoticeLoadError.value = '维护公告已提交保存，但回读不完整，表单已锁定，请重新加载核对。'
+        ElMessage.warning('维护公告已提交保存，但回读不完整，请重新加载核对后再保存。')
+        return
+      }
+      Object.assign(maintenanceNoticeForm, res.data.notice)
       ElMessage.success(maintenanceNoticeForm.published ? '维护公告已发布' : '维护公告已保存 / 撤回')
     } catch (error) {
       ElMessage.error(error?.response?.data?.message || '维护公告保存失败')
@@ -359,6 +400,11 @@ export function useSystemConfig() {
   const formatMoney = (cents = 0) => `¥${(Number(cents || 0) / 100).toFixed(2)}`
 
   const uploadPlatformQr = async (options, key) => {
+    if (!isSuperAdmin.value || !configsLoaded.value) {
+      ElMessage.warning('平台收款码仅超管可维护，且须在配置完整加载后上传。')
+      options.onError?.(new Error('config not fully loaded'))
+      return
+    }
     const file = options.file
     if (!file) return
     if (!file.type?.startsWith('image/')) {
@@ -435,7 +481,7 @@ export function useSystemConfig() {
 
 
     return {
-      checking, aiChecking, configsLoading, configsLoaded, configsLoadError,
+      checking, aiChecking, isSuperAdmin, configsSaving, configsLoading, configsLoaded, configsLoadError,
       maintenanceNoticeLoading, maintenanceNoticeLoaded, maintenanceNoticeLoadError,
       uploadingQr, pendingPlatformQrUploads,
       maintenanceNoticeSaving, maintenanceNoticeForm, guideDialogVisible,
