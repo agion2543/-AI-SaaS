@@ -22,6 +22,12 @@
       </div>
     </section>
 
+    <section v-if="statusLoadError" class="panel">
+      <el-alert type="error" show-icon :closable="false" :title="statusLoadError">
+        <el-button size="small" @click="loadStatus">重试</el-button>
+      </el-alert>
+    </section>
+
     <section v-if="activePlan" class="panel active-banner">
       <strong>维护进行中：{{ activePlan.title }}</strong>
       <span>窗口 {{ formatDateTime(activePlan.window_start) }} ~ {{ formatDateTime(activePlan.window_end) }} · 影响：{{ maintenanceModulesLabel(activePlan.affected_modules) }}</span>
@@ -29,10 +35,10 @@
     </section>
 
     <section class="panel filters">
-      <el-select v-model="filters.status" clearable placeholder="全部状态" @change="loadPlans">
+      <el-select v-model="filters.status" clearable placeholder="全部状态" @change="onFilterChange">
         <el-option v-for="item in MAINTENANCE_STATUSES" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
-      <el-button type="primary" @click="loadAll">刷新列表</el-button>
+      <el-button type="primary" :loading="loading" @click="loadAll(page)">刷新列表</el-button>
     </section>
 
     <section class="panel">
@@ -60,7 +66,15 @@
         </el-table-column>
       </el-table>
       </div>
-      <p v-if="!loading && !rows.length" class="empty-hint">暂无维护计划。</p>
+      <el-alert v-if="loadError" class="load-error" type="error" show-icon :closable="false" :title="loadError">
+        <el-button size="small" :loading="loading" @click="loadPlans(retryPage)">重试</el-button>
+      </el-alert>
+      <p v-else-if="!loading && hasLoaded && !rows.length" class="empty-hint">暂无维护计划。</p>
+      <div class="pager">
+        <el-button size="small" :disabled="loading || page <= 1" @click="loadPlans(page - 1)">上一页</el-button>
+        <span>第 {{ page }} 页 · 本页 {{ rows.length }} 条（总数未知）</span>
+        <el-button size="small" :disabled="loading || rows.length < PAGE_SIZE" @click="loadPlans(page + 1)">下一页</el-button>
+      </div>
     </section>
 
     <el-dialog v-model="dialogVisible" title="新建维护计划" width="min(560px,calc(100vw - 32px))">
@@ -105,20 +119,30 @@ import {
   maintenanceStatusLabel,
 } from '../../utils/maintenance'
 
+const PAGE_SIZE = 20
 const rows = ref([])
 const activePlan = ref(null)
 const loading = ref(false)
+const loadError = ref('')
+const statusLoadError = ref('')
+const hasLoaded = ref(false)
+const page = ref(1)
+const retryPage = ref(1)
 const saving = ref(false)
 const dialogVisible = ref(false)
 const filters = ref({ status: '' })
 const form = ref({ title: '', window_start: '', window_end: '', affected_modules: '', announcement_id: '' })
 
-const summaryCards = computed(() => [
-  { label: '当前计划', value: rows.value.length, hint: '当前筛选结果' },
-  { label: '已排期', value: rows.value.filter((row) => row.status === 'scheduled').length, hint: '等待开始维护' },
-  { label: '进行中', value: rows.value.filter((row) => row.status === 'active').length, hint: '只拦截新下单' },
-  { label: '已完成', value: rows.value.filter((row) => row.status === 'completed').length, hint: '维护已结束' },
-])
+// 后端列表无 total：汇总只统计本页，不冒充总数；未成功加载前显示「—」而非 0。
+const summaryCards = computed(() => {
+  const value = (count) => (hasLoaded.value ? count : '—')
+  return [
+    { label: '本页计划', value: value(rows.value.length), hint: '当前页 · 总数未知' },
+    { label: '已排期', value: value(rows.value.filter((row) => row.status === 'scheduled').length), hint: '本页统计 · 等待开始维护' },
+    { label: '进行中', value: value(rows.value.filter((row) => row.status === 'active').length), hint: '本页统计 · 只拦截新下单' },
+    { label: '已完成', value: value(rows.value.filter((row) => row.status === 'completed').length), hint: '本页统计 · 维护已结束' },
+  ]
+})
 
 const formatDateTime = (value) => {
   if (!value) return '—'
@@ -136,29 +160,39 @@ const formatDateTime = (value) => {
   }).format(parsed).replaceAll('/', '-')
 }
 
-const loadPlans = async () => {
+// 无 total 的上一页/下一页式分页：本页满 PAGE_SIZE 才允许下一页。
+// 失败保留上一成功页的数据与页码，错误条重试失败的目标页，不显示空态冒充无数据。
+const loadPlans = async (targetPage = page.value) => {
   loading.value = true
   try {
-    const response = await fetchAdminMaintenancePlans({ status: filters.value.status || undefined, page: 1, page_size: 20 })
+    const response = await fetchAdminMaintenancePlans({ status: filters.value.status || undefined, page: targetPage, page_size: PAGE_SIZE })
     rows.value = response?.data?.rows || []
+    page.value = targetPage
+    hasLoaded.value = true
+    loadError.value = ''
   } catch (err) {
-    ElMessage.error(err?.response?.data?.message || '加载维护计划失败')
+    retryPage.value = targetPage
+    loadError.value = err?.response?.data?.message || '加载维护计划失败，当前显示的不是完整结果，请重试。'
   } finally {
     loading.value = false
   }
 }
 
+const onFilterChange = () => loadPlans(1)
+
 const loadStatus = async () => {
   try {
     const response = await fetchAdminMaintenanceStatus()
     activePlan.value = response?.data?.plan || null
+    statusLoadError.value = ''
   } catch (err) {
-    activePlan.value = null
+    // 失败不清空已有横幅、也不冒充「无进行中维护」，显式报错并可重试。
+    statusLoadError.value = err?.response?.data?.message || '维护状态加载失败，无法确认是否有进行中的维护，请重试。'
   }
 }
 
-const loadAll = async () => {
-  await Promise.all([loadPlans(), loadStatus()])
+const loadAll = async (targetPage = page.value) => {
+  await Promise.all([loadPlans(targetPage), loadStatus()])
 }
 
 const openCreate = () => {
@@ -183,7 +217,7 @@ const save = async () => {
     await createAdminMaintenancePlan(payload)
     ElMessage.success('维护计划已创建（草稿），排期后按状态推进')
     dialogVisible.value = false
-    await loadAll()
+    await loadAll(page.value)
   } catch (err) {
     ElMessage.error(err?.response?.data?.message || '保存维护计划失败')
   } finally {
@@ -201,13 +235,13 @@ const setStatus = async (row, status) => {
     }
     await setAdminMaintenancePlanStatus(row.id, { status })
     ElMessage.success('状态已更新')
-    await loadAll()
+    await loadAll(page.value)
   } catch (err) {
     if (err !== 'cancel') ElMessage.error(err?.response?.data?.message || '变更状态失败')
   }
 }
 
-onMounted(loadAll)
+onMounted(() => loadAll(1))
 </script>
 
 <style scoped>
@@ -220,5 +254,7 @@ onMounted(loadAll)
 .filters .el-select{width:180px}
 .table-scroll{overflow-x:auto}
 .empty-hint{margin:14px 0 0;color:#94a3b8;font-size:13px;text-align:center}
+.load-error{margin-top:14px}
+.pager{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-top:14px;color:#64748b;font-size:13px;flex-wrap:wrap}
 @media(max-width:650px){.panel{padding:12px}.filters .el-select{flex:1 1 180px;width:auto}.panel :deep(.el-table){font-size:12px}.panel :deep(.el-table .cell){padding-left:5px;padding-right:5px}}
 </style>

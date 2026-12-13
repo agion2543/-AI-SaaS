@@ -10,6 +10,15 @@ import { fetchAdminAIConfigStatus, fetchAdminAIUsageOverview, fetchAdminMaintena
 export function useSystemConfig() {
   const checking = ref(false)
   const aiChecking = ref(false)
+  // 1-2G-A 子集C：系统配置与维护公告各自独立的加载成功状态。
+  // 完整加载成功前禁止保存，避免以默认空值覆盖服务端真实配置；
+  // 任一必要请求失败只锁对应表单，重新加载成功后恢复。
+  const configsLoading = ref(false)
+  const configsLoaded = ref(false)
+  const configsLoadError = ref('')
+  const maintenanceNoticeLoading = ref(false)
+  const maintenanceNoticeLoaded = ref(false)
+  const maintenanceNoticeLoadError = ref('')
   const uploadingQr = ref('')
   const pendingPlatformQrUploads = reactive({ alipay: '', wechat: '' })
   const maintenanceNoticeSaving = ref(false)
@@ -210,17 +219,41 @@ export function useSystemConfig() {
   })[report.value.overall_status] || '请重新检查系统状态。')
 
   const loadConfigs = async () => {
-    const res = await fetchConfigs()
-    ;(res.data || []).forEach((item) => {
-      if (item.config_key in form) {
-        form[item.config_key] = item.config_value
-      }
-    })
+    configsLoading.value = true
+    try {
+      const res = await fetchConfigs()
+      ;(res.data || []).forEach((item) => {
+        if (item.config_key in form) {
+          form[item.config_key] = item.config_value
+        }
+      })
+      configsLoaded.value = true
+      configsLoadError.value = ''
+      return true
+    } catch (error) {
+      configsLoaded.value = false
+      configsLoadError.value = error?.response?.data?.message || '系统配置加载失败，当前表单为默认值，不能保存，请重试加载。'
+      return false
+    } finally {
+      configsLoading.value = false
+    }
   }
 
   const loadMaintenanceNotice = async () => {
-    const res = await fetchAdminMaintenanceNotice()
-    Object.assign(maintenanceNoticeForm, res.data || {})
+    maintenanceNoticeLoading.value = true
+    try {
+      const res = await fetchAdminMaintenanceNotice()
+      Object.assign(maintenanceNoticeForm, res.data || {})
+      maintenanceNoticeLoaded.value = true
+      maintenanceNoticeLoadError.value = ''
+      return true
+    } catch (error) {
+      maintenanceNoticeLoaded.value = false
+      maintenanceNoticeLoadError.value = error?.response?.data?.message || '维护公告加载失败，当前表单为默认值，不能保存，请重试加载。'
+      return false
+    } finally {
+      maintenanceNoticeLoading.value = false
+    }
   }
 
   const loadSecurityCheck = async () => {
@@ -276,6 +309,10 @@ export function useSystemConfig() {
   }
 
   const save = async () => {
+    if (!configsLoaded.value) {
+      ElMessage.warning('系统配置尚未成功加载，不能保存，以免默认空值覆盖真实配置；请先重新加载。')
+      return
+    }
     const payload = {
       ...form,
       platform_alipay_qr_upload_id: pendingPlatformQrUploads.alipay,
@@ -297,6 +334,10 @@ export function useSystemConfig() {
   }
 
   const saveMaintenanceNotice = async () => {
+    if (!maintenanceNoticeLoaded.value) {
+      ElMessage.warning('维护公告尚未成功加载，不能保存，以免默认空值覆盖真实公告；请先重新加载。')
+      return
+    }
     maintenanceNoticeSaving.value = true
     try {
       const res = await saveAdminMaintenanceNotice({ ...maintenanceNoticeForm })
@@ -394,7 +435,9 @@ export function useSystemConfig() {
 
 
     return {
-      checking, aiChecking, uploadingQr, pendingPlatformQrUploads,
+      checking, aiChecking, configsLoading, configsLoaded, configsLoadError,
+      maintenanceNoticeLoading, maintenanceNoticeLoaded, maintenanceNoticeLoadError,
+      uploadingQr, pendingPlatformQrUploads,
       maintenanceNoticeSaving, maintenanceNoticeForm, guideDialogVisible,
       activeGuide, report, aiStatus, aiUsage, aiSaving, aiPolicyForm, form,
       repairGuides, checks, healthSections, dangerSectionCount, sectionMap,

@@ -9,9 +9,11 @@
       <div class="brand-mark" aria-hidden="true">S</div>
 
       <el-menu
+        ref="menuRef"
         router
         :collapse="collapsed && !isNarrow"
-        :default-active="$route.path"
+        :default-active="activePath"
+        :default-openeds="openeds"
         class="menu"
         @select="mobileMenuOpen = false"
         popper-class="layout-menu-popper"
@@ -25,13 +27,11 @@
               <el-icon class="menu-icon"><component :is="icons[section.icon]" /></el-icon>
               <span class="menu-item">
                 <strong>{{ section.title }}</strong>
-                <span>{{ section.description }}</span>
               </span>
             </template>
             <el-menu-item v-for="item in section.items" :key="item.path" :index="item.path">
               <div class="menu-item">
                 <strong>{{ item.title }}</strong>
-                <span>{{ item.description }}</span>
               </div>
             </el-menu-item>
           </el-sub-menu>
@@ -43,13 +43,11 @@
                   <el-icon class="menu-icon"><component :is="iconFor(item.path)" /></el-icon>
                   <span class="menu-item">
                     <strong>{{ item.title }}</strong>
-                    <span>{{ item.description }}</span>
-                  </span>
+                </span>
                 </template>
                 <el-menu-item v-for="child in item.children" :key="child.path" :index="child.path">
                   <div class="menu-item">
                     <strong>{{ child.title }}</strong>
-                    <span>{{ child.description }}</span>
                   </div>
                 </el-menu-item>
               </el-sub-menu>
@@ -57,7 +55,6 @@
                 <el-icon class="menu-icon"><component :is="iconFor(item.path)" /></el-icon>
                 <span class="menu-item">
                   <strong>{{ item.title }}</strong>
-                  <span>{{ item.description }}</span>
                 </span>
               </el-menu-item>
             </template>
@@ -99,8 +96,8 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   Bell,
   Box,
@@ -128,6 +125,7 @@ import {
 import { useAuthStore } from '../stores/auth'
 import { adminVisibleSections } from '../utils/adminNavigation'
 
+const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 const roleName = computed(() => authStore.admin?.role?.name || '未分配角色')
@@ -148,12 +146,13 @@ const toggleSidebar = () => {
 onMounted(() => {
   updateLayoutMode()
   window.addEventListener('resize', updateLayoutMode, { passive: true })
+  openCurrentDomain()
 })
 onBeforeUnmount(() => {
   window.removeEventListener('resize', updateLayoutMode)
 })
 
-/* 菜单图标：只改外壳表现——路由、标题、描述、顺序、权限逻辑一字不动。
+/* 菜单图标：只改外壳表现——路由、标题、顺序、权限逻辑一字不动。
    收起态 64px 只留图标，图标只放顶级菜单项与二级菜单标题；子项在收起态
    进弹出层显示全文、展开态沿用原缩进排版，故不加图标，缺省用 Document。 */
 const icons = {
@@ -206,6 +205,46 @@ const visibleSections = computed(() => adminVisibleSections({
   permissions: authStore.permissions
 }))
 
+/* 1-2G-A 导航定位：由可见菜单叶子反推当前域展开与高亮，不改注册表权限。
+   详情/子路径按最长叶子前缀归位（如 /admin/merchants/:id 高亮商家运营、
+   /admin/orders/anomalies 高亮异常中心而非订单与支付）；父项只作展开容器、
+   不参与高亮，父子同名（订单与支付）因此只有叶子一项全高亮。 */
+const menuRef = ref(null)
+const navLocation = computed(() => {
+  let best = null
+  const consider = (path, openeds) => {
+    if (route.path !== path && !route.path.startsWith(`${path}/`)) return
+    if (!best || path.length > best.activePath.length) best = { activePath: path, openeds }
+  }
+  for (const section of visibleSections.value) {
+    const sectionOpeneds = section.submenu ? [`admin-submenu-${section.title}`] : []
+    for (const item of section.items) {
+      if (item.children) {
+        for (const child of item.children) {
+          consider(child.path, [...sectionOpeneds, `admin-item-submenu-${item.path}`])
+        }
+      } else {
+        consider(item.path, sectionOpeneds)
+      }
+    }
+  }
+  return best || { activePath: '', openeds: [] }
+})
+const activePath = computed(() => navLocation.value.activePath)
+const openeds = computed(() => navLocation.value.openeds)
+/* default-openeds 只在挂载时生效：深链/刷新靠它，站内跳转与收起再展开
+   靠这里按当前域补开（Element Plus 收起时会清空已展开菜单）。
+   只补开当前域、不关用户手动展开的其他域；手动收起当前域后，
+   路由不变则不强行重开。 */
+const openCurrentDomain = async () => {
+  if (collapsed.value && !isNarrow.value) return
+  await nextTick()
+  for (const index of openeds.value) {
+    try { menuRef.value?.open?.(index) } catch { /* 子菜单尚未注册时由 default-openeds 兜底 */ }
+  }
+}
+watch([activePath, collapsed, isNarrow], openCurrentDomain)
+
 const logout = () => {
   authStore.logout()
   router.push('/login')
@@ -229,16 +268,17 @@ const logout = () => {
 .menu{border:none}
 .menu-section{margin:16px 12px 8px;color:#8fb1d9;font-size:12px;font-weight:600;letter-spacing:.12em}
 .layout-shell--collapsed .menu-section{display:none}
-.menu :deep(.el-menu-item),.menu :deep(.el-sub-menu__title){height:56px;margin:4px 0;border-radius:8px;gap:12px}
+.menu :deep(.el-menu-item),.menu :deep(.el-sub-menu__title){height:44px;margin:4px 0;border-radius:8px;gap:12px}
 .menu :deep(.el-menu-item:hover){color:#fff!important;background:rgba(37,99,235,.18)}
 .menu :deep(.el-menu-item.is-active){color:#fff!important;background:var(--brand)}
 .menu :deep(.el-sub-menu__title:hover){color:#fff!important;background:rgba(37,99,235,.18)}
-.menu :deep(.el-sub-menu.is-active>.el-sub-menu__title){color:#fff!important;background:var(--brand)}
+.menu :deep(.el-sub-menu.is-active>.el-sub-menu__title){color:#fff!important;background:rgba(37,99,235,.28)}
+/* 收起态叶子不可见，父级图标是唯一位置标记，故收起时父级用全高亮。 */
+.layout-shell--collapsed .menu :deep(.el-sub-menu.is-active>.el-sub-menu__title){background:var(--brand)}
 .menu :deep(.menu-icon){flex:none;font-size:18px}
 .layout-shell--collapsed .menu :deep(.el-menu-item),.layout-shell--collapsed .menu :deep(.el-sub-menu__title){justify-content:center;padding-left:0!important;padding-right:0!important}
-.menu-item{display:grid;gap:4px;line-height:1.2;min-width:0}
+.menu-item{display:grid;line-height:1.2;min-width:0}
 .menu-item strong{font-size:15px;font-weight:600}
-.menu-item span{font-size:12px;opacity:.74}
 .empty-permissions{display:grid;gap:8px;margin:16px 12px 0;padding:16px;border:1px solid rgba(148,163,184,.25);border-radius:12px;color:#dbeafe;font-size:13px;line-height:1.5}
 .empty-permissions span{color:#a9bbd4;font-size:12px}
 .layout-shell--collapsed .empty-permissions{display:none}

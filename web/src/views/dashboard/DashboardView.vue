@@ -17,10 +17,13 @@
     </PageHeader>
 
     <el-skeleton v-if="loading && !Object.keys(dashboard).length" :rows="6" animated class="page-skeleton" />
-    <el-alert v-else-if="loadError" type="error" :closable="false" show-icon title="运营总览加载失败" description="未取得真实接口数据，因此不展示估算数字。">
+    <el-alert v-else-if="loadError && !Object.keys(dashboard).length" type="error" :closable="false" show-icon title="运营总览加载失败" description="未取得真实接口数据，因此不展示估算数字。">
       <template #default><el-button size="small" plain @click="load">重试</el-button></template>
     </el-alert>
     <template v-else>
+    <el-alert v-if="loadError" type="warning" :closable="false" show-icon title="运营总览刷新失败，以下为上次成功加载的数据" description="未取得本次真实接口数据，旧数据不冒充本次结果。">
+      <template #default><el-button size="small" plain :loading="loading" @click="load">重试</el-button></template>
+    </el-alert>
     <section class="summary-strip admin-summary-strip" aria-label="平台运营汇总">
       <article v-for="item in cards" :key="item.label" class="summary-strip__item">
         <div class="summary-strip__label">{{ item.label }}</div>
@@ -63,23 +66,26 @@
           <el-radio-button value="month">本月</el-radio-button>
         </el-radio-group>
       </template>
+      <el-alert v-if="salesError" :type="platformSales ? 'warning' : 'error'" :closable="false" show-icon :title="platformSales ? `平台销售刷新失败，以下为上次成功加载的${salesLoadedPeriod === 'day' ? '今日' : '本月'}数据` : '平台销售加载失败'" description="未取得真实接口数据，不以 0 或暂无数据代替；总览其他区块不受影响。">
+        <template #default><el-button size="small" plain :loading="salesLoading" @click="loadPlatformSales">重试平台销售</el-button></template>
+      </el-alert>
       <template v-if="platformSales">
         <section class="summary-strip" aria-label="平台销售汇总">
           <article class="summary-strip__item summary-strip__item--hero">
-            <div class="summary-strip__label">{{ salesPeriod === 'day' ? '今日' : '本月' }}订阅付费额</div>
+            <div class="summary-strip__label">{{ salesLoadedPeriod === 'day' ? '今日' : '本月' }}订阅付费额</div>
             <strong class="summary-strip__value">{{ formatMoney(platformSales.subscription_paid_cents) }}</strong>
             <p class="summary-strip__hint">{{ platformSales.subscription_paid_count }} 单付费 · 含人工确认，非渠道到账</p>
           </article>
-          <article class="summary-strip__item"><div class="summary-strip__label">{{ salesPeriod === 'day' ? '今日' : '本月' }}新增商家</div><strong class="summary-strip__value">{{ platformSales.new_merchants }} 家</strong><p class="summary-strip__hint">{{ salesPeriod === 'day' ? '今日' : '本月' }}新注册商家（与总览区间无关）</p></article>
+          <article class="summary-strip__item"><div class="summary-strip__label">{{ salesLoadedPeriod === 'day' ? '今日' : '本月' }}新增商家</div><strong class="summary-strip__value">{{ platformSales.new_merchants }} 家</strong><p class="summary-strip__hint">{{ salesLoadedPeriod === 'day' ? '今日' : '本月' }}新注册商家（与总览区间无关）</p></article>
           <article class="summary-strip__item"><div class="summary-strip__label">订阅中商家</div><strong class="summary-strip__value">{{ platformSales.active_subscriptions }} 家</strong><p class="summary-strip__hint">免费版 {{ platformSales.free_merchants }} 家</p></article>
           <article class="summary-strip__item"><div class="summary-strip__label">新增订阅单</div><strong class="summary-strip__value">{{ platformSales.subscription_orders_created }} 单</strong><p class="summary-strip__hint">含未付费订单</p></article>
         </section>
         <section class="chart-grid">
           <div>
-            <h4 class="sales-subtitle">套餐档位销售占比（{{ salesPeriod === 'day' ? '今日' : '本月' }}付费额）</h4>
+            <h4 class="sales-subtitle">套餐档位销售占比（{{ salesLoadedPeriod === 'day' ? '今日' : '本月' }}付费额）</h4>
             <div class="donut-wrap">
               <div class="donut" :style="{ background: planDonutGradient }">
-                <div class="donut-hole"><strong>{{ formatMoney(platformSales.subscription_paid_cents) }}</strong><span>{{ salesPeriod === 'day' ? '今日' : '本月' }}订阅付费额</span></div>
+                <div class="donut-hole"><strong>{{ formatMoney(platformSales.subscription_paid_cents) }}</strong><span>{{ salesLoadedPeriod === 'day' ? '今日' : '本月' }}订阅付费额</span></div>
               </div>
               <div class="legend-list">
                 <p v-if="!planSalesRows.length" class="empty-note">本期暂无订阅付费</p>
@@ -92,7 +98,7 @@
             </div>
           </div>
           <div>
-            <h4 class="sales-subtitle">{{ salesPeriod === 'day' ? '近 14 天' : '近 6 个月' }}订阅付费与新增商家</h4>
+            <h4 class="sales-subtitle">{{ salesLoadedPeriod === 'day' ? '近 14 天' : '近 6 个月' }}订阅付费与新增商家</h4>
             <OpsTrendChart :labels="(platformSales.trend || []).map(p => p.label)" :series="salesTrendSeries" />
             <div class="sales-bars" aria-label="订阅付费额柱状图">
               <div v-for="point in platformSales.trend || []" :key="point.label" class="sales-bar" :title="`${point.label} 订阅付费 ${formatMoney(point.subscription_paid_cents)}（${point.subscription_paid_count || 0} 单）· 新增商家 ${point.new_merchants} 家`">
@@ -103,10 +109,16 @@
           </div>
         </section>
       </template>
-      <el-empty v-else description="平台销售数据加载中或暂不可用" />
+      <el-skeleton v-else-if="salesLoading" :rows="3" animated />
+      <el-empty v-else-if="!salesError" description="暂无平台销售数据" />
     </DataPanel>
 
     <DataPanel title="商家转化漏斗" description="各阶段为系统记录商家数，非同批商家严格漏斗，转化率为阶段间比值；无数据时显示 0，不估算。">
+      <el-alert v-if="funnelError" :type="funnelLoaded ? 'warning' : 'error'" :closable="false" show-icon :title="funnelLoaded ? '转化漏斗刷新失败，以下为上次成功加载的数据' : '转化漏斗加载失败'" description="未取得真实接口数据，不以 0 或暂无数据代替；总览其他区块不受影响。">
+        <template #default><el-button size="small" plain :loading="funnelLoading" @click="loadFunnel">重试转化漏斗</el-button></template>
+      </el-alert>
+      <el-skeleton v-if="funnelLoading && !funnelLoaded" :rows="3" animated />
+      <template v-if="funnelLoaded">
       <div v-if="funnelStages.length" class="funnel-grid">
         <article v-for="stage in funnelStages" :key="stage.key"><span>{{ stage.label }}</span><strong>{{ stage.merchants }}</strong><small>转化率 {{ Number(stage.conversion_rate || 0).toFixed(1) }}%</small></article>
       </div>
@@ -123,6 +135,7 @@
       </el-table>
       <p v-if="hookSources.length" class="funnel-note">曝光与订阅页按商家/来源/日去重；无数据来源显示 0，不估算。</p>
       <p v-else-if="funnelStages.length" class="funnel-note">暂无钩子来源数据，不估算曝光或转化。</p>
+      </template>
     </DataPanel>
 
     <section class="chart-grid">
@@ -357,6 +370,14 @@ const funnelStages = ref([])
 const hookSources = ref([])
 const salesPeriod = ref('day')
 const platformSales = ref(null)
+const funnelLoading = ref(false)
+const funnelError = ref(false)
+const funnelLoaded = ref(false)
+const salesLoading = ref(false)
+const salesError = ref(false)
+const salesLoadedPeriod = ref('day')
+let funnelSeq = 0
+let salesSeq = 0
 const colors = ['#2563eb', '#16a34a', '#f97316', '#9333ea']
 const load = async () => {
   loading.value = true
@@ -365,8 +386,10 @@ const load = async () => {
     const [start, end] = dateRange.value?.length === 2 ? dateRange.value : [today, today]
     const res = await fetchDashboard({ start_date: start, end_date: end })
     dashboard.value = res.data || {}
-    try { const funnel = (await fetchAdminConversionFunnel()).data || {}; funnelStages.value = funnel.stages || []; hookSources.value = funnel.hook_sources || [] } catch { funnelStages.value = []; hookSources.value = [] }
-    loadPlatformSales()
+    loadError.value = false
+    // 子块独立成败：漏斗/平台销售失败不清空总览与彼此已成功取得的数据。
+    void loadFunnel()
+    void loadPlatformSales()
   } catch {
     loadError.value = true
   } finally {
@@ -374,9 +397,38 @@ const load = async () => {
   }
 }
 
+const loadFunnel = async () => {
+  const seq = ++funnelSeq
+  funnelLoading.value = true
+  try {
+    const funnel = (await fetchAdminConversionFunnel()).data || {}
+    if (seq !== funnelSeq) return
+    funnelStages.value = funnel.stages || []
+    hookSources.value = funnel.hook_sources || []
+    funnelLoaded.value = true
+    funnelError.value = false
+  } catch {
+    if (seq === funnelSeq) funnelError.value = true
+  } finally {
+    if (seq === funnelSeq) funnelLoading.value = false
+  }
+}
 const loadPlatformSales = async () => {
   if (!isSuperAdmin.value) { platformSales.value = null; return }
-  try { platformSales.value = (await fetchAdminPlatformReport({ period: salesPeriod.value })).data || null } catch { platformSales.value = null }
+  const seq = ++salesSeq
+  const requestedPeriod = salesPeriod.value
+  salesLoading.value = true
+  try {
+    const data = (await fetchAdminPlatformReport({ period: requestedPeriod })).data || null
+    if (seq !== salesSeq) return
+    platformSales.value = data
+    salesLoadedPeriod.value = requestedPeriod
+    salesError.value = false
+  } catch {
+    if (seq === salesSeq) salesError.value = true
+  } finally {
+    if (seq === salesSeq) salesLoading.value = false
+  }
 }
 const planSalesRows = computed(() => (platformSales.value?.plan_sales || []).map((item, index) => ({ ...item, color: colors[index % colors.length] })))
 const planDonutGradient = computed(() => {
@@ -563,7 +615,7 @@ const actionTiers = computed(() => {
   }
   const info = []
   if (isSuperAdmin.value && platformSales.value) {
-    const periodLabel = salesPeriod.value === 'day' ? '今日' : '本月'
+    const periodLabel = salesLoadedPeriod.value === 'day' ? '今日' : '本月'
     if (Number(platformSales.value.new_merchants || 0) > 0) {
       info.push({ key: 'merchant-growth', title: '商家增长', value: `${periodLabel}新增 ${platformSales.value.new_merchants} 家`, note: `${periodLabel}新注册商家，与总览区间无关` })
     }

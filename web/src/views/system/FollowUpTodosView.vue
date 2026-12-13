@@ -6,6 +6,11 @@
       </template>
     </PageHeader>
 
+    <el-alert v-if="loadError" :type="hasLoaded ? 'warning' : 'error'" :closable="false" show-icon :title="hasLoaded ? '待办刷新失败，以下为上次成功加载的数据' : '待办加载失败'" description="未取得真实接口数据，不以 0 或“暂无待办”代替。">
+      <template #default><el-button size="small" plain :loading="loading" @click="load">重试</el-button></template>
+    </el-alert>
+    <el-skeleton v-if="loading && !hasLoaded" :rows="6" animated />
+    <template v-if="hasLoaded">
     <section class="summary-strip" aria-label="待办汇总">
       <div class="summary-strip__item summary-strip__item--hero"><div class="summary-strip__label">未处理</div><strong class="summary-strip__value">{{ openRows.length }}</strong><p class="summary-strip__hint">需要平台运营继续跟进</p></div>
       <div class="summary-strip__item"><div class="summary-strip__label">紧急/较高</div><strong class="summary-strip__value">{{ priorityRows.length }}</strong><p class="summary-strip__hint">优先处理</p></div>
@@ -104,6 +109,7 @@
         </el-table-column>
       </el-table></div>
     </DataPanel>
+    </template>
   </div>
 </template>
 
@@ -118,6 +124,8 @@ import PageHeader from '../../components/design/PageHeader.vue'
 const router = useRouter()
 const rows = ref([])
 const loading = ref(false)
+const loadError = ref(false)
+const hasLoaded = ref(false)
 const keyword = ref('')
 const statusFilter = ref('')
 const priorityFilter = ref('')
@@ -154,6 +162,10 @@ const load = async () => {
   try {
     const res = await fetchAdminMerchantFollowUpTodos({})
     rows.value = res.data?.list || []
+    hasLoaded.value = true
+    loadError.value = false
+  } catch {
+    loadError.value = true
   } finally {
     loading.value = false
   }

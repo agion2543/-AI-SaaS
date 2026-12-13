@@ -5,31 +5,49 @@
     <section class="summary-strip" aria-label="系统配置汇总">
       <div class="summary-strip__item summary-strip__item--hero">
         <div class="summary-strip__label">订阅收款</div>
-        <strong class="summary-strip__value">{{ platformQrReady ? '已配置' : '待配置' }}</strong>
+        <strong class="summary-strip__value">{{ configsLoaded ? (platformQrReady ? '已配置' : '待配置') : '—' }}</strong>
         <p class="summary-strip__hint">平台确认到账后开通或续期订阅</p>
       </div>
       <div class="summary-strip__item">
         <div class="summary-strip__label">平台收款码</div>
-        <strong class="summary-strip__value">{{ [form.platform_alipay_qr_code, form.platform_wechat_qr_code].filter(Boolean).length }} 个</strong>
+        <strong class="summary-strip__value">{{ configsLoaded ? `${[form.platform_alipay_qr_code, form.platform_wechat_qr_code].filter(Boolean).length} 个` : '—' }}</strong>
         <p class="summary-strip__hint">支付宝与微信，内容默认脱敏展示</p>
       </div>
       <div class="summary-strip__item">
         <div class="summary-strip__label">维护公告</div>
-        <strong class="summary-strip__value">{{ maintenanceNoticeForm.published ? '商家可见' : '未发布' }}</strong>
-        <p class="summary-strip__hint">{{ maintenanceNoticeForm.title || '尚未填写公告标题' }}</p>
+        <strong class="summary-strip__value">{{ maintenanceNoticeLoaded ? (maintenanceNoticeForm.published ? '商家可见' : '未发布') : '—' }}</strong>
+        <p class="summary-strip__hint">{{ maintenanceNoticeLoaded ? (maintenanceNoticeForm.title || '尚未填写公告标题') : '维护公告尚未成功加载' }}</p>
       </div>
       <div class="summary-strip__item">
         <div class="summary-strip__label">站点公告</div>
-        <strong class="summary-strip__value">{{ form.notice ? '已填写' : '未填写' }}</strong>
+        <strong class="summary-strip__value">{{ configsLoaded ? (form.notice ? '已填写' : '未填写') : '—' }}</strong>
         <p class="summary-strip__hint">保存配置后按现有规则生效</p>
       </div>
     </section>
 
     <DataPanel title="系统配置" description="站点名称、收款策略说明、备案信息和公告设置。">
       <template #actions>
-        <el-button type="primary" @click="save">保存配置</el-button>
+        <el-button type="primary" :disabled="!configsLoaded" @click="save">保存配置</el-button>
       </template>
-      <el-form :model="form" label-width="140px" class="config-form">
+      <el-alert
+        v-if="configsLoadError"
+        class="config-alert"
+        type="error"
+        show-icon
+        :closable="false"
+        :title="configsLoadError"
+      >
+        <el-button size="small" :loading="configsLoading" @click="loadConfigs">重新加载</el-button>
+      </el-alert>
+      <el-alert
+        v-else-if="!configsLoaded"
+        class="config-alert"
+        type="info"
+        show-icon
+        :closable="false"
+        title="系统配置加载中，加载成功前不能编辑或保存。"
+      />
+      <el-form :model="form" label-width="140px" class="config-form" :disabled="!configsLoaded">
         <el-form-item label="站点名称">
           <el-input v-model="form.site_name" />
         </el-form-item>
@@ -55,7 +73,7 @@
           <div class="config-qr-line">
             <el-input v-model="form.platform_alipay_qr_code" type="password" show-password autocomplete="off" placeholder="用于商家订阅付费页展示，支持图片链接或支付链接" />
             <el-upload :show-file-list="false" :http-request="(options) => uploadPlatformQr(options, 'alipay')" accept="image/*">
-              <el-button :loading="uploadingQr === 'alipay'">上传收款码</el-button>
+              <el-button :loading="uploadingQr === 'alipay'" :disabled="!configsLoaded">上传收款码</el-button>
             </el-upload>
           </div>
           <el-text v-if="pendingPlatformQrUploads.alipay" type="warning" size="small">新二维码已安全暂存，点击“保存配置”后生效（30 分钟内有效）。</el-text>
@@ -64,7 +82,7 @@
           <div class="config-qr-line">
             <el-input v-model="form.platform_wechat_qr_code" type="password" show-password autocomplete="off" placeholder="用于商家订阅付费页展示，支持图片链接或支付链接" />
             <el-upload :show-file-list="false" :http-request="(options) => uploadPlatformQr(options, 'wechat')" accept="image/*">
-              <el-button :loading="uploadingQr === 'wechat'">上传收款码</el-button>
+              <el-button :loading="uploadingQr === 'wechat'" :disabled="!configsLoaded">上传收款码</el-button>
             </el-upload>
           </div>
           <el-text v-if="pendingPlatformQrUploads.wechat" type="warning" size="small">新二维码已安全暂存，点击“保存配置”后生效（30 分钟内有效）。</el-text>
@@ -91,7 +109,7 @@
 
     <DataPanel title="商家维护公告" description="提前告知商家计划更新或维护窗口、可能影响和准备事项。">
       <template #actions>
-        <el-button type="primary" :loading="maintenanceNoticeSaving" @click="saveMaintenanceNotice">保存公告</el-button>
+        <el-button type="primary" :loading="maintenanceNoticeSaving" :disabled="!maintenanceNoticeLoaded" @click="saveMaintenanceNotice">保存公告</el-button>
       </template>
       <el-alert
         class="config-alert"
@@ -100,7 +118,25 @@
         :closable="false"
         title="公告用于提前沟通，不代表系统具备零停机或不中断保证。当前部署发版仍可能出现短时不可用；请结合备份、低峰窗口与回滚准备安排更新。"
       />
-      <el-form :model="maintenanceNoticeForm" label-width="160px" class="config-form">
+      <el-alert
+        v-if="maintenanceNoticeLoadError"
+        class="config-alert"
+        type="error"
+        show-icon
+        :closable="false"
+        :title="maintenanceNoticeLoadError"
+      >
+        <el-button size="small" :loading="maintenanceNoticeLoading" @click="loadMaintenanceNotice">重新加载</el-button>
+      </el-alert>
+      <el-alert
+        v-else-if="!maintenanceNoticeLoaded"
+        class="config-alert"
+        type="info"
+        show-icon
+        :closable="false"
+        title="维护公告加载中，加载成功前不能编辑或保存。"
+      />
+      <el-form :model="maintenanceNoticeForm" label-width="160px" class="config-form" :disabled="!maintenanceNoticeLoaded">
         <el-form-item label="发布状态">
           <el-switch v-model="maintenanceNoticeForm.published" active-text="商家可见" inactive-text="草稿 / 已撤回" />
         </el-form-item>
@@ -133,7 +169,9 @@ import PageHeader from '../../../components/design/PageHeader.vue'
 const {
   form, save, uploadingQr, pendingPlatformQrUploads, uploadPlatformQr,
   platformQrReady, maintenanceNoticeForm, maintenanceNoticeSaving,
-  saveMaintenanceNotice, loadConfigs, loadMaintenanceNotice
+  saveMaintenanceNotice, loadConfigs, loadMaintenanceNotice,
+  configsLoading, configsLoaded, configsLoadError,
+  maintenanceNoticeLoading, maintenanceNoticeLoaded, maintenanceNoticeLoadError
 } = useSystemConfig()
 
 onMounted(() => {

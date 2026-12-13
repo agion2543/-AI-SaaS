@@ -317,6 +317,7 @@
 
 <script setup>
 import { onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { useSubscriptionRevenue } from './useSubscriptionRevenue.js'
 import DataPanel from '../../../components/design/DataPanel.vue'
 import PageHeader from '../../../components/design/PageHeader.vue'
@@ -339,7 +340,17 @@ const {
   formatTime, statusLabel, paymentChannelLabel, subscriptionStateLabel, actorRoleLabel, workflowCards
 } = useSubscriptionRevenue()
 
+const route = useRoute()
 onMounted(() => {
+  // 1-2G-A 深链承接：/admin/subscriptions?status=pending、?keyword=商家名
+  // 经重定向保 query 到达本页，先初始化筛选再加载；非法 status 不带入筛选。
+  const firstQueryValue = value => (Array.isArray(value) ? value[0] : value)
+  const queryKeyword = firstQueryValue(route.query.keyword)
+  keyword.value = typeof queryKeyword === 'string' ? queryKeyword : ''
+  const queryStatus = firstQueryValue(route.query.status)
+  statusFilter.value = ['pending', 'expired_unpaid', 'paid', 'manually_verified', 'failed'].includes(queryStatus)
+    ? queryStatus
+    : ''
   load()
 })
 </script>

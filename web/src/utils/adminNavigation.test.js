@@ -111,7 +111,8 @@ test('1-2A registry covers every admin child route and is the single frontend so
   const childPaths = [...adminBlock.matchAll(/\{ path: '([^']*)'/g)].map(match => match[1])
   assert.ok(childPaths.length >= 38)
   for (const child of childPaths) {
-    if (child === '/admin') continue
+    // Absolute paths are redirect targets (e.g. subscriptions -> pending), not child routes.
+    if (child.startsWith('/')) continue
     const full = child === '' ? '/admin' : `/admin/${child}`
     assert.ok(adminNavEntryForPath(full), `registry missing route ${full}`)
   }
@@ -188,4 +189,128 @@ test('1-2B six-domain menu leaf IDs are complete, unique and correctly placed', 
   for (const id of ['adminRoot', 'merchantDetail', 'subscriptions', 'platformCosts', 'system', 'limitedAccess']) {
     assert.equal(allLeafIds.includes(id), false, `${id} must not be a menu leaf`)
   }
+})
+
+// 1-2G-A subset A: navigation location, sidebar description removal,
+// subscription deep-link query preservation. Registry/permissions unchanged.
+const readSrc = rel => readFileSync(new URL(rel, import.meta.url), 'utf8')
+
+// Reference derivation over the visible menu, mirroring AdminLayout's
+// longest-leaf-prefix rule; layout source assertions below pin the rule.
+const locateInMenu = (sections, routePath) => {
+  let best = null
+  const consider = (path, openeds) => {
+    if (routePath !== path && !routePath.startsWith(`${path}/`)) return
+    if (!best || path.length > best.activePath.length) best = { activePath: path, openeds }
+  }
+  for (const section of sections) {
+    const sectionOpeneds = section.submenu ? [`admin-submenu-${section.title}`] : []
+    for (const item of section.items) {
+      if (item.children) {
+        for (const child of item.children) consider(child.path, [...sectionOpeneds, `admin-item-submenu-${item.path}`])
+      } else consider(item.path, sectionOpeneds)
+    }
+  }
+  return best || { activePath: '', openeds: [] }
+}
+
+test('1-2G-A current domain auto-expands and detail pages highlight the parent leaf', () => {
+  const sections = adminVisibleSections(roles.super_admin)
+  // Detail page highlights its parent leaf, no submenu to open.
+  assert.deepEqual(locateInMenu(sections, '/admin/merchants/123'),
+    { activePath: '/admin/merchants', openeds: [] })
+  // Longest leaf wins: anomalies is its own leaf inside the orders parent.
+  assert.deepEqual(locateInMenu(sections, '/admin/orders/anomalies'),
+    { activePath: '/admin/orders/anomalies', openeds: ['admin-item-submenu-/admin/orders'] })
+  // Parent/child same name+path: exactly the child leaf is active.
+  assert.deepEqual(locateInMenu(sections, '/admin/orders'),
+    { activePath: '/admin/orders', openeds: ['admin-item-submenu-/admin/orders'] })
+  assert.deepEqual(locateInMenu(sections, '/admin/subscriptions/pending'),
+    { activePath: '/admin/subscriptions/pending', openeds: ['admin-item-submenu-/admin/subscriptions'] })
+  assert.deepEqual(locateInMenu(sections, '/admin/system/config'),
+    { activePath: '/admin/system/config', openeds: ['admin-item-submenu-/admin/system'] })
+  // Submenu domains open on deep link / refresh.
+  assert.deepEqual(locateInMenu(sections, '/admin/announcements'),
+    { activePath: '/admin/announcements', openeds: ['admin-submenu-内容与服务'] })
+  assert.deepEqual(locateInMenu(sections, '/admin/platform-costs/ai-usage'),
+    { activePath: '/admin/platform-costs/ai-usage', openeds: ['admin-submenu-成本与经营'] })
+  assert.deepEqual(locateInMenu(sections, '/admin/dashboard'),
+    { activePath: '/admin/dashboard', openeds: [] })
+  assert.deepEqual(locateInMenu(sections, '/admin/limited-access'),
+    { activePath: '', openeds: [] })
+  // Role-limited menus locate only within what the role can see.
+  const finance = adminVisibleSections(roles.finance)
+  assert.deepEqual(locateInMenu(finance, '/admin/subscriptions/income'),
+    { activePath: '/admin/subscriptions/income', openeds: ['admin-item-submenu-/admin/subscriptions'] })
+  assert.deepEqual(locateInMenu(finance, '/admin/merchants/123'), { activePath: '', openeds: [] })
+})
+
+test('1-2G-A AdminLayout wires active/openeds, reopen on expand, no sidebar description, no double highlight', () => {
+  const layout = readSrc('../layout/AdminLayout.vue')
+  assert.match(layout, /:default-active="activePath"/)
+  assert.match(layout, /:default-openeds="openeds"/)
+  assert.doesNotMatch(layout, /:default-active="\$route\.path"/)
+  // Longest-prefix leaf matching; parents are containers only.
+  assert.match(layout, /route\.path\.startsWith\(`\$\{path\}\/`\)/)
+  assert.match(layout, /path\.length > best\.activePath\.length/)
+  assert.match(layout, /admin-submenu-\$\{section\.title\}/)
+  assert.match(layout, /admin-item-submenu-\$\{item\.path\}/)
+  // In-app navigation and collapse->expand reopen the current domain.
+  assert.match(layout, /watch\(\[activePath, collapsed, isNarrow\], openCurrentDomain\)/)
+  assert.match(layout, /menuRef\.value\?\.open\?\.\(index\)/)
+  // Sidebar no longer renders descriptions (registry data stays untouched).
+  assert.doesNotMatch(layout, /\{\{ (section|item|child)\.description \}\}/)
+  // Parent title is a lighter marker than the active leaf; only the
+  // collapsed rail (leaf hidden) gives the parent the full highlight.
+  assert.match(layout, /\.el-sub-menu\.is-active>\.el-sub-menu__title\)\{color:#fff!important;background:rgba\(37,99,235,\.28\)\}/)
+  assert.match(layout, /\.layout-shell--collapsed \.menu :deep\(\.el-sub-menu\.is-active>\.el-sub-menu__title\)\{background:var\(--brand\)\}/)
+  assert.match(layout, /\.el-menu-item\.is-active\)\{color:#fff!important;background:var\(--brand\)\}/)
+})
+
+test('1-2G-A every menu leaf page carries a header subtitle after sidebar description removal', () => {
+  // 30 leaves use PageHeader description; the 3 without PageHeader keep
+  // their own header intro carrying the same information.
+  const pageHeaderPages = [
+    '../views/dashboard/DashboardView.vue', '../views/system/FollowUpTodosView.vue',
+    '../views/merchants/MerchantsView.vue', '../views/platform/StoreOpsOverviewView.vue',
+    '../views/platform/GroupBuyLinksView.vue', '../views/platform/MerchantReviewView.vue',
+    '../views/packages/PackagesView.vue',
+    '../views/orders/subscription-revenue/SubscriptionPendingView.vue',
+    '../views/orders/subscription-revenue/SubscriptionIncomeView.vue',
+    '../views/orders/subscription-revenue/SubscriptionExpiringView.vue',
+    '../views/orders/OrdersView.vue', '../views/orders/OrdersAnomaliesView.vue',
+    '../views/cards/CardsView.vue', '../views/platform/PlatformMatrixView.vue',
+    '../views/platform/PlatformReportView.vue', '../views/system/AnnouncementsView.vue',
+    '../views/platform/SupportTicketsView.vue',
+    '../views/system/platform-cost/PlatformCostExpensesView.vue',
+    '../views/system/platform-cost/PlatformCostAiUsageView.vue',
+    '../views/system/platform-cost/PlatformCostAiBudgetView.vue',
+    '../views/system/platform-cost/PlatformCostTimeLogsView.vue',
+    '../views/system/platform-cost/PlatformCostIncomeView.vue',
+    '../views/system/platform-cost/PlatformCostMrrView.vue',
+    '../views/system/AuditLogsView.vue',
+    '../views/system/system-config/SystemConfigView.vue',
+    '../views/system/system-config/SystemPatrolView.vue',
+    '../views/system/system-config/SystemAiView.vue',
+    '../views/system/SystemHealthView.vue', '../views/system/MaintenancePlansView.vue',
+    '../views/system/AdminAccessView.vue', '../views/merchants/MerchantDetailView.vue'
+  ]
+  for (const rel of pageHeaderPages) {
+    assert.match(readSrc(rel), /<PageHeader[^>]*:?description=/, `${rel} missing PageHeader subtitle`)
+  }
+  assert.match(readSrc('../views/users/UsersView.vue'), /class="muted">沉淀扫码点单顾客/)
+  assert.match(readSrc('../views/platform/RefundReconciliationView.vue'), /class="intro">处理中超过 15 分钟/)
+  assert.match(readSrc('../views/platform/RefundReviewView.vue'), /class="intro">超过复核阈值的退款/)
+})
+
+test('1-2G-A subscription redirect preserves query and target page initialises filters from it', () => {
+  const router = readSrc('../router/index.js')
+  assert.match(router, /\{ path: 'subscriptions', redirect: to => \(\{ path: '\/admin\/subscriptions\/pending', query: to\.query \}\) \}/)
+  assert.doesNotMatch(router, /\{ path: 'subscriptions', redirect: '\/admin\/subscriptions\/pending' \}/)
+  const pending = readSrc('../views/orders/subscription-revenue/SubscriptionPendingView.vue')
+  assert.match(pending, /route\.query\.keyword/)
+  assert.match(pending, /route\.query\.status/)
+  assert.match(pending, /\['pending', 'expired_unpaid', 'paid', 'manually_verified', 'failed'\]\.includes\(queryStatus\)/)
+  // Filters initialise before the first load.
+  assert.ok(pending.indexOf('route.query.keyword') < pending.lastIndexOf('load()'))
 })

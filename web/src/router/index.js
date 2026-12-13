@@ -116,7 +116,7 @@ const routes = [
       { path: 'merchants/:id', component: MerchantDetailView },
       { path: 'users', component: UsersView },
       { path: 'packages', component: PackagesView },
-      { path: 'subscriptions', redirect: '/admin/subscriptions/pending' },
+      { path: 'subscriptions', redirect: to => ({ path: '/admin/subscriptions/pending', query: to.query }) },
       { path: 'subscriptions/pending', component: SubscriptionPendingView, meta: { title: '待确认收款' } },
       { path: 'subscriptions/income', component: SubscriptionIncomeView, meta: { title: '收入记录' } },
       { path: 'subscriptions/expiring', component: SubscriptionExpiringView, meta: { title: '到期与续费' } },

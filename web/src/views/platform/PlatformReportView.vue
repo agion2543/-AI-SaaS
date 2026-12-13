@@ -8,7 +8,11 @@
         <el-button type="primary" :loading="loading" @click="load">刷新</el-button>
       </template>
     </PageHeader>
-    <template v-if="data">
+    <el-alert v-if="loadError" :type="data ? 'warning' : 'error'" :closable="false" show-icon :title="data ? `报表刷新失败，以下为上次成功加载的数据（${data.label}）` : '平台运营报表加载失败'" description="未取得所选周期的真实接口数据，不以空白、0 或旧周期数据冒充。">
+      <template #default><el-button size="small" plain :loading="loading" @click="load">重试</el-button></template>
+    </el-alert>
+    <el-skeleton v-if="loading && !data" :rows="6" animated />
+    <template v-else-if="data">
       <section class="report-strip" aria-label="本期平台汇总">
         <div class="report-strip__main">
           <span>商家总数</span>
@@ -24,7 +28,7 @@
       </section>
       <div class="ops-grid2">
         <section class="ops-section">
-          <div class="ops-section__head"><h3>{{ period === 'day' ? '近 14 天' : '近 6 个月' }}走势</h3><small>点图例可开关</small></div>
+          <div class="ops-section__head"><h3>{{ renderPeriod === 'day' ? '近 14 天' : '近 6 个月' }}走势</h3><small>点图例可开关</small></div>
           <OpsTrendChart :labels="data.trend.map(p => p.label)" :series="trendSeries" />
         </section>
         <section class="ops-section">
@@ -55,7 +59,7 @@
             <div class="ops-list__row"><span>AI 用量 / 估算成本</span><strong>{{ data.ai_tokens }} Token · {{ formatCents(data.ai_estimated_cost_cents) }}</strong></div>
           </div>
         </section>
-        <section class="ops-section" v-if="period === 'month' && data.daily?.length">
+        <section class="ops-section" v-if="renderPeriod === 'month' && data.daily?.length">
           <div class="ops-section__head"><h3>本月每天全平台商家系统确认交易</h3><small>颜色深浅 = 当天商家交易合计，非平台订阅收入；点日期看当天订阅付费</small></div>
           <OpsCalendarHeat :daily="data.daily" :format="formatCents" />
         </section>
@@ -64,13 +68,12 @@
           <p class="ops-note">{{ data.note }}</p>
         </section>
       </div>
-      <p v-if="period === 'month'" class="ops-note">{{ data.note }}</p>
+      <p v-if="renderPeriod === 'month'" class="ops-note">{{ data.note }}</p>
     </template>
   </div>
 </template>
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
 import PageHeader from '../../components/design/PageHeader.vue'
 import OpsTrendChart from '../../components/design/OpsTrendChart.vue'
 import OpsCalendarHeat from '../../components/design/OpsCalendarHeat.vue'
@@ -84,7 +87,21 @@ const trendSeries = computed(() => [
   { name: 'AI 估算成本', color: '#06b6d4', values: (data.value?.trend || []).map(p => p.ai_estimated_cost_cents), format: formatCents }
 ])
 const loading = ref(false); const data = ref(null); const period = ref('day'); const date = ref('')
-const load = async () => { loading.value = true; try { const res = await fetchAdminPlatformReport({ period: period.value, ...(date.value ? { date: date.value } : {}) }); data.value = res.data } catch (e) { ElMessage.error(e?.response?.data?.message || '平台运营报表加载失败') } finally { loading.value = false } }
+const loadError = ref(false); const renderPeriod = ref('day'); let loadSeq = 0
+const load = async () => {
+  const seq = ++loadSeq; const requestedPeriod = period.value
+  loading.value = true
+  try {
+    const res = await fetchAdminPlatformReport({ period: requestedPeriod, ...(date.value ? { date: date.value } : {}) })
+    if (seq !== loadSeq) return
+    if (!res.data) throw new Error('empty report')
+    data.value = res.data; renderPeriod.value = requestedPeriod; loadError.value = false
+  } catch {
+    if (seq === loadSeq) loadError.value = true
+  } finally {
+    if (seq === loadSeq) loading.value = false
+  }
+}
 onMounted(load)
 </script>
 <style scoped>h4 { margin: 16px 0 8px; font-size: 14px; }</style>

@@ -9,6 +9,14 @@
       </template>
     </PageHeader>
 
+    <el-alert v-if="cardsError" :type="cardsLoaded ? 'warning' : 'error'" :closable="false" show-icon :title="cardsLoaded ? '卡密列表刷新失败，以下为上次成功加载的数据' : '卡密列表加载失败'" description="未取得真实接口数据，不以 0 或“暂无卡密”代替。">
+      <template #default><el-button size="small" plain :loading="cardsLoading" @click="loadCards">重试卡密列表</el-button></template>
+    </el-alert>
+    <el-alert v-if="packagesError" :type="packagesLoaded ? 'warning' : 'error'" :closable="false" show-icon :title="packagesLoaded ? '套餐列表刷新失败，生成卡密时仍为上次成功加载的套餐' : '套餐列表加载失败，暂不能生成卡密'" description="套餐列表与卡密列表分别加载，互不影响已成功取得的数据。">
+      <template #default><el-button size="small" plain :loading="packagesLoading" @click="loadPackages">重试套餐列表</el-button></template>
+    </el-alert>
+    <el-skeleton v-if="cardsLoading && !cardsLoaded" :rows="6" animated />
+    <template v-if="cardsLoaded">
     <section class="summary-strip">
       <div class="summary-strip__item summary-strip__item--hero">
         <div class="summary-strip__label">卡密总数</div>
@@ -56,11 +64,12 @@
         </el-table>
       </div>
     </section>
+    </template>
 
     <el-dialog v-model="dialogVisible" title="批量生成卡密" width="min(520px,calc(100vw-32px))">
       <el-form label-position="top">
         <el-form-item label="选择套餐">
-          <el-select v-model="form.package_id" placeholder="请选择套餐">
+          <el-select v-model="form.package_id" :disabled="!packagesLoaded" :placeholder="packagesLoading ? '套餐加载中' : packagesError ? '套餐加载失败，请先重试' : '请选择套餐'">
             <el-option v-for="pkg in packages" :key="pkg.id" :label="packageLabel(pkg)" :value="pkg.id" />
           </el-select>
         </el-form-item>
@@ -79,7 +88,7 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="generate">生成</el-button>
+        <el-button type="primary" :disabled="!packagesLoaded" @click="generate">生成</el-button>
       </template>
     </el-dialog>
   </div>
@@ -93,6 +102,12 @@ import { batchCards, fetchCards, fetchPackages } from '../../api/modules'
 
 const cards = ref([])
 const packages = ref([])
+const cardsLoading = ref(false)
+const packagesLoading = ref(false)
+const cardsError = ref(false)
+const packagesError = ref(false)
+const cardsLoaded = ref(false)
+const packagesLoaded = ref(false)
 const dialogVisible = ref(false)
 const form = reactive({
   package_id: null,
@@ -100,14 +115,37 @@ const form = reactive({
   quota: 0
 })
 
-const load = async () => {
-  const [cardsRes, packagesRes] = await Promise.all([fetchCards(), fetchPackages()])
-  cards.value = cardsRes.data || []
-  packages.value = packagesRes.data || []
-  if (!form.package_id && packages.value.length) {
-    form.package_id = packages.value[0].id
+const loadCards = async () => {
+  cardsLoading.value = true
+  try {
+    const res = await fetchCards()
+    cards.value = res.data || []
+    cardsLoaded.value = true
+    cardsError.value = false
+  } catch {
+    cardsError.value = true
+  } finally {
+    cardsLoading.value = false
   }
 }
+const loadPackages = async () => {
+  packagesLoading.value = true
+  try {
+    const res = await fetchPackages()
+    packages.value = res.data || []
+    packagesLoaded.value = true
+    packagesError.value = false
+    if (!form.package_id && packages.value.length) {
+      form.package_id = packages.value[0].id
+    }
+  } catch {
+    packagesError.value = true
+  } finally {
+    packagesLoading.value = false
+  }
+}
+// 两区块独立成败：一边失败不清空另一边已成功取得的数据。
+const load = async () => { await Promise.allSettled([loadCards(), loadPackages()]) }
 
 const statusCount = computed(() => cards.value.reduce((acc, item) => {
   acc[item.status] = (acc[item.status] || 0) + 1

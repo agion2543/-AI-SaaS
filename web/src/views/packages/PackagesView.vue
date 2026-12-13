@@ -9,6 +9,11 @@
       </template>
     </PageHeader>
 
+    <el-alert v-if="loadError" :type="hasLoaded ? 'warning' : 'error'" :closable="false" show-icon :title="hasLoaded ? '平台套餐刷新失败，以下为上次成功加载的数据' : '平台套餐加载失败'" description="未取得真实接口数据，不以 0 或“暂无平台套餐”代替。">
+      <template #default><el-button size="small" plain :loading="loading" @click="load">重试</el-button></template>
+    </el-alert>
+    <el-skeleton v-if="loading && !hasLoaded" :rows="6" animated />
+    <template v-if="hasLoaded">
     <section class="summary-strip">
       <div class="summary-strip__item summary-strip__item--hero">
         <div class="summary-strip__label">套餐数量</div>
@@ -99,6 +104,7 @@
       </el-table>
       </div>
     </section>
+    </template>
 
     <el-dialog v-model="dialogVisible" :title="form.id ? '编辑平台套餐' : '新增平台套餐'" width="min(520px,calc(100vw-32px))">
       <el-form label-position="top">
@@ -143,6 +149,9 @@ import { createMerchantPlan, fetchMerchantPlans, updateMerchantPlan } from '../.
 import PageHeader from '../../components/design/PageHeader.vue'
 
 const plans = ref([])
+const loading = ref(false)
+const loadError = ref(false)
+const hasLoaded = ref(false)
 const dialogVisible = ref(false)
 const form = reactive({
   id: 0,
@@ -153,8 +162,17 @@ const form = reactive({
 })
 
 const load = async () => {
-  const res = await fetchMerchantPlans()
-  plans.value = res.data || []
+  loading.value = true
+  try {
+    const res = await fetchMerchantPlans()
+    plans.value = res.data || []
+    hasLoaded.value = true
+    loadError.value = false
+  } catch {
+    loadError.value = true
+  } finally {
+    loading.value = false
+  }
 }
 
 const sortedPlans = computed(() => [...plans.value].sort((a, b) => Number(a.sort || 0) - Number(b.sort || 0) || Number(a.price_cents || 0) - Number(b.price_cents || 0)))
