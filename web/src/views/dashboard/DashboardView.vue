@@ -22,11 +22,6 @@
     </el-alert>
     <template v-else>
     <section class="summary-strip admin-summary-strip" aria-label="平台运营汇总">
-      <article class="summary-strip__item summary-strip__item--hero">
-        <div class="summary-strip__label">区间流水参考（支付记录口径）</div>
-        <strong class="summary-strip__value">{{ formatMoney(heroNetDisplay) }}</strong>
-        <p class="summary-strip__hint">商家交易与平台订阅混合的区间流水参考，非累计系统记录交易净额 · {{ rangeText }}</p>
-      </article>
       <article v-for="item in cards" :key="item.label" class="summary-strip__item">
         <div class="summary-strip__label">{{ item.label }}</div>
         <strong class="summary-strip__value">{{ item.value }}</strong>
@@ -132,6 +127,7 @@
 
     <section class="chart-grid">
       <DataPanel title="流水结构（商家交易与平台订阅分开列示）" :description="`当前统计周期：${rangeText}`">
+        <p class="funnel-note">区间流水参考（支付记录口径）：{{ formatMoney(rangeNetRevenue) }}，为订阅、交易与会员支付记录混合流水减区间成功退款，与环图分段不同源、非累计系统记录交易净额、非渠道到账。</p>
         <div class="donut-wrap">
           <div class="donut" :style="{ background: revenueDonutGradient }">
             <div class="donut-hole">
@@ -272,12 +268,15 @@
                   </el-table-column>
                 </el-table>
               </el-tab-pane>
-              <el-tab-pane label="最近退款">
+              <el-tab-pane label="最近退款（最近 8 条 · 不限区间）">
                 <el-table :data="dashboard.refund_patrol || []" empty-text="暂无退款记录">
                   <el-table-column prop="refund_no" label="退款号" min-width="160" />
                   <el-table-column prop="merchant_name" label="商家" min-width="120" />
                   <el-table-column label="金额" width="110">
                     <template #default="{ row }">{{ formatMoney(row.amount) }}</template>
+                  </el-table-column>
+                  <el-table-column label="状态" width="110">
+                    <template #default="{ row }">{{ refundStatusLabel(row.status) }}</template>
                   </el-table-column>
                   <el-table-column prop="reason" label="原因" min-width="160" show-overflow-tooltip />
                 </el-table>
@@ -337,7 +336,6 @@ import { fetchAdminConversionFunnel, fetchAdminPlatformReport, fetchDashboard } 
 import OpsTrendChart from '../../components/design/OpsTrendChart.vue'
 import DataPanel from '../../components/design/DataPanel.vue'
 import PageHeader from '../../components/design/PageHeader.vue'
-import { animateCountUp } from '../../utils/countUp'
 import { useAuthStore } from '../../stores/auth'
 import { adminPathAllowed } from '../../utils/adminNavigation.js'
 
@@ -360,18 +358,6 @@ const hookSources = ref([])
 const salesPeriod = ref('day')
 const platformSales = ref(null)
 const colors = ['#2563eb', '#16a34a', '#f97316', '#9333ea']
-// 主卡数字 Count Up 入场（300ms，复用 utils/countUp.js）。
-const heroNetDisplay = ref(0)
-let heroNetCancel = null
-const animateHeroNet = () => {
-  heroNetCancel?.()
-  heroNetCancel = animateCountUp({
-    from: 0,
-    to: rangeNetRevenue.value,
-    onUpdate: (value) => { heroNetDisplay.value = value }
-  })
-}
-
 const load = async () => {
   loading.value = true
   loadError.value = false
@@ -380,7 +366,6 @@ const load = async () => {
     const res = await fetchDashboard({ start_date: start, end_date: end })
     dashboard.value = res.data || {}
     try { const funnel = (await fetchAdminConversionFunnel()).data || {}; funnelStages.value = funnel.stages || []; hookSources.value = funnel.hook_sources || [] } catch { funnelStages.value = []; hookSources.value = [] }
-    animateHeroNet()
     loadPlatformSales()
   } catch {
     loadError.value = true
@@ -421,6 +406,7 @@ const formatCompactMoney = (value) => {
 }
 const percent = (value) => `${Math.round(Number(value || 0) * 100)}%`
 const shortDate = (date) => String(date || '').slice(5)
+const refundStatusLabel = (status) => ({ success: '退款成功', processing: '处理中', pending_review: '待复核', unknown: '状态待确认', failed: '退款失败', rejected: '已驳回' }[status] || `未知状态（${status || '空'}）`)
 const formatDate = (date) => date ? String(date).replace('T', ' ').slice(0, 19) : '-'
 
 const rangeText = computed(() => {

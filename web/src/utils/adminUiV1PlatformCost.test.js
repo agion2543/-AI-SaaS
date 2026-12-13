@@ -49,3 +49,13 @@ test('UI V1 platform cost: unknown raw codes use Chinese fallbacks', async () =>
   for (const label of ['其他类型', '其他状态']) assert.ok(finance.includes(label))
   assert.ok(composable.includes("'其他类别'"))
 })
+
+test('1-2F-A manual income ledger, MRR source and AI estimate labels', () => {
+  assert.ok(all.includes('人工登记收入台账'))
+  assert.ok(all.includes('不可相加、不可互相替代'))
+  assert.ok(!all.includes('平台真实收入台账'))
+  assert.ok(all.includes('MRR 数据源为人工收入台账（非订阅订单）'))
+  assert.ok(all.includes('与订阅付费现金口径不可比'))
+  // AI page unchanged in this batch; guard against label regression
+  assert.ok(all.includes('估算成本来自调用记录 × 模型价格表（模型估算），与供应商实际账单严格分开；估算不是账单'))
+})

@@ -1,6 +1,6 @@
 <template>
   <div class="platform-cost-page">
-    <PageHeader description="平台真实收入台账；订单金额不等于收入，只有状态流转到已确认或已收款的记录才算作收入。">
+    <PageHeader description="人工登记收入台账：金额、日期与状态均为手工登记，非渠道到账；与订单系统订阅收入是两套口径，不可相加、不可互相替代。只有状态流转到已确认或已收款的记录才算作本台账收入。">
       <template #actions>
         <el-tag effect="light" type="warning">仅超管可见</el-tag>
         <el-button type="primary" :loading="incomeLoading" @click="loadIncomeRecords">刷新数据</el-button>
@@ -28,7 +28,7 @@
     </section>
 
     <DataPanel
-      title="收入台账"
+      title="人工登记收入台账"
       description="只有状态流转到已确认或已收款的记录才算作收入；已退款与已取消不计入 MRR。"
     >
 

@@ -74,3 +74,16 @@ test('1-2E metric calibres are labelled and negative net is not truncated', () =
   assert.doesNotMatch(page, /Math\.max\(netAmount, 0\)|净额参考|商家总数 \{\{ platformSales/)
   assert.equal(page.match(/商家总数/g).length, 1)
 })
+
+test('1-2F-A hero mixed flow leaves first screen and refund patrol shows status', () => {
+  const strip = page.slice(page.indexOf('admin-summary-strip'), page.indexOf('action-tiers'))
+  assert.ok(!strip.includes('区间流水参考'))
+  assert.ok(page.includes('区间流水参考（支付记录口径）：{{ formatMoney(rangeNetRevenue) }}'))
+  assert.ok(page.includes('与环图分段不同源'))
+  assert.ok(page.includes('非渠道到账'))
+  assert.ok(page.includes('最近退款（最近 8 条 · 不限区间）'))
+  assert.ok(page.includes('refundStatusLabel(row.status)'))
+  assert.ok(page.includes("success: '退款成功'"))
+  assert.ok(page.includes('未知状态（'))
+  assert.doesNotMatch(page, /heroNetDisplay|animateHeroNet/)
+})

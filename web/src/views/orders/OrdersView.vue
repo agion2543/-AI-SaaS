@@ -11,28 +11,29 @@
 
     <el-skeleton v-if="loading && !filteredOrders.length && !pendingSubscriptionOrders.length" :rows="6" animated class="page-skeleton" />
     <template v-else>
-    <p class="finance-note">资金口径：平台订阅收入、顾客交易流水与退款分开核算；顾客流水只统计已支付订单，待支付不计入实收；退款先做财务留痕，真实退款仍需在实际收款账户同步处理。</p>
+    <p class="finance-note">资金口径：平台订阅收入、顾客交易流水与退款分开核算；顾客流水只统计已支付订单，待支付不计入系统记录已支付金额；退款先做财务留痕，真实退款仍需在实际收款账户同步处理。</p>
 
+    <p class="finance-note">以下四张汇总卡随当前筛选变化：订单类汇总按日期、关键词、订单类型与状态筛选；退款卡仅按日期与关键词筛选。均为系统记录金额（含人工确认），非渠道实际到账。</p>
     <section class="summary-strip">
       <div class="summary-strip__item summary-strip__item--hero">
-        <div class="summary-strip__label">平台订阅收入</div>
+        <div class="summary-strip__label">平台订阅收入（筛选内）</div>
         <strong class="summary-strip__value">{{ formatMoney(platformSubscriptionIncome) }}</strong>
         <p class="summary-strip__hint">商家月付/年付已支付订单。</p>
       </div>
       <div class="summary-strip__item">
-        <div class="summary-strip__label">顾客交易流水</div>
+        <div class="summary-strip__label">顾客交易流水（筛选内）</div>
         <strong class="summary-strip__value">{{ formatMoney(customerTradeIncome) }}</strong>
         <p class="summary-strip__hint">顾客扫码点单已支付金额。</p>
       </div>
       <div class="summary-strip__item">
-        <div class="summary-strip__label">售后退款</div>
+        <div class="summary-strip__label">售后退款（筛选内）</div>
         <strong class="summary-strip__value">{{ formatMoney(totalRefunded) }}</strong>
         <p class="summary-strip__hint">系统记录的退款金额。</p>
       </div>
       <div class="summary-strip__item">
-        <div class="summary-strip__label">顾客交易净额</div>
+        <div class="summary-strip__label">顾客交易净额（筛选内）</div>
         <strong class="summary-strip__value">{{ formatMoney(customerTradeNet) }}</strong>
-        <p class="summary-strip__hint">交易流水减退款，用于商家结算参考。</p>
+        <p class="summary-strip__hint">筛选内交易流水减成功退款；退款大于交易时为负，不截断为零。非结算净额、非渠道到账。</p>
       </div>
     </section>
 

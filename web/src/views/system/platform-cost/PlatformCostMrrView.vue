@@ -1,6 +1,6 @@
 <template>
   <div class="platform-cost-page">
-    <PageHeader description="订阅月化收入与保本测算；测算参数一律标假设，不写入真实记录。">
+    <PageHeader description="订阅月化收入与保本测算；MRR 数据源为人工收入台账（非订阅订单），漏登或误登直接影响 MRR，与订阅付费现金口径不可比；测算参数一律标假设，不写入真实记录。">
       <template #actions>
         <el-tag effect="light" type="warning">仅超管可见</el-tag>
         <el-button type="primary" :loading="mrrLoading" @click="loadMRR">刷新数据</el-button>
@@ -13,7 +13,7 @@
       <div class="summary-strip__item summary-strip__item--hero">
         <div class="summary-strip__label">MRR（当月有效订阅月化金额之和）</div>
         <strong class="summary-strip__value">{{ money(mrr.mrr_cents) }}</strong>
-        <p class="summary-strip__hint">{{ mrr.formula }}</p>
+        <p class="summary-strip__hint">{{ mrr.formula }}；数据源为人工收入台账，非订阅订单。</p>
       </div>
       <div class="summary-strip__item">
         <div class="summary-strip__label">计入订阅数</div>

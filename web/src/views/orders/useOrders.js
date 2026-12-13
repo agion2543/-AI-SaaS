@@ -73,7 +73,8 @@ export function useOrders() {
     .filter((item) => item.order_type === 'store_order' && isConfirmedPaid(item))
     .reduce((sum, item) => sum + Number(item.total_amount ?? item.amount ?? 0), 0))
   const totalRefunded = computed(() => filteredRefunds.value.filter((item) => item.status === 'success').reduce((sum, item) => sum + Number(item.amount || 0), 0))
-  const customerTradeNet = computed(() => Math.max(customerTradeIncome.value - totalRefunded.value, 0))
+  // 纯展示净额：不截断，退款大于交易时为负；不影响 refundableAmount 可退额度下限与结算。
+  const customerTradeNet = computed(() => customerTradeIncome.value - totalRefunded.value)
   const allExceptionOrders = computed(() => orders.value
     .filter((item) => (item.order_type === 'store_order' || item.payment_review_required) && exceptionTags(item).length)
     .sort((a, b) => exceptionLevel(b).score - exceptionLevel(a).score || dateValue(b.created_at) - dateValue(a.created_at)))
