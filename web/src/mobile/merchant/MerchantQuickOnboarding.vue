@@ -101,20 +101,20 @@
       <van-field v-model="paymentForm.account_no" label="收款账号" placeholder="支付宝账号、微信号或银行卡号" :disabled="!paymentEditable" />
       <van-field v-model="paymentForm.alipay_qr_code" label="支付宝收款码" placeholder="上传图片或填写链接" :disabled="!paymentEditable" />
       <div v-if="canWrite" class="upload-row">
-        <van-uploader :after-read="(file) => uploadQr(file, 'alipay')" accept="image/*" :max-count="1" :disabled="!paymentEditable">
-          <van-button size="small" plain :loading="uploadingKey === 'alipay'">上传支付宝收款码</van-button>
+        <van-uploader :after-read="(file) => uploadQr(file, 'alipay')" accept="image/*" :max-count="1" :disabled="!paymentEditable || uploadGuard.busy">
+          <van-button size="small" plain :loading="uploadGuard.activeKey === 'alipay'" :disabled="uploadGuard.busy">上传支付宝收款码</van-button>
         </van-uploader>
         <span v-if="pendingQr.alipay">已暂存，保存后生效</span>
       </div>
       <van-field v-model="paymentForm.wechat_qr_code" label="微信收款码" placeholder="上传图片或填写链接" :disabled="!paymentEditable" />
       <div v-if="canWrite" class="upload-row">
-        <van-uploader :after-read="(file) => uploadQr(file, 'wechat')" accept="image/*" :max-count="1" :disabled="!paymentEditable">
-          <van-button size="small" plain :loading="uploadingKey === 'wechat'">上传微信收款码</van-button>
+        <van-uploader :after-read="(file) => uploadQr(file, 'wechat')" accept="image/*" :max-count="1" :disabled="!paymentEditable || uploadGuard.busy">
+          <van-button size="small" plain :loading="uploadGuard.activeKey === 'wechat'" :disabled="uploadGuard.busy">上传微信收款码</van-button>
         </van-uploader>
         <span v-if="pendingQr.wechat">已暂存，保存后生效</span>
       </div>
       <van-field v-model="paymentForm.contact_phone" type="tel" maxlength="11" label="联系电话" placeholder="用于平台审核联系" :disabled="!paymentEditable" />
-      <van-button v-if="canWrite" block type="primary" :loading="savingPayment" :disabled="!paymentEditable" @click="savePayment">保存并提交审核</van-button>
+      <van-button v-if="canWrite" block type="primary" :loading="savingPayment" :disabled="!paymentEditable || uploadGuard.busy" @click="savePayment">保存并提交审核</van-button>
       <p v-else class="readonly-note">当前为只读状态，不能修改收款配置。</p>
     </section>
   </main>
@@ -143,6 +143,7 @@ import {
 import { paymentConfigStatus } from '@/utils/growthHook'
 import {
   createConfigLoadGuard,
+  createQrUploadGuard,
   parsePaymentConfigResponse,
   parseTableCountInput,
   parseTableCountResponse
@@ -176,7 +177,8 @@ const paymentForm = reactive({
 const paymentConfig = ref({})
 const paymentState = computed(() => paymentConfigStatus(paymentConfig.value))
 const pendingQr = reactive({ alipay: null, wechat: null })
-const uploadingKey = ref('')
+// At most one QR upload at a time across both channels.
+const uploadGuard = reactive(createQrUploadGuard())
 const savingPayment = ref(false)
 // Config sections may only be edited/saved after a successful read; a
 // failed read means unknown, never "not configured" or a real zero.
@@ -305,17 +307,20 @@ const uploadQr = async (fileItem, key) => {
     showToast('收款配置尚未成功读取，不能上传收款码')
     return
   }
-  const file = fileItem?.file || fileItem
-  if (!file?.type?.startsWith('image/')) {
-    showToast('请上传图片格式的收款码')
+  if (!uploadGuard.begin(key)) {
+    showToast('收款码上传中，请稍候')
     return
   }
-  if (file.size > 3 * 1024 * 1024) {
-    showToast('收款码图片不能超过 3MB')
-    return
-  }
-  uploadingKey.value = key
   try {
+    const file = fileItem?.file || fileItem
+    if (!file?.type?.startsWith('image/')) {
+      showToast('请上传图片格式的收款码')
+      return
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      showToast('收款码图片不能超过 3MB')
+      return
+    }
     const formData = new FormData()
     formData.append('file', file)
     formData.append('channel', key)
@@ -325,7 +330,7 @@ const uploadQr = async (fileItem, key) => {
   } catch (err) {
     showFailToast(err.response?.data?.message || '收款码上传失败')
   } finally {
-    uploadingKey.value = ''
+    uploadGuard.end(key)
   }
 }
 
@@ -335,7 +340,7 @@ const savePayment = async () => {
     showToast('收款配置尚未成功读取，不能保存')
     return
   }
-  if (uploadingKey.value) {
+  if (uploadGuard.busy) {
     showToast('收款码上传中，请稍候再保存')
     return
   }

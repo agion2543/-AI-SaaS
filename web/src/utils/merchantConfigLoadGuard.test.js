@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   createConfigLoadGuard,
+  createQrUploadGuard,
   parsePaymentConfigResponse,
   parseTableCountInput,
   parseTableCountResponse
@@ -51,12 +52,81 @@ test('table guard is keyed by store and stale responses cannot overwrite', async
   assert.equal(guard.canSave(2), true)
 })
 
-test('payment config payload must be an object; missing config is unknown, not unconfigured', () => {
-  assert.deepEqual(parsePaymentConfigResponse({ config: { id: 0 } }), { id: 0 })
+const configuredPayment = {
+  id: 7, merchant_id: 3, channel: 'alipay', mode: 'direct',
+  account_name: '门店', account_no: 'a@b.c', alipay_qr_code: '/uploads/a.png',
+  wechat_qr_code: '', app_id: '', status: 'enabled', audit_status: 'approved',
+  audit_remark: '', contact_phone: '13800000000', remark: ''
+}
+// Backend default for a merchant with no saved config: identity/state fields
+// present, account and QR fields empty.
+const unconfiguredPayment = {
+  id: 0, merchant_id: 3, channel: 'alipay', mode: 'direct',
+  account_name: '', account_no: '', alipay_qr_code: '', wechat_qr_code: '',
+  app_id: '', status: 'disabled', audit_status: 'pending',
+  audit_remark: '', contact_phone: '', remark: ''
+}
+
+test('payment config payload must carry identity and state fields', () => {
+  assert.deepEqual(parsePaymentConfigResponse({ config: configuredPayment }), configuredPayment)
+  assert.deepEqual(parsePaymentConfigResponse({ config: unconfiguredPayment }), unconfiguredPayment)
+  // Empty/malformed payloads are unknown, never "unconfigured".
+  assert.equal(parsePaymentConfigResponse({ config: {} }), null)
+  assert.equal(parsePaymentConfigResponse({ config: { id: 0 } }), null)
   assert.equal(parsePaymentConfigResponse({}), null)
   assert.equal(parsePaymentConfigResponse({ config: null }), null)
   assert.equal(parsePaymentConfigResponse({ config: [] }), null)
   assert.equal(parsePaymentConfigResponse(null), null)
+  // Missing necessary state fields.
+  for (const field of ['merchant_id', 'channel', 'mode', 'status', 'audit_status']) {
+    const config = { ...unconfiguredPayment }
+    delete config[field]
+    assert.equal(parsePaymentConfigResponse({ config }), null, field)
+  }
+  // Wrong types / illegal state values.
+  assert.equal(parsePaymentConfigResponse({ config: { ...unconfiguredPayment, merchant_id: '3' } }), null)
+  assert.equal(parsePaymentConfigResponse({ config: { ...unconfiguredPayment, merchant_id: 0 } }), null)
+  assert.equal(parsePaymentConfigResponse({ config: { ...unconfiguredPayment, status: 1 } }), null)
+  assert.equal(parsePaymentConfigResponse({ config: { ...unconfiguredPayment, status: 'on' } }), null)
+  assert.equal(parsePaymentConfigResponse({ config: { ...unconfiguredPayment, audit_status: '' } }), null)
+  assert.equal(parsePaymentConfigResponse({ config: { ...unconfiguredPayment, channel: '' } }), null)
+  assert.equal(parsePaymentConfigResponse({ config: { ...unconfiguredPayment, account_no: 123 } }), null)
+  assert.equal(parsePaymentConfigResponse({ config: { ...unconfiguredPayment, alipay_qr_code: null } }), null)
+})
+
+test('qr upload guard allows only one upload across channels and releases on success or failure', async () => {
+  const guard = createQrUploadGuard()
+  let releaseUpload
+  const first = (async () => {
+    assert.equal(guard.begin('alipay'), true)
+    try {
+      await new Promise((resolve) => { releaseUpload = resolve })
+    } finally {
+      guard.end('alipay')
+    }
+  })()
+  // While the first upload runs: second channel rejected, saving blocked,
+  // and a stray end() for the other channel cannot clear the active upload.
+  assert.equal(guard.busy, true)
+  assert.equal(guard.begin('wechat'), false)
+  assert.equal(guard.end('wechat'), false)
+  assert.equal(guard.busy, true)
+  assert.equal(guard.activeKey, 'alipay')
+  releaseUpload()
+  await first
+  assert.equal(guard.busy, false)
+  // Failure path releases too, then a new upload (and saving) can proceed.
+  assert.equal(guard.begin('wechat'), true)
+  try {
+    throw new Error('upload failed')
+  } catch {
+    // expected
+  } finally {
+    guard.end('wechat')
+  }
+  assert.equal(guard.busy, false)
+  assert.equal(guard.begin('alipay'), true)
+  assert.equal(guard.end('alipay'), true)
 })
 
 test('table count payload requires explicit integer; real zero stays valid', () => {
@@ -96,6 +166,14 @@ test('quick onboarding page wires guards into load, edit, upload and save paths'
   assert.match(page, /if \(!paymentGuard\.canSave\(\)\) \{\s*showToast\('收款配置尚未成功读取，不能保存'\)/)
   assert.match(page, /if \(!storeId \|\| !tableGuard\.canSave\(storeId\)\)/)
   assert.match(page, /if \(!paymentGuard\.canSave\(\)\) \{\s*showToast\('收款配置尚未成功读取，不能上传收款码'\)/)
+  // Single-flight QR upload: both entries and the save button disable while
+  // any upload runs, and uploadQr/savePayment re-check inside the functions.
+  assert.match(page, /const uploadGuard = reactive\(createQrUploadGuard\(\)\)/)
+  assert.equal((page.match(/:disabled="!paymentEditable \|\| uploadGuard\.busy"/g) || []).length, 3)
+  assert.match(page, /if \(!uploadGuard\.begin\(key\)\)/)
+  assert.match(page, /uploadGuard\.end\(key\)/)
+  assert.match(page, /if \(uploadGuard\.busy\) \{\s*showToast\('收款码上传中，请稍候再保存'\)/)
+  assert.doesNotMatch(page, /uploadingKey/)
   // Duplicate-submit protection and empty-input handling.
   assert.match(page, /if \(savingTables\.value\) return/)
   assert.match(page, /if \(savingPayment\.value\) return/)

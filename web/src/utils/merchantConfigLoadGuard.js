@@ -39,14 +39,51 @@ export const createConfigLoadGuard = () => {
   }
 }
 
-// The payment-config endpoint always returns a config object on success
-// (an unconfigured merchant gets a default-shaped config), so a missing or
-// malformed config means the payload cannot be trusted as "not configured".
+// The payment-config endpoint always returns a full MerchantPaymentConfig
+// on success: an unconfigured merchant gets a default-shaped config
+// (merchant_id set, channel/mode/status/audit_status defaulted, account and
+// QR fields empty). A payload missing those identity/state fields, or with
+// wrong types, cannot be trusted as a successfully read config — treating
+// e.g. { config: {} } as "unconfigured" would let a save overwrite the real
+// configuration. Empty account/QR strings stay valid (not yet configured).
+const PAYMENT_CONFIG_STRING_FIELDS = [
+  'account_name', 'account_no', 'alipay_qr_code', 'wechat_qr_code',
+  'app_id', 'audit_remark', 'contact_phone', 'remark'
+]
 export const parsePaymentConfigResponse = (data) => {
   const config = data?.config
   if (!config || typeof config !== 'object' || Array.isArray(config)) return null
+  if (!Number.isInteger(config.merchant_id) || config.merchant_id <= 0) return null
+  if (config.id !== undefined && (!Number.isInteger(config.id) || config.id < 0)) return null
+  if (typeof config.channel !== 'string' || !config.channel.trim()) return null
+  if (typeof config.mode !== 'string' || !config.mode.trim()) return null
+  if (config.status !== 'enabled' && config.status !== 'disabled') return null
+  if (!['pending', 'approved', 'rejected'].includes(config.audit_status)) return null
+  for (const field of PAYMENT_CONFIG_STRING_FIELDS) {
+    if (config[field] !== undefined && typeof config[field] !== 'string') return null
+  }
   return config
 }
+
+// Single-flight guard for QR-code uploads: at most one upload may run at a
+// time across both channels, so a finishing upload can never clear the
+// state of another still-running upload and prematurely re-enable saving.
+export const createQrUploadGuard = () => ({
+  activeKey: '',
+  get busy() {
+    return this.activeKey !== ''
+  },
+  begin(key) {
+    if (this.activeKey) return false
+    this.activeKey = key
+    return true
+  },
+  end(key) {
+    if (this.activeKey !== key) return false
+    this.activeKey = ''
+    return true
+  }
+})
 
 // Table config must carry an explicit integer table_count; a missing or
 // malformed field is unknown, never a real 0.
