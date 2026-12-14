@@ -3,8 +3,8 @@
     <PageHeader description="不聊天：看本店数据，给可执行动作，生成活动草稿待你确认发布，再到经营看板回看扫码、领券、下单与核销。不承诺获客，不直接做图或做视频。">
       <template #actions>
         <el-button plain @click="load">刷新分析</el-button>
-        <el-button type="primary" :disabled="!canUseAI" :loading="copyLoading" @click="generateMarketingCopy('referral_poster')">生成海报文案</el-button>
-        <el-button plain :disabled="!canUseAI" :loading="videoLoading" @click="generateVideoScript">生成短视频脚本</el-button>
+        <el-button type="primary" :disabled="!canUseAI || aiBusy" :loading="copyLoading" @click="generateMarketingCopy('referral_poster')">生成海报文案</el-button>
+        <el-button plain :disabled="!canUseAI || aiBusy" :loading="videoLoading" @click="generateVideoScript">生成短视频脚本</el-button>
       </template>
     </PageHeader>
 
@@ -12,13 +12,16 @@
     <DiagnosisDisclaimer />
 
     <section class="page-card">
-      <div class="quota-strip" :class="quotaStatus">
+      <div class="quota-strip" :class="quotaDisplayStatus">
         <span>本周 AI 用量</span>
-        <strong>{{ animatedQuota }}%</strong>
-        <small>已用 · 每周刷新</small>
+        <strong v-if="quotaState === 'loaded'">{{ animatedQuota }}%</strong>
+        <strong v-else>—</strong>
+        <small v-if="quotaState === 'loaded'">已用 · 每周刷新</small>
+        <small v-else>{{ quotaState === 'loading' ? '额度加载中' : '额度暂不可确认' }}</small>
         <div class="quota-progress"><i :style="{ width: quotaPercent + '%' }"></i></div>
         <p>{{ quotaHint }}</p>
-        <el-button v-if="!canUseAI" type="primary" plain @click="router.push('/merchant/subscription')">查看订阅额度</el-button>
+        <el-button v-if="quotaState === 'error'" type="primary" plain :loading="quotaLoading" @click="load">重试额度查询</el-button>
+        <el-button v-else-if="quotaExhausted" type="primary" plain @click="router.push('/merchant/subscription')">查看订阅额度</el-button>
       </div>
     </section>
 
@@ -29,8 +32,8 @@
         <p>{{ aiError.suggestion }}</p>
       </div>
       <div class="ai-error-actions">
-        <el-button v-if="!canUseAI" type="primary" @click="router.push('/merchant/subscription')">升级/续费套餐</el-button>
-        <el-button v-else type="primary" :loading="copyLoading || videoLoading" @click="retryLastAI">重新生成</el-button>
+        <el-button v-if="quotaExhausted" type="primary" @click="router.push('/merchant/subscription')">升级/续费套餐</el-button>
+        <el-button v-else-if="aiError.retryable" type="primary" :disabled="!canUseAI || aiBusy" :loading="copyLoading || videoLoading" @click="retryLastAI">重新生成</el-button>
         <el-button plain @click="load">刷新用量</el-button>
         <el-button text @click="aiError.visible = false">知道了</el-button>
       </div>
@@ -42,7 +45,7 @@
         <strong>{{ scenarioContext.title }}</strong>
         <p>{{ scenarioContext.desc }}</p>
       </div>
-        <el-button type="primary" :disabled="!canUseAI" :loading="scenarioContext.loading" @click="runCurrentScenario">
+        <el-button type="primary" :disabled="!canUseAI || aiBusy" :loading="scenarioContext.loading" @click="runCurrentScenario">
         {{ scenarioContext.button }}
       </el-button>
     </section>
@@ -80,14 +83,14 @@
               </el-form-item>
             </div>
             <el-form-item :label="studioConfig.subjectLabel">
-              <el-input v-model="copyForm.product_name" :placeholder="studioConfig.subjectPlaceholder" />
+              <el-input v-model="copyForm.product_name" maxlength="120" show-word-limit :placeholder="studioConfig.subjectPlaceholder" />
             </el-form-item>
             <el-form-item :label="studioConfig.goalLabel">
-              <el-input v-model="copyForm.goal" type="textarea" :rows="3" />
+              <el-input v-model="copyForm.goal" type="textarea" :rows="3" maxlength="500" show-word-limit />
             </el-form-item>
             <div class="form-actions">
-              <el-button type="primary" :disabled="!canUseAI" :loading="copyLoading" @click="generateMarketingCopy()">{{ studioConfig.primaryAction }}</el-button>
-              <el-button v-if="studioConfig.showDraftButton" :loading="generating" @click="generateDraft()">生成活动草稿</el-button>
+              <el-button type="primary" :disabled="!canUseAI || aiBusy" :loading="copyLoading" @click="generateMarketingCopy()">{{ studioConfig.primaryAction }}</el-button>
+              <el-button v-if="studioConfig.showDraftButton" :disabled="aiBusy" :loading="generating" @click="generateDraft()">生成活动草稿</el-button>
             </div>
           </el-form>
         </div>
@@ -96,7 +99,8 @@
           <div class="section-head compact">
             <div>
               <h2>生成结果</h2>
-              <p v-if="aiResult.content">草稿待发布：先编辑确认，再填入活动或海报设置。</p>
+              <p v-if="aiResult.content">草稿待发布：先编辑确认，再填入活动或海报设置。<span v-if="aiResultMeta.scenario">生成场景：{{ scenarioLabel(aiResultMeta.scenario) }} · {{ aiResultMeta.generatedAt }}</span></p>
+              <p v-if="aiResult.content" class="draft-default-note">活动草稿中的满 50 减 8、88 折、14 天等参数是默认模板值，不是 AI 根据本店数据生成的方案；请结合客单价、毛利和活动目标自行调整。</p>
             </div>
             <div v-if="aiResult.content" class="result-head-actions">
               <el-button type="primary" :loading="generating" @click="createPromotionFromAI">一键生成活动草稿</el-button>
@@ -134,7 +138,7 @@
           <div v-else class="empty-result">
             <strong>等待生成 AI 方案</strong>
             <p>选择场景后，系统会结合经营数据生成一份可执行的营销动作。</p>
-            <el-button type="primary" :disabled="!canUseAI" :loading="copyLoading" @click="generateMarketingCopy()">生成裂变方案</el-button>
+            <el-button type="primary" :disabled="!canUseAI || aiBusy" :loading="copyLoading" @click="generateMarketingCopy()">生成裂变方案</el-button>
           </div>
         </div>
       </div>
@@ -180,12 +184,12 @@
             </el-form-item>
           </div>
           <el-form-item label="视频主题">
-            <el-input v-model="videoForm.topic" placeholder="例如：适合下班聚餐的烧烤双人套餐" />
+            <el-input v-model="videoForm.topic" maxlength="120" show-word-limit placeholder="例如：适合下班聚餐的烧烤双人套餐" />
           </el-form-item>
           <el-form-item label="核心卖点">
-            <el-input v-model="videoForm.selling_points" type="textarea" :rows="3" />
+            <el-input v-model="videoForm.selling_points" type="textarea" :rows="3" maxlength="450" show-word-limit />
           </el-form-item>
-          <el-button type="primary" :disabled="!canUseAI" :loading="videoLoading" @click="generateVideoScript">生成短视频脚本</el-button>
+          <el-button type="primary" :disabled="!canUseAI || aiBusy" :loading="videoLoading" @click="generateVideoScript">生成短视频脚本</el-button>
         </el-form>
       </div>
 
@@ -193,6 +197,7 @@
         <div class="section-head compact">
           <div>
             <h2>短视频脚本结果</h2>
+            <p v-if="videoResult.content && videoResultMeta.generatedAt">生成场景：短视频脚本 · {{ videoResultMeta.generatedAt }}</p>
           </div>
         </div>
         <div v-if="videoResult.content" class="copy-box">
@@ -211,7 +216,7 @@
         <div v-else class="empty-result">
           <strong>还没有生成脚本</strong>
           <p>填写主题和卖点后，AI 会输出开头钩子、分镜、口播和发布标题。</p>
-          <el-button type="primary" :disabled="!canUseAI" :loading="videoLoading" @click="generateVideoScript">生成短视频脚本</el-button>
+          <el-button type="primary" :disabled="!canUseAI || aiBusy" :loading="videoLoading" @click="generateVideoScript">生成短视频脚本</el-button>
         </div>
       </div>
 
@@ -220,7 +225,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
@@ -233,10 +238,18 @@ import { animateCountUp } from '../../utils/countUp'
 import PageHeader from '../../components/design/PageHeader.vue'
 import DiagnosisDisclaimer from '../../components/design/DiagnosisDisclaimer.vue'
 import AiFirstNotice from '../../components/AiFirstNotice.vue'
+import { AI_FIELD_LIMITS, aiQuotaCanGenerate, aiQuotaExhausted, createAIInFlightGuard, describeAIError } from '../../utils/aiContract'
 
 const router = useRouter()
 const route = useRoute()
 const aiQuota = ref({})
+const quotaState = ref('loading')
+const quotaLoading = ref(false)
+const aiGuard = createAIInFlightGuard()
+const aiBusy = ref(false)
+let aiRequestSeq = 0
+const aiResultMeta = reactive({ scenario: '', generatedAt: '' })
+const videoResultMeta = reactive({ scenario: '', generatedAt: '' })
 const generating = ref(false)
 const copyLoading = ref(false)
 const videoLoading = ref(false)
@@ -248,7 +261,8 @@ const aiError = reactive({
   visible: false,
   title: 'AI 生成未完成',
   message: '',
-  suggestion: ''
+  suggestion: '',
+  retryable: true
 })
 
 const copyForm = reactive({
@@ -265,16 +279,22 @@ const videoForm = reactive({
   selling_points: '实惠、好吃、方便，适合朋友聚餐或下班消费。'
 })
 
-const canUseAI = computed(() => Number(aiQuota.value.remaining_percent ?? 100) > 0)
-const quotaPercent = computed(() => Math.min(100, Math.max(0, Number(aiQuota.value.used_percent || 0))))
-const quotaStatus = computed(() => {
-  if (!canUseAI.value) return 'exhausted'
+const canUseAI = computed(() => aiQuotaCanGenerate(quotaState.value, aiQuota.value))
+const quotaExhausted = computed(() => aiQuotaExhausted(quotaState.value, aiQuota.value))
+const quotaPercent = computed(() => quotaState.value === 'loaded'
+  ? Math.min(100, Math.max(0, Number(aiQuota.value.used_percent || 0)))
+  : 0)
+const quotaDisplayStatus = computed(() => {
+  if (quotaState.value !== 'loaded') return 'unknown'
+  if (quotaExhausted.value) return 'exhausted'
   if (aiQuota.value.near_limit || quotaPercent.value >= 80) return 'warning'
   return 'normal'
 })
 const quotaHint = computed(() => {
-  if (!canUseAI.value) return '本周 AI 用量已用完，下周自动刷新，或升级/续费获得更高用量。'
-  if (quotaStatus.value === 'warning') return '本周用量接近上限，建议优先生成最需要落地的文字建议。'
+  if (quotaState.value === 'loading') return '正在确认本周 AI 额度，确认前暂不能生成。'
+  if (quotaState.value === 'error') return '额度暂不可确认，已暂停生成；请重试额度查询，不会按 0% 或 100% 猜测。'
+  if (quotaExhausted.value) return '本周 AI 用量已用完，下周自动刷新，或升级/续费获得更高用量。'
+  if (quotaDisplayStatus.value === 'warning') return '本周用量接近上限，建议优先生成最需要落地的文字建议。'
   return '按套餐周用量估算，每周一自动刷新。'
 })
 // 额度数字 Count Up 入场（300ms，复用 utils/countUp.js）。
@@ -292,7 +312,7 @@ const structuredOutput = computed(() => {
   if (Array.isArray(aiResult.value.structured) && aiResult.value.structured.length) {
     return aiResult.value.structured
   }
-  return buildStructuredOutput(aiResult.value.content || '', copyForm.scenario)
+  return buildStructuredOutput(aiResult.value.content || '', aiResultMeta.scenario || copyForm.scenario)
 })
 const posterScenarioGoals = {
   referral_poster: '结合门店码和奖励券，生成一套能直接用的裂变海报文案，方便回填到裂变设置。',
@@ -377,6 +397,13 @@ const scenarioTitle = (scenario) => ({
   dormant_recall: 'AI沉睡顾客召回券'
 }[scenario] || 'AI经营活动草稿')
 
+const scenarioLabel = (scenario) => ({
+  referral_poster: '裂变海报',
+  new_customer: '新客领券',
+  dormant_recall: '沉睡顾客召回',
+  short_video_script: '短视频脚本'
+}[scenario] || scenario || '未记录')
+
 const dateString = (date) => {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
@@ -409,9 +436,10 @@ const saveAIDraft = (key, payload) => {
 }
 
 const promotionPayloadFromAI = (item = pickStructuredItem('promotion')) => {
-  const isVip = copyForm.scenario === 'vip_campaign'
+  const resultScenario = aiResultMeta.scenario || copyForm.scenario
+  const isVip = resultScenario === 'vip_campaign'
   return {
-    title: textValue(item?.title || scenarioTitle(copyForm.scenario), 120),
+    title: textValue(item?.title || scenarioTitle(resultScenario), 120),
     description: textValue(item?.copy || item?.text || aiResult.value.content || copyForm.goal, 500),
     type: isVip ? 'discount' : 'amount',
     threshold_yuan: isVip ? 88 : 50,
@@ -419,13 +447,14 @@ const promotionPayloadFromAI = (item = pickStructuredItem('promotion')) => {
     discount_rate: isVip ? 88 : 85,
     valid_from: dateString(new Date()),
     valid_to: addDays(14),
-    ai_note: textValue(item?.text || item?.copy || aiResult.value.content || '', 800)
+    ai_note: textValue(item?.text || item?.copy || aiResult.value.content || '', 800),
+    draft_params_source: 'default_template'
   }
 }
 
 const prefillPromotionFromStructured = (item) => {
   saveAIDraft('merchant_ai_promotion_draft', promotionPayloadFromAI(item))
-  ElMessage.success('AI 活动建议已填入活动表单，可先编辑再保存')
+  ElMessage.success('活动草稿已填入表单；满减/折扣/天数为默认模板值，请按客单价与毛利调整后再保存')
   router.push('/merchant/promotions?ai_prefill=1')
 }
 
@@ -440,19 +469,54 @@ const prefillShareFromStructured = (item = pickStructuredItem('share')) => {
 }
 
 async function load() {
-  const quotaRes = await fetchMerchantAIQuota()
-  aiQuota.value = quotaRes.data || {}
-  if (canUseAI.value) aiError.visible = false
+  quotaLoading.value = true
+  if (quotaState.value !== 'loaded') quotaState.value = 'loading'
+  try {
+    const quotaRes = await fetchMerchantAIQuota()
+    aiQuota.value = quotaRes.data || {}
+    quotaState.value = 'loaded'
+    if (canUseAI.value) aiError.visible = false
+  } catch (_) {
+    quotaState.value = 'error'
+  } finally {
+    quotaLoading.value = false
+  }
+}
+
+function validateAILengths(fields) {
+  for (const [field, value] of Object.entries(fields)) {
+    const limit = AI_FIELD_LIMITS[field]
+    if (limit && [...String(value || '')].length > limit) {
+      ElMessage.warning(`输入过长：${field} 最多 ${limit} 字，请删减后重试（不会自动截断）`)
+      return false
+    }
+  }
+  return true
+}
+
+function beginAIGeneration(key) {
+  if (!aiGuard.tryAcquire(key)) return 0
+  aiBusy.value = true
+  return ++aiRequestSeq
+}
+
+function endAIGeneration(key) {
+  aiGuard.release(key)
+  aiBusy.value = aiGuard.isBusy()
 }
 
 async function generateDraft() {
+  if (!beginAIGeneration('draft')) return
   generating.value = true
   try {
     await generateMerchantPromotionDraft({})
     ElMessage.success('优惠活动草稿已生成')
     router.push('/merchant/promotions')
+  } catch (error) {
+    await handleAIError(error)
   } finally {
     generating.value = false
+    endAIGeneration('draft')
   }
 }
 
@@ -461,10 +525,10 @@ async function createPromotionFromAI() {
   try {
     const primary = structuredOutput.value.find((item) => item.action === 'promotion') || structuredOutput.value[0]
     const content = primary?.copy || primary?.text || aiResult.value.content || copyForm.goal
-    const isVip = copyForm.scenario === 'vip_campaign'
+    const isVip = (aiResultMeta.scenario || copyForm.scenario) === 'vip_campaign'
     await createMerchantPromotion({
       store_id: null,
-      title: primary?.title || scenarioTitle(copyForm.scenario),
+      title: primary?.title || scenarioTitle(aiResultMeta.scenario || copyForm.scenario),
       description: String(content || '').slice(0, 500),
       type: isVip ? 'discount' : 'amount',
       threshold: isVip ? 8800 : 5000,
@@ -474,10 +538,10 @@ async function createPromotionFromAI() {
       valid_from: dateString(new Date()),
       valid_to: addDays(14)
     })
-    ElMessage.success('已生成优惠活动草稿，可继续编辑后发布')
+    ElMessage.success('已生成优惠活动草稿；满减/折扣/天数为默认模板值，请按客单价与毛利调整后发布')
     router.push('/merchant/promotions?ai_draft=1')
   } catch (error) {
-    ElMessage.error(error?.response?.data?.message || '生成活动草稿失败')
+    ElMessage.error('生成活动草稿失败，请稍后再试')
   } finally {
     generating.value = false
   }
@@ -485,22 +549,33 @@ async function createPromotionFromAI() {
 
 async function generateMarketingCopy(scenario) {
   lastAIAction.value = 'marketing'
+  if (scenario) copyForm.scenario = scenario
   if (!canUseAI.value) {
     showQuotaError()
     return
   }
-  if (scenario) copyForm.scenario = scenario
+  if (!validateAILengths({ product_name: copyForm.product_name, goal: copyForm.goal })) return
+  const seq = beginAIGeneration('marketing')
+  if (!seq) return
+  const requestScenario = copyForm.scenario
   copyLoading.value = true
   try {
-    const res = await generateMerchantAIMarketingCopy(copyForm)
+    const res = await generateMerchantAIMarketingCopy({ ...copyForm, scenario: requestScenario })
+    if (seq !== aiRequestSeq) return
     aiResult.value = res.data?.result || res.data || {}
-    if (res.data?.quota) aiQuota.value = res.data.quota
+    aiResultMeta.scenario = requestScenario
+    aiResultMeta.generatedAt = new Date().toLocaleString('zh-CN', { hour12: false })
+    if (res.data?.quota) {
+      aiQuota.value = res.data.quota
+      quotaState.value = 'loaded'
+    }
     aiError.visible = false
     ElMessage.success('AI 营销方案已生成')
   } catch (error) {
-    await handleAIError(error)
+    if (seq === aiRequestSeq) await handleAIError(error)
   } finally {
     copyLoading.value = false
+    endAIGeneration('marketing')
   }
 }
 
@@ -510,26 +585,38 @@ async function generateVideoScript() {
     showQuotaError()
     return
   }
+  const goal = `发布平台：${videoForm.platform}；视频时长：${videoForm.duration}；核心卖点：${videoForm.selling_points}`
+  if (!validateAILengths({ topic: videoForm.topic, selling_points: videoForm.selling_points, goal })) return
+  const seq = beginAIGeneration('video')
+  if (!seq) return
   videoLoading.value = true
   try {
     const res = await generateMerchantAIMarketingCopy({
       scenario: 'short_video_script',
       customer_tag: copyForm.customer_tag,
       product_name: videoForm.topic || copyForm.product_name,
-      goal: `发布平台：${videoForm.platform}；视频时长：${videoForm.duration}；核心卖点：${videoForm.selling_points}`
+      goal
     })
+    if (seq !== aiRequestSeq) return
     videoResult.value = res.data?.result || res.data || {}
-    if (res.data?.quota) aiQuota.value = res.data.quota
+    videoResultMeta.scenario = 'short_video_script'
+    videoResultMeta.generatedAt = new Date().toLocaleString('zh-CN', { hour12: false })
+    if (res.data?.quota) {
+      aiQuota.value = res.data.quota
+      quotaState.value = 'loaded'
+    }
     aiError.visible = false
     ElMessage.success('短视频脚本已生成')
   } catch (error) {
-    await handleAIError(error)
+    if (seq === aiRequestSeq) await handleAIError(error)
   } finally {
     videoLoading.value = false
+    endAIGeneration('video')
   }
 }
 
 async function retryLastAI() {
+  if (!aiError.retryable || aiBusy.value) return
   aiError.visible = false
   if (lastAIAction.value === 'video') await generateVideoScript()
   else await generateMarketingCopy()
@@ -537,25 +624,34 @@ async function retryLastAI() {
 
 function showQuotaError() {
   aiError.visible = true
-  aiError.title = '本周 AI 用量已用完'
-  aiError.message = '本周 AI 用量已经用完。'
-  aiError.suggestion = '可以先复制已有结果继续执行，或到订阅页升级/续费，下周用量会自动刷新。'
+  aiError.retryable = false
+  if (quotaState.value !== 'loaded') {
+    aiError.title = '额度暂不可确认'
+    aiError.message = '本周 AI 额度暂时无法确认，已暂停生成。'
+    aiError.suggestion = '请先重试额度查询；确认前不会按剩余 100% 或 0% 猜测。'
+  } else {
+    aiError.title = '本周 AI 用量已用完'
+    aiError.message = '本周 AI 用量已经用完。'
+    aiError.suggestion = '可以先复制已有结果继续执行，或到订阅页升级/续费，下周用量会自动刷新。'
+  }
   ElMessage.warning(aiError.message)
 }
 
 async function handleAIError(error) {
-  const message = error?.response?.data?.message || 'AI 生成失败，请稍后再试'
+  const described = describeAIError(error)
   aiError.visible = true
-  aiError.title = message.includes('用量') || message.includes('额度') ? 'AI 用量不足' : 'AI 暂时不可用'
-  aiError.message = message
-  aiError.suggestion = message.includes('用量') || message.includes('额度')
-    ? '优先使用已有生成结果；如果需要继续生成，可升级套餐或等待下周用量刷新。'
-    : '系统已保留页面内容，可稍后重试；如果连续失败，请联系平台检查服务配置和网络。'
+  aiError.title = described.title
+  aiError.message = described.message
+  aiError.suggestion = described.suggestion
+  aiError.retryable = described.retryable
   try {
     const quotaRes = await fetchMerchantAIQuota()
-    aiQuota.value = quotaRes.data || aiQuota.value
-  } catch (_) {}
-  ElMessage.error(message)
+    aiQuota.value = quotaRes.data || {}
+    quotaState.value = 'loaded'
+  } catch (_) {
+    quotaState.value = 'error'
+  }
+  ElMessage.error(described.message)
 }
 
 async function runCurrentScenario() {
@@ -564,7 +660,7 @@ async function runCurrentScenario() {
     await generateVideoScript()
     return
   }
-  await generateMarketingCopy()
+  await generateMarketingCopy(scenario)
 }
 
 async function copyText(text) {
@@ -730,6 +826,12 @@ onMounted(async () => {
 watch(() => route.query.scenario, (scenario) => {
   applyScenarioPreset(String(scenario || ''))
 })
+
+onBeforeUnmount(() => {
+  aiRequestSeq += 1
+  aiGuard.release()
+  aiBusy.value = false
+})
 </script>
 
 <style scoped>
@@ -751,6 +853,8 @@ watch(() => route.query.scenario, (scenario) => {
 .quota-strip small { color: #2563eb; font-weight: 600; }
 .quota-strip p { margin: 0; color: #64748b; font-size: 13px; }
 .quota-strip.warning strong { color: #b45309; }
+.quota-strip.unknown strong { color: #64748b; }
+.draft-default-note { color: #b45309; }
 .quota-strip.exhausted strong { color: #b91c1c; }
 .quota-progress { flex: 1; min-width: 120px; height: 8px; overflow: hidden; border-radius: 999px; background: #e2e8f0; }
 .quota-progress i { display: block; height: 100%; border-radius: inherit; background: #2563eb; }
