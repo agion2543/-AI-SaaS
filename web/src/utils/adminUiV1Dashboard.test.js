@@ -87,3 +87,18 @@ test('1-2F-A hero mixed flow leaves first screen and refund patrol shows status'
   assert.ok(page.includes('未知状态（'))
   assert.doesNotMatch(page, /heroNetDisplay|animateHeroNet/)
 })
+
+test('P1-8 audit panel is hidden as a whole without audit permission', () => {
+  // Whole panel gated by canAudit, not only the "view all" button.
+  assert.ok(page.includes('<DataPanel v-if="canAudit" title="最近操作审计"'))
+  assert.equal(page.match(/title="最近操作审计"/g).length, 1)
+  // Registry behaviour behind canAudit: super/system see it, others do not.
+  assert.equal(adminPathAllowed('/admin/audit-logs', { isSuperAdmin: true, permissions: [] }), true)
+  assert.equal(adminPathAllowed('/admin/audit-logs', { isSuperAdmin: false, permissions: ['read_only', 'system_admin'] }), true)
+  assert.equal(adminPathAllowed('/admin/audit-logs', { isSuperAdmin: false, permissions: ['read_only'] }), false)
+  assert.equal(adminPathAllowed('/admin/audit-logs', { isSuperAdmin: false, permissions: ['read_only', 'operations'] }), false)
+  // Sibling patrol panels stay visible regardless of audit permission.
+  assert.ok(page.includes('label="最近商品"'))
+  assert.ok(page.includes('label="最近订单"'))
+  assert.doesNotMatch(page, /<DataPanel v-if="canAudit" title="(?!最近操作审计)/)
+})

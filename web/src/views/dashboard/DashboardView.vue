@@ -322,9 +322,9 @@
               </el-tab-pane>
             </el-tabs>
           </DataPanel>
-          <DataPanel title="最近操作审计" description="关键动作留痕，包括审核收款、开通订阅、冻结商家、退款售后等。">
+          <DataPanel v-if="canAudit" title="最近操作审计" description="关键动作留痕，包括审核收款、开通订阅、冻结商家、退款售后等。">
             <template #actions>
-              <el-button v-if="canAudit" size="small" plain @click="router.push('/admin/audit-logs')">查看全部</el-button>
+              <el-button size="small" plain @click="router.push('/admin/audit-logs')">查看全部</el-button>
             </template>
             <el-table :data="dashboard.recent_audit_logs || []" empty-text="暂无审计记录">
               <el-table-column prop="actor_name" label="操作人" width="120" />

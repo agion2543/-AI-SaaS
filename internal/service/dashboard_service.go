@@ -17,7 +17,13 @@ func NewDashboardService(db *gorm.DB) *DashboardService {
 	return &DashboardService{db: db}
 }
 
-func (s *DashboardService) SummaryWithRange(startValue, endValue string) (map[string]interface{}, error) {
+// SummaryWithRange aggregates the platform dashboard. includeAudit must
+// come from the caller's authenticated admin permissions (super_admin or
+// the system_admin permission, matching the audit-logs route gate): when
+// false the audit-log query is skipped entirely and recent_audit_logs is
+// omitted from the result, so dashboard access (read_only) can never be
+// used as a bypass around the audit-log permission.
+func (s *DashboardService) SummaryWithRange(startValue, endValue string, includeAudit bool) (map[string]interface{}, error) {
 	start, end := dashboardRange(startValue, endValue)
 	var userCount int64
 	var merchantCount int64
@@ -180,9 +186,11 @@ func (s *DashboardService) SummaryWithRange(startValue, endValue string) (map[st
 		Scan(&refundPatrol)
 
 	var recentAuditLogs []model.AuditLog
-	s.db.Model(&model.AuditLog{}).Order("id desc").Limit(8).Find(&recentAuditLogs)
+	if includeAudit {
+		s.db.Model(&model.AuditLog{}).Order("id desc").Limit(8).Find(&recentAuditLogs)
+	}
 
-	return map[string]interface{}{
+	result := map[string]interface{}{
 		"user_count":                    userCount,
 		"merchant_count":                merchantCount,
 		"order_count":                   orderCount,
@@ -218,12 +226,16 @@ func (s *DashboardService) SummaryWithRange(startValue, endValue string) (map[st
 		"order_patrol":              orderPatrol,
 		"settlement_patrol":         settlementPatrol,
 		"refund_patrol":             refundPatrol,
-		"recent_audit_logs":         recentAuditLogs,
-	}, nil
+	}
+	if includeAudit {
+		result["recent_audit_logs"] = recentAuditLogs
+	}
+	return result, nil
 }
 
 func (s *DashboardService) Summary() (map[string]interface{}, error) {
-	return s.SummaryWithRange("", "")
+	// Fail closed: no caller context means no audit data.
+	return s.SummaryWithRange("", "", false)
 }
 
 // dashboardRange resolves the dashboard/turnover date window in Beijing

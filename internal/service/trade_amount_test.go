@@ -101,7 +101,7 @@ func TestDashboardSummaryUsesFrozenTradeDefinition(t *testing.T) {
 	insertTradeOrder(t, db, "TRADE-ZERO", merchant.ID, 0, "store_order", 0, &now, "store_qr")
 	insertTradeOrder(t, db, "TRADE-SUBSCRIPTION", merchant.ID, 0, "merchant_subscription", 7000, &now, "store_qr")
 
-	summary, err := NewDashboardService(db).SummaryWithRange("2000-01-01", "2999-01-01")
+	summary, err := NewDashboardService(db).SummaryWithRange("2000-01-01", "2999-01-01", false)
 	if err != nil {
 		t.Fatalf("SummaryWithRange: %v", err)
 	}

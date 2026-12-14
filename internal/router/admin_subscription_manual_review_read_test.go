@@ -203,7 +203,7 @@ func TestManualSubscriptionReviewReadRouteIsAdminOnlyReadOnlyAndSeparate(t *test
 		t.Fatalf("manual-only fixture changed the existing paid+paid_at revenue total: %d", providerPaidRevenue)
 	}
 
-	summary, err := service.NewDashboardService(db).SummaryWithRange("2026-11-13", "2026-11-13")
+	summary, err := service.NewDashboardService(db).SummaryWithRange("2026-11-13", "2026-11-13", false)
 	if err != nil {
 		t.Fatalf("read dashboard summary: %v", err)
 	}

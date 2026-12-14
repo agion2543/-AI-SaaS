@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"go-web-gin-health/internal/adminaccess"
 	"go-web-gin-health/internal/dto"
 	"go-web-gin-health/internal/repository"
 	"go-web-gin-health/internal/service"
@@ -31,8 +32,25 @@ func NewAdminController(admin *service.AdminService, dashboard *service.Dashboar
 	return &AdminController{admin: admin, dashboard: dashboard, audit: audit, platformQR: newDefaultPlatformPaymentQRStore(), appURL: appURL}
 }
 
+// adminCanReadAuditLogs mirrors the audit-logs route gate
+// (adminaccess route mapping: system_admin, super_admin bypass in
+// AdminAuthorization) using only the authenticated context populated by
+// the Auth middleware from the database. Request parameters, headers or
+// frontend-supplied role/permission fields are never consulted.
+func adminCanReadAuditLogs(c *gin.Context) bool {
+	if c.GetString("role") == "super_admin" {
+		return true
+	}
+	if c.GetString("role") != "admin" {
+		return false
+	}
+	permissions, _ := c.Get("admin_permissions")
+	stored, _ := permissions.(string)
+	return adminaccess.HasPermission(stored, adminaccess.PermissionSystem)
+}
+
 func (ctl *AdminController) Dashboard(c *gin.Context) {
-	data, err := ctl.dashboard.SummaryWithRange(c.Query("start_date"), c.Query("end_date"))
+	data, err := ctl.dashboard.SummaryWithRange(c.Query("start_date"), c.Query("end_date"), adminCanReadAuditLogs(c))
 	if err != nil {
 		utils.Error(c, http.StatusInternalServerError, err.Error())
 		return
