@@ -137,6 +137,67 @@ test('template draft error: ordinary failure stays a plain retryable template fa
   }
 })
 
+// Axios-shaped errors as re-rejected unchanged by the http interceptor:
+// error.request is set once the request was sent, error.response only
+// when the server explicitly answered.
+const axiosSentNoResponse = (code) => ({
+  isAxiosError: true,
+  code,
+  request: { readyState: 4 },
+  response: undefined,
+  config: { method: 'post', url: '/merchant/promotions/ai-draft' },
+})
+
+test('template draft error: sent request with no response is unknown creation', () => {
+  for (const code of ['ERR_NETWORK', 'ECONNRESET', 'ECONNABORTED']) {
+    const described = describeTemplateDraftError(axiosSentNoResponse(code))
+    assert.equal(described.unknown, true, code)
+    assert.equal(described.cancelled, false, code)
+    assert.equal(described.retryable, false, code)
+    assert.match(described.message, /草稿可能已经创建/)
+    assert.match(described.message, /先到活动列表检查/)
+    assert.match(described.message, /不要立即重复生成/)
+    assert.ok(!described.message.includes('模型'))
+    assert.ok(!described.message.includes('额度'))
+  }
+})
+
+test('template draft error: user cancellation is separate, never unknown creation', () => {
+  for (const error of [
+    { ...axiosSentNoResponse('ERR_CANCELED'), name: 'CanceledError' },
+    { name: 'AbortError', request: { readyState: 4 } },
+  ]) {
+    const described = describeTemplateDraftError(error)
+    assert.equal(described.unknown, false)
+    assert.equal(described.cancelled, true)
+    assert.equal(described.retryable, true)
+    assert.match(described.message, /已取消/)
+    assert.ok(!described.message.includes('可能已经创建'))
+  }
+})
+
+test('template draft error: explicit HTTP response is not network unknown', () => {
+  for (const status of [400, 403, 422, 500]) {
+    const described = describeTemplateDraftError({
+      isAxiosError: true,
+      code: status >= 500 ? 'ERR_BAD_RESPONSE' : 'ERR_BAD_REQUEST',
+      request: { readyState: 4 },
+      response: { status, data: { message: 'explicit server answer' } },
+      config: { method: 'post', url: '/merchant/promotions/ai-draft' },
+    })
+    assert.equal(described.unknown, false, String(status))
+    assert.equal(described.cancelled, false, String(status))
+    assert.equal(described.retryable, true, String(status))
+    assert.match(described.message, /模板活动草稿生成失败/)
+  }
+})
+
+test('template draft error: network code without a sent request stays plain failure', () => {
+  const described = describeTemplateDraftError({ isAxiosError: true, code: 'ERR_NETWORK', config: {} })
+  assert.equal(described.unknown, false)
+  assert.equal(described.retryable, true)
+})
+
 test('template draft double click sends once and lock releases after error', async () => {
   const guard = createAIInFlightGuard()
   let calls = 0

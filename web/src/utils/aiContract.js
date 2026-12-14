@@ -100,19 +100,39 @@ export function describeAIError(error, fallbackMessage = 'AI 生成失败，请�
 // model call: the backend picks fixed title/threshold/discount values
 // from lead counts and customer_tag, records no AI usage and checks no
 // AI quota. It must therefore not be quota-gated or described with AI
-// error copy. Its real risk is duplicate draft rows, so a client
-// timeout (server may already have created the draft) must warn
-// against immediate regeneration instead of claiming plain failure.
+// error copy. Its real risk is duplicate draft rows, so any outcome
+// where the request may already have reached the server (client
+// timeout, or a network failure after the request was sent with no
+// response received) must warn against immediate regeneration instead
+// of claiming plain failure. The shared http interceptor re-rejects
+// the original Axios error, so code/request/response survive intact:
+// Axios sets error.request when a request was made but no response
+// was received, and error.response when the server explicitly
+// answered. An explicit HTTP response is a definite outcome here
+// because the handler's only write is the final draft Create with no
+// post-create step, so 4xx/5xx responses stay plain failures. A user
+// cancellation is its own class and must not imply a draft exists.
 export function describeTemplateDraftError(error) {
-  if (extractAIErrorCode(error) === 'ai_outcome_unknown') {
+  if (error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError' || error?.name === 'AbortError') {
+    return {
+      unknown: false,
+      cancelled: true,
+      retryable: true,
+      message: '模板活动草稿生成已取消。如仍需要，可重新生成。',
+    }
+  }
+  const sentWithoutResponse = !error?.response && Boolean(error?.request)
+  if (error?.code === 'ECONNABORTED' || sentWithoutResponse) {
     return {
       unknown: true,
+      cancelled: false,
       retryable: false,
       message: '生成结果暂时无法确认：草稿可能已经创建。请先到活动列表检查，不要立即重复生成，以免产生重复草稿。',
     }
   }
   return {
     unknown: false,
+    cancelled: false,
     retryable: true,
     message: '模板活动草稿生成失败，请稍后再试。',
   }
