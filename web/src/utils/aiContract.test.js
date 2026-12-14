@@ -117,14 +117,24 @@ test('ops AI entries use 60s timeout with no auto retry wrapper', () => {
   }
 })
 
-test('template draft error: client timeout is unknown creation, not plain failure or AI cost', () => {
-  const described = describeTemplateDraftError({ code: 'ECONNABORTED' })
-  assert.equal(described.unknown, true)
-  assert.equal(described.retryable, false)
-  assert.match(described.message, /草稿可能已经创建/)
-  assert.match(described.message, /不要立即重复生成/)
-  assert.ok(!described.message.includes('模型调用'))
-  assert.ok(!described.message.includes('额度'))
+test('template draft error: ECONNABORTED without request evidence is plain failure', () => {
+  for (const error of [
+    { isAxiosError: true, code: 'ECONNABORTED', config: {} },
+    {
+      isAxiosError: true,
+      code: 'ECONNABORTED',
+      request: { readyState: 4 },
+      response: { status: 400, data: { message: 'explicit server answer' } },
+      config: {},
+    },
+  ]) {
+    const described = describeTemplateDraftError(error)
+    assert.equal(described.unknown, false)
+    assert.equal(described.cancelled, false)
+    assert.equal(described.retryable, true)
+    assert.match(described.message, /模板活动草稿生成失败/)
+    assert.ok(!described.message.includes('可能已经创建'))
+  }
 })
 
 test('template draft error: ordinary failure stays a plain retryable template failure', () => {
@@ -148,7 +158,7 @@ const axiosSentNoResponse = (code) => ({
   config: { method: 'post', url: '/merchant/promotions/ai-draft' },
 })
 
-test('template draft error: sent request with no response is unknown creation', () => {
+test('template draft error: sent request with no response (incl. ECONNABORTED timeout) is unknown creation', () => {
   for (const code of ['ERR_NETWORK', 'ECONNRESET', 'ECONNABORTED']) {
     const described = describeTemplateDraftError(axiosSentNoResponse(code))
     assert.equal(described.unknown, true, code)

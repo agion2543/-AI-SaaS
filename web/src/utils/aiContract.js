@@ -101,9 +101,9 @@ export function describeAIError(error, fallbackMessage = 'AI 生成失败，请�
 // from lead counts and customer_tag, records no AI usage and checks no
 // AI quota. It must therefore not be quota-gated or described with AI
 // error copy. Its real risk is duplicate draft rows, so any outcome
-// where the request may already have reached the server (client
-// timeout, or a network failure after the request was sent with no
-// response received) must warn against immediate regeneration instead
+// where the request may already have reached the server (a client
+// timeout or network failure with request evidence and no response
+// received) must warn against immediate regeneration instead
 // of claiming plain failure. The shared http interceptor re-rejects
 // the original Axios error, so code/request/response survive intact:
 // Axios sets error.request when a request was made but no response
@@ -125,9 +125,12 @@ export function describeTemplateDraftError(error) {
       message: '模板活动草稿生成已取消。如仍需要，可重新生成。',
     }
   }
+  // ECONNABORTED alone is not evidence the request was sent: Axios
+  // attaches error.request for a sent request with no response, so a
+  // timeout only counts as unknown through sentWithoutResponse.
   const sentWithoutResponse = !error?.response && Boolean(error?.request)
   const serverErrorResponse = Number(error?.response?.status) >= 500
-  if (error?.code === 'ECONNABORTED' || sentWithoutResponse || serverErrorResponse) {
+  if (sentWithoutResponse || serverErrorResponse) {
     return {
       unknown: true,
       cancelled: false,
