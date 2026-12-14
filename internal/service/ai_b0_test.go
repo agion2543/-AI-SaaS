@@ -66,8 +66,22 @@ func TestB0CallAndRecordMatrix(t *testing.T) {
 			if len(rows) == 1 && rows[0].Success != tc.wantSucc {
 				t.Fatalf("success=%v want %v row=%+v", rows[0].Success, tc.wantSucc, rows[0])
 			}
-			if tc.name == "unknown" && (rows[0].PromptTokens == 0 || !strings.Contains(rows[0].Error, "estimated_input_cost_lower_bound")) {
-				t.Fatalf("unknown estimate marker missing: %+v", rows[0])
+			if (tc.name == "unknown" || tc.name == "empty") &&
+				(rows[0].PromptTokens == 0 || rows[0].EstimatedCostCents <= 0 ||
+					!strings.Contains(rows[0].Error, "estimated_input_cost_lower_bound")) {
+				t.Fatalf("%s input-side cost lower-bound marker missing: %+v", tc.name, rows[0])
+			}
+			// Weekly merchant quota counts success rows only.
+			quota, err := svc.AIQuota(merchant.ID)
+			if err != nil {
+				t.Fatalf("AIQuota: %v", err)
+			}
+			usedPercent, _ := quota["used_percent"].(int)
+			if tc.wantSucc && usedPercent == 0 {
+				t.Fatalf("success row must count toward weekly quota: %+v", quota)
+			}
+			if !tc.wantSucc && usedPercent != 0 {
+				t.Fatalf("%s must not count toward weekly quota: %+v", tc.name, quota)
 			}
 		})
 	}
