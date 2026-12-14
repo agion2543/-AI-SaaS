@@ -133,7 +133,7 @@ func TestRecordAIUsageAttributesToDefaultStore(t *testing.T) {
 		merchant := createAIUsageStoreMerchant(t, db, "synthetic-success-merchant")
 		store := createAIUsageStore(t, db, merchant.ID, "合成成功调用店", "active")
 
-		result := &AIResult{Provider: "synthetic-provider", Model: "synthetic-model", PromptTokens: 10, CompletionTokens: 20, TotalTokens: 30}
+		result := &AIResult{Provider: "synthetic-provider", Model: "synthetic-model", Content: "合成文案", PromptTokens: 10, CompletionTokens: 20, TotalTokens: 30}
 		if err := svc.recordAIUsage(merchant.ID, "synthetic-scenario", result, nil, time.Millisecond); err != nil {
 			t.Fatalf("recordAIUsage: %v", err)
 		}
@@ -152,38 +152,37 @@ func TestAIEntryPointsAttributeUsageToDefaultStore(t *testing.T) {
 	earliest := createAIUsageStore(t, db, merchant.ID, "合成最早在用店", "active")
 	createAIUsageStore(t, db, merchant.ID, "合成较晚在用店", "active")
 
-	// Disabled provider：Generate 必然失败，入口在失败分支记用量行
-	// （Success=false），归属仍应是默认门店。
-	assertAttributed := func(scenario string) {
-		t.Helper()
-		log := latestAIUsageLog(t, db, merchant.ID, scenario)
-		if log.Success {
-			t.Fatalf("scenario %q: disabled provider call must be recorded as failed", scenario)
+	// Disabled provider is not_sent: no usage row and no quota consumption.
+	for _, call := range []func() error{
+		func() error {
+			_, err := svc.GenerateAIMarketingCopy(merchant.ID, dto.GenerateAIMarketingCopyRequest{Scenario: "裂变海报"})
+			return err
+		},
+		func() error {
+			_, err := svc.GenerateAIMarketingCopy(merchant.ID, dto.GenerateAIMarketingCopyRequest{Scenario: "商品优化"})
+			return err
+		},
+		func() error {
+			_, err := svc.GenerateAIReferralCopies(merchant.ID, dto.GenerateAIReferralCopyRequest{})
+			return err
+		},
+		func() error {
+			_, err := svc.GenerateAIShareReview(merchant.ID, dto.GenerateAIShareReviewRequest{})
+			return err
+		},
+	} {
+		if err := call(); err == nil {
+			t.Fatalf("disabled provider entry must fail")
 		}
-		if log.StoreID == nil || *log.StoreID != earliest.ID {
-			t.Fatalf("scenario %q: store_id=%v, want default store %d", scenario, log.StoreID, earliest.ID)
-		}
 	}
-
-	if _, err := svc.GenerateAIMarketingCopy(merchant.ID, dto.GenerateAIMarketingCopyRequest{Scenario: "裂变海报"}); err == nil {
-		t.Fatalf("non-product marketing copy must fail with disabled provider")
+	var disabledUsage int64
+	if err := db.Model(&model.MerchantAIUsageLog{}).Where("merchant_id = ?", merchant.ID).Count(&disabledUsage).Error; err != nil {
+		t.Fatalf("count disabled usage: %v", err)
 	}
-	assertAttributed("裂变海报")
-
-	if _, err := svc.GenerateAIMarketingCopy(merchant.ID, dto.GenerateAIMarketingCopyRequest{Scenario: "商品优化"}); err == nil {
-		t.Fatalf("product marketing copy must fail with disabled provider")
+	if disabledUsage != 0 {
+		t.Fatalf("disabled provider wrote %d usage rows, want 0", disabledUsage)
 	}
-	assertAttributed("商品优化")
-
-	if _, err := svc.GenerateAIReferralCopies(merchant.ID, dto.GenerateAIReferralCopyRequest{}); err == nil {
-		t.Fatalf("referral copies must fail with disabled provider")
-	}
-	assertAttributed("referral_multi_copy")
-
-	if _, err := svc.GenerateAIShareReview(merchant.ID, dto.GenerateAIShareReviewRequest{}); err == nil {
-		t.Fatalf("share review must fail with disabled provider")
-	}
-	assertAttributed("share_campaign_review")
+	_ = earliest
 
 	// OpsContentScripts 走模板兜底、本身返回 nil error；未接模型时刷新
 	// 不写用量行（不消耗配额、不污染统计），与上面显式生成入口不同。

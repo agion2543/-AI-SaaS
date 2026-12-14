@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"go-web-gin-health/internal/config"
 )
@@ -85,14 +86,17 @@ func TestAIProviderRetriesTransientFailureOnce(t *testing.T) {
 	var requests atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if requests.Add(1) == 1 {
-			w.WriteHeader(http.StatusServiceUnavailable)
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"error":{"code":"rate_limit_exceeded"}}`))
 			return
 		}
 		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"重试成功"}}],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}`))
 	}))
 	defer server.Close()
 	service := NewAIService(&config.Config{AIEnabled: true, AIProvider: "template", AIBaseURL: server.URL, AIAPIKey: "k", AIModel: "qwen3.8-flash", AITimeoutSeconds: 2})
-	result, err := service.Generate(context.Background(), AIRequest{UserPrompt: "synthetic"})
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	result, err := service.Generate(ctx, AIRequest{UserPrompt: "synthetic"})
 	if err != nil || result == nil || result.Content != "重试成功" || requests.Load() != 2 {
 		t.Fatalf("transient failure should retry once: result=%#v err=%v requests=%d", result, err, requests.Load())
 	}

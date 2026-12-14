@@ -93,3 +93,25 @@ func TestCORSOnlyAllowsConfiguredOrigin(t *testing.T) {
 		}
 	}
 }
+
+func TestB0AIRequestBodyAndContentScriptRateClass(t *testing.T) {
+	if class, limit := sensitiveRouteClass(http.MethodGet, "/merchant/ops-dashboard/content-scripts"); class != "ai-generation" || limit != 20 {
+		t.Fatalf("content-scripts class=%s limit=%d", class, limit)
+	}
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	engine.Use(RequestBodyLimit())
+	engine.POST("/api/v1/merchant/ai/marketing-copy", func(c *gin.Context) {
+		if _, err := io.ReadAll(c.Request.Body); err != nil {
+			c.Status(http.StatusRequestEntityTooLarge)
+			return
+		}
+		c.Status(http.StatusOK)
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/merchant/ai/marketing-copy", strings.NewReader(strings.Repeat("x", 64<<10+1)))
+	resp := httptest.NewRecorder()
+	engine.ServeHTTP(resp, req)
+	if resp.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("AI oversized body status=%d", resp.Code)
+	}
+}
