@@ -272,6 +272,43 @@ func TestB0PatchSuspectedBankCardMaskingMatrix(t *testing.T) {
 	}
 }
 
+// A complete digit group longer than 19 digits must never be sliced into a
+// 15-19 digit card candidate, whatever separator grouping it uses. Verified
+// on the prompt actually handed to the provider.
+func TestB0Patch2LongDigitGroupNotSliced(t *testing.T) {
+	fake := &fakeAIProvider{result: &AIResult{Content: "ok"}}
+	svc := NewAIServiceWithProvider(fake)
+	kept := []string{
+		"12345678901234567890",      // continuous 20 digits
+		"4000 0000 0000 0000 006 7", // space-grouped 20; first 19 pass Luhn
+		"4000-0000-0000-0000-006-7", // hyphen-grouped 20; first 19 pass Luhn
+		"40000000000000000067",      // 19-digit Luhn-valid prefix + 20th digit
+		"4000 0000 0000 0000 0067",  // grouped 20, last group 4 digits
+	}
+	for _, number := range kept {
+		if _, err := svc.Generate(context.Background(), AIRequest{UserPrompt: "订单号：" + number + " 继续"}); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(fake.last.UserPrompt, number) || strings.Contains(fake.last.UserPrompt, "[疑似银行卡号已脱敏]") {
+			t.Fatalf("long digit group %q sliced/masked in provider prompt: %s", number, fake.last.UserPrompt)
+		}
+	}
+	for _, number := range []string{"4000000000000000006", "6222-0212-3456-7894", "3400 000000 00009"} {
+		if _, err := svc.Generate(context.Background(), AIRequest{UserPrompt: "编号：" + number + " 继续"}); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(fake.last.UserPrompt, number) || !strings.Contains(fake.last.UserPrompt, "[疑似银行卡号已脱敏]") {
+			t.Fatalf("valid number %q not masked in provider prompt: %s", number, fake.last.UserPrompt)
+		}
+	}
+	if _, err := svc.Generate(context.Background(), AIRequest{UserPrompt: "价格138.00 日期2026-12-14 规格500g 编号123456"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(fake.last.UserPrompt, "138.00") || !strings.Contains(fake.last.UserPrompt, "2026-12-14") || !strings.Contains(fake.last.UserPrompt, "500g") {
+		t.Fatalf("business data harmed in provider prompt: %s", fake.last.UserPrompt)
+	}
+}
+
 type contextBlockingAIProvider struct {
 	entered chan context.Context
 	calls   atomic.Int64

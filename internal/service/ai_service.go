@@ -307,12 +307,12 @@ func maskSuspectedBankCardNumbers(text string) string {
 	var b strings.Builder
 	last := 0
 	for _, loc := range locs {
-		// A longer digit run is not a 15-19 digit card candidate; do not
-		// mask a 19-digit slice of it.
-		if loc[0] > 0 && text[loc[0]-1] >= '0' && text[loc[0]-1] <= '9' {
-			continue
-		}
-		if loc[1] < len(text) && text[loc[1]] >= '0' && text[loc[1]] <= '9' {
+		// A longer complete digit group is not a 15-19 digit card
+		// candidate; do not mask a slice of it. The group may be
+		// continuous or joined by single spaces/hyphens, so a grouped
+		// 20-digit number must not lose its first 19 digits to masking
+		// just because the character after the match is a separator.
+		if start, end := digitGroupExtent(text, loc[0], loc[1]); start != loc[0] || end != loc[1] {
 			continue
 		}
 		digits := strings.NewReplacer(" ", "", "-", "").Replace(text[loc[0]:loc[1]])
@@ -328,6 +328,34 @@ func maskSuspectedBankCardNumbers(text string) string {
 	}
 	b.WriteString(text[last:])
 	return b.String()
+}
+
+// digitGroupExtent expands [start,end) to the complete digit group around
+// it, where digits may be joined by a single space or hyphen. It only
+// reports the extent; callers compare it with a regex match to detect a
+// group longer than the match.
+func digitGroupExtent(text string, start, end int) (int, int) {
+	isDigit := func(i int) bool { return i >= 0 && i < len(text) && text[i] >= '0' && text[i] <= '9' }
+	isSep := func(i int) bool { return i >= 0 && i < len(text) && (text[i] == ' ' || text[i] == '-') }
+	for isDigit(start - 1) {
+		start--
+	}
+	for isSep(start-1) && isDigit(start-2) {
+		start -= 2
+		for isDigit(start - 1) {
+			start--
+		}
+	}
+	for isDigit(end) {
+		end++
+	}
+	for isSep(end) && isDigit(end+1) {
+		end += 2
+		for isDigit(end) {
+			end++
+		}
+	}
+	return start, end
 }
 
 func suspectedBankCardNumber(digits string) bool {
