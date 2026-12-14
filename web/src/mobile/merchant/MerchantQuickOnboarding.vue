@@ -66,47 +66,55 @@
       <p>选择门店并设置桌数，保存后生成对应桌码；打印贴桌可在电脑端门店管理完成。</p>
       <van-field v-if="stores.length > 1" label="门店">
         <template #input>
-          <select v-model.number="selectedStoreId" class="store-select" :disabled="!canWrite" @change="loadTableConfig">
+          <select v-model.number="selectedStoreId" class="store-select" :disabled="savingTables" @change="loadTableConfig">
             <option v-for="store in stores" :key="store.id" :value="store.id">{{ store.name }}</option>
           </select>
         </template>
       </van-field>
-      <van-field v-model="tableCountText" type="digit" label="桌台数量" placeholder="例如：12" :disabled="!canWrite || !selectedStoreId" />
-      <van-button v-if="canWrite" block type="primary" :loading="savingTables" :disabled="!selectedStoreId" @click="saveTables">保存并生成桌码</van-button>
+      <van-notice-bar v-if="tableGuard.state === 'error'" color="#b91c1c" background="#fef2f2" left-icon="warning-o">
+        桌台配置读取失败，当前桌数未知，已禁止保存，避免误改为 0 桌。{{ tableStaleNote }}<button type="button" class="retry-link" @click="loadTableConfig">重试</button>
+      </van-notice-bar>
+      <p v-else-if="tableGuard.state === 'loading' && selectedStoreId" class="config-loading">正在读取桌台配置…</p>
+      <van-field v-model="tableCountText" type="digit" label="桌台数量" placeholder="例如：12" :disabled="!tableEditable" />
+      <van-button v-if="canWrite" block type="primary" :loading="savingTables" :disabled="!tableEditable" @click="saveTables">保存并生成桌码</van-button>
       <p v-else class="readonly-note">当前为只读状态，不能修改桌台。</p>
     </section>
 
     <section id="payment" class="config-card">
       <h2>商家收款码</h2>
       <p>顾客扫商家自己的收款码，平台不代收。提交后需平台审核启用；顾客标记付款后，商家仍须核对实际到账。</p>
-      <div class="payment-state" data-testid="payment-config-state"><strong>{{ paymentState.label }}</strong><span>{{ paymentState.next }}</span></div>
+      <van-notice-bar v-if="paymentGuard.state === 'error'" color="#b91c1c" background="#fef2f2" left-icon="warning-o">
+        收款配置无法读取，当前状态未知，已禁止编辑和保存，避免覆盖原配置。{{ paymentStaleNote }}<button type="button" class="retry-link" @click="loadPaymentConfig">重试</button>
+      </van-notice-bar>
+      <p v-else-if="paymentGuard.state === 'loading'" class="config-loading">正在读取收款配置…</p>
+      <div v-else class="payment-state" data-testid="payment-config-state"><strong>{{ paymentState.label }}</strong><span>{{ paymentState.next }}</span></div>
       <van-field label="收款渠道">
         <template #input>
-          <van-radio-group v-model="paymentForm.channel" direction="horizontal" :disabled="!canWrite">
+          <van-radio-group v-model="paymentForm.channel" direction="horizontal" :disabled="!paymentEditable">
             <van-radio name="alipay">支付宝</van-radio>
             <van-radio name="wechat">微信</van-radio>
             <van-radio name="bank">银行卡</van-radio>
           </van-radio-group>
         </template>
       </van-field>
-      <van-field v-model="paymentForm.account_name" label="账户名称" placeholder="门店或收款主体名称" :disabled="!canWrite" />
-      <van-field v-model="paymentForm.account_no" label="收款账号" placeholder="支付宝账号、微信号或银行卡号" :disabled="!canWrite" />
-      <van-field v-model="paymentForm.alipay_qr_code" label="支付宝收款码" placeholder="上传图片或填写链接" :disabled="!canWrite" />
+      <van-field v-model="paymentForm.account_name" label="账户名称" placeholder="门店或收款主体名称" :disabled="!paymentEditable" />
+      <van-field v-model="paymentForm.account_no" label="收款账号" placeholder="支付宝账号、微信号或银行卡号" :disabled="!paymentEditable" />
+      <van-field v-model="paymentForm.alipay_qr_code" label="支付宝收款码" placeholder="上传图片或填写链接" :disabled="!paymentEditable" />
       <div v-if="canWrite" class="upload-row">
-        <van-uploader :after-read="(file) => uploadQr(file, 'alipay')" accept="image/*" :max-count="1">
+        <van-uploader :after-read="(file) => uploadQr(file, 'alipay')" accept="image/*" :max-count="1" :disabled="!paymentEditable">
           <van-button size="small" plain :loading="uploadingKey === 'alipay'">上传支付宝收款码</van-button>
         </van-uploader>
         <span v-if="pendingQr.alipay">已暂存，保存后生效</span>
       </div>
-      <van-field v-model="paymentForm.wechat_qr_code" label="微信收款码" placeholder="上传图片或填写链接" :disabled="!canWrite" />
+      <van-field v-model="paymentForm.wechat_qr_code" label="微信收款码" placeholder="上传图片或填写链接" :disabled="!paymentEditable" />
       <div v-if="canWrite" class="upload-row">
-        <van-uploader :after-read="(file) => uploadQr(file, 'wechat')" accept="image/*" :max-count="1">
+        <van-uploader :after-read="(file) => uploadQr(file, 'wechat')" accept="image/*" :max-count="1" :disabled="!paymentEditable">
           <van-button size="small" plain :loading="uploadingKey === 'wechat'">上传微信收款码</van-button>
         </van-uploader>
         <span v-if="pendingQr.wechat">已暂存，保存后生效</span>
       </div>
-      <van-field v-model="paymentForm.contact_phone" type="tel" maxlength="11" label="联系电话" placeholder="用于平台审核联系" :disabled="!canWrite" />
-      <van-button v-if="canWrite" block type="primary" :loading="savingPayment" @click="savePayment">保存并提交审核</van-button>
+      <van-field v-model="paymentForm.contact_phone" type="tel" maxlength="11" label="联系电话" placeholder="用于平台审核联系" :disabled="!paymentEditable" />
+      <van-button v-if="canWrite" block type="primary" :loading="savingPayment" :disabled="!paymentEditable" @click="savePayment">保存并提交审核</van-button>
       <p v-else class="readonly-note">当前为只读状态，不能修改收款配置。</p>
     </section>
   </main>
@@ -133,6 +141,12 @@ import {
   writeMerchantOrderAlertSoundPreference
 } from '@/utils/merchantOrderAlerts'
 import { paymentConfigStatus } from '@/utils/growthHook'
+import {
+  createConfigLoadGuard,
+  parsePaymentConfigResponse,
+  parseTableCountInput,
+  parseTableCountResponse
+} from '@/utils/merchantConfigLoadGuard'
 import {
   buildMerchantOnboardingWizard,
   buildMerchantQuickOnboardingView,
@@ -164,6 +178,17 @@ const paymentState = computed(() => paymentConfigStatus(paymentConfig.value))
 const pendingQr = reactive({ alipay: null, wechat: null })
 const uploadingKey = ref('')
 const savingPayment = ref(false)
+// Config sections may only be edited/saved after a successful read; a
+// failed read means unknown, never "not configured" or a real zero.
+const paymentGuard = reactive(createConfigLoadGuard())
+const tableGuard = reactive(createConfigLoadGuard())
+const paymentEditable = computed(() => canWrite.value && paymentGuard.canSave() && !savingPayment.value)
+const tableEditable = computed(() => canWrite.value && Boolean(selectedStoreId.value) && tableGuard.canSave(selectedStoreId.value) && !savingTables.value)
+const staleNote = (guard) => (guard.lastLoadedAt
+  ? `页面保留的是 ${guard.lastLoadedAt.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })} 成功读取的数据，可能不是最新；重试成功后以服务器数据为准。`
+  : '')
+const paymentStaleNote = computed(() => staleNote(paymentGuard))
+const tableStaleNote = computed(() => (tableGuard.loadedKey === selectedStoreId.value ? staleNote(tableGuard) : ''))
 
 const actionLabel = (item) => merchantQuickOnboardingActionLabel(item, { canWrite: canWrite.value })
 const openItem = (item) => {
@@ -182,30 +207,28 @@ const setSoundEnabled = (enabled) => {
 }
 
 const loadTableConfig = async () => {
-  if (!canWrite.value || !selectedStoreId.value) return
+  const storeId = selectedStoreId.value
+  if (!storeId) return
+  if (tableGuard.loadedKey !== storeId) tableCountText.value = ''
+  const token = tableGuard.begin()
   try {
-    const response = await fetchMerchantStoreTables(selectedStoreId.value)
-    tableCountText.value = String(Number(response.data?.table_count) || 0)
+    const response = await fetchMerchantStoreTables(storeId)
+    const count = parseTableCountResponse(response.data)
+    if (count === null) throw new Error('table config malformed')
+    if (!tableGuard.succeed(token, storeId)) return
+    tableCountText.value = String(count)
   } catch {
-    tableCountText.value = ''
+    tableGuard.fail(token)
   }
 }
 
-const load = async () => {
-  loading.value = true
-  error.value = ''
+const loadPaymentConfig = async () => {
+  const token = paymentGuard.begin()
   try {
-    const [summaryResponse, storesResponse, paymentResponse] = await Promise.all([
-      fetchMerchantQuickOnboarding(),
-      fetchMerchantStores({ page: 1, page_size: 100 }),
-      fetchMerchantPaymentConfig()
-    ])
-    payload.value = summaryResponse.data
-    stores.value = (storesResponse.data?.list || []).filter((store) => store.status === 'active')
-    if (!stores.value.some((store) => store.id === selectedStoreId.value)) {
-      selectedStoreId.value = stores.value[0]?.id || null
-    }
-    const config = paymentResponse.data?.config || {}
+    const response = await fetchMerchantPaymentConfig()
+    const config = parsePaymentConfigResponse(response.data)
+    if (!config) throw new Error('payment config malformed')
+    if (!paymentGuard.isCurrent(token)) return
     paymentConfig.value = config
     Object.assign(paymentForm, {
       channel: config.channel || 'alipay', mode: 'direct',
@@ -215,25 +238,61 @@ const load = async () => {
     })
     pendingQr.alipay = null
     pendingQr.wechat = null
-    await loadTableConfig()
+    paymentGuard.succeed(token)
   } catch {
-    error.value = '开通清单加载失败，暂时无法确认配置状态。'
+    paymentGuard.fail(token)
+  }
+}
+
+const refreshSummary = async () => {
+  const [summaryResult, storesResult] = await Promise.allSettled([
+    fetchMerchantQuickOnboarding(),
+    fetchMerchantStores({ page: 1, page_size: 100 })
+  ])
+  if (summaryResult.status === 'fulfilled') payload.value = summaryResult.value.data
+  if (storesResult.status === 'fulfilled') {
+    stores.value = (storesResult.value.data?.list || []).filter((store) => store.status === 'active')
+    if (!stores.value.some((store) => store.id === selectedStoreId.value)) {
+      selectedStoreId.value = stores.value[0]?.id || null
+    }
+  }
+  return summaryResult.status === 'fulfilled' && storesResult.status === 'fulfilled'
+}
+
+const load = async () => {
+  loading.value = true
+  error.value = ''
+  // Payment config loads independently: an unrelated failure must not
+  // discard or invalidate a successfully read payment config, and vice versa.
+  const paymentPromise = loadPaymentConfig()
+  try {
+    const summaryOk = await refreshSummary()
+    if (!summaryOk) error.value = '开通清单加载失败，暂时无法确认配置状态。'
+    await loadTableConfig()
   } finally {
     loading.value = false
+    await paymentPromise
   }
 }
 
 const saveTables = async () => {
-  const count = Number(tableCountText.value)
-  if (!Number.isInteger(count) || count < 0 || count > 300) {
+  if (savingTables.value) return
+  const storeId = selectedStoreId.value
+  if (!storeId || !tableGuard.canSave(storeId)) {
+    showToast('桌台配置尚未成功读取，不能保存')
+    return
+  }
+  const count = parseTableCountInput(tableCountText.value)
+  if (count === null) {
     showToast('桌数需为 0 到 300 的整数')
     return
   }
   savingTables.value = true
   try {
-    await configureMerchantStoreTables(selectedStoreId.value, { table_count: count, tables: [] })
+    await configureMerchantStoreTables(storeId, { table_count: count, tables: [] })
     showSuccessToast('桌台已保存，桌码已生成')
-    await load()
+    if (selectedStoreId.value === storeId) await loadTableConfig()
+    await refreshSummary()
   } catch (err) {
     showFailToast(err.response?.data?.message || '保存桌台失败')
   } finally {
@@ -242,6 +301,10 @@ const saveTables = async () => {
 }
 
 const uploadQr = async (fileItem, key) => {
+  if (!paymentGuard.canSave()) {
+    showToast('收款配置尚未成功读取，不能上传收款码')
+    return
+  }
   const file = fileItem?.file || fileItem
   if (!file?.type?.startsWith('image/')) {
     showToast('请上传图片格式的收款码')
@@ -267,6 +330,15 @@ const uploadQr = async (fileItem, key) => {
 }
 
 const savePayment = async () => {
+  if (savingPayment.value) return
+  if (!paymentGuard.canSave()) {
+    showToast('收款配置尚未成功读取，不能保存')
+    return
+  }
+  if (uploadingKey.value) {
+    showToast('收款码上传中，请稍候再保存')
+    return
+  }
   if (!paymentForm.account_name.trim() || !paymentForm.account_no.trim()) {
     showToast('请填写账户名称和收款账号')
     return
@@ -283,7 +355,8 @@ const savePayment = async () => {
       wechat_qr_upload_id: pendingQr.wechat?.uploadId || ''
     })
     showSuccessToast('收款信息已提交，等待平台审核')
-    await load()
+    await loadPaymentConfig()
+    await refreshSummary()
   } catch (err) {
     showFailToast(err.response?.data?.message || '收款信息提交失败')
   } finally {
@@ -333,5 +406,6 @@ onMounted(async () => {
 .store-select { width: 100%; border: 0; background: transparent; font: inherit; }
 .upload-row { display: flex; align-items: center; gap: 10px; padding: 0 16px; color: #646566; font-size: 12px; }
 .readonly-note { color: #8a5b13 !important; }
+.config-loading { color: #646566; font-size: 13px; }
 .payment-state{display:flex;gap:8px;align-items:flex-start;margin:10px 0;padding:10px 12px;border-radius:10px;background:#f1f5f9;color:#334155}.payment-state strong{white-space:nowrap}
 </style>
