@@ -108,10 +108,14 @@ export function describeAIError(error, fallbackMessage = 'AI 生成失败，请�
 // the original Axios error, so code/request/response survive intact:
 // Axios sets error.request when a request was made but no response
 // was received, and error.response when the server explicitly
-// answered. An explicit HTTP response is a definite outcome here
-// because the handler's only write is the final draft Create with no
-// post-create step, so 4xx/5xx responses stay plain failures. A user
-// cancellation is its own class and must not imply a draft exists.
+// answered. A 5xx answer is still unknown, not a definite failure:
+// this handler maps its own service errors to 400, so a 500/502/503/
+// 504 reaching the client comes from panic recovery or a gateway,
+// either of which can fire after the draft Create has committed, and
+// a Create error itself cannot strictly prove the row did not commit
+// (e.g. connection lost after commit). Explicit 4xx stays a plain
+// failure. A user cancellation is checked first and is its own class;
+// it must not imply a draft exists.
 export function describeTemplateDraftError(error) {
   if (error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError' || error?.name === 'AbortError') {
     return {
@@ -122,7 +126,8 @@ export function describeTemplateDraftError(error) {
     }
   }
   const sentWithoutResponse = !error?.response && Boolean(error?.request)
-  if (error?.code === 'ECONNABORTED' || sentWithoutResponse) {
+  const serverErrorResponse = Number(error?.response?.status) >= 500
+  if (error?.code === 'ECONNABORTED' || sentWithoutResponse || serverErrorResponse) {
     return {
       unknown: true,
       cancelled: false,

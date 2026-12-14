@@ -128,7 +128,7 @@ test('template draft error: client timeout is unknown creation, not plain failur
 })
 
 test('template draft error: ordinary failure stays a plain retryable template failure', () => {
-  for (const error of [new Error('boom'), { response: { status: 500, data: { message: 'db error' } } }, null]) {
+  for (const error of [new Error('boom'), { response: { status: 400, data: { message: 'bad request' } } }, null]) {
     const described = describeTemplateDraftError(error)
     assert.equal(described.unknown, false)
     assert.equal(described.retryable, true)
@@ -176,11 +176,11 @@ test('template draft error: user cancellation is separate, never unknown creatio
   }
 })
 
-test('template draft error: explicit HTTP response is not network unknown', () => {
-  for (const status of [400, 403, 422, 500]) {
+test('template draft error: explicit 4xx response is plain failure, not unknown', () => {
+  for (const status of [400, 403, 422]) {
     const described = describeTemplateDraftError({
       isAxiosError: true,
-      code: status >= 500 ? 'ERR_BAD_RESPONSE' : 'ERR_BAD_REQUEST',
+      code: 'ERR_BAD_REQUEST',
       request: { readyState: 4 },
       response: { status, data: { message: 'explicit server answer' } },
       config: { method: 'post', url: '/merchant/promotions/ai-draft' },
@@ -189,6 +189,30 @@ test('template draft error: explicit HTTP response is not network unknown', () =
     assert.equal(described.cancelled, false, String(status))
     assert.equal(described.retryable, true, String(status))
     assert.match(described.message, /模板活动草稿生成失败/)
+  }
+})
+
+// The handler maps its own service errors to 400, so a 5xx reaching
+// the client comes from panic recovery or a gateway and may fire
+// after the draft Create committed; it must not invite regeneration.
+test('template draft error: 5xx response is unknown creation, not plain failure', () => {
+  for (const status of [500, 502, 503, 504]) {
+    const described = describeTemplateDraftError({
+      isAxiosError: true,
+      code: 'ERR_BAD_RESPONSE',
+      request: { readyState: 4 },
+      response: { status, data: { message: 'gateway or recovery error' } },
+      config: { method: 'post', url: '/merchant/promotions/ai-draft' },
+    })
+    assert.equal(described.unknown, true, String(status))
+    assert.equal(described.cancelled, false, String(status))
+    assert.equal(described.retryable, false, String(status))
+    assert.match(described.message, /草稿可能已经创建/)
+    assert.match(described.message, /先到活动列表检查/)
+    assert.match(described.message, /不要立即重复生成/)
+    assert.ok(!described.message.includes('模型'))
+    assert.ok(!described.message.includes('额度'))
+    assert.ok(!described.message.includes('成本'))
   }
 })
 
