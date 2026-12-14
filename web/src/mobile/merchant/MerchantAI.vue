@@ -8,9 +8,9 @@
       <div class="playbooks" aria-label="运营打法">
         <button v-for="item in playbooks" :key="item.key" type="button" :class="{ active: selectedPlaybook === item.key }" @click="selectedPlaybook = item.key">{{ item.title }}</button>
       </div>
-      <van-button type="primary" block :loading="campaignLoading" @click="generateCampaign">生成活动方案</van-button>
+      <van-button type="primary" block :disabled="aiBusy" :loading="campaignLoading" @click="generateCampaign">生成活动方案</van-button>
       <article v-if="campaignPlan" class="plan">
-        <header><strong>{{ campaignPlan.selected_playbook.title }}</strong></header>
+        <header><strong>{{ campaignPlan.selected_playbook.title }}</strong><small v-if="campaignSourceLabel">{{ campaignSourceLabel }}<span v-if="campaignAsOfLabel"> · {{ campaignAsOfLabel }}</span></small></header>
         <p class="audience">{{ campaignPlanAudience(campaignPlan) }}</p>
         <div class="offer">满{{ formatCents(campaignPlan.coupon_suggestion.threshold_cents) }}减{{ formatCents(campaignPlan.coupon_suggestion.discount_cents) }}<small>{{ campaignPlan.coupon_suggestion.valid_days }}天有效 · 商家确认</small></div>
         <ol class="steps"><li v-for="(step, index) in campaignPlanSteps(campaignPlan)" :key="step"><span>{{ index + 1 }}</span>{{ step }}</li></ol>
@@ -34,7 +34,7 @@
       <p>数字来自系统记录，异常判定为规则统计。系统不会自动改价、发消息或生成评价。</p>
       <div class="actions">
         <van-button size="small" @click="load(false)">刷新异常</van-button>
-        <van-button size="small" type="primary" :loading="explaining" @click="load(true)">生成解释</van-button>
+        <van-button size="small" type="primary" :disabled="aiBusy" :loading="explaining" @click="load(true)">生成解释</van-button>
       </div>
     </div>
     <van-loading v-if="loading" type="spinner" class="loading">加载中…</van-loading>
@@ -55,6 +55,7 @@
       <article class="card explanation">
         <header>
           <strong>异常解释</strong>
+          <small v-if="explanationSourceLabel">{{ explanationSourceLabel }}<span v-if="reviewAsOfLabel"> · {{ reviewAsOfLabel }}</span></small>
         </header>
         <p>{{ review.explanation.text }}</p>
       </article>
@@ -75,7 +76,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { fetchOpsAnomalyReview, generateOpsCampaignPlan } from '@/api/modules'
@@ -83,6 +84,7 @@ import { formatCents } from '@/utils/aiCostControl'
 import { campaignPlanAudience, campaignPlanMetrics, campaignPlanSteps } from '@/utils/campaignPlanPresentation'
 import DiagnosisDisclaimer from '@/components/design/DiagnosisDisclaimer.vue'
 import AiFirstNotice from '@/components/AiFirstNotice.vue'
+import { aiAsOfLabel, aiSourceLabel, createAIInFlightGuard, describeAIError } from '@/utils/aiContract'
 
 const router = useRouter()
 const review = ref(null)
@@ -91,6 +93,13 @@ const explaining = ref(false)
 const campaignLoading = ref(false)
 const campaignPlan = ref(null)
 const selectedPlaybook = ref('')
+const aiGuard = createAIInFlightGuard()
+const aiBusy = ref(false)
+let aiRequestSeq = 0
+const campaignSourceLabel = computed(() => aiSourceLabel(campaignPlan.value?.explanation))
+const campaignAsOfLabel = computed(() => aiAsOfLabel(campaignPlan.value))
+const explanationSourceLabel = computed(() => aiSourceLabel(review.value?.explanation))
+const reviewAsOfLabel = computed(() => aiAsOfLabel(review.value))
 const playbooks = [
   { key: 'opening', title: '开业/上新尝鲜', suitable: '新店、新品先试一次' },
   { key: 'off_peak', title: '淡时引流', suitable: '订单较少的时段' },
@@ -98,14 +107,22 @@ const playbooks = [
   { key: 'add_on_combo', title: '加菜组合', suitable: '滞销商品可选加菜' },
 ]
 async function generateCampaign() {
+  if (!aiGuard.tryAcquire('campaign')) return
+  aiBusy.value = true
+  const seq = ++aiRequestSeq
   campaignLoading.value = true
   try {
     const res = await generateOpsCampaignPlan({ playbook_key: selectedPlaybook.value })
+    if (seq !== aiRequestSeq) return
     campaignPlan.value = res?.data || null
     if (campaignPlan.value) selectedPlaybook.value = campaignPlan.value.selected_playbook.key
   } catch (err) {
-    showToast(err?.response?.data?.message || '生成活动方案失败')
-  } finally { campaignLoading.value = false }
+    if (seq === aiRequestSeq) showToast(describeAIError(err, '生成活动方案失败').message)
+  } finally {
+    campaignLoading.value = false
+    aiGuard.release('campaign')
+    aiBusy.value = aiGuard.isBusy()
+  }
 }
 async function copyPoster() {
   const copy = campaignPlan.value?.poster_copy
@@ -123,20 +140,28 @@ function severityTag(severity) {
 }
 
 async function load(explain) {
-  if (explain) explaining.value = true
+  if (explain && !aiGuard.tryAcquire('anomaly-explain')) return
+  if (explain) { aiBusy.value = true; explaining.value = true }
   else loading.value = true
+  const seq = explain ? ++aiRequestSeq : aiRequestSeq
   try {
     const res = await fetchOpsAnomalyReview(explain ? { explain: 1 } : {})
+    if (explain && seq !== aiRequestSeq) return
     review.value = res?.data || null
   } catch (err) {
-    showToast(err?.response?.data?.message || '加载异常分析失败')
+    showToast(describeAIError(err, '加载异常分析失败').message)
   } finally {
     loading.value = false
     explaining.value = false
+    if (explain) {
+      aiGuard.release('anomaly-explain')
+      aiBusy.value = aiGuard.isBusy()
+    }
   }
 }
 
 onMounted(() => load(false))
+onBeforeUnmount(() => { aiRequestSeq += 1; aiGuard.release(); aiBusy.value = false })
 </script>
 
 <style scoped>

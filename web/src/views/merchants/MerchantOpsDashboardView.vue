@@ -314,17 +314,18 @@
 <el-option label="门店故事" value="store_story" />
 <el-option label="节日问候" value="festival" />
 </el-select>
-<el-button type="primary" :loading="scriptLoading" @click="loadContentScript">生成脚本</el-button>
+<el-button type="primary" :disabled="aiBusy" :loading="scriptLoading" @click="loadContentScript">生成脚本</el-button>
 <small class="hint">只写商家自己账号的宣传脚本，不写顾客评价、不编销量价格。</small>
 </div>
 <div v-if="!script" class="empty-state">
 <strong>还没有生成脚本</strong>
 <p>选一个场景，点“生成脚本”，生成一份可直接用的脚本。</p>
-<el-button type="primary" :loading="scriptLoading" @click="loadContentScript">生成脚本</el-button>
+<el-button type="primary" :disabled="aiBusy" :loading="scriptLoading" @click="loadContentScript">生成脚本</el-button>
 </div>
 <div v-else class="script-body">
 <header>
 <strong>{{ script.title }}</strong>
+<small v-if="scriptSourceLabel">{{ scriptSourceLabel }}</small>
 </header>
 <p class="hook">{{ script.hook }}</p>
 <ol>
@@ -340,12 +341,12 @@
 <div class="playbook-chips" aria-label="运营打法">
 <button v-for="item in campaignPlaybookOptions" :key="item.key" type="button" :class="{ active: campaignPlaybook === item.key }" @click="campaignPlaybook = item.key">{{ item.title }}</button>
 </div>
-<el-button type="primary" :loading="campaignLoading" @click="generateCampaignPlan">生成活动方案</el-button>
+<el-button type="primary" :disabled="aiBusy" :loading="campaignLoading" @click="generateCampaignPlan">生成活动方案</el-button>
 <small class="hint">方法模板，非真实商家案例 · 商家确认后创建</small>
 </div>
 <div v-if="campaignPlan" class="campaign-plan">
 <article class="campaign-card">
-<header><strong>{{ campaignPlan.selected_playbook.title }}</strong></header>
+<header><strong>{{ campaignPlan.selected_playbook.title }}</strong><small v-if="campaignSourceLabel">{{ campaignSourceLabel }}<span v-if="campaignAsOfLabel"> · {{ campaignAsOfLabel }}</span></small></header>
 <p class="campaign-audience">{{ campaignPlanAudience(campaignPlan) }}</p>
 <div class="campaign-offer">满{{ formatCents(campaignPlan.coupon_suggestion.threshold_cents) }}减{{ formatCents(campaignPlan.coupon_suggestion.discount_cents) }}<small>{{ campaignPlan.coupon_suggestion.valid_days }}天有效 · 商家确认</small></div>
 <ol class="campaign-steps"><li v-for="(step, index) in campaignPlanSteps(campaignPlan)" :key="step"><span>{{ index + 1 }}</span>{{ step }}</li></ol>
@@ -368,7 +369,7 @@
 <el-tab-pane label="异常与复盘" name="anomaly">
 <div class="tab-tools">
 <el-button @click="loadAnomalyReview(false)">刷新异常</el-button>
-<el-button type="primary" :loading="anomalyExplaining" @click="loadAnomalyReview(true)">生成解释</el-button>
+<el-button type="primary" :disabled="aiBusy" :loading="anomalyExplaining" @click="loadAnomalyReview(true)">生成解释</el-button>
 <small class="hint">数字来自系统记录，异常判定为规则统计。系统不会自动改价、发消息或生成评价。</small>
 </div>
 <div v-if="anomalyLoading" class="skeleton-stack"><div class="motion-skeleton" style="height: 72px"></div><div class="motion-skeleton" style="height: 72px"></div></div>
@@ -381,7 +382,7 @@
 <p><strong>下一步：</strong>{{ item.next_action }}</p>
 </article>
 <section class="anomaly-explanation">
-<header><strong>异常解释</strong></header>
+<header><strong>异常解释</strong><small v-if="explanationSourceLabel">{{ explanationSourceLabel }}<span v-if="anomalyAsOfLabel"> · {{ anomalyAsOfLabel }}</span></small></header>
 <p>{{ anomalyReview.explanation.text }}</p>
 </section>
 <section class="loop-records"><h3>建议执行后效果复盘</h3>
@@ -440,7 +441,7 @@ size="small"
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
@@ -470,6 +471,7 @@ import PageHeader from '../../components/design/PageHeader.vue'
 import DiagnosisDisclaimer from '../../components/design/DiagnosisDisclaimer.vue'
 import MerchantMonthlyReviewView from './MerchantMonthlyReviewView.vue'
 import { campaignPlanAudience, campaignPlanMetrics, campaignPlanSteps } from '../../utils/campaignPlanPresentation'
+import { aiAsOfLabel, aiSourceLabel, createAIInFlightGuard, describeAIError } from '../../utils/aiContract'
 import {
 opsDeviationText,
 opsDeviationType,
@@ -526,6 +528,14 @@ const healthPeriodError = ref('')
 const campaignPlaybook = ref('')
 const campaignPlan = ref(null)
 const campaignLoading = ref(false)
+const aiGuard = createAIInFlightGuard()
+const aiBusy = ref(false)
+let aiRequestSeq = 0
+const scriptSourceLabel = computed(() => aiSourceLabel(script.value))
+const campaignSourceLabel = computed(() => aiSourceLabel(campaignPlan.value?.explanation))
+const campaignAsOfLabel = computed(() => aiAsOfLabel(campaignPlan.value))
+const explanationSourceLabel = computed(() => aiSourceLabel(anomalyReview.value?.explanation))
+const anomalyAsOfLabel = computed(() => aiAsOfLabel(anomalyReview.value))
 const stores = ref([])
 const selectedStoreId = ref(null)
 const analytics = ref(null)
@@ -750,30 +760,43 @@ wakeRecording.value = ''
 }
 
 const loadContentScript = async () => {
+if (!aiGuard.tryAcquire('content-script')) return
+aiBusy.value = true
+const seq = ++aiRequestSeq
 scriptLoading.value = true
 try {
 const res = await fetchOpsContentScript({ scenario: scriptScenario.value })
+if (seq !== aiRequestSeq) return
 script.value = res?.data || null
 } catch (err) {
-fail(err, '生成脚本失败')
+if (seq === aiRequestSeq) ElMessage.error(describeAIError(err, '生成脚本失败').message)
 } finally {
 scriptLoading.value = false
+aiGuard.release('content-script')
+aiBusy.value = aiGuard.isBusy()
 }
 }
 
 const loadAnomalyReview = async (explain, { silent = false } = {}) => {
-if (explain) anomalyExplaining.value = true
+if (explain && !aiGuard.tryAcquire('anomaly-explain')) return
+if (explain) { aiBusy.value = true; anomalyExplaining.value = true }
 else anomalyLoading.value = true
+const seq = explain ? ++aiRequestSeq : aiRequestSeq
 try {
 const res = await fetchOpsAnomalyReview(explain ? { explain: 1 } : {})
+if (explain && seq !== aiRequestSeq) return
 anomalyReview.value = res?.data || null
 anomalyError.value = ''
 } catch (err) {
 anomalyError.value = '异常分析加载失败'
-if (!silent) fail(err, '加载异常分析失败')
+if (!silent) ElMessage.error(describeAIError(err, '加载异常分析失败').message)
 } finally {
 anomalyLoading.value = false
 anomalyExplaining.value = false
+if (explain) {
+aiGuard.release('anomaly-explain')
+aiBusy.value = aiGuard.isBusy()
+}
 }
 }
 
@@ -803,12 +826,22 @@ loadActiveTab()
 }
 
 const generateCampaignPlan = async () => {
+if (!aiGuard.tryAcquire('campaign-plan')) return
+aiBusy.value = true
+const seq = ++aiRequestSeq
 campaignLoading.value = true
 try {
 const res = await generateOpsCampaignPlan({ playbook_key: campaignPlaybook.value })
+if (seq !== aiRequestSeq) return
 campaignPlan.value = res?.data || null
 if (campaignPlan.value) campaignPlaybook.value = campaignPlan.value.selected_playbook.key
-} catch (err) { fail(err, '生成活动方案失败') } finally { campaignLoading.value = false }
+} catch (err) {
+if (seq === aiRequestSeq) ElMessage.error(describeAIError(err, '生成活动方案失败').message)
+} finally {
+campaignLoading.value = false
+aiGuard.release('campaign-plan')
+aiBusy.value = aiGuard.isBusy()
+}
 }
 const prefillCampaignPromotion = () => {
 if (!campaignPlan.value) return
@@ -912,6 +945,7 @@ onMounted(() => {
   if (opsTabs.includes(tab)) activeTab.value = tab
   refreshDashboard()
 })
+onBeforeUnmount(() => { aiRequestSeq += 1; aiGuard.release(); aiBusy.value = false })
 </script>
 
 <style scoped>

@@ -13,6 +13,7 @@ import {
   saveMerchantShareConfig
 } from '../../../api/modules'
 import { shareConfigAmountYuan } from '../../../utils/merchantShareMoney'
+import { createAIInFlightGuard, describeAIError } from '../../../utils/aiContract'
 
 
 export function useMerchantShare() {
@@ -33,6 +34,8 @@ const shareReview = ref(null)
 const aiReviewText = ref('')
 const generatingReview = ref(false)
 const generatingCopy = ref(false)
+const aiGuard = createAIInFlightGuard()
+const aiBusy = ref(false)
 const defaultCopy = '分享给好友，好友扫码领券下单，你也可以获得复购奖励。'
 
 const today = new Date()
@@ -284,6 +287,8 @@ const copyMaterialPack = async () => {
 }
 
 const generateAIReview = async () => {
+  if (!aiGuard.tryAcquire('share-review')) return
+  aiBusy.value = true
   generatingReview.value = true
   try {
     const res = await generateMerchantAIShareReview({
@@ -294,23 +299,29 @@ const generateAIReview = async () => {
     aiReviewText.value = res.data?.raw?.content || ''
     ElMessage.success('AI 复盘已生成，请结合本店数据人工确认后再执行')
   } catch (err) {
-    ElMessage.error(err.response?.data?.message || 'AI 复盘生成失败，请稍后再试')
+    ElMessage.error(describeAIError(err, 'AI 复盘生成失败，请稍后再试').message)
   } finally {
     generatingReview.value = false
+    aiGuard.release('share-review')
+    aiBusy.value = aiGuard.isBusy()
   }
 }
 
 const generateAICopy = async () => {
+  if (!aiGuard.tryAcquire('share-copy')) return
+  aiBusy.value = true
   generatingCopy.value = true
   try {
     const res = await generateMerchantAIReferralCopy({})
     aiVariants.value = res.data?.variants || []
-    if (!aiVariants.value.length) throw new Error('empty')
+    if (!aiVariants.value.length) throw { response: { data: { data: { error_code: 'ai_empty_result' } } } }
     ElMessage.success('AI 文案已生成，可复制或应用到海报')
   } catch (err) {
-    ElMessage.error(err.response?.data?.message || 'AI 文案生成失败，请稍后再试')
+    ElMessage.error(describeAIError(err, 'AI 文案生成失败，请稍后再试').message)
   } finally {
     generatingCopy.value = false
+    aiGuard.release('share-copy')
+    aiBusy.value = aiGuard.isBusy()
   }
 }
 
@@ -397,7 +408,7 @@ onMounted(load)
   return {
     loading, firstLoading, saving, creatingPromotion,
     executingAction, stats, campaigns, coupons, config, aiVariants, aiPrefillNote,
-    shareReview, aiReviewText, generatingReview, generatingCopy, generateAIReview, generateAICopy,
+    shareReview, aiReviewText, generatingReview, generatingCopy, aiBusy, generateAIReview, generateAICopy,
     defaultCopy, dateRange, form, yuan, yuanToFen, fenToYuan,
     couponUsageRate, rankedCampaigns, funnelSteps, actionCards, sharePublishChecks,
     displayActionCards, formatDate, applyConfig, applyAIShareDraft,

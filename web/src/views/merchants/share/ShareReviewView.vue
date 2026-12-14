@@ -12,7 +12,7 @@
             </div>
             <div class="ai-copy-actions">
               <small>结合本店裂变数据生成</small>
-              <el-button type="primary" :loading="generatingReview" @click="generateAIReview">
+              <el-button type="primary" :disabled="aiBusy" :loading="generatingReview" @click="generateAIReview">
                 生成 AI 复盘
               </el-button>
             </div>
@@ -83,7 +83,7 @@
             </div>
             <div class="ai-copy-actions">
               <small>{{ aiVariants.length ? '已生成，可直接复制使用' : '先显示可直接用文案，也可生成新版' }}</small>
-              <el-button type="primary" :loading="generatingCopy" @click="generateAICopy">
+              <el-button type="primary" :disabled="aiBusy" :loading="generatingCopy" @click="generateAICopy">
                 生成 AI 文案
               </el-button>
             </div>
@@ -119,7 +119,7 @@ import ShareSubNav from './ShareSubNav.vue'
 import PageHeader from '../../../components/design/PageHeader.vue'
 
 const {
-  shareReview, aiReviewText, generatingReview, generatingCopy, generateAIReview, generateAICopy,
+  shareReview, aiReviewText, generatingReview, generatingCopy, aiBusy, generateAIReview, generateAICopy,
   reviewTagType, percentText, yuan, executingAction,
   executeReviewAction, displayActionCards, copyText, applyToPoster, saving,
   createPromotionFromAction, creatingPromotion, aiVariants, copyMaterialPack, router
