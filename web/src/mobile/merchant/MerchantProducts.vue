@@ -222,7 +222,8 @@ import {
   uploadMerchantProductImage,
   deleteMerchantStoreProduct
 } from '@/api/modules'
-import { cachedMobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
+import { mobileSubscriptionState } from '@/utils/mobileMerchantSubscription'
+import { merchantMobileActionVisibility, merchantMobileRole } from '@/utils/merchantStaff'
 import {
   buildMerchantProductPayload,
   createMerchantProductForm,
@@ -235,7 +236,7 @@ import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
 
 const router = useRouter()
 const route = useRoute()
-const canWrite = mobileSubscriptionActions(cachedMobileMerchantSubscriptionState()).canWriteBusiness
+const canWrite = computed(() => merchantMobileActionVisibility(merchantMobileRole(window.localStorage), mobileSubscriptionState.value).canWrite)
 
 const loading = ref(false)
 const productLoadError = ref(false)

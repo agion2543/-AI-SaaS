@@ -54,11 +54,11 @@
         </div>
         <div v-if="Number(order.refunded_amount || 0) > 0" class="order-refund">已退款 {{ formatCents(order.refunded_amount) }}</div>
         <div class="order-actions" @click.stop>
-          <van-button v-if="canWrite && order.status === 'payment_confirming'" size="small" type="warning" :loading="confirmingPaymentIds.has(order.id)" :disabled="confirmingPaymentIds.has(order.id)" @click="confirmPayment(order)">确认收款</van-button>
-          <van-button v-if="canWrite && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid(order) || payable(order) === 0)" size="small" type="primary" @click="acceptOrder(order.id)">接单</van-button>
-          <van-button v-if="canWrite && ['submitted', 'received', 'payment_confirming'].includes(order.status)" size="small" type="danger" plain @click="showRejectDialog(order.id)">拒单</van-button>
-          <van-button v-if="canWrite && ['accepted', 'preparing'].includes(order.status)" size="small" type="success" @click="completeOrder(order.id)">完成</van-button>
-          <van-button v-if="canWrite && canRefund(order)" size="small" type="warning" @click="handleRefund(order)">处理退款</van-button>
+          <van-button v-if="actions.orders.confirmPayment && order.status === 'payment_confirming'" size="small" type="warning" :loading="confirmingPaymentIds.has(order.id)" :disabled="confirmingPaymentIds.has(order.id)" @click="confirmPayment(order)">确认收款</van-button>
+          <van-button v-if="actions.orders.accept && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid(order) || payable(order) === 0)" size="small" type="primary" @click="acceptOrder(order.id)">接单</van-button>
+          <van-button v-if="actions.orders.reject && ['submitted', 'received', 'payment_confirming'].includes(order.status)" size="small" type="danger" plain @click="showRejectDialog(order.id)">拒单</van-button>
+          <van-button v-if="actions.orders.complete && ['accepted', 'preparing'].includes(order.status)" size="small" type="success" @click="completeOrder(order.id)">完成</van-button>
+          <van-button v-if="actions.orders.refund && canRefund(order)" size="small" type="warning" @click="handleRefund(order)">处理退款</van-button>
           <van-button size="small" plain @click="viewOrderDetail(order.id)">详情</van-button>
         </div>
       </article>
@@ -118,14 +118,15 @@ import {
 } from '@/api/modules'
 import { formatCents } from '@/utils/productPricing'
 import { clearRefundIdempotency, getOrCreateRefundIdempotency } from '@/utils/refundIdempotency'
-import { cachedMobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
+import { mobileSubscriptionState } from '@/utils/mobileMerchantSubscription'
 import { createMerchantOrderRequestCoordinator } from '@/utils/merchantOrderRequestCoordinator'
-import { isMerchantStaff } from '@/utils/merchantStaff'
+import { merchantMobileActionVisibility, merchantMobileRole } from '@/utils/merchantStaff'
 
 const router = useRouter()
-const canWrite = computed(() => mobileSubscriptionActions(cachedMobileMerchantSubscriptionState()).canWriteBusiness)
+const actions = computed(() => merchantMobileActionVisibility(merchantMobileRole(window.localStorage), mobileSubscriptionState.value))
+const canWrite = computed(() => actions.value.canWrite)
 // 财务页仅增长版/到期只读可进，基础版与店员不显示入口，避免点入被拦。
-const canViewFinance = computed(() => !isMerchantStaff(window.localStorage) && ['active', 'expired'].includes(cachedMobileMerchantSubscriptionState()))
+const canViewFinance = computed(() => actions.value.isAdmin && ['active', 'expired'].includes(mobileSubscriptionState.value))
 
 const loading = ref(false)
 const confirmingPaymentIds = ref(new Set())

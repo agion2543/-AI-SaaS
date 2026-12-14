@@ -98,8 +98,8 @@ test('mobile coupons page shows backend reward-coupon fields', () => {
 test('mobile coupons page redeems/voids manually and is read-only after expiry', () => {
   assert.match(couponsPage, /redeemMerchantCoupon\(coupon\.id, \{ remark: '商家手动核销' \}\)/)
   assert.match(couponsPage, /voidMerchantCoupon\(coupon\.id, \{ remark: '商家手动作废' \}\)/)
-  assert.match(couponsPage, /canActOnMerchantCoupon\(coupon, canWrite\)/)
-  assert.match(couponsPage, /mobileSubscriptionActions\(subscriptionState\.value\)\.canUseGrowth/)
+  assert.match(couponsPage, /canActOnMerchantCoupon\(coupon, actions\.coupons\.redeem \|\| actions\.coupons\.voidCoupon\)/)
+  assert.match(couponsPage, /merchantMobileActionVisibility\(merchantMobileRole\(window\.localStorage\), subscriptionState\.value\)/)
   assert.match(couponsPage, /subscriptionState === 'expired'/)
   assert.match(couponsPage, /订阅已到期，当前只读查看奖励券/)
 })

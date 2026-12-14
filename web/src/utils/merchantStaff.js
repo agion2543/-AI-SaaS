@@ -1,4 +1,4 @@
-import { merchantSubscriptionAccessState } from './merchantSubscriptionState.js'
+import { merchantRoleFromToken, merchantSubscriptionAccessState } from './merchantSubscriptionState.js'
 
 export const merchantProfileRole = (storage) => {
   try {
@@ -9,6 +9,33 @@ export const merchantProfileRole = (storage) => {
 }
 
 export const isMerchantStaff = (storage) => merchantProfileRole(storage) === 'merchant_staff'
+
+// M-B1: mobile role display/entry decisions derive from the token claims,
+// never from the forgeable merchant_profile cache. This is display-only;
+// the backend re-verifies the JWT and DB role on every API call. Unknown
+// or malformed tokens yield '' and must not default to admin.
+export const merchantMobileRole = (storage) => merchantRoleFromToken(storage?.getItem('merchant_token') || '')
+export const isMerchantStaffByToken = (storage) => merchantMobileRole(storage) === 'merchant_staff'
+
+// M-B1: mobile action visibility mirroring the backend staff whitelist and
+// subscription write gate. Staff keep accept/confirm-payment/complete,
+// coupon redeem and table actions; reject/refund/manual-refund/void are
+// admin-only. Unknown/error subscription states expose no writes.
+export const merchantMobileActionVisibility = (role = '', subscriptionState = 'unknown') => {
+  const isStaff = role === 'merchant_staff'
+  const isAdmin = role === 'merchant_admin'
+  const known = isStaff || isAdmin
+  const canWrite = known && (subscriptionState === 'active' || subscriptionState === 'free')
+  const canUseGrowth = known && subscriptionState === 'active'
+  const adminWrite = isAdmin && canWrite
+  return {
+    role, isStaff, isAdmin, canWrite, canUseGrowth,
+    orders: { confirmPayment: canWrite, accept: canWrite, complete: canWrite, reject: adminWrite, refund: adminWrite },
+    orderDetail: { confirmPayment: canWrite, accept: canWrite, complete: canWrite, reject: adminWrite, refund: adminWrite, manualRefundRecord: adminWrite },
+    coupons: { redeem: canUseGrowth, voidCoupon: isAdmin && canUseGrowth },
+    tableBoard: { actions: canWrite }
+  }
+}
 
 export const merchantStaffMobileAllowed = (path) => (
   path === '/m/merchant/home' ||

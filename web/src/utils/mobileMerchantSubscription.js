@@ -1,3 +1,5 @@
+import { ref } from 'vue'
+
 const validMerchant = (merchant) => merchant && typeof merchant === 'object' && !Array.isArray(merchant)
 
 export const merchantFromSubscriptionPayload = (payload) =>
@@ -34,4 +36,30 @@ export const cachedMobileMerchantSubscriptionState = (now = Date.now()) => {
   } catch {
     return 'unknown'
   }
+}
+
+// M-B1: reactive shared subscription state. The route guard refreshes it
+// from the server on every navigation (admin via /subscription, staff via
+// /info which returns a read-only subscription summary); pages read this
+// ref instead of a one-shot localStorage snapshot. Refresh failure sets
+// 'error' and drops the cache so stale data never shows writable actions.
+export const mobileSubscriptionState = ref('unknown')
+export const mobileSubscriptionMerchant = ref(null)
+
+export const setMobileMerchantSubscriptionMerchant = (merchant, now = Date.now()) => {
+  const valid = merchant && typeof merchant === 'object' && !Array.isArray(merchant)
+  mobileSubscriptionMerchant.value = valid ? merchant : null
+  try {
+    if (valid) localStorage.setItem('merchant_current', JSON.stringify(merchant))
+    else localStorage.removeItem('merchant_current')
+  } catch { /* storage unavailable: reactive state still updates */ }
+  mobileSubscriptionState.value = mobileMerchantSubscriptionState({ merchant: valid ? merchant : null }, now)
+  return mobileSubscriptionState.value
+}
+
+export const setMobileMerchantSubscriptionError = () => {
+  mobileSubscriptionMerchant.value = null
+  try { localStorage.removeItem('merchant_current') } catch { /* ignore */ }
+  mobileSubscriptionState.value = 'error'
+  return mobileSubscriptionState.value
 }

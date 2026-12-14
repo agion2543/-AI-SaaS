@@ -234,13 +234,13 @@ import { computed, ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast, showDialog } from 'vant'
 import { fetchMerchantInfo, updateMerchantInfo, changeMerchantPassword, fetchMerchantStaff, createMerchantStaff, updateMerchantStaffStatus, resetMerchantStaffPassword } from '@/api/modules'
-import { isMerchantStaff } from '@/utils/merchantStaff'
+import { isMerchantStaffByToken } from '@/utils/merchantStaff'
 import { merchantAvatarDataUri } from '@/utils/merchantIdentity'
 import { readMerchantOrderAlertSoundPreference, writeMerchantOrderAlertSoundPreference } from '@/utils/merchantOrderAlerts'
 import DataExitRequestPanel from '@/components/DataExitRequestPanel.vue'
 
 const router = useRouter()
-const isStaff = isMerchantStaff(window.localStorage)
+const isStaff = isMerchantStaffByToken(window.localStorage)
 const notificationPermission = ref(typeof Notification === 'undefined' ? 'unsupported' : Notification.permission)
 const notificationLabel = computed(() => ({ granted: '已开启（页面打开时提醒，非系统推送）', denied: '已被浏览器拒绝，请在浏览器设置中开启', default: '点击主动开启（页面打开时提醒，非系统推送）', unsupported: '当前浏览器不支持' }[notificationPermission.value]))
 const enableBrowserNotification = async () => { if (typeof Notification === 'undefined') return showToast('当前浏览器不支持通知'); notificationPermission.value = await Notification.requestPermission(); showToast(notificationPermission.value === 'granted' ? '浏览器通知已开启' : '未开启浏览器通知') }

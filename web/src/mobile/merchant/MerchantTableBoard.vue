@@ -227,7 +227,8 @@ import {
   transitionMerchantTableBoardAction
 } from '../../api/modules'
 import { formatCents } from '../../utils/productPricing'
-import { cachedMobileMerchantSubscriptionState, mobileSubscriptionActions } from '../../utils/mobileMerchantSubscription'
+import { mobileSubscriptionState } from '../../utils/mobileMerchantSubscription'
+import { merchantMobileActionVisibility, merchantMobileRole } from '../../utils/merchantStaff'
 import {
   TABLE_BOARD_STATUSES,
   filterTableBoardTables,
@@ -241,7 +242,7 @@ import {
 import { readMerchantOrderAlertSoundPreference, writeMerchantOrderAlertSoundPreference } from '../../utils/merchantOrderAlerts'
 
 const router = useRouter()
-const canWrite = computed(() => mobileSubscriptionActions(cachedMobileMerchantSubscriptionState()).canWriteBusiness)
+const canWrite = computed(() => merchantMobileActionVisibility(merchantMobileRole(window.localStorage), mobileSubscriptionState.value).tableBoard.actions)
 const stores = ref([])
 const selectedStoreId = ref(null)
 const storesLoading = ref(false)

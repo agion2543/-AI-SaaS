@@ -125,7 +125,8 @@ import {
   saveMerchantPaymentConfig,
   uploadMerchantPaymentQRCode
 } from '@/api/modules'
-import { cachedMobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
+import { mobileSubscriptionState } from '@/utils/mobileMerchantSubscription'
+import { merchantMobileActionVisibility, merchantMobileRole } from '@/utils/merchantStaff'
 import {
   MERCHANT_ORDER_ALERT_SOUND_EVENT,
   readMerchantOrderAlertSoundPreference,
@@ -141,7 +142,7 @@ import {
 
 const router = useRouter()
 const route = useRoute()
-const canWrite = mobileSubscriptionActions(cachedMobileMerchantSubscriptionState()).canWriteBusiness
+const canWrite = computed(() => merchantMobileActionVisibility(merchantMobileRole(window.localStorage), mobileSubscriptionState.value).canWrite)
 const loading = ref(false)
 const error = ref('')
 const payload = ref(null)
@@ -164,7 +165,7 @@ const pendingQr = reactive({ alipay: null, wechat: null })
 const uploadingKey = ref('')
 const savingPayment = ref(false)
 
-const actionLabel = (item) => merchantQuickOnboardingActionLabel(item, { canWrite })
+const actionLabel = (item) => merchantQuickOnboardingActionLabel(item, { canWrite: canWrite.value })
 const openItem = (item) => {
   const path = merchantQuickOnboardingActionPath(item, 'mobile')
   if (!path) return
@@ -181,7 +182,7 @@ const setSoundEnabled = (enabled) => {
 }
 
 const loadTableConfig = async () => {
-  if (!canWrite || !selectedStoreId.value) return
+  if (!canWrite.value || !selectedStoreId.value) return
   try {
     const response = await fetchMerchantStoreTables(selectedStoreId.value)
     tableCountText.value = String(Number(response.data?.table_count) || 0)

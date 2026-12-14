@@ -1,10 +1,10 @@
 // Mobile Router - 移动端路由配置
 import { createRouter, createWebHistory } from 'vue-router'
-import { fetchMerchantSubscription } from '../api/modules'
-import { mobileMerchantSubscriptionState } from '../utils/mobileMerchantSubscription'
+import { fetchMerchantInfo, fetchMerchantSubscription } from '../api/modules'
+import { setMobileMerchantSubscriptionError, setMobileMerchantSubscriptionMerchant } from '../utils/mobileMerchantSubscription'
 import { isMerchantRouteAllowedBySubscription } from '../utils/merchantSubscriptionState'
 import { normalizeLegacyMobileHashUrl } from '../utils/mobileEntry'
-import { isMerchantStaff, merchantStaffMobileAllowed } from '../utils/merchantStaff'
+import { merchantMobileRole, merchantStaffMobileAllowed } from '../utils/merchantStaff'
 
 // 商家端页面（需要认证）
 const MerchantLayout = () => import('../mobile/merchant/MerchantLayout.vue')
@@ -93,21 +93,39 @@ router.beforeEach(async (to) => {
     if (!token) {
       return { path: '/m/merchant/login', query: { redirect: to.fullPath } }
     }
-    if (isMerchantStaff(localStorage)) {
+    // M-B1: role from token claims only (display/entry); unknown roles
+    // never default to admin. Backend remains the authorization source.
+    const role = merchantMobileRole(localStorage)
+    if (!role) {
+      return { path: '/m/merchant/login', query: { redirect: to.fullPath } }
+    }
+    if (role === 'merchant_staff') {
+      // Staff cannot call /subscription (not in the backend whitelist);
+      // /info returns a read-only subscription summary for staff, so use
+      // it to refresh the shared reactive state on every navigation.
+      try {
+        const infoResponse = await fetchMerchantInfo()
+        setMobileMerchantSubscriptionMerchant(infoResponse?.data?.merchant || null)
+      } catch {
+        setMobileMerchantSubscriptionError()
+      }
       return merchantStaffMobileAllowed(to.path) ? true : { path: '/m/merchant/home' }
     }
-    if (to.meta.allowSubscriptionLanding) return true
+    if (to.meta.allowSubscriptionLanding) {
+      try {
+        const landingResponse = await fetchMerchantSubscription()
+        setMobileMerchantSubscriptionMerchant(landingResponse?.data?.merchant || null)
+      } catch {
+        setMobileMerchantSubscriptionError()
+      }
+      return true
+    }
 
     try {
       const response = await fetchMerchantSubscription()
       const payload = response?.data
       const merchant = payload?.merchant
-      const state = mobileMerchantSubscriptionState(payload)
-      if (merchant && typeof merchant === 'object') {
-        localStorage.setItem('merchant_current', JSON.stringify(merchant))
-      } else {
-        localStorage.removeItem('merchant_current')
-      }
+      const state = setMobileMerchantSubscriptionMerchant(merchant || null)
       // Historical rejected/pending accounts: only home, mine, subscription
       // and tickets are reachable. New registrations are basic-free.
       if (merchant?.status === 'pending') {
@@ -118,7 +136,7 @@ router.beforeEach(async (to) => {
       if (isMerchantRouteAllowedBySubscription(state, to.meta)) return true
       return { path: '/m/merchant/subscription', query: { redirect: to.fullPath, state } }
     } catch {
-      localStorage.removeItem('merchant_current')
+      setMobileMerchantSubscriptionError()
       return { path: '/m/merchant/subscription', query: { redirect: to.fullPath, state: 'error' } }
     }
   }

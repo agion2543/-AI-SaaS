@@ -24,7 +24,7 @@ import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { fetchMerchantLegalConsent, reagreeMerchantLegalTerms } from '../api/modules'
 import { LEGAL_DOCS_VERSION } from '../utils/legalDocs'
-import { isMerchantStaff } from '../utils/merchantStaff'
+import { isMerchantStaffByToken } from '../utils/merchantStaff'
 
 const route = useRoute()
 const visible = ref(false)
@@ -34,7 +34,7 @@ const error = ref('')
 const legalPath = (doc) => (route.path.startsWith('/m/') ? `/m/legal/${doc}` : `/legal/${doc}`)
 
 onMounted(async () => {
-  if (isMerchantStaff(window.localStorage) || !localStorage.getItem('merchant_token')) return
+  if (isMerchantStaffByToken(window.localStorage) || !localStorage.getItem('merchant_token')) return
   try {
     const res = await fetchMerchantLegalConsent()
     visible.value = Boolean(res.data?.consent?.needs_reconsent)

@@ -81,7 +81,7 @@
       <!-- 操作按钮 -->
       <div class="action-buttons">
         <van-button
-          v-if="canWrite && order.status === 'payment_confirming'"
+          v-if="actions.orderDetail.confirmPayment && order.status === 'payment_confirming'"
           type="warning"
           block
           :loading="confirmPaymentSaving"
@@ -90,7 +90,7 @@
           核实到账后，确认收款
         </van-button>
         <van-button
-          v-if="canWrite && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid || Number(order.total_amount ?? order.amount ?? 0) === 0)"
+          v-if="actions.orderDetail.accept && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid || Number(order.total_amount ?? order.amount ?? 0) === 0)"
           type="primary"
           block
           :loading="acceptSaving"
@@ -99,7 +99,7 @@
           接单
         </van-button>
         <van-button
-          v-if="canWrite && ['submitted', 'received', 'payment_confirming'].includes(order.status)"
+          v-if="actions.orderDetail.reject && ['submitted', 'received', 'payment_confirming'].includes(order.status)"
           type="danger"
           plain
           block
@@ -108,7 +108,7 @@
           拒单
         </van-button>
         <van-button
-          v-if="canWrite && ['accepted', 'preparing'].includes(order.status)"
+          v-if="actions.orderDetail.complete && ['accepted', 'preparing'].includes(order.status)"
           type="success"
           block
           :loading="completeSaving"
@@ -117,7 +117,7 @@
           完成订单
         </van-button>
         <van-button
-          v-if="canWrite && canRefund"
+          v-if="actions.orderDetail.refund && canRefund"
           type="warning"
           block
           @click="showRefundDialog = true"
@@ -125,7 +125,7 @@
           处理退款
         </van-button>
         <van-button
-          v-if="canWrite && canManualRefundRecord"
+          v-if="actions.orderDetail.manualRefundRecord && canManualRefundRecord"
           type="success"
           plain
           block
@@ -134,7 +134,7 @@
         >
           线下已退款，登记
         </van-button>
-        <p v-if="canWrite && canManualRefundRecord" class="manual-refund-note">
+        <p v-if="actions.orderDetail.manualRefundRecord && canManualRefundRecord" class="manual-refund-note">
           平台不退钱，商家线下退款后仅作登记。仅适用于顾客直接付给门店（商户收款码）的订单。
         </p>
       </div>
@@ -262,13 +262,15 @@ import {
 import { clearRefundIdempotency, getOrCreateRefundIdempotency } from '@/utils/refundIdempotency'
 import { createSubmitGuard } from '@/utils/submitGuard'
 import { formatCents } from '@/utils/productPricing'
-import { cachedMobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
+import { mobileSubscriptionState } from '@/utils/mobileMerchantSubscription'
+import { merchantMobileActionVisibility, merchantMobileRole } from '@/utils/merchantStaff'
 import { isContactableCustomerPhone } from '@/utils/customerPhone'
 
 const route = useRoute()
 const router = useRouter()
 const orderId = computed(() => route.params.id)
-const canWrite = computed(() => mobileSubscriptionActions(cachedMobileMerchantSubscriptionState()).canWriteBusiness)
+const actions = computed(() => merchantMobileActionVisibility(merchantMobileRole(window.localStorage), mobileSubscriptionState.value))
+const canWrite = computed(() => actions.value.canWrite)
 
 const loading = ref(true)
 const order = ref(null)

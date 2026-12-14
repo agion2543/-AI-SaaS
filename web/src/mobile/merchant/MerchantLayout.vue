@@ -53,39 +53,29 @@ import { useRoute, useRouter } from 'vue-router'
 import { fetchMerchantMaintenanceNotice, fetchMerchantNotifications, recordMerchantAnalyticsEvent } from '../../api/modules'
 import { getMerchantMobileActiveTab } from '../../utils/navigation'
 import { expiredMerchantReadOnlyNotice } from '../../utils/merchantSubscriptionState'
-import { cachedMobileMerchantSubscriptionState } from '../../utils/mobileMerchantSubscription'
+import { mobileSubscriptionMerchant, mobileSubscriptionState } from '../../utils/mobileMerchantSubscription'
 import { shouldPollMerchantOrderAlerts } from '../../utils/merchantOrderAlerts'
 import { useMerchantOrderAlerts } from '../../utils/useMerchantOrderAlerts'
-import { isMerchantStaff } from '../../utils/merchantStaff'
+import { isMerchantStaffByToken } from '../../utils/merchantStaff'
 import { merchantNotificationBadge, unreadMerchantNotificationCount } from '../../utils/merchantNotifications'
 import LegalReconsentGate from '../../components/LegalReconsentGate.vue'
 import { renewalHookFromMerchant, hookDismissedRecently, dismissGrowthHook } from '../../utils/growthHook'
 
 const route = useRoute()
-const isStaff = isMerchantStaff(window.localStorage)
+const isStaff = isMerchantStaffByToken(window.localStorage)
 const router = useRouter()
-const subscriptionExpired = computed(() => {
-  void route.fullPath
-  return cachedMobileMerchantSubscriptionState() === 'expired'
-})
+const subscriptionExpired = computed(() => mobileSubscriptionState.value === 'expired')
 const isMerchantHeaderPage = computed(() => ['/m/merchant/home', '/m/merchant/mine'].includes(route.path))
 const renewalDismissed = ref(false)
-const renewalHook = computed(() => { void route.fullPath; let merchant = null; try { merchant = JSON.parse(localStorage.getItem('merchant_current') || 'null') } catch {} const hook = !isStaff ? renewalHookFromMerchant(merchant || {}) : null; return hook && !renewalDismissed.value && !hookDismissedRecently(window.localStorage, hook.source, Date.now(), 3) ? hook : null })
+const renewalHook = computed(() => { const hook = !isStaff ? renewalHookFromMerchant(mobileSubscriptionMerchant.value || {}) : null; return hook && !renewalDismissed.value && !hookDismissedRecently(window.localStorage, hook.source, Date.now(), 3) ? hook : null })
 const openRenewalHook = () => { if (renewalHook.value) recordMerchantAnalyticsEvent('hook_click', renewalHook.value.source); router.push({ path: '/m/merchant/subscription', query: { source: renewalHook.value?.source || 'renewal_expired' } }) }
 const closeRenewalHook = () => { if (!renewalHook.value) return; dismissGrowthHook(window.localStorage, renewalHook.value.source); recordMerchantAnalyticsEvent('hook_dismiss', renewalHook.value.source); renewalDismissed.value = true }
 const activeTab = computed(() => getMerchantMobileActiveTab(route.path))
 const orderAlertsEnabled = computed(() => {
-  void route.fullPath
-  let pendingOnboarding = false
-  try {
-    pendingOnboarding = JSON.parse(localStorage.getItem('merchant_current') || 'null')?.status === 'pending'
-  } catch {
-    pendingOnboarding = false
-  }
   return shouldPollMerchantOrderAlerts({
     hasToken: Boolean(localStorage.getItem('merchant_token')),
-    accessState: isStaff ? 'free' : cachedMobileMerchantSubscriptionState(),
-    pendingOnboarding
+    accessState: mobileSubscriptionState.value,
+    pendingOnboarding: mobileSubscriptionMerchant.value?.status === 'pending'
   })
 })
 const {

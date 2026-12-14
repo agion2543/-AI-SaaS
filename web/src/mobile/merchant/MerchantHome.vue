@@ -72,7 +72,7 @@
             <div class="pending-actions" @click.stop>
               <van-button v-if="canWrite && order.status === 'payment_confirming'" size="mini" type="warning" @click="confirmPayment(order)">确认收款</van-button>
               <template v-else-if="canWrite && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid(order) || Number(order.total_amount ?? order.amount ?? 0) === 0)">
-                <button v-if="!isStaff" type="button" class="reject-link" @click="rejectOrder(order.id)">拒单</button>
+                <button v-if="actions.orders.reject" type="button" class="reject-link" @click="rejectOrder(order.id)">拒单</button>
                 <van-button size="mini" type="primary" @click="acceptOrder(order.id)">接单</van-button>
               </template>
               <van-icon v-else name="arrow" />
@@ -190,17 +190,17 @@ import {
   fetchMerchantStores,
   fetchMerchantTableBoard
 } from '@/api/modules'
-import { mobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
+import { mobileMerchantSubscriptionState, mobileSubscriptionActions, mobileSubscriptionState, setMobileMerchantSubscriptionError, setMobileMerchantSubscriptionMerchant } from '@/utils/mobileMerchantSubscription'
 import { formatCents } from '@/utils/productPricing'
 import { animateCountUp } from '@/utils/countUp'
 import { merchantAvatarDataUri } from '@/utils/merchantIdentity'
 import { tableBoardCounts } from '@/utils/tableBoard'
 import { growthHookFromDiagnostics, hookDismissedRecently, dismissGrowthHook } from '@/utils/growthHook'
-import { isMerchantStaff, merchantStaffSubscriptionSummary } from '@/utils/merchantStaff'
+import { isMerchantStaffByToken, merchantMobileActionVisibility, merchantMobileRole, merchantStaffSubscriptionSummary } from '@/utils/merchantStaff'
 import { merchantMobileHomeEntries } from '@/utils/merchantMobileIA'
 
 const router = useRouter()
-const isStaff = isMerchantStaff(window.localStorage)
+const isStaff = isMerchantStaffByToken(window.localStorage)
 
 const loading = ref(true)
 const merchantInfo = ref({})
@@ -283,7 +283,8 @@ const subscriptionStatus = computed(() => {
   return { type: 'default', text: '状态待确认' }
 })
 const subscriptionState = computed(() => mobileMerchantSubscriptionState(subscription.value))
-const canWrite = computed(() => isStaff || mobileSubscriptionActions(subscriptionState.value).canWriteBusiness)
+const actions = computed(() => merchantMobileActionVisibility(merchantMobileRole(window.localStorage), mobileSubscriptionState.value))
+const canWrite = computed(() => actions.value.canWrite)
 const isBasicFree = computed(() => !isStaff && mobileSubscriptionActions(subscriptionState.value).isBasicFree)
 const canUseGrowth = computed(() => !isStaff && mobileSubscriptionActions(subscriptionState.value).canUseGrowth)
 const homeEntries = computed(() => merchantMobileHomeEntries(subscriptionState.value, isStaff))
@@ -429,17 +430,20 @@ async function loadMerchantInfo() {
     const infoRes = await fetchMerchantInfo().catch(() => ({ data: {} }))
     merchantInfo.value = infoRes.data?.merchant || infoRes.data || {}
     subscription.value = { merchant: merchantInfo.value }
-    localStorage.setItem('merchant_current', JSON.stringify(merchantInfo.value))
+    if (merchantInfo.value?.id) setMobileMerchantSubscriptionMerchant(merchantInfo.value)
+    else setMobileMerchantSubscriptionError()
     return true
   }
   let subRes
   try {
     subRes = await fetchMerchantSubscription()
   } catch {
+    setMobileMerchantSubscriptionError()
     await router.replace('/m/merchant/subscription')
     return false
   }
   subscription.value = subRes?.data || null
+  setMobileMerchantSubscriptionMerchant(subscription.value?.merchant || null)
   const state = mobileMerchantSubscriptionState(subscription.value)
   if (!mobileSubscriptionActions(state).canReadBusiness) {
     await router.replace('/m/merchant/subscription')

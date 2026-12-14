@@ -36,13 +36,13 @@ import { fetchMerchantInfo, fetchMerchantSubscription } from '@/api/modules'
 import { merchantAvatarDataUri } from '@/utils/merchantIdentity'
 import { isMerchantOnboardingRejected, isMerchantPending } from '@/utils/merchantOnboarding'
 import { merchantMobileMineGroups } from '@/utils/merchantMobileIA'
-import { cachedMobileMerchantSubscriptionState, mobileMerchantSubscriptionState } from '@/utils/mobileMerchantSubscription'
-import { isMerchantStaff, merchantStaffSubscriptionSummary } from '@/utils/merchantStaff'
+import { mobileMerchantSubscriptionState, mobileSubscriptionState, setMobileMerchantSubscriptionError, setMobileMerchantSubscriptionMerchant } from '@/utils/mobileMerchantSubscription'
+import { isMerchantStaffByToken, merchantStaffSubscriptionSummary } from '@/utils/merchantStaff'
 
 const router = useRouter()
-const isStaff = isMerchantStaff(window.localStorage)
+const isStaff = isMerchantStaffByToken(window.localStorage)
 const merchant = ref({})
-const state = ref(cachedMobileMerchantSubscriptionState())
+const state = mobileSubscriptionState
 const layoutNotices = inject('merchantLayoutNotices', {})
 const maintenanceNotice = computed(() => layoutNotices.maintenanceNotice?.value || null)
 const defaultAvatar = computed(() => merchantAvatarDataUri(merchant.value.name))
@@ -80,12 +80,16 @@ onMounted(async () => {
   const [infoRes, subscriptionRes] = await Promise.allSettled([fetchMerchantInfo(), isStaff ? Promise.reject(new Error('staff')) : fetchMerchantSubscription()])
   if (infoRes.status === 'fulfilled') {
     merchant.value = infoRes.value?.data?.merchant || infoRes.value?.data || {}
-    if (isStaff) localStorage.setItem('merchant_current', JSON.stringify(merchant.value))
+    if (isStaff) setMobileMerchantSubscriptionMerchant(merchant.value?.id ? merchant.value : null)
+  } else if (isStaff) {
+    setMobileMerchantSubscriptionError()
   }
   if (subscriptionRes.status === 'fulfilled') {
-    state.value = mobileMerchantSubscriptionState(subscriptionRes.value?.data)
     const subscriptionMerchant = subscriptionRes.value?.data?.merchant
+    setMobileMerchantSubscriptionMerchant(subscriptionMerchant || null)
     if (subscriptionMerchant) merchant.value = { ...merchant.value, ...subscriptionMerchant }
+  } else if (!isStaff) {
+    setMobileMerchantSubscriptionError()
   }
 })
 </script>

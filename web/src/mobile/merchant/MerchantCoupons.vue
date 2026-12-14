@@ -84,8 +84,9 @@
           <div v-if="coupon.remark"><dt>备注</dt><dd>{{ coupon.remark }}</dd></div>
         </dl>
 
-        <div v-if="canActOnMerchantCoupon(coupon, canWrite)" class="coupon-actions">
+        <div v-if="canActOnMerchantCoupon(coupon, actions.coupons.redeem || actions.coupons.voidCoupon)" class="coupon-actions">
           <van-button
+            v-if="actions.coupons.redeem"
             size="small"
             type="success"
             :loading="actingId === coupon.id"
@@ -95,6 +96,7 @@
             手动核销
           </van-button>
           <van-button
+            v-if="actions.coupons.voidCoupon"
             size="small"
             plain
             type="danger"
@@ -129,15 +131,16 @@ import {
   merchantCouponStatusType,
   normalizeMerchantCouponPage
 } from '@/utils/mobileMerchantCoupons'
-import { cachedMobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
-import { isMerchantStaff } from '@/utils/merchantStaff'
+import { mobileSubscriptionState } from '@/utils/mobileMerchantSubscription'
+import { isMerchantStaffByToken, merchantMobileActionVisibility, merchantMobileRole } from '@/utils/merchantStaff'
 
 const router = useRouter()
-const isStaff = isMerchantStaff(window.localStorage)
-const subscriptionState = computed(() => cachedMobileMerchantSubscriptionState())
+const isStaff = isMerchantStaffByToken(window.localStorage)
+const subscriptionState = mobileSubscriptionState
 // Reward coupons are a growth feature: only an active subscription can
-// redeem/void; an expired subscription keeps this page read-only.
-const canWrite = computed(() => mobileSubscriptionActions(subscriptionState.value).canUseGrowth)
+// redeem/void; staff may redeem but never void (backend whitelist).
+const actions = computed(() => merchantMobileActionVisibility(merchantMobileRole(window.localStorage), subscriptionState.value))
+const canWrite = computed(() => actions.value.coupons.redeem)
 
 const coupons = ref([])
 const stats = ref(emptyMerchantCouponStats())
@@ -226,7 +229,8 @@ function reload() {
 }
 
 async function actOnCoupon(coupon, action) {
-  if (!canActOnMerchantCoupon(coupon, canWrite.value) || actingId.value !== null) return
+  const allowed = action === 'redeem' ? actions.value.coupons.redeem : actions.value.coupons.voidCoupon
+  if (!canActOnMerchantCoupon(coupon, allowed) || actingId.value !== null) return
   const isRedeem = action === 'redeem'
   try {
     await showConfirmDialog({
