@@ -432,13 +432,14 @@ const reconcileShortcuts = computed(() => [
     key: 'settlement',
     label: '待结算',
     value: `${financeSummary.value.pending_settlement_count} 笔`,
-    hint: `${formatMoney(settlementSummary.value?.pending_net_amount)} 参考净额`,
+    hint: !moduleState.settlement.loaded ? '结算数据尚未成功加载' : moduleState.settlement.error ? `上次成功参考净额 ${formatMoney(settlementSummary.value?.pending_net_amount)}，不是最新数据` : `${formatMoney(settlementSummary.value?.pending_net_amount)} 参考净额`,
     tone: financeSummary.value.pending_settlement_count ? 'warning' : 'muted',
     go: () => { activeTab.value = 'settlement' }
   }
 ])
 const reconcileBrief = computed(() => {
   if (!moduleState.summary.loaded) return { title: '财务汇总暂不可用', content: '汇总尚未成功加载，不能据此判断经营情况；请点击上方重试，成功后再查看简报。' }
+  if (moduleState.summary.error) return { title: '当前查询失败，以下为上次成功数据', content: `财务汇总刷新失败，页面保留的是上次成功加载的数据（${moduleState.summary.at}），不是当前筛选条件下的最新经营结果；请重试成功后再查看简报。` }
   if (!canWrite.value) return { title: '财务记录仅供只读核对', content: '可查看历史系统记录、系统记录退款和对账状态；确认收款、退款处理及导出需续费后恢复。' }
   if (financeSummary.value.unconfirmed_count > 0) {
     return {
@@ -456,6 +457,14 @@ const reconcileBrief = computed(() => {
     return {
       title: `退款率 ${refundRate.value}% 偏高，建议优先复盘售后`,
       content: `当前筛选内 ${financeSummary.value.paid_count} 笔已支付订单，系统记录净额 ${formatMoney(netIncome.value)}，退款 ${formatMoney(totalRefunded.value)}。建议查看退款售后标签页定位原因。`
+    }
+  }
+  if (moduleState.settlement.error || !moduleState.settlement.loaded) {
+    return {
+      title: moduleState.settlement.loaded ? '结算数据刷新失败，简报暂不下结论' : '结算汇总暂不可用，简报暂不下结论',
+      content: moduleState.settlement.loaded
+        ? `结算汇总刷新失败，页面保留的是上次成功数据（${moduleState.settlement.at}），不能据此判断当前待结算情况；请重试成功后再查看简报。`
+        : '结算汇总尚未成功加载，不能据此判断待结算情况；请点击上方重试，成功后再查看简报。'
     }
   }
   if (financeSummary.value.pending_settlement_count > 0) {
@@ -522,12 +531,20 @@ const loadRefunds = () => runModule('refund', async () => {
   refunds.value = res.data.list
   refundTotal.value = res.data.total
 })
+const settlementSummaryFields = ['pending_order_count', 'pending_order_amount', 'pending_refund_amount', 'pending_net_amount', 'settlement_count', 'pending_settlement_count', 'paid_settlement_count', 'paid_settlement_amount']
+const assertSettlementSummary = (summary) => {
+  if (!summary || typeof summary !== 'object' || Array.isArray(summary)
+    || settlementSummaryFields.some((field) => typeof summary[field] !== 'number' || !Number.isFinite(summary[field]))) {
+    throw new Error('结算汇总响应格式异常')
+  }
+}
 const loadSettlements = () => runModule('settlement', async () => {
   const res = await fetchMerchantSettlements({ page: settlementPage.value, page_size: pageSize })
   assertListPayload(res)
+  assertSettlementSummary(res.data.summary)
   settlements.value = res.data.list
   settlementTotal.value = res.data.total
-  settlementSummary.value = res.data.summary || {}
+  settlementSummary.value = res.data.summary
 })
 const moduleLoaders = { summary: loadSummary, stores: loadStores, income: loadIncome, exception: loadExceptions, refund: loadRefunds, settlement: loadSettlements }
 const retryModule = (key) => moduleLoaders[key]?.()

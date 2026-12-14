@@ -62,3 +62,25 @@ test('M-A2 stores: failure not zero stores, real empty normal, refresh keeps old
   assert.doesNotMatch(stores, /catch[\s\S]{0,200}stores\.value = \[\]/)
   assert.ok(stores.includes('if (!(await load())) page.value = previous'))
 })
+
+test('M-A2补修 finance: settlement summary validated, stale brief protected', () => {
+  // summary 缺失/null/数组/字段异常均进错误态，不用空对象冒充零值
+  assert.ok(!finance.includes('settlementSummary.value = res.data.summary || {}'))
+  assert.ok(finance.includes("if (!summary || typeof summary !== 'object' || Array.isArray(summary)"))
+  for (const field of ['pending_order_count', 'pending_order_amount', 'pending_refund_amount', 'pending_net_amount', 'settlement_count', 'pending_settlement_count', 'paid_settlement_count', 'paid_settlement_amount']) {
+    assert.ok(finance.includes(`'${field}'`), field)
+  }
+  assert.ok(finance.includes("typeof summary[field] !== 'number' || !Number.isFinite(summary[field])"))
+  assert.ok(finance.includes("throw new Error('结算汇总响应格式异常')"))
+  // 校验在赋值前：刷新异常保留上次成功数据；真实零值（全 0 数字）通过校验正常显示
+  assert.ok(finance.indexOf('assertSettlementSummary(res.data.summary)') < finance.indexOf('settlementSummary.value = res.data.summary'))
+  assert.ok(finance.includes("value: moduleState.settlement.loaded ? formatMoney(settlementSummary.value.pending_net_amount) : '—'"))
+  // 简报旧数据保护：刷新失败不冒充当前筛选结论，结算失败不下确定性结论
+  assert.ok(finance.includes("if (moduleState.summary.error) return { title: '当前查询失败，以下为上次成功数据'"))
+  assert.ok(finance.includes('不是当前筛选条件下的最新经营结果；请重试成功后再查看简报。'))
+  assert.ok(finance.includes("if (moduleState.settlement.error || !moduleState.settlement.loaded)"))
+  assert.ok(finance.includes('不能据此判断当前待结算情况；请重试成功后再查看简报。'))
+  assert.ok(finance.indexOf('moduleState.settlement.error || !moduleState.settlement.loaded') < finance.indexOf('financeSummary.value.pending_settlement_count > 0) {\n    return {\n      title: `${financeSummary.value.pending_settlement_count} 笔订单待进入结算`'))
+  // 重试成功清错误后恢复正常简报（runModule 成功路径）
+  assert.ok(finance.includes("moduleState[key].error = ''"))
+})
