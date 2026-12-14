@@ -10,6 +10,7 @@ import {
   aiSourceLabel,
   createAIInFlightGuard,
   describeAIError,
+  describeTemplateDraftError,
   extractAIErrorCode,
 } from './aiContract.js'
 
@@ -114,4 +115,47 @@ test('ops AI entries use 60s timeout with no auto retry wrapper', () => {
     assert.ok(line, name)
     assert.match(line, /timeout: 60000/)
   }
+})
+
+test('template draft error: client timeout is unknown creation, not plain failure or AI cost', () => {
+  const described = describeTemplateDraftError({ code: 'ECONNABORTED' })
+  assert.equal(described.unknown, true)
+  assert.equal(described.retryable, false)
+  assert.match(described.message, /草稿可能已经创建/)
+  assert.match(described.message, /不要立即重复生成/)
+  assert.ok(!described.message.includes('模型调用'))
+  assert.ok(!described.message.includes('额度'))
+})
+
+test('template draft error: ordinary failure stays a plain retryable template failure', () => {
+  for (const error of [new Error('boom'), { response: { status: 500, data: { message: 'db error' } } }, null]) {
+    const described = describeTemplateDraftError(error)
+    assert.equal(described.unknown, false)
+    assert.equal(described.retryable, true)
+    assert.match(described.message, /模板活动草稿生成失败/)
+    assert.ok(!described.message.includes('boom'))
+  }
+})
+
+test('template draft double click sends once and lock releases after error', async () => {
+  const guard = createAIInFlightGuard()
+  let calls = 0
+  const generateDraft = async (fail) => {
+    if (!guard.tryAcquire('draft')) return 'blocked'
+    calls += 1
+    try {
+      await Promise.resolve()
+      if (fail) throw new Error('fail')
+      return 'done'
+    } finally {
+      guard.release('draft')
+    }
+  }
+  const first = generateDraft(false)
+  assert.equal(await generateDraft(false), 'blocked')
+  assert.equal(await first, 'done')
+  await assert.rejects(generateDraft(true))
+  assert.equal(guard.isBusy(), false)
+  assert.equal(await generateDraft(false), 'done')
+  assert.equal(calls, 3)
 })

@@ -54,3 +54,22 @@ test('ops source labels come from returned fields on PC and mobile', () => {
   }
   assert.match(opsView, /aiSourceLabel\(script\.value\)/)
 })
+
+test('template promotion draft is labelled rule-template and not AI-quota gated', () => {
+  // Backend GeneratePromotionDraft is a fixed rule template: no model
+  // call, no usage record, no quota check. Gating it on canUseAI would
+  // block a free template when quota is loading/error/exhausted.
+  assert.match(aiView, /生成模板活动草稿/)
+  assert.match(aiView, /未消耗 AI 额度/)
+  const button = aiView.split('\n').find((row) => row.includes('generateDraft()'))
+  assert.ok(button)
+  assert.match(button, /:disabled="aiBusy"/)
+  assert.ok(!button.includes('canUseAI'))
+  const draftFn = aiView.slice(aiView.indexOf('async function generateDraft()'), aiView.indexOf('async function createPromotionFromAI()'))
+  assert.match(draftFn, /beginAIGeneration\('draft'\)/)
+  assert.match(draftFn, /describeTemplateDraftError\(error\)/)
+  assert.match(draftFn, /finally \{[^}]*endAIGeneration\('draft'\)/s)
+  assert.ok(!draftFn.includes('canUseAI'))
+  assert.ok(!draftFn.includes('handleAIError'))
+  assert.ok(!draftFn.includes('fetchMerchantAIQuota'))
+})

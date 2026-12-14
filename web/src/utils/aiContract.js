@@ -96,6 +96,28 @@ export function describeAIError(error, fallbackMessage = 'AI 生成失败，请�
   }
 }
 
+// POST /merchant/promotions/ai-draft is a rule-template draft, not a
+// model call: the backend picks fixed title/threshold/discount values
+// from lead counts and customer_tag, records no AI usage and checks no
+// AI quota. It must therefore not be quota-gated or described with AI
+// error copy. Its real risk is duplicate draft rows, so a client
+// timeout (server may already have created the draft) must warn
+// against immediate regeneration instead of claiming plain failure.
+export function describeTemplateDraftError(error) {
+  if (extractAIErrorCode(error) === 'ai_outcome_unknown') {
+    return {
+      unknown: true,
+      retryable: false,
+      message: '生成结果暂时无法确认：草稿可能已经创建。请先到活动列表检查，不要立即重复生成，以免产生重复草稿。',
+    }
+  }
+  return {
+    unknown: false,
+    retryable: true,
+    message: '模板活动草稿生成失败，请稍后再试。',
+  }
+}
+
 // Quota tri-state: only a successfully loaded quota may enable
 // generation. loading/error must never render as 0% or 100%.
 export function aiQuotaCanGenerate(quotaStatus, quota) {

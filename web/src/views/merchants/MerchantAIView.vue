@@ -90,7 +90,8 @@
             </el-form-item>
             <div class="form-actions">
               <el-button type="primary" :disabled="!canUseAI || aiBusy" :loading="copyLoading" @click="generateMarketingCopy()">{{ studioConfig.primaryAction }}</el-button>
-              <el-button v-if="studioConfig.showDraftButton" :disabled="aiBusy" :loading="generating" @click="generateDraft()">生成活动草稿</el-button>
+              <!-- Rule-template draft (no model call, no AI quota): only the shared in-flight lock applies, to avoid duplicate draft rows. -->
+              <el-button v-if="studioConfig.showDraftButton" :disabled="aiBusy" :loading="generating" @click="generateDraft()">生成模板活动草稿</el-button>
             </div>
           </el-form>
         </div>
@@ -238,7 +239,7 @@ import { animateCountUp } from '../../utils/countUp'
 import PageHeader from '../../components/design/PageHeader.vue'
 import DiagnosisDisclaimer from '../../components/design/DiagnosisDisclaimer.vue'
 import AiFirstNotice from '../../components/AiFirstNotice.vue'
-import { AI_FIELD_LIMITS, aiQuotaCanGenerate, aiQuotaExhausted, createAIInFlightGuard, describeAIError } from '../../utils/aiContract'
+import { AI_FIELD_LIMITS, aiQuotaCanGenerate, aiQuotaExhausted, createAIInFlightGuard, describeAIError, describeTemplateDraftError } from '../../utils/aiContract'
 
 const router = useRouter()
 const route = useRoute()
@@ -505,15 +506,23 @@ function endAIGeneration(key) {
   aiBusy.value = aiGuard.isBusy()
 }
 
+// Rule-template draft: backend GeneratePromotionDraft selects fixed
+// template values from lead counts, calls no model, records no AI
+// usage and checks no AI quota, so canUseAI must not gate it (quota
+// loading/error/exhausted would otherwise block a free template).
+// The shared in-flight guard still applies because every successful
+// POST creates a new draft row; double clicks must not duplicate it.
 async function generateDraft() {
   if (!beginAIGeneration('draft')) return
   generating.value = true
   try {
     await generateMerchantPromotionDraft({})
-    ElMessage.success('优惠活动草稿已生成')
+    ElMessage.success('模板活动草稿已生成（规则模板，未消耗 AI 额度）；请结合客单价与毛利调整后发布')
     router.push('/merchant/promotions')
   } catch (error) {
-    await handleAIError(error)
+    const described = describeTemplateDraftError(error)
+    if (described.unknown) ElMessage.warning(described.message)
+    else ElMessage.error(described.message)
   } finally {
     generating.value = false
     endAIGeneration('draft')
