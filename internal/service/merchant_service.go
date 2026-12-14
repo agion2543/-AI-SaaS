@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
 	"sync"
@@ -1749,7 +1750,7 @@ func (s *MerchantService) AIQuota(merchantID uint) (map[string]interface{}, erro
 	start, end := aiWeekWindow(time.Now())
 	var usedTokens int64
 	if err := s.db.Model(&model.MerchantAIUsageLog{}).
-		Where("merchant_id = ? AND used_at >= ? AND used_at < ?", merchantID, start, end).
+		Where("merchant_id = ? AND success = ? AND used_at >= ? AND used_at < ?", merchantID, true, start, end).
 		Select("COALESCE(SUM(CASE WHEN total_tokens > 0 THEN total_tokens ELSE ? END),0)", aiWeeklyUsageEstimateTokensPerCall).
 		Scan(&usedTokens).Error; err != nil {
 		return nil, err
@@ -1939,7 +1940,7 @@ func (s *MerchantService) recordAIUsage(merchantID uint, scenario string, result
 	provider := normalizeAIProviderName(s.cfg)
 	modelName := strings.TrimSpace(s.cfg.AIModel)
 	fallback := false
-	success := callErr == nil
+	success := callErr == nil && result != nil && strings.TrimSpace(result.Content) != ""
 	errorText := ""
 	if result != nil {
 		provider = strings.TrimSpace(result.Provider)
@@ -1953,9 +1954,14 @@ func (s *MerchantService) recordAIUsage(merchantID uint, scenario string, result
 	// 时回落到 provider 结果自带的内置费率估算。失败调用不记成本。
 	estimatedCost := aiResultCost(result)
 	if result != nil {
-		if cost, _, priced, err := NewAICostGuard(s.db).EstimateAICostCents(provider, modelName, result.PromptTokens, result.CompletionTokens, result.CachedTokens, time.Now()); err == nil && priced {
+		if cost, _, priced, err := NewAICostGuard(s.db).EstimateAICostCents(provider, modelName, result.PromptTokens, result.CompletionTokens, result.CachedTokens, time.Now()); err != nil {
+			log.Printf("ERROR ai price lookup failed provider=%s model=%s err=%v", provider, modelName, err)
+		} else if priced {
 			estimatedCost = cost
 		}
+	}
+	if estimatedCost < 0 {
+		estimatedCost = 0
 	}
 	// Success=false 是零值。模型已去掉 default:true 标签；这里仍用 map
 	// 显式写入全部字段，避免未来标签/默认值变化把失败调用记成成功。
@@ -1999,15 +2005,25 @@ func aiResultInt(result *AIResult, field string) int {
 	if result == nil {
 		return 0
 	}
+	clamp := func(v int) int {
+		if v < 0 {
+			return 0
+		}
+		if v > 200000 {
+			return 200000
+		}
+		return v
+	}
+	_ = clamp
 	switch field {
 	case "prompt":
-		return result.PromptTokens
+		return clamp(result.PromptTokens)
 	case "completion":
-		return result.CompletionTokens
+		return clamp(result.CompletionTokens)
 	case "cached":
-		return result.CachedTokens
+		return clamp(result.CachedTokens)
 	case "total":
-		return result.TotalTokens
+		return clamp(result.TotalTokens)
 	default:
 		return 0
 	}
