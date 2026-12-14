@@ -99,6 +99,17 @@ func roundUpTo(value, step int64) int64 {
 // merchant's own aggregates plus a method playbook. It never writes a
 // promotion or coupon; the merchant confirms in the promotion form.
 func (s *MerchantService) OpsCampaignPlan(ctx context.Context, merchantID uint, playbookKey string) (*OpsCampaignPlan, error) {
+	if key := strings.TrimSpace(playbookKey); key != "" {
+		valid := false
+		for _, item := range opsCampaignPlaybooks() {
+			if item.Key == key {
+				valid = true
+			}
+		}
+		if !valid {
+			return nil, invalidAIRequest("invalid playbook_key")
+		}
+	}
 	if err := requireNotBasicFreeMerchant(s.db, merchantID); err != nil {
 		return nil, err
 	}
@@ -278,17 +289,14 @@ func (s *MerchantService) generateOpsCampaignExplanation(ctx context.Context, me
 	if _, err := s.ensureAIQuota(merchantID); err != nil {
 		return OpsAnomalyExplanation{}, false
 	}
-	start := time.Now()
-	result, err := s.ai.Generate(ctx, AIRequest{
+	ctx, cancel := s.aiCallContextFrom(ctx)
+	defer cancel()
+	result, err := s.callAIAndRecord(ctx, merchantID, "ops_campaign_plan", AIRequest{
 		Model:        decision.DowngradeModel,
 		SystemPrompt: "你是本地生活商家自助运营助手。只能基于本店聚合数字解释活动方案。绝不编造同城案例、曝光、热度或同商圈均值，绝不承诺流量、获客、好评或收入，绝不建议自动发券、自动发消息、自动改价或生成顾客评价；礼品不得与评价绑定。",
 		UserPrompt: fmt.Sprintf("本店近30天：有效订单%d单，交易额%s，复购顾客%d人，沉睡顾客%d人，滞销/未动销商品%d件，未用优惠券%d张，已用优惠券%d张。所选打法：%s（方法模板，非真实商家案例）。请用简洁中文说明为什么先做这一轮、商家要确认什么、活动后看哪些指标。",
 			facts.OrderCount, formatCentsCNY(facts.TradeAmountCents), facts.RepeatCustomers, facts.DormantCustomers, facts.SlowProductCount, facts.UnusedCoupons, facts.UsedCoupons, playbook.Title),
 	})
-	if errors.Is(err, ErrAIUnavailable) {
-		return OpsAnomalyExplanation{}, false
-	}
-	_ = s.recordAIUsage(merchantID, "ops_campaign_plan", result, err, time.Since(start))
 	if err != nil || result == nil || strings.TrimSpace(result.Content) == "" {
 		return OpsAnomalyExplanation{}, false
 	}

@@ -837,16 +837,13 @@ func (s *MerchantService) generateOpsContentScript(ctx context.Context, merchant
 	}
 	// 尝试走模型：系统提示里写死红线（只写商家自己的宣传脚本，不写评价、
 	// 不编销量价格）。预算降级时必须用门禁给出的降级模型。
-	start := time.Now()
-	result, err := s.ai.Generate(ctx, AIRequest{
+	ctx, cancel := s.aiCallContextFrom(ctx)
+	defer cancel()
+	result, err := s.callAIAndRecord(ctx, merchantID, "ops_content_script", AIRequest{
 		Model:        decision.DowngradeModel,
 		SystemPrompt: "你是本地生活商家短视频脚本助手。只写商家自己账号发布的宣传脚本：开头钩子 + 分镜 + 口播文案 + 发布文案。绝不写顾客评价，绝不编造销量、评分与价格，价格与权益一律写占位。",
 		UserPrompt:   "场景：" + template.Title + "。给一家本地餐饮小店写一条 15 秒短视频脚本。",
 	})
-	if errors.Is(err, ErrAIUnavailable) {
-		return out, false
-	}
-	_ = s.recordAIUsage(merchantID, "ops_content_script", result, err, time.Since(start))
 	if err != nil || result == nil || strings.TrimSpace(result.Content) == "" {
 		return out, false
 	}

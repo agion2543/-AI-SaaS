@@ -415,16 +415,13 @@ func (s *MerchantService) generateOpsAnomalyExplanation(ctx context.Context, mer
 	for _, item := range anomalies {
 		facts = append(facts, fmt.Sprintf("%s（%s）：%s", item.Title, item.SeverityName, item.Evidence))
 	}
-	start := time.Now()
-	result, err := s.ai.Generate(ctx, AIRequest{
+	ctx, cancel := s.aiCallContextFrom(ctx)
+	defer cancel()
+	result, err := s.callAIAndRecord(ctx, merchantID, "ops_anomaly_review", AIRequest{
 		Model:        decision.DowngradeModel,
 		SystemPrompt: "你是本地生活商家经营分析助手。只能基于给出的系统记录汇总解释异常可能原因并给下一步动作。绝不编造数字，绝不承诺获客或收入，绝不建议自动改价、自动发消息或生成顾客评价；不确定的地方明确说需商家核对。",
 		UserPrompt:   "以下是本店近30天规则统计的异常汇总，请用简洁中文解释优先处理顺序：\n" + strings.Join(facts, "\n"),
 	})
-	if errors.Is(err, ErrAIUnavailable) {
-		return OpsAnomalyExplanation{}, false
-	}
-	_ = s.recordAIUsage(merchantID, "ops_anomaly_review", result, err, time.Since(start))
 	if err != nil || result == nil || strings.TrimSpace(result.Content) == "" {
 		return OpsAnomalyExplanation{}, false
 	}
