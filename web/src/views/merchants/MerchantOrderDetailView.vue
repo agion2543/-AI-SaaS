@@ -534,6 +534,34 @@ const noteForm = reactive({ merchant_note: '' })
 const refundForm = reactive({ full: true, amount_yuan: 0, reason: '' })
 const manualRefundForm = reactive({ full: true, amount_yuan: 0, reason: '' })
 
+// 路由切换时旧订单的弹窗/抽屉与临时表单必须失效，避免在新订单上下文提交旧订单操作。
+const resetOrderActionState = () => {
+  refundDrawerVisible.value = false
+  refundDialogVisible.value = false
+  manualRefundDialogVisible.value = false
+  noteDialogVisible.value = false
+  noteForm.merchant_note = ''
+  refundForm.full = true
+  refundForm.amount_yuan = 0
+  refundForm.reason = ''
+  manualRefundForm.full = true
+  manualRefundForm.amount_yuan = 0
+  manualRefundForm.reason = ''
+  refundIdempotencyKey.value = ''
+  refundIdempotencyPayload.value = ''
+  manualRefundIdempotencyKey.value = ''
+  manualRefundIdempotencyPayload.value = ''
+}
+const isCurrentOrderContext = (orderId) => hasLoadedCurrent.value
+  && String(orderId) === String(route.params.id)
+  && String(order.value.id) === String(orderId)
+const isStillOnOrderRoute = (orderId) => String(route.params.id) === String(orderId)
+const guardCurrentOrderAction = (orderId) => {
+  if (isCurrentOrderContext(orderId)) return true
+  ElMessage.warning('订单已切换，未提交旧订单操作。')
+  return false
+}
+
 const receivableAmount = computed(() => Number(order.value.total_amount ?? order.value.amount ?? 0))
 const paidAmount = computed(() => Number(order.value.paid_amount ?? order.value.total_amount ?? order.value.amount ?? 0))
 const isConfirmedPaid = computed(() => Boolean(order.value.paid_at) && paidAmount.value > 0)
@@ -812,21 +840,27 @@ const load = async () => {
     if (detailLoadGuard.isCurrent(token)) loading.value = false
   }
 }
-const refreshAfterAction = async () => {
+const refreshAfterAction = async (expectedOrderId) => {
+  // 请求期间已切换订单时，不用旧订单操作结果刷新新订单页面。
+  if (expectedOrderId != null && !isStillOnOrderRoute(expectedOrderId)) return false
   const ok = await load()
   if (!ok) ElMessage.warning('操作已成功，但订单详情刷新失败，当前展示可能不是最新数据，请重试刷新。')
   return ok
 }
 
 const accept = async () => {
+  const actionOrderId = order.value.id
+  if (!guardCurrentOrderAction(actionOrderId)) return
   await acceptGuard.run(async () => {
-    await acceptMerchantOrder(order.value.id)
-    ElMessage.success('订单已接单')
-    await refreshAfterAction()
+    await acceptMerchantOrder(actionOrderId)
+    ElMessage.success(isStillOnOrderRoute(actionOrderId) ? '订单已接单' : '原订单已接单（当前已切换订单）')
+    await refreshAfterAction(actionOrderId)
   })
 }
 
 const confirmPayment = async () => {
+  const actionOrderId = order.value.id
+  if (!guardCurrentOrderAction(actionOrderId)) return
   try {
     await ElMessageBox.confirm(confirmPaymentHtml(), '确认收款核对', {
       type: 'warning',
@@ -837,10 +871,11 @@ const confirmPayment = async () => {
   } catch {
     return
   }
+  if (!guardCurrentOrderAction(actionOrderId)) return
   await confirmPaymentGuard.run(async () => {
-    await confirmMerchantOrderPayment(order.value.id)
-    ElMessage.success('已按门店核对结果确认收款')
-    await refreshAfterAction()
+    await confirmMerchantOrderPayment(actionOrderId)
+    ElMessage.success(isStillOnOrderRoute(actionOrderId) ? '已按门店核对结果确认收款' : '原订单已确认收款（当前已切换订单）')
+    await refreshAfterAction(actionOrderId)
   })
 }
 
@@ -859,17 +894,21 @@ const acceptAndPrint = async () => {
 }
 
 const complete = async () => {
+  const actionOrderId = order.value.id
+  if (!guardCurrentOrderAction(actionOrderId)) return
   await completeGuard.run(async () => {
-    await completeMerchantOrder(order.value.id)
-    ElMessage.success('订单已完成')
-    await refreshAfterAction()
+    await completeMerchantOrder(actionOrderId)
+    ElMessage.success(isStillOnOrderRoute(actionOrderId) ? '订单已完成' : '原订单已完成（当前已切换订单）')
+    await refreshAfterAction(actionOrderId)
   })
 }
 
 const close = async () => {
-  await closeMerchantOrder(order.value.id)
-  ElMessage.success('订单已关闭')
-  await refreshAfterAction()
+  const actionOrderId = order.value.id
+  if (!guardCurrentOrderAction(actionOrderId)) return
+  await closeMerchantOrder(actionOrderId)
+  ElMessage.success(isStillOnOrderRoute(actionOrderId) ? '订单已关闭' : '原订单已关闭（当前已切换订单）')
+  await refreshAfterAction(actionOrderId)
 }
 
 const openNote = () => {
@@ -879,10 +918,17 @@ const openNote = () => {
 }
 
 const saveNote = async () => {
-  await updateMerchantOrderNote(order.value.id, { merchant_note: noteForm.merchant_note })
+  const actionOrderId = order.value.id
+  if (!guardCurrentOrderAction(actionOrderId)) return
+  const merchantNote = noteForm.merchant_note
+  await updateMerchantOrderNote(actionOrderId, { merchant_note: merchantNote })
+  if (!isStillOnOrderRoute(actionOrderId)) {
+    ElMessage.success('原订单备注已保存（当前已切换订单）')
+    return
+  }
   ElMessage.success('备注已保存')
   noteDialogVisible.value = false
-  await refreshAfterAction()
+  await refreshAfterAction(actionOrderId)
 }
 
 const openRefund = () => {
@@ -891,6 +937,7 @@ const openRefund = () => {
 }
 
 const openRefundForm = () => {
+  if (!hasLoadedCurrent.value) return
   refundForm.full = true
   refundForm.amount_yuan = refundableAmount.value / 100
   refundForm.reason = ''
@@ -900,10 +947,13 @@ const openRefundForm = () => {
 }
 
 const submitRefund = async () => {
+  const actionOrderId = order.value.id
+  if (!guardCurrentOrderAction(actionOrderId)) return
   const amount = refundForm.full ? 0 : Math.round(Number(refundForm.amount_yuan || 0) * 100)
-  await ElMessageBox.confirm('请确认退款金额和原因。系统将调用支付宝；若结果不确定，需先核对渠道后再处理。', '确认退款', { type: 'warning' })
   const requestPayload = { full: refundForm.full, amount, reason: refundForm.reason }
-  const orderID = order.value.id
+  await ElMessageBox.confirm('请确认退款金额和原因。系统将调用支付宝；若结果不确定，需先核对渠道后再处理。', '确认退款', { type: 'warning' })
+  if (!guardCurrentOrderAction(actionOrderId)) return
+  const orderID = actionOrderId
   const idempotency = getOrCreateRefundIdempotency(orderID, requestPayload, refundIdempotencyKey.value, refundIdempotencyPayload.value)
   if (idempotency.conflict) {
     ElMessage.warning('上一笔退款请求仍待核查或请求内容已改变，请保持原请求内容重试或先完成渠道对账。')
@@ -917,18 +967,29 @@ const submitRefund = async () => {
       ...requestPayload,
       idempotency_key: refundIdempotencyKey.value
     })
-    ElMessage.success('支付宝退款已确认成功')
     clearRefundIdempotency(orderID)
+    if (!isStillOnOrderRoute(orderID)) {
+      // 请求已发送且成功：如实提示原订单结果，不关闭新订单弹窗、不刷新新订单页。
+      ElMessage.success('原订单支付宝退款已确认成功（当前已切换订单）')
+      return
+    }
+    ElMessage.success('支付宝退款已确认成功')
     refundIdempotencyKey.value = ''
     refundIdempotencyPayload.value = ''
     refundDialogVisible.value = false
-    await refreshAfterAction()
+    await refreshAfterAction(orderID)
   } catch (error) {
     const message = String(error?.response?.data?.message || error?.message || '')
     if (message.toLowerCase().includes('definitively rejected')) {
       clearRefundIdempotency(orderID)
-      refundIdempotencyKey.value = ''
-      refundIdempotencyPayload.value = ''
+      if (isStillOnOrderRoute(orderID)) {
+        refundIdempotencyKey.value = ''
+        refundIdempotencyPayload.value = ''
+      }
+    }
+    if (!isStillOnOrderRoute(orderID)) {
+      ElMessage.error('原订单退款请求失败（当前已切换订单），请返回原订单核对。')
+      return
     }
     throw error
   } finally {
@@ -937,6 +998,7 @@ const submitRefund = async () => {
 }
 
 const openManualRefundForm = () => {
+  if (!hasLoadedCurrent.value) return
   manualRefundForm.full = true
   manualRefundForm.amount_yuan = refundableAmount.value / 100
   manualRefundForm.reason = ''
@@ -946,15 +1008,19 @@ const openManualRefundForm = () => {
 }
 
 const submitManualRefund = async () => {
-  const amount = manualRefundForm.full
+  const actionOrderId = order.value.id
+  if (!guardCurrentOrderAction(actionOrderId)) return
+  const actionOrderNo = order.value.order_no
+  const formSnapshot = { full: manualRefundForm.full, amount_yuan: manualRefundForm.amount_yuan, reason: manualRefundForm.reason }
+  const amount = formSnapshot.full
     ? refundableAmount.value
-    : Math.round(Number(manualRefundForm.amount_yuan || 0) * 100)
+    : Math.round(Number(formSnapshot.amount_yuan || 0) * 100)
   const amountError = manualRefundAmountError(amount, refundableAmount.value)
   if (amountError) {
     ElMessage.warning(amountError)
     return
   }
-  const reasonError = manualRefundReasonError(manualRefundForm.reason)
+  const reasonError = manualRefundReasonError(formSnapshot.reason)
   if (reasonError) {
     ElMessage.warning(reasonError)
     return
@@ -968,12 +1034,13 @@ const submitManualRefund = async () => {
   } catch {
     return
   }
+  if (!guardCurrentOrderAction(actionOrderId)) return
   if (manualRefundSaving.value) return
-  const requestPayload = { full: manualRefundForm.full, amount, reason: manualRefundForm.reason.trim() }
-  const orderID = order.value.id
+  const requestPayload = { full: formSnapshot.full, amount, reason: formSnapshot.reason.trim() }
+  const orderID = actionOrderId
   const idempotency = getOrCreateManualRefundIdempotency(
     orderID,
-    order.value.order_no,
+    actionOrderNo,
     requestPayload,
     manualRefundIdempotencyKey.value,
     manualRefundIdempotencyPayload.value
@@ -992,14 +1059,20 @@ const submitManualRefund = async () => {
       reason: requestPayload.reason,
       idempotencyKey: idempotency.key
     }))
-    ElMessage.success(manualRefundSubmitMessage(res?.data))
     clearManualRefundIdempotency(orderID)
+    if (!isStillOnOrderRoute(orderID)) {
+      ElMessage.success('原订单线下退款登记已提交（当前已切换订单）')
+      return
+    }
+    ElMessage.success(manualRefundSubmitMessage(res?.data))
     manualRefundIdempotencyKey.value = ''
     manualRefundIdempotencyPayload.value = ''
     manualRefundDialogVisible.value = false
-    await refreshAfterAction()
+    await refreshAfterAction(orderID)
   } catch (error) {
-    ElMessage.error(error?.response?.data?.message || '线下退款登记失败，请核对金额与原因后重试')
+    ElMessage.error(!isStillOnOrderRoute(orderID)
+      ? '原订单线下退款登记失败（当前已切换订单），请返回原订单核对。'
+      : (error?.response?.data?.message || '线下退款登记失败，请核对金额与原因后重试'))
   } finally {
     manualRefundSaving.value = false
   }
@@ -1118,6 +1191,7 @@ const timelineType = (item) => {
 
 watch(() => route.params.id, (id, prev) => {
   if (String(id) !== String(prev)) {
+    resetOrderActionState()
     loadError.value = ''
     refreshError.value = ''
     void load()

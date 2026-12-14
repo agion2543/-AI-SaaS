@@ -48,7 +48,7 @@ test('M-A1 detail: 404/403/failure distinguished, no fake order, print and actio
 test('M-A1 detail: action success with refresh failure is explicitly not latest data', () => {
   assert.ok(detail.includes('操作已成功，但订单详情刷新失败，当前展示可能不是最新数据，请重试刷新。'))
   assert.ok(detail.includes('详情刷新失败，当前展示可能不是最新数据。'))
-  assert.ok((detail.match(/refreshAfterAction\(\)/g) || []).length >= 7)
+  assert.ok((detail.match(/refreshAfterAction\(/g) || []).length >= 7)
 })
 
 test('M-A1 race behaviour: guard drops older list/detail results resolving later (success and failure)', async () => {
@@ -65,4 +65,28 @@ test('M-A1 race behaviour: guard drops older list/detail results resolving later
   const fastOk = guard2.run(async () => 'ok', { onSuccess: (v) => errors.push(v) })
   await Promise.all([slowFail, fastOk])
   assert.deepEqual(errors, ['ok'])
+})
+
+test('M-A1 detail: route switch closes old-order overlays and clears temporary forms', () => {
+  for (const flag of ['refundDrawerVisible', 'refundDialogVisible', 'manualRefundDialogVisible', 'noteDialogVisible']) {
+    assert.ok(detail.includes(`${flag}.value = false`), flag)
+  }
+  for (const clear of ["noteForm.merchant_note = ''", 'refundForm.amount_yuan = 0', "refundForm.reason = ''", 'manualRefundForm.amount_yuan = 0', "manualRefundForm.reason = ''"]) {
+    assert.ok(detail.includes(clear), clear)
+  }
+  assert.match(detail, /watch\(\(\) => route\.params\.id[\s\S]{0,200}resetOrderActionState\(\)/)
+})
+
+test('M-A1 detail: submit functions re-check current order; in-flight success is not misreported or applied to new order', () => {
+  // 备注/支付宝退款/线下登记均在提交开始与确认框后校验当前订单
+  assert.ok((detail.match(/guardCurrentOrderAction\(actionOrderId\)/g) || []).length >= 6)
+  assert.ok(detail.includes("ElMessage.warning('订单已切换，未提交旧订单操作。')"))
+  assert.ok(detail.includes('原订单支付宝退款已确认成功（当前已切换订单）'))
+  assert.ok(detail.includes('原订单线下退款登记已提交（当前已切换订单）'))
+  assert.ok(detail.includes('原订单备注已保存（当前已切换订单）'))
+  // 旧订单操作结果不刷新新订单页
+  assert.ok(detail.includes('if (expectedOrderId != null && !isStillOnOrderRoute(expectedOrderId)) return false'))
+  // 正常路径保留
+  assert.ok(detail.includes("ElMessage.success('支付宝退款已确认成功')"))
+  assert.ok(detail.includes("ElMessage.success('备注已保存')"))
 })
