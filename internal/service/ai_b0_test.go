@@ -1,8 +1,10 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,6 +14,8 @@ import (
 
 	"go-web-gin-health/internal/config"
 	"go-web-gin-health/internal/model"
+
+	"gorm.io/gorm"
 )
 
 type fakeAIProvider struct {
@@ -72,13 +76,43 @@ func TestB0RecordFailureStillDelivers(t *testing.T) {
 	db := newAIUsageStoreTestDB(t)
 	svc := NewMerchantService(&config.Config{}, db)
 	merchant := createAIUsageStoreMerchant(t, db, "synthetic-b0-record-fail")
-	svc.ai = NewAIServiceWithProvider(&fakeAIProvider{result: &AIResult{Provider: "fake", Model: "m", Content: "文案"}})
+	fake := &fakeAIProvider{result: &AIResult{Provider: "fake", Model: "m", Content: "生成内容不可入日志"}}
+	svc.ai = NewAIServiceWithProvider(fake)
+	var createAttempts atomic.Int64
+	if err := db.Callback().Create().Before("gorm:create").Register("test:count_ai_usage_create", func(tx *gorm.DB) {
+		if tx.Statement != nil && tx.Statement.Table == "merchant_ai_usage_logs" {
+			createAttempts.Add(1)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.Migrator().DropTable(&model.MerchantAIUsageLog{}); err != nil {
 		t.Fatal(err)
 	}
-	result, err := svc.callAIAndRecord(context.Background(), merchant.ID, "referral_poster", AIRequest{UserPrompt: "x"})
-	if err != nil || result == nil || result.Content != "文案" {
+	var logs bytes.Buffer
+	previousWriter := log.Writer()
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(previousWriter) })
+	result, err := svc.callAIAndRecord(context.Background(), merchant.ID, "referral_poster", AIRequest{UserPrompt: "商家秘密提示不可入日志"})
+	if err != nil || result == nil || result.Content != "生成内容不可入日志" {
 		t.Fatalf("result=%v err=%v", result, err)
+	}
+	if fake.calls != 1 {
+		t.Fatalf("provider calls=%d want 1 (no second model call)", fake.calls)
+	}
+	if createAttempts.Load() != 1 {
+		t.Fatalf("usage create attempts=%d want exactly 1 (no blind retry)", createAttempts.Load())
+	}
+	logText := logs.String()
+	for _, want := range []string{"ERROR ai usage record failed", "merchant_id=", "scenario=referral_poster", "outcome=success", "provider=fake", "model=m", "db_error_class=schema"} {
+		if !strings.Contains(logText, want) {
+			t.Fatalf("log missing %q: %s", want, logText)
+		}
+	}
+	for _, secret := range []string{"商家秘密提示不可入日志", "生成内容不可入日志"} {
+		if strings.Contains(logText, secret) {
+			t.Fatalf("log leaked sensitive content %q: %s", secret, logText)
+		}
 	}
 }
 

@@ -48,11 +48,14 @@ func (s *MerchantService) callAIAndRecord(ctx context.Context, merchantID uint, 
 			}
 			recordErr = errors.New(marker)
 		}
-		if recErr := s.recordAIUsageWithRetry(merchantID, scenario, result, recordErr, time.Since(start)); recErr != nil {
+		if recErr := s.recordAIUsage(merchantID, scenario, result, recordErr, time.Since(start)); recErr != nil {
 			// Content already generated is still delivered; never induce a
-			// duplicate call by returning an ordinary error here.
-			log.Printf("ERROR ai usage record failed merchant_id=%d scenario=%s outcome=%s provider=%s model=%s prompt_tokens=%d completion_tokens=%d total_tokens=%d estimated_cost_cents=%d duration_ms=%d err=%v",
-				merchantID, scenario, outcome, resultProvider(result), resultModel(result), aiResultInt(result, "prompt"), aiResultInt(result, "completion"), aiResultInt(result, "total"), aiResultCost(result), time.Since(start).Milliseconds(), recErr)
+			// duplicate call by returning an ordinary error here. Recording
+			// is attempted exactly once: a blind retry could duplicate the
+			// row if the first insert committed but its reply was lost, so
+			// a rare under-record is left for reconciliation (B1 ledger).
+			log.Printf("ERROR ai usage record failed merchant_id=%d scenario=%s outcome=%s provider=%s model=%s prompt_tokens=%d completion_tokens=%d total_tokens=%d estimated_cost_cents=%d duration_ms=%d db_error_class=%s",
+				merchantID, scenario, outcome, resultProvider(result), resultModel(result), aiResultInt(result, "prompt"), aiResultInt(result, "completion"), aiResultInt(result, "total"), aiResultCost(result), time.Since(start).Milliseconds(), classifyAIUsageRecordError(recErr))
 		}
 	}
 	if outcome != AIOutcomeSuccess {
@@ -74,13 +77,27 @@ func resultModel(r *AIResult) string {
 	return r.Model
 }
 
-func (s *MerchantService) recordAIUsageWithRetry(merchantID uint, scenario string, result *AIResult, callErr error, duration time.Duration) error {
-	err := s.recordAIUsage(merchantID, scenario, result, callErr, duration)
+// classifyAIUsageRecordError keeps the ERROR log useful for reconciliation
+// without copying raw database errors (which can embed SQL or values).
+func classifyAIUsageRecordError(err error) string {
 	if err == nil {
-		return nil
+		return "none"
 	}
-	time.Sleep(50 * time.Millisecond)
-	return s.recordAIUsage(merchantID, scenario, result, callErr, duration)
+	text := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(text, "deadline"), strings.Contains(text, "timeout"), strings.Contains(text, "timed out"):
+		return "timeout"
+	case strings.Contains(text, "connection"), strings.Contains(text, "dial"), strings.Contains(text, "broken pipe"), strings.Contains(text, "eof"):
+		return "connection"
+	case strings.Contains(text, "deadlock"), strings.Contains(text, "lock wait"):
+		return "lock_conflict"
+	case strings.Contains(text, "duplicate"), strings.Contains(text, "unique"), strings.Contains(text, "constraint"):
+		return "constraint"
+	case strings.Contains(text, "no such table"), strings.Contains(text, "doesn't exist"), strings.Contains(text, "unknown column"), strings.Contains(text, "no such column"):
+		return "schema"
+	default:
+		return "database_error"
+	}
 }
 
 func (s *MerchantService) aiCallContext() (context.Context, context.CancelFunc) {
