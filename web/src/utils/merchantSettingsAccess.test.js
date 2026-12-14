@@ -17,6 +17,7 @@ test('M-C-B expired admin keeps account self-service, loses management sections'
   assert.equal(access.canChangePassword, true)
   assert.equal(access.showNotifications, true)
   assert.equal(access.showDataExit, true)
+  assert.equal(access.showAuthorizationPanel, false)
   assert.equal(access.canLogout, true)
   assert.equal(access.canEditProfile, false)
   assert.equal(access.canManageStaff, false)
@@ -31,6 +32,7 @@ test('M-C-B active and free admins keep original settings behaviour', () => {
     assert.equal(access.canManageStaff, true, state)
     assert.equal(access.showPaymentEntry, true, state)
     assert.equal(access.showDataExit, true, state)
+    assert.equal(access.showAuthorizationPanel, true, state)
     assert.equal(access.canChangePassword, true, state)
   }
 })
@@ -41,6 +43,7 @@ test('M-C-B pending/paused/unknown/error admins gain no management access', () =
     assert.equal(access.canManageStaff, false, state)
     assert.equal(access.canEditProfile, false, state)
     assert.equal(access.showPaymentEntry, false, state)
+    assert.equal(access.showAuthorizationPanel, false, state)
   }
 })
 
@@ -52,6 +55,7 @@ test('M-C-B staff settings behaviour is unchanged in every state', () => {
     assert.equal(access.canManageStaff, false, state)
     assert.equal(access.showPaymentEntry, false, state)
     assert.equal(access.showDataExit, false, state)
+    assert.equal(access.showAuthorizationPanel, false, state)
     assert.equal(access.canChangePassword, true, state)
     assert.equal(access.canLogout, true, state)
     // M-B1 staff route decision untouched: settings stays reachable.
@@ -109,4 +113,21 @@ test('M-C-B settings page wiring: shared state gate, no staff request when gated
   assert.match(page, /title="修改密码"/)
   assert.match(page, /title="订单提示音"/)
   assert.match(page, /退出登录/)
+})
+
+test('M-C-B-PATCH-1 expired admin keeps data-exit, hides authorization revocation', () => {
+  const panel = read('../components/DataExitRequestPanel.vue')
+  // Optional prop defaults to the original behaviour for other callers.
+  assert.match(panel, /defineProps\(\{ showAuthorizationPanel: \{ type: Boolean, default: true \} \}\)/)
+  assert.match(panel, /<AuthorizationPanel v-if="showAuthorizationPanel" \/>/)
+  // Data-exit request itself is untouched by the gate.
+  assert.match(panel, /createMerchantDataExitRequest/)
+  assert.match(panel, /提交申请/)
+  // Mobile settings passes the access-matrix value through.
+  const page = read('../mobile/merchant/MerchantSettings.vue')
+  assert.match(page, /<DataExitRequestPanel :show-authorization-panel="access\.showAuthorizationPanel" \/>/)
+  // The other call site passes nothing, so the default keeps its panel.
+  const profile = read('../views/merchants/MerchantProfileView.vue')
+  assert.match(profile, /<DataExitRequestPanel \/>/)
+  assert.doesNotMatch(profile, /show-authorization-panel/)
 })

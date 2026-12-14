@@ -20,7 +20,7 @@
     <ul v-if="requests.length" class="data-exit-panel__list">
       <li v-for="item in requests" :key="item.id">{{ item.title }} · {{ statusLabel(item.status) }}<span v-if="item.reply"> · {{ item.reply }}</span></li>
     </ul>
-    <AuthorizationPanel />
+    <AuthorizationPanel v-if="showAuthorizationPanel" />
   </section>
 </template>
 
@@ -28,6 +28,11 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { createMerchantDataExitRequest, fetchMerchantDataExitRequests } from '../api/modules'
 import AuthorizationPanel from './AuthorizationPanel.vue'
+
+// M-C-B-PATCH-1: callers that only approved the data-exit request (expired
+// merchant admins on mobile settings) hide the authorization-revocation
+// panel; default keeps the original behaviour everywhere else.
+defineProps({ showAuthorizationPanel: { type: Boolean, default: true } })
 
 const confirmTexts = { account_cancellation: '申请注销', data_export: '申请导出', data_deletion: '申请删除' }
 const form = reactive({ request_type: 'account_cancellation', confirm_text: '', reason: '' })

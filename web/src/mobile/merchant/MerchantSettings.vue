@@ -114,7 +114,7 @@
       </van-cell-group>
     </div>
 
-    <div v-if="access.showDataExit" class="section"><DataExitRequestPanel /></div>
+    <div v-if="access.showDataExit" class="section"><DataExitRequestPanel :show-authorization-panel="access.showAuthorizationPanel" /></div>
 
     <!-- 退出登录 -->
     <div class="logout-section">

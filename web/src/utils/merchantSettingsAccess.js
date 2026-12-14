@@ -25,6 +25,10 @@ export const merchantSettingsAccess = (state = 'unknown', isStaff = false) => {
     showPaymentEntry: adminManage,
     // Data-exit request panel: backend allows expired admins.
     showDataExit: !isStaff,
+    // Third-party/marketing authorization revocation inside the data-exit
+    // panel: writable admins only. Expired admins keep the data-exit
+    // request itself but not this unapproved extra entry (M-C-B-PATCH-1).
+    showAuthorizationPanel: adminManage,
     // Self-service available to every signed-in role/state that can reach
     // the page: change own password, notification prefs, logout.
     canChangePassword: true,
