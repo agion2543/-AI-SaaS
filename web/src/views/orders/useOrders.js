@@ -13,6 +13,7 @@ import { clearRefundIdempotency, getOrCreateRefundIdempotency } from '../../util
 import { refundRecordStatusLabel, refundRecordStatusType, refundSubmitMessage } from '../../utils/refundReview'
 import { useAuthStore } from '../../stores/auth'
 import { downloadBlob } from '../../utils/download'
+import { createLatestRequestGuard } from '../../utils/latestRequest'
 
 // 订单与支付共享逻辑：订单财务页与异常中心页共用。
 // 由 OrdersView.vue 的 <script setup> 原样迁移：接口、计算逻辑、权限口径、
@@ -26,6 +27,10 @@ export function useOrders() {
   const payments = ref([])
   const refunds = ref([])
   const loading = ref(false)
+  const hasLoaded = ref(false)
+  const loadErrors = reactive({ orders: '', payments: '', refunds: '' })
+  const loadedModules = reactive({ orders: false, payments: false, refunds: false })
+  const loadGuard = createLatestRequestGuard()
   const exporting = ref(false)
   const includeContact = ref(false)
   const refundDialogVisible = ref(false)
@@ -92,25 +97,39 @@ export function useOrders() {
   ])
 
   const load = async () => {
+    const token = loadGuard.begin()
     loading.value = true
-    try {
-      const [ordersRes, paymentsRes, refundsRes] = await Promise.all([
-        fetchOrders({ include_contact: includeContact.value ? 'true' : undefined }),
-        fetchPayments(),
-        fetchRefunds()
-      ])
-      orders.value = ordersRes.data || []
-      payments.value = paymentsRes.data || []
-      refunds.value = refundsRes.data || []
-    } catch (error) {
-      includeContact.value = false
-      orders.value = []
-      ElMessage.error(error?.response?.data?.message || '订单数据加载失败')
-    } finally {
-      loading.value = false
-    }
+    loadErrors.orders = ''
+    loadErrors.payments = ''
+    loadErrors.refunds = ''
+    // 三模块独立判定：真实零值正常显示；任一失败只标记该模块，
+    // 首次失败由页面以错误态代替汇总零值，刷新失败保留上次成功数据并明确标注。
+    const modules = [
+      ['orders', fetchOrders({ include_contact: includeContact.value ? 'true' : undefined }), orders],
+      ['payments', fetchPayments(), payments],
+      ['refunds', fetchRefunds(), refunds]
+    ]
+    const results = await Promise.allSettled(modules.map(([, request]) => request))
+    if (!loadGuard.isCurrent(token)) return
+    let firstError = ''
+    results.forEach((result, index) => {
+      const [name, , target] = modules[index]
+      if (result.status === 'fulfilled' && Array.isArray(result.value.data)) {
+        target.value = result.value.data
+        loadedModules[name] = true
+        if (name === 'orders') hasLoaded.value = true
+      } else {
+        const err = result.status === 'rejected' ? result.reason : null
+        loadErrors[name] = err
+          ? (err.response?.status === 403 ? '权限不足：当前账号无权查看该数据。' : (err.response?.data?.message || '数据加载失败'))
+          : '接口返回数据格式异常'
+        if (!firstError) firstError = loadErrors[name]
+        if (name === 'orders') includeContact.value = false
+      }
+    })
+    if (firstError) ElMessage.error(firstError)
+    loading.value = false
   }
-
   const toggleCustomerContact = async () => {
     includeContact.value = !includeContact.value
     orders.value = []
@@ -382,7 +401,7 @@ export function useOrders() {
   filters.exception = route.query.exception || ''
 
   return {
-      auth, orders, payments, refunds, loading, exporting, includeContact,
+      auth, orders, payments, refunds, loading, hasLoaded, loadErrors, loadedModules, exporting, includeContact,
       refundDialogVisible, refundSaving, refundOrder, refundIdempotencyKey,
       refundIdempotencyPayload, refundForm, filters, filteredOrders,
       filteredPayments, paymentExceptionRows, paymentExceptionSummary,

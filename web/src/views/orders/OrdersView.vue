@@ -9,8 +9,11 @@
       </template>
     </PageHeader>
 
-    <el-skeleton v-if="loading && !filteredOrders.length && !pendingSubscriptionOrders.length" :rows="6" animated class="page-skeleton" />
-    <template v-else>
+    <el-alert v-if="loadErrors.orders || loadErrors.payments || loadErrors.refunds" :type="hasLoaded ? 'warning' : 'error'" :closable="false" show-icon :title="hasLoaded ? '部分数据刷新失败，以下为上次成功加载的数据' : '订单数据加载失败'" :description="[loadErrors.orders && `订单：${loadErrors.orders}`, loadErrors.payments && `支付记录：${loadErrors.payments}`, loadErrors.refunds && `退款记录：${loadErrors.refunds}`].filter(Boolean).join('；') + '。未取得真实接口数据，不以 0 代替。'">
+      <template #default><el-button size="small" plain :loading="loading" @click="load">重试</el-button></template>
+    </el-alert>
+    <el-skeleton v-if="loading && !hasLoaded" :rows="6" animated class="page-skeleton" />
+    <template v-else-if="hasLoaded">
     <p class="finance-note">资金口径：平台订阅收入、顾客交易流水与退款分开核算；顾客流水只统计已支付订单，待支付不计入系统记录已支付金额；退款先做财务留痕，真实退款仍需在实际收款账户同步处理。</p>
 
     <p class="finance-note">以下四张汇总卡随当前筛选变化：订单类汇总按日期、关键词、订单类型与状态筛选；退款卡仅按日期与关键词筛选。均为系统记录金额（含人工确认），非渠道实际到账。</p>
@@ -27,12 +30,12 @@
       </div>
       <div class="summary-strip__item">
         <div class="summary-strip__label">售后退款（筛选内）</div>
-        <strong class="summary-strip__value">{{ formatMoney(totalRefunded) }}</strong>
+        <strong class="summary-strip__value">{{ loadedModules.refunds ? formatMoney(totalRefunded) : '—' }}</strong>
         <p class="summary-strip__hint">系统记录的退款金额。</p>
       </div>
       <div class="summary-strip__item">
         <div class="summary-strip__label">顾客交易净额（筛选内）</div>
-        <strong class="summary-strip__value">{{ formatMoney(customerTradeNet) }}</strong>
+        <strong class="summary-strip__value">{{ loadedModules.refunds ? formatMoney(customerTradeNet) : '—' }}</strong>
         <p class="summary-strip__hint">筛选内交易流水减成功退款；退款大于交易时为负，不截断为零。非结算净额、非渠道到账。</p>
       </div>
     </section>
@@ -208,7 +211,7 @@
             :description="paymentExceptionSummary"
           />
           <div class="table-scroll">
-          <el-table :data="filteredPayments" empty-text="暂无支付记录">
+          <el-table :data="filteredPayments" :empty-text="loadErrors.payments && !loadedModules.payments ? '支付记录加载失败，请重试' : '暂无支付记录'">
             <el-table-column prop="transaction_no" label="交易号" min-width="220" />
             <el-table-column label="关联订单" min-width="180">
               <template #default="{ row }">{{ row.order?.order_no || row.order_id }}</template>
@@ -236,7 +239,7 @@
 
         <el-tab-pane label="退款记录">
           <div class="table-scroll">
-          <el-table :data="filteredRefunds" empty-text="暂无退款记录">
+          <el-table :data="filteredRefunds" :empty-text="loadErrors.refunds && !loadedModules.refunds ? '退款记录加载失败，请重试' : '暂无退款记录'">
             <el-table-column prop="refund_no" label="退款单号" min-width="190" />
             <el-table-column label="关联订单" min-width="190">
               <template #default="{ row }">{{ row.order?.order_no || row.order_id }}</template>
@@ -308,7 +311,7 @@ import PageHeader from '../../components/design/PageHeader.vue'
 import { refundRecordStatusLabel, refundRecordStatusType } from '../../utils/refundReview'
 
 const {
-  auth, loading, exporting, includeContact, refundDialogVisible,
+  auth, loading, hasLoaded, loadErrors, loadedModules, exporting, includeContact, refundDialogVisible,
   refundSaving, refundOrder, refundableAmount, refundForm, filters,
   filteredOrders, filteredPayments, paymentExceptionRows,
   paymentExceptionSummary, filteredRefunds, platformSubscriptionIncome,

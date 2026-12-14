@@ -7,8 +7,11 @@
       </template>
     </PageHeader>
 
-    <el-skeleton v-if="loading && !exceptionOrders.length" :rows="6" animated class="page-skeleton" />
-    <template v-else>
+    <el-alert v-if="loadErrors.orders" :type="hasLoaded ? 'warning' : 'error'" :closable="false" show-icon :title="hasLoaded ? '异常订单刷新失败，以下为上次成功加载的数据' : '异常订单加载失败'" :description="`${loadErrors.orders}。未取得真实接口数据，不以 0 或“暂无异常订单”代替。`">
+      <template #default><el-button size="small" plain :loading="loading" @click="load">重试</el-button></template>
+    </el-alert>
+    <el-skeleton v-if="loading && !hasLoaded" :rows="6" animated class="page-skeleton" />
+    <template v-else-if="hasLoaded">
     <section class="summary-strip" aria-label="异常订单汇总">
       <div class="summary-strip__item summary-strip__item--hero">
         <div class="summary-strip__label">全部异常</div>
@@ -195,7 +198,7 @@ import DataPanel from '../../components/design/DataPanel.vue'
 import PageHeader from '../../components/design/PageHeader.vue'
 
 const {
-  loading, refundDialogVisible, refundSaving, refundOrder, refundableAmount,
+  loading, hasLoaded, loadErrors, refundDialogVisible, refundSaving, refundOrder, refundableAmount,
   refundForm, filters, allExceptionOrders, exceptionOrders, exceptionQuickFilters, load,
   resetFilters, exceptionLevel, exceptionTags, tagType, exceptionAdvice,
   merchantID, createExceptionFollowUp, canRefund, openRefund, submitRefund,

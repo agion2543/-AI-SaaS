@@ -6,17 +6,20 @@
       </template>
     </PageHeader>
 
-    <el-alert v-if="loadError" class="error-alert" type="error" show-icon :closable="false" :title="loadError" />
+    <el-alert v-if="loadError" class="error-alert" :type="hasLoaded ? 'warning' : 'error'" show-icon :closable="false" :title="hasLoaded ? `商家列表刷新失败，以下为上次成功加载的数据：${loadError}` : loadError" description="未取得本次真实接口数据，不以空列表或 0 代替。">
+      <template #default><el-button size="small" plain :loading="loading" @click="load">重试</el-button></template>
+    </el-alert>
+    <el-alert v-if="statsError" class="error-alert" type="warning" show-icon :closable="false" :title="`商家汇总统计加载失败：${statsError}`" description="汇总数字暂不可用，不以 0 代替；商家列表不受影响。" />
 
     <section class="summary-strip admin-merchants-summary-strip" aria-label="商家运营汇总">
       <article class="summary-strip__item summary-strip__item--hero">
         <div class="summary-strip__label">全部商家</div>
-        <strong class="summary-strip__value">{{ merchantStats.total }}</strong>
+        <strong class="summary-strip__value">{{ statsLoaded ? merchantStats.total : '—' }}</strong>
         <p class="summary-strip__hint">服务端全量统计 · 按风险优先处理</p>
       </article>
       <article v-for="item in summaryItems" :key="item.label" class="summary-strip__item">
         <div class="summary-strip__label">{{ item.label }}</div>
-        <strong class="summary-strip__value">{{ item.value }}</strong>
+        <strong class="summary-strip__value">{{ statsLoaded ? item.value : '—' }}</strong>
         <p class="summary-strip__hint">{{ item.hint }}</p>
       </article>
     </section>
@@ -32,7 +35,7 @@
         @click="riskFilter = item.value; search()"
       >
         <span>{{ item.label }}</span>
-        <strong>{{ item.valueText }}</strong>
+        <strong>{{ statsLoaded ? item.valueText : '—' }}</strong>
         <small>{{ item.hint }}</small>
       </button>
     </section>
@@ -89,7 +92,7 @@
       <el-table
         v-loading="loading"
         :data="merchants"
-        empty-text="暂无商家数据"
+        :empty-text="loadError && !hasLoaded ? '商家列表加载失败，请重试' : '暂无商家数据（当前筛选无匹配）'"
         @sort-change="handleTableSort"
       >
         <el-table-column label="排名" width="80">
@@ -237,6 +240,7 @@ import DataPanel from '../../components/design/DataPanel.vue'
 import PageHeader from '../../components/design/PageHeader.vue'
 import { ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon } from 'element-plus'
 import { ArrowDown } from '@element-plus/icons-vue'
+import { createLatestRequestGuard } from '../../utils/latestRequest'
 import 'element-plus/es/components/dropdown/style/css'
 import 'element-plus/es/components/dropdown-menu/style/css'
 import 'element-plus/es/components/dropdown-item/style/css'
@@ -266,6 +270,10 @@ const page = ref(1)
 const pageSize = ref(20)
 const loading = ref(false)
 const loadError = ref('')
+const statsError = ref('')
+const hasLoaded = ref(false)
+const statsLoaded = ref(false)
+const loadGuard = createLatestRequestGuard()
 // 筛选栏默认展开，可折叠（共用 .filter-collapse）。
 const filtersOpen = ref(['filters'])
 const dialogVisible = ref(false)
@@ -311,36 +319,50 @@ const riskQuickFilters = computed(() => [
 ])
 
 const load = async () => {
+  const token = loadGuard.begin()
   loading.value = true
   loadError.value = ''
-  try {
-    const params = {
-      page: page.value,
-      page_size: pageSize.value,
-      t: Date.now(),
-      keyword: keyword.value.trim() || undefined,
-      status: status.value || undefined,
-      subscription: subscriptionFilter.value || undefined,
-      risk: riskFilter.value || undefined,
-      sort_by: sortBy.value,
-      sort_order: sortOrder.value
-    }
-    const [res, statsRes] = await Promise.all([fetchMerchants(params), fetchMerchantStats()])
-    merchants.value = res.data?.list || []
-    total.value = res.data?.total ?? 0
-    merchantStats.value = statsRes.data || emptyMerchantStats()
-    if (!total.value) loadError.value = '接口请求成功，但没有返回商家数据。请确认当前登录的是平台后台账号。'
-  } catch (err) {
-    merchants.value = []
-    total.value = 0
-    merchantStats.value = emptyMerchantStats()
-    loadError.value = err.response?.data?.message || '商家列表加载失败，请重新登录后台或检查后端服务。'
-    ElMessage.error(loadError.value)
-  } finally {
-    loading.value = false
+  statsError.value = ''
+  const params = {
+    page: page.value,
+    page_size: pageSize.value,
+    t: Date.now(),
+    keyword: keyword.value.trim() || undefined,
+    status: status.value || undefined,
+    subscription: subscriptionFilter.value || undefined,
+    risk: riskFilter.value || undefined,
+    sort_by: sortBy.value,
+    sort_order: sortOrder.value
   }
+  // 列表与汇总独立判定：空结果是正常空态；格式异常/权限不足/请求失败是错误态，不互相污染。
+  const [listResult, statsResult] = await Promise.allSettled([fetchMerchants(params), fetchMerchantStats()])
+  if (!loadGuard.isCurrent(token)) return
+  if (listResult.status === 'fulfilled') {
+    const data = listResult.value.data
+    if (!data || !Array.isArray(data.list) || typeof data.total !== 'number') {
+      loadError.value = '商家列表接口返回数据格式异常，请重试或检查后端服务。'
+    } else {
+      merchants.value = data.list
+      total.value = data.total
+      hasLoaded.value = true
+    }
+  } else {
+    const err = listResult.reason
+    loadError.value = err.response?.status === 403
+      ? '权限不足：当前账号无权查看商家列表。'
+      : (err.response?.data?.message || '商家列表加载失败，请重新登录后台或检查后端服务。')
+    ElMessage.error(loadError.value)
+  }
+  if (statsResult.status === 'fulfilled' && statsResult.value.data && typeof statsResult.value.data === 'object') {
+    merchantStats.value = statsResult.value.data
+    statsLoaded.value = true
+  } else {
+    statsError.value = statsResult.status === 'rejected'
+      ? (statsResult.reason.response?.data?.message || '统计接口请求失败')
+      : '统计接口返回数据格式异常'
+  }
+  loading.value = false
 }
-
 const search = () => {
   page.value = 1
   load()
