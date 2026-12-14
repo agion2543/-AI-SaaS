@@ -59,7 +59,7 @@ func newTradeAmountTestDB(t *testing.T) *gorm.DB {
 		t.Fatalf("get synthetic SQLite database: %v", err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if err := db.AutoMigrate(&model.Merchant{}, &model.Store{}, &model.Order{}, &model.PaymentRecord{}, &model.RefundRecord{}, &model.MerchantSettlement{}, &model.User{}, &model.AuditLog{}, &model.MembershipPackage{}); err != nil {
+	if err := db.AutoMigrate(&model.Merchant{}, &model.Store{}, &model.StoreProduct{}, &model.Order{}, &model.PaymentRecord{}, &model.RefundRecord{}, &model.MerchantSettlement{}, &model.User{}, &model.AuditLog{}, &model.MembershipPackage{}); err != nil {
 		t.Fatalf("migrate synthetic trade schema: %v", err)
 	}
 	return db

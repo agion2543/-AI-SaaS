@@ -33,7 +33,7 @@ func TestManualSubscriptionReviewReadRouteIsAdminOnlyReadOnlyAndSeparate(t *test
 		t.Fatalf("get SQL test database: %v", err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if err := db.AutoMigrate(&model.Merchant{}, &model.MerchantPlan{}, &model.Order{}, &model.PaymentRecord{}, &model.MerchantSubscriptionManualReview{}, &model.MerchantSubscriptionManualReviewAudit{}); err != nil {
+	if err := db.AutoMigrate(&model.Merchant{}, &model.MerchantPlan{}, &model.Order{}, &model.PaymentRecord{}, &model.User{}, &model.Store{}, &model.StoreProduct{}, &model.RefundRecord{}, &model.MerchantSettlement{}, &model.MembershipPackage{}, &model.MerchantSubscriptionManualReview{}, &model.MerchantSubscriptionManualReviewAudit{}); err != nil {
 		t.Fatalf("migrate synthetic read schema: %v", err)
 	}
 	seedSyntheticSuperAdmin(t, db, 7, "synthetic-manual-read-super")

@@ -28,7 +28,7 @@ func TestAdminDashboardAuditLogPermissionGate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	if err := db.AutoMigrate(&model.AuditLog{}); err != nil {
+	if err := db.AutoMigrate(&model.User{}, &model.Merchant{}, &model.Store{}, &model.StoreProduct{}, &model.Order{}, &model.PaymentRecord{}, &model.RefundRecord{}, &model.MerchantSettlement{}, &model.MembershipPackage{}, &model.AuditLog{}); err != nil {
 		t.Fatalf("migrate audit logs: %v", err)
 	}
 	if err := db.Create(&model.AuditLog{
@@ -93,5 +93,38 @@ func TestAdminDashboardAuditLogPermissionGate(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// P1-7: a dashboard query failure must surface as HTTP 500 with a generic
+// message. Internal SQL/table/driver errors stay in the server log and
+// never reach the client, and the response is never a 200 with zero data.
+func TestAdminDashboardQueryFailureReturnsGeneric500(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	// No tables migrated: the first dashboard query fails for real.
+	db, err := gorm.Open(sqlite.Open("file:"+uuid.NewString()+"?mode=memory&cache=shared"),
+		&gorm.Config{Logger: gormlogger.Default.LogMode(gormlogger.Silent)})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	ctl := NewAdminController(nil, service.NewDashboardService(db), nil)
+
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodGet, "/admin/dashboard", nil)
+	c.Set("role", "super_admin")
+	ctl.Dashboard(c)
+
+	if recorder.Code != http.StatusInternalServerError {
+		t.Fatalf("status=%d body=%s, want 500", recorder.Code, recorder.Body.String())
+	}
+	body := recorder.Body.String()
+	if !strings.Contains(body, "平台总览数据暂时无法加载，请稍后重试") {
+		t.Fatalf("body=%s, want generic dashboard failure message", body)
+	}
+	for _, leak := range []string{"no such table", "users", "SELECT", "dashboard user_count"} {
+		if strings.Contains(body, leak) {
+			t.Fatalf("internal error detail %q leaked to client: %s", leak, body)
+		}
 	}
 }

@@ -3,6 +3,7 @@ package controller
 import (
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -52,7 +53,12 @@ func adminCanReadAuditLogs(c *gin.Context) bool {
 func (ctl *AdminController) Dashboard(c *gin.Context) {
 	data, err := ctl.dashboard.SummaryWithRange(c.Query("start_date"), c.Query("end_date"), adminCanReadAuditLogs(c))
 	if err != nil {
-		utils.Error(c, http.StatusInternalServerError, err.Error())
+		// P1-7: keep the wrapped module name and driver error in the
+		// server log only; the client gets a generic message so SQL,
+		// table names and internal errors never leak, and a failed
+		// summary is never disguised as zero-value success data.
+		log.Printf("ERROR admin dashboard summary failed: %v", err)
+		utils.Error(c, http.StatusInternalServerError, "平台总览数据暂时无法加载，请稍后重试")
 		return
 	}
 	utils.Success(c, data)

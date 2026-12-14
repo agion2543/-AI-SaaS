@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -22,7 +23,10 @@ func NewDashboardService(db *gorm.DB) *DashboardService {
 // the system_admin permission, matching the audit-logs route gate): when
 // false the audit-log query is skipped entirely and recent_audit_logs is
 // omitted from the result, so dashboard access (read_only) can never be
-// used as a bypass around the audit-log permission.
+// used as a bypass around the audit-log permission. Every query is
+// fail-fast: the first database error aborts the summary with the module
+// name wrapped in, so a failed query can never masquerade as zero users,
+// zero revenue, or an empty risk/patrol list (P1-7).
 func (s *DashboardService) SummaryWithRange(startValue, endValue string, includeAudit bool) (map[string]interface{}, error) {
 	start, end := dashboardRange(startValue, endValue)
 	var userCount int64
@@ -42,58 +46,98 @@ func (s *DashboardService) SummaryWithRange(startValue, endValue string, include
 	var rangeOrders int64
 	var rangeRevenue int64
 
-	s.db.Model(&model.User{}).Count(&userCount)
-	s.db.Model(&model.Merchant{}).Count(&merchantCount)
-	s.db.Model(&model.Order{}).Count(&orderCount)
-	s.db.Model(&model.PaymentRecord{}).Count(&paymentCount)
-	s.db.Model(&model.PaymentRecord{}).Where("status = ?", "success").Select("COALESCE(SUM(amount),0)").Scan(&totalRevenue)
-	s.db.Model(&model.Order{}).Where("status = ? AND paid_at IS NOT NULL AND order_type = ?", "paid", "merchant_subscription").Select("COALESCE(SUM(total_amount),0)").Scan(&platformSubscriptionRevenue)
-	s.db.Model(&model.Order{}).Where(ValidTradeAmountCondition+" AND order_type = ?", "store_order").Select("COALESCE(SUM(total_amount),0)").Scan(&customerTradeRevenue)
-	s.db.Model(&model.RefundRecord{}).Where("status = ?", "success").Select("COALESCE(SUM(amount),0)").Scan(&totalRefundAmount)
-	s.db.Model(&model.RefundRecord{}).Where("status = ? AND created_at BETWEEN ? AND ?", "success", start, end).Select("COALESCE(SUM(amount),0)").Scan(&rangeRefundAmount)
-	s.db.Model(&model.MerchantSettlement{}).Where("status = ?", "pending").Count(&pendingSettlementCount)
-	s.db.Model(&model.MerchantSettlement{}).Where("status = ?", "pending").Select("COALESCE(SUM(net_amount_cents),0)").Scan(&pendingSettlementAmount)
-	s.db.Model(&model.RefundRecord{}).Where("created_at BETWEEN ? AND ?", start, end).Count(&pendingRefundCount)
-	s.db.Model(&model.User{}).Where("created_at BETWEEN ? AND ?", start, end).Count(&rangeUsers)
-	s.db.Model(&model.Order{}).Where("created_at BETWEEN ? AND ?", start, end).Count(&rangeOrders)
-	s.db.Model(&model.PaymentRecord{}).Where("status = ? AND created_at BETWEEN ? AND ?", "success", start, end).Select("COALESCE(SUM(amount),0)").Scan(&rangeRevenue)
+	if err := s.db.Model(&model.User{}).Count(&userCount).Error; err != nil {
+		return nil, fmt.Errorf("dashboard user_count: %w", err)
+	}
+	if err := s.db.Model(&model.Merchant{}).Count(&merchantCount).Error; err != nil {
+		return nil, fmt.Errorf("dashboard merchant_count: %w", err)
+	}
+	if err := s.db.Model(&model.Order{}).Count(&orderCount).Error; err != nil {
+		return nil, fmt.Errorf("dashboard order_count: %w", err)
+	}
+	if err := s.db.Model(&model.PaymentRecord{}).Count(&paymentCount).Error; err != nil {
+		return nil, fmt.Errorf("dashboard payment_count: %w", err)
+	}
+	if err := s.db.Model(&model.PaymentRecord{}).Where("status = ?", "success").Select("COALESCE(SUM(amount),0)").Scan(&totalRevenue).Error; err != nil {
+		return nil, fmt.Errorf("dashboard total_revenue: %w", err)
+	}
+	if err := s.db.Model(&model.Order{}).Where("status = ? AND paid_at IS NOT NULL AND order_type = ?", "paid", "merchant_subscription").Select("COALESCE(SUM(total_amount),0)").Scan(&platformSubscriptionRevenue).Error; err != nil {
+		return nil, fmt.Errorf("dashboard platform_subscription_revenue: %w", err)
+	}
+	if err := s.db.Model(&model.Order{}).Where(ValidTradeAmountCondition+" AND order_type = ?", "store_order").Select("COALESCE(SUM(total_amount),0)").Scan(&customerTradeRevenue).Error; err != nil {
+		return nil, fmt.Errorf("dashboard customer_trade_revenue: %w", err)
+	}
+	if err := s.db.Model(&model.RefundRecord{}).Where("status = ?", "success").Select("COALESCE(SUM(amount),0)").Scan(&totalRefundAmount).Error; err != nil {
+		return nil, fmt.Errorf("dashboard total_refund_amount: %w", err)
+	}
+	if err := s.db.Model(&model.RefundRecord{}).Where("status = ? AND created_at BETWEEN ? AND ?", "success", start, end).Select("COALESCE(SUM(amount),0)").Scan(&rangeRefundAmount).Error; err != nil {
+		return nil, fmt.Errorf("dashboard range_refund_amount: %w", err)
+	}
+	if err := s.db.Model(&model.MerchantSettlement{}).Where("status = ?", "pending").Count(&pendingSettlementCount).Error; err != nil {
+		return nil, fmt.Errorf("dashboard pending_settlement_count: %w", err)
+	}
+	if err := s.db.Model(&model.MerchantSettlement{}).Where("status = ?", "pending").Select("COALESCE(SUM(net_amount_cents),0)").Scan(&pendingSettlementAmount).Error; err != nil {
+		return nil, fmt.Errorf("dashboard pending_settlement_amount: %w", err)
+	}
+	if err := s.db.Model(&model.RefundRecord{}).Where("created_at BETWEEN ? AND ?", start, end).Count(&pendingRefundCount).Error; err != nil {
+		return nil, fmt.Errorf("dashboard range_refund_count: %w", err)
+	}
+	if err := s.db.Model(&model.User{}).Where("created_at BETWEEN ? AND ?", start, end).Count(&rangeUsers).Error; err != nil {
+		return nil, fmt.Errorf("dashboard range_user_count: %w", err)
+	}
+	if err := s.db.Model(&model.Order{}).Where("created_at BETWEEN ? AND ?", start, end).Count(&rangeOrders).Error; err != nil {
+		return nil, fmt.Errorf("dashboard range_order_count: %w", err)
+	}
+	if err := s.db.Model(&model.PaymentRecord{}).Where("status = ? AND created_at BETWEEN ? AND ?", "success", start, end).Select("COALESCE(SUM(amount),0)").Scan(&rangeRevenue).Error; err != nil {
+		return nil, fmt.Errorf("dashboard range_revenue: %w", err)
+	}
 	todayStart := time.Now().Truncate(24 * time.Hour)
-	s.db.Model(&model.User{}).Where("created_at >= ?", todayStart).Count(&todayUsers)
+	if err := s.db.Model(&model.User{}).Where("created_at >= ?", todayStart).Count(&todayUsers).Error; err != nil {
+		return nil, fmt.Errorf("dashboard today_user_count: %w", err)
+	}
 
 	var userTrend []map[string]interface{}
-	s.db.Model(&model.User{}).
+	if err := s.db.Model(&model.User{}).
 		Select("DATE(created_at) AS date, COUNT(*) AS count").
 		Where("created_at BETWEEN ? AND ?", start, end).
 		Group("DATE(created_at)").
 		Order("date asc").
-		Scan(&userTrend)
+		Scan(&userTrend).Error; err != nil {
+		return nil, fmt.Errorf("dashboard user_trend: %w", err)
+	}
 
 	var revenueTrend []map[string]interface{}
-	s.db.Model(&model.PaymentRecord{}).
+	if err := s.db.Model(&model.PaymentRecord{}).
 		Select("DATE(created_at) AS date, COALESCE(SUM(amount),0) AS amount").
 		Where("status = ? AND created_at BETWEEN ? AND ?", "success", start, end).
 		Group("DATE(created_at)").
 		Order("date asc").
-		Scan(&revenueTrend)
+		Scan(&revenueTrend).Error; err != nil {
+		return nil, fmt.Errorf("dashboard revenue_trend: %w", err)
+	}
 
 	var memberStats []map[string]interface{}
-	s.db.Model(&model.User{}).
+	if err := s.db.Model(&model.User{}).
 		Select("member_level AS level, COUNT(*) AS count").
 		Group("member_level").
 		Order("count desc").
-		Scan(&memberStats)
+		Scan(&memberStats).Error; err != nil {
+		return nil, fmt.Errorf("dashboard member_stats: %w", err)
+	}
 
 	var packageRevenue []map[string]interface{}
-	s.db.Table("orders").
+	if err := s.db.Table("orders").
 		Select("membership_packages.name AS name, membership_packages.code AS code, COALESCE(SUM(orders.amount),0) AS amount, COUNT(orders.id) AS count").
 		Joins("LEFT JOIN membership_packages ON membership_packages.id = orders.package_id").
 		Where("orders.status = ? AND orders.paid_at BETWEEN ? AND ?", "paid", start, end).
 		Group("membership_packages.id, membership_packages.name, membership_packages.code").
 		Order("amount desc").
-		Scan(&packageRevenue)
+		Scan(&packageRevenue).Error; err != nil {
+		return nil, fmt.Errorf("dashboard package_revenue: %w", err)
+	}
 
 	var merchantOps []map[string]interface{}
-	s.db.Table("merchants").
+	if err := s.db.Table("merchants").
 		Select(`merchants.id AS merchant_id,
 			merchants.name AS merchant_name,
 			merchants.status AS status,
@@ -108,34 +152,42 @@ func (s *DashboardService) SummaryWithRange(startValue, endValue string, include
 		Group("merchants.id, merchants.name, merchants.status, merchants.subscription_status").
 		Order("trade_amount desc, order_count desc").
 		Limit(20).
-		Scan(&merchantOps)
+		Scan(&merchantOps).Error; err != nil {
+		return nil, fmt.Errorf("dashboard merchant_ops: %w", err)
+	}
 
 	var revenueMix []map[string]interface{}
-	s.db.Table("orders").
+	if err := s.db.Table("orders").
 		Select("order_type, COALESCE(SUM(total_amount),0) AS amount, COUNT(id) AS count").
 		Where(ValidTradeAmountCondition+" AND created_at BETWEEN ? AND ?", start, end).
 		Group("order_type").
 		Order("amount desc").
-		Scan(&revenueMix)
+		Scan(&revenueMix).Error; err != nil {
+		return nil, fmt.Errorf("dashboard revenue_mix: %w", err)
+	}
 
 	var merchantRevenueTrend []map[string]interface{}
-	s.db.Table("orders").
+	if err := s.db.Table("orders").
 		Select("DATE(created_at) AS date, COALESCE(SUM(total_amount),0) AS amount").
 		Where("order_type = ? AND status = ? AND created_at BETWEEN ? AND ?", "merchant_subscription", "paid", start, end).
 		Group("DATE(created_at)").
 		Order("date asc").
-		Scan(&merchantRevenueTrend)
+		Scan(&merchantRevenueTrend).Error; err != nil {
+		return nil, fmt.Errorf("dashboard merchant_revenue_trend: %w", err)
+	}
 
 	var storeOrderTrend []map[string]interface{}
-	s.db.Table("orders").
+	if err := s.db.Table("orders").
 		Select("DATE(created_at) AS date, COALESCE(SUM(total_amount),0) AS amount, COUNT(id) AS count").
 		Where("order_type = ? AND "+ValidTradeAmountCondition+" AND created_at BETWEEN ? AND ?", "store_order", start, end).
 		Group("DATE(created_at)").
 		Order("date asc").
-		Scan(&storeOrderTrend)
+		Scan(&storeOrderTrend).Error; err != nil {
+		return nil, fmt.Errorf("dashboard store_order_trend: %w", err)
+	}
 
 	var riskMerchants []map[string]interface{}
-	s.db.Table("merchants").
+	if err := s.db.Table("merchants").
 		Select(`merchants.id AS merchant_id,
 			merchants.name AS merchant_name,
 			merchants.status AS status,
@@ -147,47 +199,59 @@ func (s *DashboardService) SummaryWithRange(startValue, endValue string, include
 		Having("COUNT(orders.id) > 0").
 		Order("closed_count desc, order_count desc").
 		Limit(8).
-		Scan(&riskMerchants)
+		Scan(&riskMerchants).Error; err != nil {
+		return nil, fmt.Errorf("dashboard risk_merchants: %w", err)
+	}
 
 	var productPatrol []map[string]interface{}
-	s.db.Table("store_products").
+	if err := s.db.Table("store_products").
 		Select("store_products.id AS product_id, store_products.name AS product_name, store_products.status, store_products.price, stores.name AS store_name, merchants.name AS merchant_name").
 		Joins("LEFT JOIN stores ON stores.id = store_products.store_id").
 		Joins("LEFT JOIN merchants ON merchants.id = stores.merchant_id").
 		Order("store_products.updated_at desc").
 		Limit(8).
-		Scan(&productPatrol)
+		Scan(&productPatrol).Error; err != nil {
+		return nil, fmt.Errorf("dashboard product_patrol: %w", err)
+	}
 
 	var orderPatrol []map[string]interface{}
-	s.db.Table("orders").
+	if err := s.db.Table("orders").
 		Select("orders.id, orders.order_no, orders.order_type, orders.status, orders.total_amount, stores.name AS store_name, merchants.name AS merchant_name, orders.created_at").
 		Joins("LEFT JOIN stores ON stores.id = orders.store_id").
 		Joins("LEFT JOIN merchants ON merchants.id = orders.merchant_id").
 		Where("orders.order_type = ? AND orders.created_at BETWEEN ? AND ?", "store_order", start, end).
 		Order("orders.id desc").
 		Limit(8).
-		Scan(&orderPatrol)
+		Scan(&orderPatrol).Error; err != nil {
+		return nil, fmt.Errorf("dashboard order_patrol: %w", err)
+	}
 
 	var settlementPatrol []map[string]interface{}
-	s.db.Table("merchant_settlements").
+	if err := s.db.Table("merchant_settlements").
 		Select("merchant_settlements.id, merchants.name AS merchant_name, merchant_settlements.order_count, merchant_settlements.net_amount_cents, merchant_settlements.status, merchant_settlements.created_at, merchant_settlements.paid_at").
 		Joins("LEFT JOIN merchants ON merchants.id = merchant_settlements.merchant_id").
 		Order("merchant_settlements.id desc").
 		Limit(8).
-		Scan(&settlementPatrol)
+		Scan(&settlementPatrol).Error; err != nil {
+		return nil, fmt.Errorf("dashboard settlement_patrol: %w", err)
+	}
 
 	var refundPatrol []map[string]interface{}
-	s.db.Table("refund_records").
+	if err := s.db.Table("refund_records").
 		Select("refund_records.id, refund_records.refund_no, refund_records.amount, refund_records.reason, refund_records.status, merchants.name AS merchant_name, stores.name AS store_name, refund_records.created_at").
 		Joins("LEFT JOIN merchants ON merchants.id = refund_records.merchant_id").
 		Joins("LEFT JOIN stores ON stores.id = refund_records.store_id").
 		Order("refund_records.id desc").
 		Limit(8).
-		Scan(&refundPatrol)
+		Scan(&refundPatrol).Error; err != nil {
+		return nil, fmt.Errorf("dashboard refund_patrol: %w", err)
+	}
 
 	var recentAuditLogs []model.AuditLog
 	if includeAudit {
-		s.db.Model(&model.AuditLog{}).Order("id desc").Limit(8).Find(&recentAuditLogs)
+		if err := s.db.Model(&model.AuditLog{}).Order("id desc").Limit(8).Find(&recentAuditLogs).Error; err != nil {
+			return nil, fmt.Errorf("dashboard recent_audit_logs: %w", err)
+		}
 	}
 
 	result := map[string]interface{}{

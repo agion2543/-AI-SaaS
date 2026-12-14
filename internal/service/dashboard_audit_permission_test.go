@@ -46,7 +46,7 @@ func newDashboardAuditTestDB(t *testing.T) (*gorm.DB, *sqlCaptureLogger) {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	if err := db.AutoMigrate(&model.AuditLog{}); err != nil {
+	if err := db.AutoMigrate(&model.User{}, &model.Merchant{}, &model.Store{}, &model.StoreProduct{}, &model.Order{}, &model.PaymentRecord{}, &model.RefundRecord{}, &model.MerchantSettlement{}, &model.MembershipPackage{}, &model.AuditLog{}); err != nil {
 		t.Fatalf("migrate audit logs: %v", err)
 	}
 	if err := db.Create(&model.AuditLog{
@@ -61,9 +61,8 @@ func newDashboardAuditTestDB(t *testing.T) (*gorm.DB, *sqlCaptureLogger) {
 
 // P1-8: without audit permission the dashboard must skip the audit-log
 // query entirely (no SQL against audit_logs) and omit recent_audit_logs,
-// while the remaining statistics still return. Other tables are absent in
-// this fixture; their queries fail into zero values exactly as before
-// (P1-7 territory, unchanged here), which does not affect these asserts.
+// while the remaining statistics still return. The fixture migrates every
+// dashboard table so all queries succeed for real (P1-7 fail-fast).
 func TestDashboardSummarySkipsAuditQueryWithoutPermission(t *testing.T) {
 	db, capture := newDashboardAuditTestDB(t)
 
