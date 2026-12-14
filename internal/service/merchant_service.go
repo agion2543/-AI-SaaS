@@ -1,7 +1,6 @@
 package service
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1476,14 +1475,78 @@ func (s *MerchantService) CreateCustomerLead(storeID uint, req dto.CreateCustome
 	return lead, nil
 }
 
+func invalidAIRequest(msg string) error {
+	return newAICallError(AIOutcomeNotSent, "invalid_request", 400, errors.New(msg))
+}
+func checkAIRuneLimit(field, v string, limit int) error {
+	if len([]rune(v)) > limit {
+		return invalidAIRequest(field + " too long")
+	}
+	return nil
+}
+
+var aiScenarioLabels = map[string]string{
+	"referral_poster": "裂变海报", "new_customer": "新客领券", "dormant_recall": "沉睡顾客召回",
+	"short_video_script": "短视频脚本", "product_optimize": "商品优化",
+}
+
+func normalizeAIScenario(v string) (string, error) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return "referral_poster", nil
+	}
+	aliases := map[string]string{"裂变海报": "referral_poster", "商品优化": "product_optimize"}
+	if canonical, ok := aliases[v]; ok {
+		return canonical, nil
+	}
+	if _, ok := aiScenarioLabels[v]; ok {
+		return v, nil
+	}
+	return "", invalidAIRequest("invalid scenario")
+}
+
+var aiCustomerTagLabels = map[string]string{
+	"new_customer": "新顾客", "repeat_customer": "复购顾客", "dormant_customer": "沉睡顾客",
+	"high_value_customer": "高价值顾客", "nearby_customer": "周边顾客",
+}
+
+func normalizeAICustomerTag(v string) (string, error) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return "新客与复购顾客", nil
+	}
+	if label, ok := aiCustomerTagLabels[v]; ok {
+		return label, nil
+	}
+	for _, label := range aiCustomerTagLabels {
+		if v == label {
+			return label, nil
+		}
+	}
+	if v == "新客与复购顾客" {
+		return v, nil
+	}
+	return "", invalidAIRequest("invalid customer_tag")
+}
+
 func (s *MerchantService) GenerateAIMarketingCopy(merchantID uint, req dto.GenerateAIMarketingCopyRequest) (*AIResult, error) {
+	scenario, err := normalizeAIScenario(req.Scenario)
+	if err != nil {
+		return nil, err
+	}
+	customerTagLabel, err := normalizeAICustomerTag(req.CustomerTag)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkAIRuneLimit("goal", req.Goal, 500); err != nil {
+		return nil, err
+	}
+	if err := checkAIRuneLimit("product_name", req.ProductName, 120); err != nil {
+		return nil, err
+	}
 	merchant, err := s.merchants.FindByID(merchantID)
 	if err != nil {
 		return nil, errors.New("商家不存在")
-	}
-	scenario := strings.TrimSpace(req.Scenario)
-	if scenario == "" {
-		scenario = "裂变海报"
 	}
 	decision, err := s.checkAIAccess(merchantID, scenario)
 	if err != nil {
@@ -1498,10 +1561,8 @@ func (s *MerchantService) GenerateAIMarketingCopy(merchantID uint, req dto.Gener
 	if goal == "" {
 		goal = "提升新客到店、复购和转介绍"
 	}
-	customerTag := strings.TrimSpace(req.CustomerTag)
-	if customerTag == "" {
-		customerTag = "新客与复购顾客"
-	}
+	customerTag := customerTagLabel
+	scenarioLabel := aiScenarioLabels[scenario]
 	if isProductAIScenario(scenario) {
 		systemPrompt := "你是本地生活商家的 AI 商品运营顾问，擅长餐饮、零售、服务业商品菜单优化。请输出中文，内容必须克制、真实、适合小商家马上编辑落地。优先返回 JSON，格式为：{\"product_title\":\"商品标题建议\",\"product_description\":\"商品描述草稿\",\"main_reason\":\"主推理由\",\"sort_suggestion\":\"排序与上架建议\",\"bundle_suggestion\":\"套餐或组合建议\",\"steps\":[\"步骤1\",\"步骤2\",\"步骤3\"],\"risk_notes\":\"风险提醒\"}。不要输出朋友圈文案，不要把商品优化写成营销海报。"
 		userPrompt := fmt.Sprintf(`商家名称：%s
@@ -1519,18 +1580,15 @@ func (s *MerchantService) GenerateAIMarketingCopy(merchantID uint, req dto.Gener
 5. 套餐或组合建议
 6. 执行步骤
 7. 风险提醒
-		要求：适合直接填入商品表单，避免夸大承诺，优先完善商品图片、描述、上下架状态和排序；不要把库存数量作为餐品可售条件。`, merchant.Name, scenario, customerTag, strings.TrimSpace(req.ProductName), goal, stats)
+		要求：适合直接填入商品表单，避免夸大承诺，优先完善商品图片、描述、上下架状态和排序；不要把库存数量作为餐品可售条件。`, merchant.Name, scenarioLabel, customerTag, strings.TrimSpace(req.ProductName), goal, stats)
 
-		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(s.cfg.AITimeoutSeconds)*time.Second)
+		ctx, cancel := s.aiCallContext()
 		defer cancel()
-		start := time.Now()
-		result, err := s.ai.Generate(ctx, AIRequest{Model: decision.DowngradeModel, SystemPrompt: systemPrompt, UserPrompt: userPrompt})
+		result, err := s.callAIAndRecord(ctx, merchantID, scenario, AIRequest{Model: decision.DowngradeModel, SystemPrompt: systemPrompt, UserPrompt: userPrompt})
 		if err != nil {
-			_ = s.recordAIUsage(merchantID, scenario, nil, err, time.Since(start))
 			return nil, err
 		}
 		result.Structured = buildAIMarketingStructuredSections(result.Content, scenario)
-		_ = s.recordAIUsage(merchantID, scenario, result, nil, time.Since(start))
 		return result, nil
 	}
 
@@ -1549,22 +1607,28 @@ func (s *MerchantService) GenerateAIMarketingCopy(merchantID uint, req dto.Gener
 4. 顾客分享话术
 5. 商家执行步骤
 6. 风险提醒和成本控制
-要求：短句、适合手机海报、不要夸大承诺。`, merchant.Name, scenario, customerTag, goal, strings.TrimSpace(req.ProductName), stats)
+要求：短句、适合手机海报、不要夸大承诺。`, merchant.Name, scenarioLabel, customerTag, goal, strings.TrimSpace(req.ProductName), stats)
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(s.cfg.AITimeoutSeconds)*time.Second)
+	ctx, cancel := s.aiCallContext()
 	defer cancel()
-	start := time.Now()
-	result, err := s.ai.Generate(ctx, AIRequest{Model: decision.DowngradeModel, SystemPrompt: systemPrompt, UserPrompt: userPrompt})
+	result, err := s.callAIAndRecord(ctx, merchantID, scenario, AIRequest{Model: decision.DowngradeModel, SystemPrompt: systemPrompt, UserPrompt: userPrompt})
 	if err != nil {
-		_ = s.recordAIUsage(merchantID, scenario, nil, err, time.Since(start))
 		return nil, err
 	}
 	result.Structured = buildAIMarketingStructuredSections(result.Content, scenario)
-	_ = s.recordAIUsage(merchantID, scenario, result, nil, time.Since(start))
 	return result, nil
 }
 
 func (s *MerchantService) GenerateAIReferralCopies(merchantID uint, req dto.GenerateAIReferralCopyRequest) (map[string]interface{}, error) {
+	if err := checkAIRuneLimit("product_name", req.ProductName, 120); err != nil {
+		return nil, err
+	}
+	if err := checkAIRuneLimit("tone", req.Tone, 60); err != nil {
+		return nil, err
+	}
+	if err := checkAIRuneLimit("goal", req.Goal, 500); err != nil {
+		return nil, err
+	}
 	merchant, err := s.merchants.FindByID(merchantID)
 	if err != nil {
 		return nil, errors.New("商家不存在")
@@ -1641,15 +1705,12 @@ func (s *MerchantService) GenerateAIReferralCopies(merchantID uint, req dto.Gene
 - 短视频口播脚本 15-30 秒，包含镜头建议和口播词。
 - 明确提醒商家观察扫码、领券、下单和核销数据。`, merchant.Name, productName, tone, goal, businessStats, shareSummary)
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(s.cfg.AITimeoutSeconds)*time.Second)
+	ctx, cancel := s.aiCallContext()
 	defer cancel()
-	start := time.Now()
-	result, err := s.ai.Generate(ctx, AIRequest{Model: decision.DowngradeModel, SystemPrompt: systemPrompt, UserPrompt: userPrompt})
+	result, err := s.callAIAndRecord(ctx, merchantID, "referral_multi_copy", AIRequest{Model: decision.DowngradeModel, SystemPrompt: systemPrompt, UserPrompt: userPrompt})
 	if err != nil {
-		_ = s.recordAIUsage(merchantID, "referral_multi_copy", nil, err, time.Since(start))
 		return nil, err
 	}
-	_ = s.recordAIUsage(merchantID, "referral_multi_copy", result, nil, time.Since(start))
 
 	variants := buildReferralCopyVariants(merchant.Name, productName, config, stats, result.Content)
 	return map[string]interface{}{
@@ -1660,6 +1721,10 @@ func (s *MerchantService) GenerateAIReferralCopies(merchantID uint, req dto.Gene
 }
 
 func (s *MerchantService) GenerateAIShareReview(merchantID uint, req dto.GenerateAIShareReviewRequest) (map[string]interface{}, error) {
+	params, err := parseAIShareReviewRange(req.StartDate, req.EndDate)
+	if err != nil {
+		return nil, err
+	}
 	merchant, err := s.merchants.FindByID(merchantID)
 	if err != nil {
 		return nil, errors.New("商家不存在")
@@ -1673,10 +1738,6 @@ func (s *MerchantService) GenerateAIShareReview(merchantID uint, req dto.Generat
 		return nil, err
 	}
 
-	params, err := parseAIShareReviewRange(req.StartDate, req.EndDate)
-	if err != nil {
-		return nil, err
-	}
 	shareService := NewShareService(s.db)
 	config, err := shareService.GetActivityConfig(merchantID)
 	if err != nil {
@@ -1701,15 +1762,12 @@ func (s *MerchantService) GenerateAIShareReview(merchantID uint, req dto.Generat
 4. 是否建议加大优惠、降低门槛、继续观察或停用活动
 5. 下一步 3 个动作`, merchant.Name, formatFen(config.FriendCouponAmount), formatFen(config.FriendCouponThreshold), formatFen(config.ReferrerCouponAmount), config.ValidDays, stats.TotalCampaigns, stats.ScanCount, stats.RewardCouponCount, stats.UsedCouponCount, stats.ExpiredCouponCount, stats.VoidedCouponCount, stats.ConversionCount, formatFen(stats.ConversionAmount), review)
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(s.cfg.AITimeoutSeconds)*time.Second)
+	ctx, cancel := s.aiCallContext()
 	defer cancel()
-	start := time.Now()
-	result, err := s.ai.Generate(ctx, AIRequest{Model: decision.DowngradeModel, SystemPrompt: systemPrompt, UserPrompt: userPrompt})
+	result, err := s.callAIAndRecord(ctx, merchantID, "share_campaign_review", AIRequest{Model: decision.DowngradeModel, SystemPrompt: systemPrompt, UserPrompt: userPrompt})
 	if err != nil {
-		_ = s.recordAIUsage(merchantID, "share_campaign_review", nil, err, time.Since(start))
 		return nil, err
 	}
-	_ = s.recordAIUsage(merchantID, "share_campaign_review", result, nil, time.Since(start))
 
 	return map[string]interface{}{
 		"review": review,
@@ -2299,11 +2357,7 @@ func aiSection(key, label, title, text, copyText, action string) AIOutputSection
 }
 
 func isProductAIScenario(scenario string) bool {
-	lower := strings.ToLower(strings.TrimSpace(scenario))
-	if strings.Contains(lower, "product") || strings.Contains(lower, "menu") || strings.Contains(lower, "bundle") {
-		return true
-	}
-	return strings.Contains(scenario, "商品") || strings.Contains(scenario, "菜单") || strings.Contains(scenario, "套餐")
+	return strings.TrimSpace(scenario) == "product_optimize"
 }
 
 func structuredActionForScenario(name, scenario string) string {
@@ -2459,20 +2513,38 @@ func parseAIShareReviewRange(startDate, endDate string) (ShareStatsParams, error
 	var params ShareStatsParams
 	startDate = strings.TrimSpace(startDate)
 	endDate = strings.TrimSpace(endDate)
+	var start, end time.Time
+	var err error
 	if startDate != "" {
-		start, err := time.ParseInLocation("2006-01-02", startDate, time.Local)
-		if err != nil {
-			return params, errors.New("开始日期格式无效")
+		if len(startDate) != 10 {
+			return params, invalidAIRequest("invalid start_date")
+		}
+		start, err = time.ParseInLocation("2006-01-02", startDate, beijingTimeZone)
+		if err != nil || start.Format("2006-01-02") != startDate {
+			return params, invalidAIRequest("invalid start_date")
 		}
 		params.StartAt = &start
 	}
 	if endDate != "" {
-		end, err := time.ParseInLocation("2006-01-02", endDate, time.Local)
-		if err != nil {
-			return params, errors.New("结束日期格式无效")
+		if len(endDate) != 10 {
+			return params, invalidAIRequest("invalid end_date")
 		}
-		end = end.AddDate(0, 0, 1).Add(-time.Nanosecond)
-		params.EndAt = &end
+		end, err = time.ParseInLocation("2006-01-02", endDate, beijingTimeZone)
+		if err != nil || end.Format("2006-01-02") != endDate {
+			return params, invalidAIRequest("invalid end_date")
+		}
+		tomorrow := time.Now().In(beijingTimeZone).AddDate(0, 0, 1)
+		tomorrow = time.Date(tomorrow.Year(), tomorrow.Month(), tomorrow.Day(), 0, 0, 0, 0, beijingTimeZone)
+		if end.After(tomorrow) {
+			return params, invalidAIRequest("end_date in future")
+		}
+		endExclusive := end.AddDate(0, 0, 1).Add(-time.Nanosecond)
+		params.EndAt = &endExclusive
+	}
+	if params.StartAt != nil && params.EndAt != nil {
+		if start.After(end) || end.Sub(start) > 366*24*time.Hour {
+			return params, invalidAIRequest("invalid date range")
+		}
 	}
 	return params, nil
 }
