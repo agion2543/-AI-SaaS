@@ -48,6 +48,26 @@ export const merchantStaffMobileAllowed = (path) => (
   path === '/m/merchant/notifications'
 )
 
+// M-B1 follow-up: staff route decision by the server-confirmed account /
+// subscription state. Pending and paused/suspended accounts are kept out
+// of normal business pages (backend rejects every business API there) and
+// land on Mine, where the shared status banner explains why. Expired
+// keeps backend read-only pages; error/unknown keep read-only access with
+// no write actions (action matrix) plus a retry banner.
+const merchantStaffStatusPageAllowed = (path) => (
+  path === '/m/merchant/mine' ||
+  path === '/m/merchant/settings' ||
+  path === '/m/merchant/notifications'
+)
+
+export const merchantStaffMobileRouteDecision = (path, state = 'unknown') => {
+  if (!merchantStaffMobileAllowed(path)) return { allowed: false, redirect: '/m/merchant/home' }
+  if ((state === 'pending' || state === 'paused') && !merchantStaffStatusPageAllowed(path)) {
+    return { allowed: false, redirect: '/m/merchant/mine' }
+  }
+  return { allowed: true, redirect: '' }
+}
+
 export const merchantStaffPCAllowed = (path) => (
   path === '/merchant/orders' ||
   path.startsWith('/merchant/orders/') ||
@@ -77,15 +97,33 @@ const staffSubscriptionExpiryText = (merchant) => {
 }
 
 // Read-only display for staff: plan/status/expiry only, never price or payment.
+// Account status wins over subscription fields: pending is 账号待审核 (never
+// 未开通套餐/服务中), suspended is 账号不可用, and a missing merchant (refresh
+// failed) is 状态暂时无法确认 rather than 未开通套餐.
 export const merchantStaffSubscriptionSummary = (merchant, now = Date.now()) => {
+  if (!merchant || typeof merchant !== 'object' || !merchant.status) {
+    const planText = '订阅状态暂时无法确认'
+    const statusText = '状态待确认'
+    return { planText, statusText, expiryText: '', summaryText: `店员账号 · ${planText}` }
+  }
+  if (merchant.status === 'pending') {
+    const planText = '账号待审核'
+    const statusText = '待确认'
+    return { planText, statusText, expiryText: '', summaryText: `店员账号 · ${planText} · ${statusText}` }
+  }
+  if (merchant.status === 'suspended') {
+    const planText = '账号不可用'
+    const statusText = '已暂停'
+    return { planText, statusText, expiryText: '', summaryText: `店员账号 · ${planText} · ${statusText}` }
+  }
   const planText = staffSubscriptionPlanText(merchant)
   const expiryText = staffSubscriptionExpiryText(merchant)
   const expiry = merchant?.subscription_expire_at || merchant?.subscription_expired_at
   const expiresAt = expiry ? new Date(expiry).getTime() : NaN
   let statusText = '状态待确认'
-  if (merchant?.status === 'suspended' || merchant?.subscription_status === 'paused') statusText = '已暂停'
-  else if (merchant?.subscription_status === 'free') statusText = '基础功能已开通'
-  else if (merchant?.subscription_status === 'active' && Number.isFinite(expiresAt)) statusText = expiresAt > now ? '服务中' : '已到期'
+  if (merchant?.subscription_status === 'paused') statusText = '已暂停'
+  else if (merchant?.subscription_status === 'free' && merchant.status === 'active') statusText = '基础功能已开通'
+  else if (merchant?.subscription_status === 'active' && merchant.status === 'active' && Number.isFinite(expiresAt)) statusText = expiresAt > now ? '服务中' : '已到期'
   else if (merchant?.subscription_status === 'inactive') statusText = '未开通'
 
   const parts = ['店员账号', planText]

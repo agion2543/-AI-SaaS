@@ -18,6 +18,10 @@
       <span>{{ isStaff ? '订阅已到期，当前为只读模式，请联系老板续费。' : expiredMerchantReadOnlyNotice }}</span>
       <van-button v-if="!isStaff" size="small" type="warning" plain @click="router.push('/m/merchant/subscription')">查看续费</van-button>
     </section>
+    <section v-if="staffStatusNotice" class="expired-readonly-banner" :class="{ 'staff-status-notice-offset': !isMerchantHeaderPage }" data-testid="staff-status-notice" role="status">
+      <span>{{ staffStatusNotice }}</span>
+      <van-button size="small" type="warning" plain :loading="staffStatusRetrying" @click="retryStaffStatus">重新确认状态</van-button>
+    </section>
     <LegalReconsentGate v-if="!isStaff" />
     <router-view />
 
@@ -50,13 +54,13 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { fetchMerchantMaintenanceNotice, fetchMerchantNotifications, recordMerchantAnalyticsEvent } from '../../api/modules'
+import { fetchMerchantInfo, fetchMerchantMaintenanceNotice, fetchMerchantNotifications, recordMerchantAnalyticsEvent } from '../../api/modules'
 import { getMerchantMobileActiveTab } from '../../utils/navigation'
 import { expiredMerchantReadOnlyNotice } from '../../utils/merchantSubscriptionState'
-import { mobileSubscriptionMerchant, mobileSubscriptionState } from '../../utils/mobileMerchantSubscription'
+import { classifyMobileMerchantInfoError, mobileSubscriptionMerchant, mobileSubscriptionState, setMobileMerchantSubscriptionError, setMobileMerchantSubscriptionMerchant } from '../../utils/mobileMerchantSubscription'
 import { shouldPollMerchantOrderAlerts } from '../../utils/merchantOrderAlerts'
 import { useMerchantOrderAlerts } from '../../utils/useMerchantOrderAlerts'
-import { isMerchantStaffByToken } from '../../utils/merchantStaff'
+import { isMerchantStaffByToken, merchantStaffMobileRouteDecision } from '../../utils/merchantStaff'
 import { merchantNotificationBadge, unreadMerchantNotificationCount } from '../../utils/merchantNotifications'
 import LegalReconsentGate from '../../components/LegalReconsentGate.vue'
 import { renewalHookFromMerchant, hookDismissedRecently, dismissGrowthHook } from '../../utils/growthHook'
@@ -65,6 +69,40 @@ const route = useRoute()
 const isStaff = isMerchantStaffByToken(window.localStorage)
 const router = useRouter()
 const subscriptionExpired = computed(() => mobileSubscriptionState.value === 'expired')
+// M-B1 follow-up: shared staff account/subscription status notice. Pending
+// and paused explain why business pages are closed; error/unknown say the
+// state cannot be confirmed (never 未开通) and offer a real /info retry.
+const staffStatusNotice = computed(() => {
+  if (!isStaff) return ''
+  if (mobileSubscriptionState.value === 'pending') return '商家账号待审核/待确认，确认通过前不能进入正常营业业务，请联系老板或平台确认。'
+  if (mobileSubscriptionState.value === 'paused') return '商家账号已暂停或不可用，当前不能进行营业操作，请联系老板或平台确认。'
+  if (mobileSubscriptionState.value === 'error' || mobileSubscriptionState.value === 'unknown') return '订阅状态暂时无法确认，当前仅可只读查看，不能进行写操作。'
+  return ''
+})
+const staffStatusRetrying = ref(false)
+const retryStaffStatus = async () => {
+  if (staffStatusRetrying.value) return
+  staffStatusRetrying.value = true
+  try {
+    const res = await fetchMerchantInfo()
+    const merchant = res?.data?.merchant
+    const state = merchant ? setMobileMerchantSubscriptionMerchant(merchant) : setMobileMerchantSubscriptionError()
+    const decision = merchantStaffMobileRouteDecision(route.path, state)
+    if (!decision.allowed) router.replace(decision.redirect)
+  } catch (error) {
+    if (classifyMobileMerchantInfoError(error) === 'auth') {
+      localStorage.removeItem('merchant_token')
+      localStorage.removeItem('merchant_profile')
+      localStorage.removeItem('merchant_current')
+      setMobileMerchantSubscriptionError()
+      router.replace('/m/merchant/login')
+    } else {
+      setMobileMerchantSubscriptionError()
+    }
+  } finally {
+    staffStatusRetrying.value = false
+  }
+}
 const isMerchantHeaderPage = computed(() => ['/m/merchant/home', '/m/merchant/mine'].includes(route.path))
 const renewalDismissed = ref(false)
 const renewalHook = computed(() => { const hook = !isStaff ? renewalHookFromMerchant(mobileSubscriptionMerchant.value || {}) : null; return hook && !renewalDismissed.value && !hookDismissedRecently(window.localStorage, hook.source, Date.now(), 3) ? hook : null })
@@ -149,6 +187,7 @@ onBeforeUnmount(() => window.clearInterval(maintenanceNoticeTimer))
   font-size: 12px;
   line-height: 1.6;
 }
+.staff-status-notice-offset { margin-top: 58px; }
 .expired-readonly-banner span { flex: 1; }
 .expired-readonly-banner .van-button { flex: none; }
 .maintenance-notice {

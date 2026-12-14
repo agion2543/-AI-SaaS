@@ -273,12 +273,13 @@ const staffSubscription = computed(() => merchantStaffSubscriptionSummary(mercha
 const subscriptionStatus = computed(() => {
   const state = mobileMerchantSubscriptionState(subscription.value)
   if (isStaff) {
-    const type = state === 'active' ? 'success' : state === 'expired' ? 'warning' : state === 'paused' ? 'danger' : 'primary'
+    const type = state === 'active' ? 'success' : state === 'expired' || state === 'pending' ? 'warning' : state === 'paused' ? 'danger' : 'primary'
     return { type, text: `店员账号 · ${staffSubscription.value.planText} · ${staffSubscription.value.statusText}` }
   }
   if (state === 'active') return { type: 'success', text: '增长版服务中' }
   if (state === 'free') return { type: 'primary', text: '基础免费版' }
   if (state === 'expired') return { type: 'warning', text: '已过期 · 只读' }
+  if (state === 'pending') return { type: 'warning', text: '账号待审核' }
   if (state === 'paused') return { type: 'danger', text: '业务已暂停' }
   return { type: 'default', text: '状态待确认' }
 })

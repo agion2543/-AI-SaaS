@@ -1,10 +1,10 @@
 // Mobile Router - 移动端路由配置
 import { createRouter, createWebHistory } from 'vue-router'
 import { fetchMerchantInfo, fetchMerchantSubscription } from '../api/modules'
-import { setMobileMerchantSubscriptionError, setMobileMerchantSubscriptionMerchant } from '../utils/mobileMerchantSubscription'
+import { classifyMobileMerchantInfoError, setMobileMerchantSubscriptionError, setMobileMerchantSubscriptionMerchant } from '../utils/mobileMerchantSubscription'
 import { isMerchantRouteAllowedBySubscription } from '../utils/merchantSubscriptionState'
 import { normalizeLegacyMobileHashUrl } from '../utils/mobileEntry'
-import { merchantMobileRole, merchantStaffMobileAllowed } from '../utils/merchantStaff'
+import { merchantMobileRole, merchantStaffMobileRouteDecision } from '../utils/merchantStaff'
 
 // 商家端页面（需要认证）
 const MerchantLayout = () => import('../mobile/merchant/MerchantLayout.vue')
@@ -103,13 +103,29 @@ router.beforeEach(async (to) => {
       // Staff cannot call /subscription (not in the backend whitelist);
       // /info returns a read-only subscription summary for staff, so use
       // it to refresh the shared reactive state on every navigation.
+      // M-B1 follow-up: 401/403 is an authentication failure (clear the
+      // login, back to login page); network/5xx keeps the credential and
+      // lands in read-only 'error' protection. Pending/paused accounts
+      // are routed to Mine instead of normal business pages.
+      let state
       try {
         const infoResponse = await fetchMerchantInfo()
-        setMobileMerchantSubscriptionMerchant(infoResponse?.data?.merchant || null)
-      } catch {
-        setMobileMerchantSubscriptionError()
+        const merchant = infoResponse?.data?.merchant
+        state = merchant
+          ? setMobileMerchantSubscriptionMerchant(merchant)
+          : setMobileMerchantSubscriptionError()
+      } catch (error) {
+        if (classifyMobileMerchantInfoError(error) === 'auth') {
+          localStorage.removeItem('merchant_token')
+          localStorage.removeItem('merchant_profile')
+          localStorage.removeItem('merchant_current')
+          setMobileMerchantSubscriptionError()
+          return { path: '/m/merchant/login', query: { redirect: to.fullPath } }
+        }
+        state = setMobileMerchantSubscriptionError()
       }
-      return merchantStaffMobileAllowed(to.path) ? true : { path: '/m/merchant/home' }
+      const decision = merchantStaffMobileRouteDecision(to.path, state)
+      return decision.allowed ? true : { path: decision.redirect, query: { redirect: to.fullPath } }
     }
     if (to.meta.allowSubscriptionLanding) {
       try {

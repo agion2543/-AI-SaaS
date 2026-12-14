@@ -138,7 +138,7 @@ test('A-2 leaves shared merchantStaff exports and mobile callers unchanged', () 
   assert.match(util, /export const merchantStaffMobileAllowed/)
   assert.match(util, /export const merchantStaffSubscriptionSummary/)
   const mobileRouter = readFileSync(new URL('../router/mobile.js', import.meta.url), 'utf8')
-  assert.match(mobileRouter, /merchantStaffMobileAllowed\(to\.path\)/)
+  assert.match(mobileRouter, /merchantStaffMobileRouteDecision\(to\.path, state\)/)
 })
 
 // A-2 fix: coupon copy identity-first + staff read-only refund records entry.

@@ -8,8 +8,15 @@ export const merchantFromSubscriptionPayload = (payload) =>
 export const mobileMerchantSubscriptionState = (payload, now = Date.now()) => {
   const merchant = merchantFromSubscriptionPayload(payload)
   if (!merchant) return 'unknown'
-  if (merchant.status === 'suspended' || merchant.subscription_status === 'paused') return 'paused'
-  if (merchant.subscription_status === 'free' && merchant.status === 'active') return 'free'
+  // M-B1 follow-up: account status takes precedence over subscription
+  // status. A pending/suspended account must never read as active/free
+  // just because its subscription fields look valid; unknown account
+  // states fail closed.
+  if (merchant.status === 'pending') return 'pending'
+  if (merchant.status === 'suspended') return 'paused'
+  if (merchant.status !== 'active') return 'unknown'
+  if (merchant.subscription_status === 'paused') return 'paused'
+  if (merchant.subscription_status === 'free') return 'free'
   if (merchant.subscription_status !== 'active') return 'unknown'
 
   const expiry = merchant.subscription_expire_at || merchant.subscription_expired_at
@@ -25,9 +32,18 @@ export const mobileSubscriptionActions = (state) => ({
   canUseGrowth: state === 'active',
   isBasicFree: state === 'free',
   canRenew: ['active', 'free', 'expired'].includes(state),
-  canRecheck: state === 'paused' || state === 'unknown' || state === 'error',
-  showSupportPath: state === 'paused'
+  canRecheck: ['pending', 'paused', 'unknown', 'error'].includes(state),
+  showSupportPath: state === 'paused' || state === 'pending'
 })
+
+// M-B1 follow-up: classify a failed /info refresh by the real Axios error
+// shape. Only 401/403 are authentication failures (clear login, back to
+// login page); network errors, timeouts and 5xx keep the credential and
+// surface as an unconfirmed ('error') subscription state.
+export const classifyMobileMerchantInfoError = (error) => {
+  const status = error?.response?.status
+  return status === 401 || status === 403 ? 'auth' : 'error'
+}
 
 export const cachedMobileMerchantSubscriptionState = (now = Date.now()) => {
   try {

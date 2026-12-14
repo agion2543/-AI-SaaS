@@ -1,8 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { isMerchantStaffByToken, merchantMobileActionVisibility, merchantMobileRole } from './merchantStaff.js'
+import { isMerchantStaffByToken, merchantMobileActionVisibility, merchantMobileRole, merchantStaffMobileRouteDecision, merchantStaffSubscriptionSummary } from './merchantStaff.js'
 import {
+  classifyMobileMerchantInfoError,
+  mobileMerchantSubscriptionState,
+  mobileSubscriptionActions,
   mobileSubscriptionState,
   setMobileMerchantSubscriptionError,
   setMobileMerchantSubscriptionMerchant
@@ -90,4 +93,90 @@ test('M-B1 guard refreshes staff via /info and pages never read profile role', (
   }
   const home = readFileSync(new URL('../mobile/merchant/MerchantHome.vue', import.meta.url), 'utf8')
   assert.doesNotMatch(home, /canWrite = computed\(\(\) => isStaff/)
+})
+
+test('M-B1 follow-up account status wins: pending/suspended never active or free', () => {
+  const now = Date.parse('2026-12-14T00:00:00+08:00')
+  const future = '2027-01-15T00:00:00+08:00'
+  const cases = [
+    [{ status: 'active', subscription_status: 'active', subscription_expire_at: future }, 'active'],
+    [{ status: 'active', subscription_status: 'free' }, 'free'],
+    [{ status: 'active', subscription_status: 'active', subscription_expire_at: '2026-12-01T00:00:00+08:00' }, 'expired'],
+    [{ status: 'pending', subscription_status: 'inactive' }, 'pending'],
+    [{ status: 'pending', subscription_status: 'active', subscription_expire_at: future }, 'pending'],
+    [{ status: 'pending', subscription_status: 'free' }, 'pending'],
+    [{ status: 'active', subscription_status: 'paused', subscription_expire_at: future }, 'paused'],
+    [{ status: 'suspended', subscription_status: 'active', subscription_expire_at: future }, 'paused'],
+    [{ status: 'suspended', subscription_status: 'free' }, 'paused'],
+    [{ subscription_status: 'active', subscription_expire_at: future }, 'unknown'],
+    [{ status: 'whatever', subscription_status: 'free' }, 'unknown'],
+    [{ status: 'active', subscription_status: 'active', subscription_expire_at: 'not-a-date' }, 'unknown'],
+    [{ status: 'active', subscription_status: 'active' }, 'unknown']
+  ]
+  for (const [merchant, expected] of cases) {
+    assert.equal(mobileMerchantSubscriptionState({ merchant }, now), expected, JSON.stringify(merchant))
+  }
+  for (const state of ['pending', 'paused', 'error', 'unknown']) {
+    const a = merchantMobileActionVisibility('merchant_staff', state)
+    assert.equal(a.canWrite, false, state)
+    assert.equal(a.orders.accept, false, state)
+    assert.equal(a.orders.confirmPayment, false, state)
+    assert.equal(a.orders.complete, false, state)
+    assert.equal(a.coupons.redeem, false, state)
+    assert.equal(mobileSubscriptionActions(state).canWriteBusiness, false, state)
+  }
+})
+
+test('M-B1 follow-up staff route decision: pending/paused to Mine, expired/error read-only', () => {
+  for (const state of ['active', 'free', 'expired', 'error', 'unknown']) {
+    assert.equal(merchantStaffMobileRouteDecision('/m/merchant/orders', state).allowed, true, state)
+    assert.equal(merchantStaffMobileRouteDecision('/m/merchant/orders/9', state).allowed, true, state)
+    assert.equal(merchantStaffMobileRouteDecision('/m/merchant/table-board', state).allowed, true, state)
+    assert.equal(merchantStaffMobileRouteDecision('/m/merchant/coupons', state).allowed, true, state)
+  }
+  for (const state of ['pending', 'paused']) {
+    for (const path of ['/m/merchant/home', '/m/merchant/orders', '/m/merchant/orders/9', '/m/merchant/table-board', '/m/merchant/coupons']) {
+      assert.deepEqual(merchantStaffMobileRouteDecision(path, state), { allowed: false, redirect: '/m/merchant/mine' }, `${state} ${path}`)
+    }
+    for (const path of ['/m/merchant/mine', '/m/merchant/settings', '/m/merchant/notifications']) {
+      assert.equal(merchantStaffMobileRouteDecision(path, state).allowed, true, `${state} ${path}`)
+    }
+  }
+  assert.deepEqual(merchantStaffMobileRouteDecision('/m/merchant/finance', 'active'), { allowed: false, redirect: '/m/merchant/home' })
+})
+
+test('M-B1 follow-up /info error classification by Axios shape', () => {
+  assert.equal(classifyMobileMerchantInfoError({ response: { status: 401 } }), 'auth')
+  assert.equal(classifyMobileMerchantInfoError({ response: { status: 403 } }), 'auth')
+  assert.equal(classifyMobileMerchantInfoError({ response: { status: 500 } }), 'error')
+  assert.equal(classifyMobileMerchantInfoError({ response: { status: 400 } }), 'error')
+  assert.equal(classifyMobileMerchantInfoError({ code: 'ECONNABORTED', message: 'timeout' }), 'error')
+  assert.equal(classifyMobileMerchantInfoError(new Error('Network Error')), 'error')
+  assert.equal(classifyMobileMerchantInfoError(null), 'error')
+})
+
+test('M-B1 follow-up staff summary copy: pending/error never 未开通套餐 or 服务中', () => {
+  const now = Date.parse('2026-12-14T00:00:00+08:00')
+  const future = '2027-01-15T00:00:00+08:00'
+  assert.match(merchantStaffSubscriptionSummary({ status: 'pending', subscription_status: 'inactive' }, now).summaryText, /账号待审核/)
+  const pendingActive = merchantStaffSubscriptionSummary({ status: 'pending', subscription_status: 'active', subscription_plan: 'month', subscription_expire_at: future }, now).summaryText
+  assert.match(pendingActive, /账号待审核/)
+  assert.doesNotMatch(pendingActive, /服务中|未开通/)
+  assert.match(merchantStaffSubscriptionSummary({ status: 'suspended', subscription_status: 'active', subscription_plan: 'month', subscription_expire_at: future }, now).summaryText, /账号不可用/)
+  assert.match(merchantStaffSubscriptionSummary(null, now).summaryText, /暂时无法确认/)
+  assert.doesNotMatch(merchantStaffSubscriptionSummary({}, now).summaryText, /未开通/)
+  assert.match(merchantStaffSubscriptionSummary({ status: 'active', subscription_status: 'active', subscription_plan: 'month', subscription_expire_at: future }, now).summaryText, /服务中/)
+  assert.match(merchantStaffSubscriptionSummary({ status: 'active', subscription_status: 'free' }, now).summaryText, /基础免费版/)
+})
+
+test('M-B1 follow-up guard splits auth failure from network error and layout retries /info', () => {
+  const guard = readFileSync(new URL('../router/mobile.js', import.meta.url), 'utf8')
+  assert.match(guard, /classifyMobileMerchantInfoError\(error\) === 'auth'/)
+  assert.match(guard, /removeItem\('merchant_token'\)/)
+  assert.match(guard, /merchantStaffMobileRouteDecision\(to\.path, state\)/)
+  const layout = readFileSync(new URL('../mobile/merchant/MerchantLayout.vue', import.meta.url), 'utf8')
+  assert.match(layout, /staff-status-notice/)
+  assert.match(layout, /fetchMerchantInfo\(\)/)
+  assert.match(layout, /订阅状态暂时无法确认/)
+  assert.match(layout, /账号待审核/)
 })
