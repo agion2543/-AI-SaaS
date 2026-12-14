@@ -11,18 +11,18 @@
     <section class="orders-strip" aria-label="订单汇总">
       <div class="strip-main">
         <span>当前结果</span>
-        <strong>{{ total }}</strong>
+        <strong>{{ hasLoadedForQuery ? total : '—' }}</strong>
         <small>符合当前筛选条件的扫码点单订单</small>
       </div>
       <div class="strip-metrics">
-        <div><span>本页待确认收款</span><strong>{{ formatMoney(pageConfirmingAmount) }}</strong><small>顾客已标记付款，需核对到账</small></div>
-        <div><span>本页确认后净额</span><strong>{{ formatMoney(pageNetReceived) }}</strong><small>已确认收款扣除已记录退款</small></div>
-        <div><span>本页应收</span><strong>{{ formatMoney(pageReceivableAmount) }}</strong><small>含待付款和待确认，不等于到账</small></div>
-        <div><span>本页待顾客付款</span><strong>{{ formatMoney(pagePendingPayAmount) }}</strong><small>待支付、支付失败不计入已确认收款</small></div>
+        <div><span>本页待确认收款</span><strong>{{ hasLoadedForQuery ? formatMoney(pageConfirmingAmount) : '—' }}</strong><small>顾客已标记付款，需核对到账</small></div>
+        <div><span>本页确认后净额</span><strong>{{ hasLoadedForQuery ? formatMoney(pageNetReceived) : '—' }}</strong><small>已确认收款扣除已记录退款</small></div>
+        <div><span>本页应收</span><strong>{{ hasLoadedForQuery ? formatMoney(pageReceivableAmount) : '—' }}</strong><small>含待付款和待确认，不等于到账</small></div>
+        <div><span>本页待顾客付款</span><strong>{{ hasLoadedForQuery ? formatMoney(pagePendingPayAmount) : '—' }}</strong><small>待支付、支付失败不计入已确认收款</small></div>
       </div>
     </section>
 
-    <section v-if="canWrite && orderNotice.visible" class="order-notice" :class="orderNotice.tone">
+    <section v-if="canWrite && hasLoadedForQuery && orderNotice.visible" class="order-notice" :class="orderNotice.tone">
       <div>
         <span>{{ orderNotice.label }}</span>
         <strong>{{ orderNotice.title }}</strong>
@@ -48,6 +48,13 @@
       </div>
     </section>
 
+    <el-alert v-if="loadError" class="order-load-alert" type="error" show-icon :closable="false" :title="loadError">
+      <el-button size="small" type="primary" plain :loading="loading" @click="loadOrders()">重试</el-button>
+    </el-alert>
+    <el-alert v-if="storesError" class="order-load-alert" type="warning" show-icon :closable="false" :title="storesError">
+      <el-button size="small" plain @click="loadStores">重试加载门店</el-button>
+    </el-alert>
+
     <DataPanel
       eyebrow="订单"
       title="订单列表"
@@ -62,7 +69,7 @@
           @click="setStatus(item.value)"
         >
           <span>{{ item.label }}</span>
-          <strong>{{ item.count }}</strong>
+          <strong>{{ hasLoadedForQuery ? item.count : '—' }}</strong>
         </button>
       </div>
 
@@ -79,7 +86,7 @@
               @click="setQuickMode(item.value)"
             >
               <span>{{ item.label }}</span>
-              <strong>{{ item.count }}</strong>
+              <strong>{{ hasLoadedForQuery ? item.count : '—' }}</strong>
               <small>{{ item.hint }}</small>
             </button>
           </div>
@@ -161,15 +168,19 @@
         ref="tableRef"
         class="orders-table"
         v-loading="loading"
-        :data="visibleOrders"
+        :data="displayOrders"
         :row-class-name="orderRowClass"
         :empty-text="emptyText"
         @selection-change="handleSelectionChange"
       >
         <template #empty>
-          <el-empty :description="emptyText">
+          <el-empty v-if="loadError && !hasLoadedForQuery" description="订单加载失败，无法确认当前是否有订单">
+            <el-button type="primary" plain :loading="loading" @click="loadOrders()">重试</el-button>
+          </el-empty>
+          <el-empty v-else-if="hasLoadedForQuery" :description="emptyText">
             <el-button type="primary" plain @click="resetFilters">清空筛选</el-button>
           </el-empty>
+          <el-empty v-else :description="emptyText" />
         </template>
         <el-table-column v-if="canWrite" type="selection" width="42" fixed="left" />
         <el-table-column label="订单 / 核对码" min-width="170">
@@ -270,7 +281,7 @@
       </el-table>
       </div>
 
-      <div class="orders-pagination">
+      <div v-if="hasLoadedForQuery" class="orders-pagination">
         <el-pagination
           background
           layout="total, prev, pager, next"
@@ -282,7 +293,7 @@
       </div>
     </DataPanel>
 
-    <section class="cashier-handoff">
+    <section v-if="hasLoadedForQuery" class="cashier-handoff">
       <div class="handoff-main">
         <span>收银交接</span>
         <strong>{{ cashierHandoff.title }}</strong>
@@ -301,7 +312,7 @@
       </div>
     </section>
 
-    <section v-if="canWrite && urgentQueue.length" class="queue-board">
+    <section v-if="canWrite && hasLoadedForQuery && urgentQueue.length" class="queue-board">
       <div class="queue-head">
         <div>
           <span>待办</span>
@@ -371,6 +382,7 @@ import {
   shouldReloadOrdersForQuickModeChange
 } from '../../utils/merchantOrderRouteState'
 import { orderReceiptPrintability, printStoreOrderReceipt } from '../../utils/orderReceipt'
+import { createLatestRequestGuard } from '../../utils/latestRequest'
 
 const route = useRoute()
 const router = useRouter()
@@ -395,8 +407,13 @@ const activeQuickMode = ref(initialOrderRouteState.quick)
 const autoRefreshEnabled = ref(true)
 const lastRefreshAt = ref('')
 const previousActionCount = ref(null)
+const hasLoaded = ref(false)
+const loadError = ref('')
+const storesError = ref('')
+const lastSuccessQueryKey = ref('')
 let refreshTimer = null
-let ordersRequestSequence = 0
+const ordersLoadGuard = createLatestRequestGuard()
+const storesLoadGuard = createLatestRequestGuard()
 const refreshIntervalMs = 20000
 
 const pageReceivableAmount = computed(() => orders.value.reduce((sum, item) => sum + receivableAmount(item), 0))
@@ -528,9 +545,19 @@ const workflowNotice = computed(() => {
   }
   return { type: 'info', title: '应收用于核对订单规模；待顾客付款、待确认收款不计入已确认收款；退款后净额 = 已确认收款 - 已记录退款。' }
 })
-const emptyText = computed(() => activeQuickMode.value === 'all' ? '暂无扫码点单订单' : '当前快捷视图暂无订单')
+const currentQueryKey = computed(() => JSON.stringify({
+  page: page.value,
+  keyword: filters.keyword || '',
+  status: filters.status || '',
+  store_id: filters.store_id || ''
+}))
+const hasLoadedForQuery = computed(() => hasLoaded.value && lastSuccessQueryKey.value === currentQueryKey.value)
+const displayOrders = computed(() => (hasLoadedForQuery.value ? visibleOrders.value : []))
+const emptyText = computed(() => (!hasLoadedForQuery.value ? '正在加载订单…' : activeQuickMode.value === 'all' ? '暂无扫码点单订单' : '当前快捷视图暂无订单'))
 const autoRefreshText = computed(() => (
-  autoRefreshEnabled.value
+  loadError.value
+    ? `同步失败${lastRefreshAt.value ? `，上次成功 ${lastRefreshAt.value}` : ''}，请重试`
+    : autoRefreshEnabled.value
     ? `已开启，每 ${Math.round(refreshIntervalMs / 1000)} 秒同步一次${lastRefreshAt.value ? `，上次 ${lastRefreshAt.value}` : ''}`
     : `已暂停${lastRefreshAt.value ? `，上次 ${lastRefreshAt.value}` : ''}`
 ))
@@ -730,8 +757,21 @@ const queueTone = (row) => {
 }
 
 const loadStores = async () => {
-  const res = await fetchMerchantStores({ page: 1, page_size: 100 })
-  stores.value = res.data.list || []
+  const token = storesLoadGuard.begin()
+  try {
+    const res = await fetchMerchantStores({ page: 1, page_size: 100 })
+    if (!storesLoadGuard.isCurrent(token)) return false
+    if (!Array.isArray(res.data?.list)) throw new Error('门店列表接口返回数据格式异常')
+    stores.value = res.data.list
+    storesError.value = ''
+    return true
+  } catch (error) {
+    if (!storesLoadGuard.isCurrent(token)) return false
+    storesError.value = error?.response?.status === 403
+      ? '权限不足：当前账号无权查看门店列表，门店筛选不可用（订单列表不受影响）。'
+      : '门店列表加载失败，门店筛选不可用（订单列表不受影响），请重试。'
+    return false
+  }
 }
 
 const actionableCount = (list) => list.filter((item) => (
@@ -754,7 +794,8 @@ const updateRefreshSnapshot = (nextOrders, notify) => {
 }
 
 const loadOrders = async ({ silent = false, notify = false } = {}) => {
-  const requestSequence = ++ordersRequestSequence
+  const token = ordersLoadGuard.begin()
+  const queryKey = currentQueryKey.value
   if (!silent) loading.value = true
   try {
     const params = { page: page.value, page_size: pageSize }
@@ -762,13 +803,33 @@ const loadOrders = async ({ silent = false, notify = false } = {}) => {
     if (filters.status) params.status = filters.status
     if (filters.store_id) params.store_id = filters.store_id
     const res = await fetchMerchantOrders(params)
-    if (requestSequence !== ordersRequestSequence) return
-    const nextOrders = res.data.list || []
+    if (!ordersLoadGuard.isCurrent(token)) return false
+    if (!Array.isArray(res.data?.list) || typeof res.data?.total !== 'number') {
+      throw new Error('订单接口返回数据格式异常')
+    }
+    const nextOrders = res.data.list
     orders.value = nextOrders
-    total.value = res.data.total || 0
+    total.value = res.data.total
+    hasLoaded.value = true
+    lastSuccessQueryKey.value = queryKey
+    loadError.value = ''
     updateRefreshSnapshot(nextOrders, notify)
+    return true
+  } catch (error) {
+    if (!ordersLoadGuard.isCurrent(token)) return false
+    const forbidden = error?.response?.status === 403
+    if (hasLoaded.value && lastSuccessQueryKey.value === queryKey) {
+      loadError.value = forbidden
+        ? `同步失败：权限不足，以下为上次成功数据（${lastRefreshAt.value}），不是最新订单。`
+        : `同步失败，以下为上次成功数据（${lastRefreshAt.value}），不是最新订单，请重试。`
+    } else {
+      loadError.value = forbidden
+        ? '权限不足：当前账号无权查看订单列表。'
+        : '订单加载失败，无法确认当前是否有订单，请重试。'
+    }
+    return false
   } finally {
-    if (requestSequence === ordersRequestSequence) loading.value = false
+    if (ordersLoadGuard.isCurrent(token)) loading.value = false
   }
 }
 
@@ -1061,6 +1122,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.order-load-alert { margin-bottom: 12px; }
 .orders-page {
   display: grid;
   gap: 16px;

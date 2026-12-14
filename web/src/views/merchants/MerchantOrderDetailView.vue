@@ -3,14 +3,27 @@
     <PageHeader :description="`订单号：${order.order_no || '-'}`">
       <template #actions>
         <el-button plain @click="router.push('/merchant/orders')">返回订单列表</el-button>
-        <el-button plain @click="copyOrderNo">复制订单号</el-button>
-        <el-button v-if="canContactCustomer" plain @click="callCustomer">联系顾客</el-button>
-        <el-button type="primary" plain @click="printOrder">打印订单小票</el-button>
-        <el-button v-if="pageActions.orderDetail.refundEntry" type="warning" plain :disabled="!canRefund(order) && !canManualRefundRecord" @click="openRefund">售后退款</el-button>
-        <el-button v-if="pageActions.orderDetail.refundRecordsEntry" plain @click="openRefund">退款记录</el-button>
+        <el-button plain :disabled="!hasLoadedCurrent" @click="copyOrderNo">复制订单号</el-button>
+        <el-button v-if="canContactCustomer" plain :disabled="!hasLoadedCurrent" @click="callCustomer">联系顾客</el-button>
+        <el-button type="primary" plain :disabled="!hasLoadedCurrent" @click="printOrder">打印订单小票</el-button>
+        <el-button v-if="pageActions.orderDetail.refundEntry" type="warning" plain :disabled="!hasLoadedCurrent || (!canRefund(order) && !canManualRefundRecord)" @click="openRefund">售后退款</el-button>
+        <el-button :disabled="!hasLoadedCurrent" v-if="pageActions.orderDetail.refundRecordsEntry" plain @click="openRefund">退款记录</el-button>
       </template>
     </PageHeader>
 
+    <el-alert v-if="refreshError && hasLoadedCurrent" type="warning" show-icon :closable="false" :title="refreshError">
+      <el-button size="small" plain :loading="loading" @click="load()">重试刷新</el-button>
+    </el-alert>
+    <section v-if="loading && !hasLoadedCurrent" class="detail-state">
+      <el-empty description="正在加载订单详情…" />
+    </section>
+    <section v-else-if="loadError && !hasLoadedCurrent" class="detail-state">
+      <el-empty :description="loadError">
+        <el-button type="primary" plain :loading="loading" @click="load()">重试</el-button>
+        <el-button plain @click="router.push('/merchant/orders')">返回订单列表</el-button>
+      </el-empty>
+    </section>
+    <template v-else-if="hasLoadedCurrent">
     <section class="transaction-brief" :class="briefTone">
       <div class="brief-main">
         <span>下一步</span>
@@ -312,6 +325,8 @@
       </el-empty>
     </DataPanel>
 
+        </template>
+
     <el-drawer v-model="refundDrawerVisible" :title="pageActions.orderDetail.refundRecordsEntry ? '退款记录' : '售后退款'" size="min(680px, 100%)" destroy-on-close>
       <p class="drawer-desc">{{ pageActions.orderDetail.refundRecordsEntry ? '只读查看退款状态、退款金额和已有退款记录。' : '统一查看退款状态、退款金额、确认后净额和人工处理提示。' }}</p>
       <div class="refund-dashboard">
@@ -450,7 +465,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { merchantCanWriteBusiness, merchantRoleFromToken } from '../../utils/merchantSubscriptionState'
 import { merchantPcActionVisibility } from '../../utils/merchantStaff'
@@ -471,6 +486,7 @@ import PageHeader from '../../components/design/PageHeader.vue'
 import { orderReceiptPrintability, printStoreOrderReceipt } from '../../utils/orderReceipt'
 import { isContactableCustomerPhone } from '../../utils/customerPhone'
 import { createSubmitGuard } from '../../utils/submitGuard'
+import { createLatestRequestGuard } from '../../utils/latestRequest'
 import { merchantPaymentTimelineStage } from '../../utils/merchantPaymentTimeline'
 import { clearRefundIdempotency, getOrCreateRefundIdempotency } from '../../utils/refundIdempotency'
 import {
@@ -489,6 +505,12 @@ const authStore = useMerchantAuthStore()
 const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
 const pageActions = computed(() => merchantPcActionVisibility(merchantRoleFromToken(authStore.token), canWrite.value))
 const order = ref({})
+const loading = ref(false)
+const loadError = ref('')
+const refreshError = ref('')
+const loadedOrderId = ref('')
+const detailLoadGuard = createLatestRequestGuard()
+const hasLoadedCurrent = computed(() => Boolean(loadedOrderId.value) && String(loadedOrderId.value) === String(route.params.id))
 const canContactCustomer = computed(() => isContactableCustomerPhone(order.value.customer_phone))
 const noteDialogVisible = ref(false)
 const refundDialogVisible = ref(false)
@@ -757,15 +779,50 @@ const timeline = computed(() => [
 ])
 
 const load = async () => {
-  const res = await fetchMerchantOrderDetail(route.params.id)
-  order.value = res.data.order || {}
+  const token = detailLoadGuard.begin()
+  const requestedId = String(route.params.id)
+  loading.value = true
+  try {
+    const res = await fetchMerchantOrderDetail(requestedId)
+    if (!detailLoadGuard.isCurrent(token)) return false
+    const nextOrder = res.data?.order
+    if (!nextOrder || typeof nextOrder !== 'object' || nextOrder.id == null) {
+      throw new Error('订单详情接口返回数据格式异常')
+    }
+    order.value = nextOrder
+    loadedOrderId.value = String(nextOrder.id)
+    loadError.value = ''
+    refreshError.value = ''
+    return true
+  } catch (error) {
+    if (!detailLoadGuard.isCurrent(token)) return false
+    const status = error?.response?.status
+    const message = status === 404
+      ? '订单不存在或已被删除。'
+      : status === 403
+        ? '权限不足：当前账号无权查看该订单。'
+        : '订单详情加载失败，无法确认订单状态，请重试。'
+    if (String(loadedOrderId.value) === requestedId) {
+      refreshError.value = `详情刷新失败，当前展示可能不是最新数据。${message}`
+    } else {
+      loadError.value = message
+    }
+    return false
+  } finally {
+    if (detailLoadGuard.isCurrent(token)) loading.value = false
+  }
+}
+const refreshAfterAction = async () => {
+  const ok = await load()
+  if (!ok) ElMessage.warning('操作已成功，但订单详情刷新失败，当前展示可能不是最新数据，请重试刷新。')
+  return ok
 }
 
 const accept = async () => {
   await acceptGuard.run(async () => {
     await acceptMerchantOrder(order.value.id)
     ElMessage.success('订单已接单')
-    load()
+    await refreshAfterAction()
   })
 }
 
@@ -783,11 +840,12 @@ const confirmPayment = async () => {
   await confirmPaymentGuard.run(async () => {
     await confirmMerchantOrderPayment(order.value.id)
     ElMessage.success('已按门店核对结果确认收款')
-    load()
+    await refreshAfterAction()
   })
 }
 
 const acceptAndPrint = async () => {
+  if (!hasLoadedCurrent.value) { ElMessage.warning('订单尚未加载成功，不能接单打印。'); return }
   const printability = orderReceiptPrintability(order.value)
   if (!printability.ok) {
     ElMessage.warning(printability.message)
@@ -804,17 +862,18 @@ const complete = async () => {
   await completeGuard.run(async () => {
     await completeMerchantOrder(order.value.id)
     ElMessage.success('订单已完成')
-    load()
+    await refreshAfterAction()
   })
 }
 
 const close = async () => {
   await closeMerchantOrder(order.value.id)
   ElMessage.success('订单已关闭')
-  load()
+  await refreshAfterAction()
 }
 
 const openNote = () => {
+  if (!hasLoadedCurrent.value) return
   noteForm.merchant_note = order.value.merchant_note || ''
   noteDialogVisible.value = true
 }
@@ -823,10 +882,11 @@ const saveNote = async () => {
   await updateMerchantOrderNote(order.value.id, { merchant_note: noteForm.merchant_note })
   ElMessage.success('备注已保存')
   noteDialogVisible.value = false
-  load()
+  await refreshAfterAction()
 }
 
 const openRefund = () => {
+  if (!hasLoadedCurrent.value) return
   refundDrawerVisible.value = true
 }
 
@@ -862,7 +922,7 @@ const submitRefund = async () => {
     refundIdempotencyKey.value = ''
     refundIdempotencyPayload.value = ''
     refundDialogVisible.value = false
-    await load()
+    await refreshAfterAction()
   } catch (error) {
     const message = String(error?.response?.data?.message || error?.message || '')
     if (message.toLowerCase().includes('definitively rejected')) {
@@ -937,7 +997,7 @@ const submitManualRefund = async () => {
     manualRefundIdempotencyKey.value = ''
     manualRefundIdempotencyPayload.value = ''
     manualRefundDialogVisible.value = false
-    await load()
+    await refreshAfterAction()
   } catch (error) {
     ElMessage.error(error?.response?.data?.message || '线下退款登记失败，请核对金额与原因后重试')
   } finally {
@@ -946,6 +1006,7 @@ const submitManualRefund = async () => {
 }
 
 const printOrder = () => {
+  if (!hasLoadedCurrent.value) { ElMessage.warning('订单尚未加载成功，不能打印。'); return }
   const printability = orderReceiptPrintability(order.value)
   if (!printability.ok) {
     ElMessage.warning(printability.message)
@@ -1055,10 +1116,18 @@ const timelineType = (item) => {
   return itemIndex >= 0 && itemIndex <= orderIndex ? 'success' : 'info'
 }
 
+watch(() => route.params.id, (id, prev) => {
+  if (String(id) !== String(prev)) {
+    loadError.value = ''
+    refreshError.value = ''
+    void load()
+  }
+})
 onMounted(load)
 </script>
 
 <style scoped>
+.detail-state { padding: 48px 0; }
 .order-detail-page {
   display: grid;
   gap: 16px;
