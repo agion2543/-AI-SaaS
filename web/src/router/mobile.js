@@ -61,7 +61,7 @@ const routes = [
       { path: 'coupons', component: MerchantCoupons, name: 'MerchantCoupons', meta: { allowExpiredReadOnly: true } },
       { path: 'customers', component: MerchantCustomers, name: 'MerchantCustomers', meta: { allowExpiredReadOnly: true } },
       { path: 'ai', component: MerchantAI, name: 'MerchantAI' },
-      { path: 'settings', component: MerchantSettings, name: 'MerchantSettings', meta: { allowBasicFree: true } },
+      { path: 'settings', component: MerchantSettings, name: 'MerchantSettings', meta: { allowBasicFree: true, allowExpiredReadOnly: true } },
       { path: 'notifications', component: MerchantNotifications, name: 'MerchantNotifications', meta: { allowBasicFree: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
       { path: 'tickets', component: MerchantTickets, name: 'MerchantTickets', meta: { allowBasicFree: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
       { path: 'subscription', component: MerchantSubscription, name: 'MerchantSubscription', meta: { allowSubscriptionLanding: true } },

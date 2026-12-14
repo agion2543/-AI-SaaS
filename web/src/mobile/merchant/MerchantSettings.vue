@@ -14,8 +14,8 @@
       <van-cell-group inset>
         <van-cell
           title="头像"
-          is-link
-          @click="changeAvatar"
+          :is-link="access.canEditProfile"
+          @click="access.canEditProfile && changeAvatar()"
         >
           <template #value>
             <van-image
@@ -27,18 +27,18 @@
           </template>
         </van-cell>
         <van-cell
-          v-if="!isStaff"
+          v-if="access.showAccountInfo"
           title="商家名称"
           :value="merchantInfo.name || '未设置'"
-          is-link
-          @click="showEditName = true"
+          :is-link="access.canEditProfile"
+          @click="access.canEditProfile && (showEditName = true)"
         />
         <van-cell
-          v-if="!isStaff"
+          v-if="access.showAccountInfo"
           title="手机号"
-          :value="merchantInfo.phone || '未绑定'"
-          is-link
-          @click="showNotImplemented('手机号修改')"
+          :value="merchantInfo.contact_phone || '未绑定'"
+          :is-link="access.canEditProfile"
+          @click="access.canEditProfile && showNotImplemented('手机号修改')"
         />
       </van-cell-group>
     </div>
@@ -52,23 +52,23 @@
           @click="showChangePassword = true"
         />
         <van-cell
-          v-if="!isStaff"
+          v-if="access.showAccountInfo"
           title="绑定邮箱"
-          is-link
-          :value="merchantInfo.email || '未绑定'"
-          @click="showNotImplemented('邮箱绑定')"
+          :is-link="access.canEditProfile"
+          :value="merchantInfo.contact_email || '未绑定'"
+          @click="access.canEditProfile && showNotImplemented('邮箱绑定')"
         />
       </van-cell-group>
     </div>
 
     <!-- 支付设置 -->
-    <div v-if="!isStaff" class="section">
+    <div v-if="access.showPaymentEntry" class="section">
       <van-cell-group inset title="支付设置">
         <van-cell title="商家收款码" label="查看未配置、待审核、已启用或被拒绝状态" is-link @click="router.push('/m/merchant/quick-onboarding#payment')" />
       </van-cell-group>
     </div>
 
-    <div v-if="!isStaff" class="section">
+    <div v-if="access.canManageStaff" class="section">
       <van-cell-group inset title="店员账号">
         <van-cell title="新建店员" label="店员只能处理订单、桌台与核销" is-link @click="showCreateStaff = true" />
         <van-cell v-for="staff in staffList" :key="staff.id" :title="staff.display_name" :label="`${staff.phone} · ${staff.status === 'active' ? '启用中' : '已停用'}`">
@@ -114,7 +114,7 @@
       </van-cell-group>
     </div>
 
-    <div v-if="!isStaff" class="section"><DataExitRequestPanel /></div>
+    <div v-if="access.showDataExit" class="section"><DataExitRequestPanel /></div>
 
     <!-- 退出登录 -->
     <div class="logout-section">
@@ -235,12 +235,19 @@ import { useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast, showDialog } from 'vant'
 import { fetchMerchantInfo, updateMerchantInfo, changeMerchantPassword, fetchMerchantStaff, createMerchantStaff, updateMerchantStaffStatus, resetMerchantStaffPassword } from '@/api/modules'
 import { isMerchantStaffByToken } from '@/utils/merchantStaff'
+import { mobileSubscriptionState } from '@/utils/mobileMerchantSubscription'
+import { merchantSettingsAccess } from '@/utils/merchantSettingsAccess'
 import { merchantAvatarDataUri } from '@/utils/merchantIdentity'
 import { readMerchantOrderAlertSoundPreference, writeMerchantOrderAlertSoundPreference } from '@/utils/merchantOrderAlerts'
 import DataExitRequestPanel from '@/components/DataExitRequestPanel.vue'
 
 const router = useRouter()
 const isStaff = isMerchantStaffByToken(window.localStorage)
+// M-C-B: section visibility from token role + server-confirmed shared
+// subscription state (refreshed by the route guard), never from the
+// forgeable localStorage profile. Expired admins keep account
+// self-service; management sections stay hidden and unrequested.
+const access = computed(() => merchantSettingsAccess(mobileSubscriptionState.value, isStaff))
 const notificationPermission = ref(typeof Notification === 'undefined' ? 'unsupported' : Notification.permission)
 const notificationLabel = computed(() => ({ granted: '已开启（页面打开时提醒，非系统推送）', denied: '已被浏览器拒绝，请在浏览器设置中开启', default: '点击主动开启（页面打开时提醒，非系统推送）', unsupported: '当前浏览器不支持' }[notificationPermission.value]))
 const enableBrowserNotification = async () => { if (typeof Notification === 'undefined') return showToast('当前浏览器不支持通知'); notificationPermission.value = await Notification.requestPermission(); showToast(notificationPermission.value === 'granted' ? '浏览器通知已开启' : '未开启浏览器通知') }
@@ -287,7 +294,7 @@ async function loadMerchantInfo() {
   }
 }
 async function loadStaff() {
-  if (isStaff) return
+  if (!access.value.canManageStaff) return
   try {
     const res = await fetchMerchantStaff()
     staffList.value = res.data?.staff || []
@@ -298,6 +305,7 @@ async function loadStaff() {
   }
 }
 async function createStaff() {
+  if (!access.value.canManageStaff) return
   try {
     await createMerchantStaff(staffForm.value)
     showSuccessToast('店员已创建')
@@ -308,6 +316,7 @@ async function createStaff() {
   }
 }
 async function toggleStaff(staff) {
+  if (!access.value.canManageStaff) return
   try {
     await updateMerchantStaffStatus(staff.id, staff.status === 'active' ? 'disabled' : 'active')
     showSuccessToast(staff.status === 'active' ? '店员已停用' : '店员已启用')
@@ -322,6 +331,7 @@ function resetStaff(staff) {
   showResetStaff.value = true
 }
 async function confirmResetStaff() {
+  if (!access.value.canManageStaff) return
   try {
     await resetMerchantStaffPassword(resetTarget.value.id, resetPassword.value)
     showSuccessToast('密码已重置')
@@ -339,6 +349,7 @@ function showNotImplemented(feature) {
 }
 
 function saveName() {
+  if (!access.value.canEditProfile) return
   if (!editName.value.trim()) {
     showToast('请输入商家名称')
     return
