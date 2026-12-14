@@ -760,7 +760,7 @@ func (s *MerchantService) OpsContentScripts(ctx context.Context, merchantID uint
 	}
 	template, ok := opsContentScriptTemplates[scenario]
 	if !ok {
-		return nil, errors.New("内容脚本场景无效")
+		return nil, invalidAIRequest("invalid content script scenario")
 	}
 	out := copyOpsContentScript(template)
 	out.GeneratedBy = "template"

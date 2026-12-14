@@ -40,6 +40,10 @@ func RequestBodyLimit() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if c.Request.Body != nil && c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
 			limit := int64(defaultRequestBodyMaxBytes)
+			normalized := normalizedAPIPath(c.Request.URL.Path)
+			if strings.HasPrefix(normalized, "/merchant/ai/") || normalized == "/merchant/ops-dashboard/campaign-plan" || normalized == "/merchant/promotions/ai-draft" {
+				limit = 64 << 10
+			}
 			if strings.Contains(c.Request.URL.Path, "/upload") {
 				limit = uploadRequestBodyMaxBytes
 			}
@@ -98,7 +102,7 @@ func sensitiveRouteClass(method, path string) (string, int) {
 		}
 	}
 
-	if method == http.MethodGet && path == "/merchant/ops-dashboard/anomaly-review" {
+	if method == http.MethodGet && path == "/merchant/ops-dashboard/anomaly-review" || path == "/merchant/ops-dashboard/content-scripts" {
 		return "ai-generation", 20
 	}
 

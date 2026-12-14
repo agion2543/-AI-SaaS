@@ -1068,6 +1068,26 @@ func (ctl *MerchantController) CreatePromotion(c *gin.Context) {
 	utils.Success(c, gin.H{"promotion": promotion, "created": true})
 }
 
+func bindAIJSON(c *gin.Context, req interface{}) bool {
+	if err := c.ShouldBindJSON(req); err != nil && !errors.Is(err, io.EOF) {
+		c.JSON(http.StatusBadRequest, dto.APIResponse{Code: http.StatusBadRequest, Message: "AI 请求参数无效，请检查后重试", Data: gin.H{"error_code": "invalid_request"}})
+		return false
+	}
+	return true
+}
+func writeAIError(c *gin.Context, err error) {
+	var callErr *service.AICallError
+	if errors.As(err, &callErr) {
+		status := callErr.Status
+		if status == 0 {
+			status = http.StatusBadGateway
+		}
+		c.JSON(status, dto.APIResponse{Code: status, Message: callErr.Error(), Data: gin.H{"error_code": callErr.Code}})
+		return
+	}
+	utils.Error(c, aiUnavailableHTTPStatus(err), err.Error())
+}
+
 func (ctl *MerchantController) GeneratePromotionDraft(c *gin.Context) {
 	merchantID, ok := currentMerchantID(c)
 	if !ok {
@@ -1076,7 +1096,9 @@ func (ctl *MerchantController) GeneratePromotionDraft(c *gin.Context) {
 	}
 
 	var req dto.GeneratePromotionDraftRequest
-	_ = c.ShouldBindJSON(&req)
+	if !bindAIJSON(c, &req) {
+		return
+	}
 	promotion, err := ctl.merchant.GeneratePromotionDraft(merchantID, req)
 	if err != nil {
 		utils.Error(c, aiUnavailableHTTPStatus(err), err.Error())
@@ -1092,10 +1114,12 @@ func (ctl *MerchantController) GenerateAIMarketingCopy(c *gin.Context) {
 		return
 	}
 	var req dto.GenerateAIMarketingCopyRequest
-	_ = c.ShouldBindJSON(&req)
+	if !bindAIJSON(c, &req) {
+		return
+	}
 	result, err := ctl.merchant.GenerateAIMarketingCopy(merchantID, req)
 	if err != nil {
-		utils.Error(c, aiUnavailableHTTPStatus(err), err.Error())
+		writeAIError(c, err)
 		return
 	}
 	quota, _ := ctl.merchant.AIQuota(merchantID)
@@ -1109,10 +1133,12 @@ func (ctl *MerchantController) GenerateAIReferralCopy(c *gin.Context) {
 		return
 	}
 	var req dto.GenerateAIReferralCopyRequest
-	_ = c.ShouldBindJSON(&req)
+	if !bindAIJSON(c, &req) {
+		return
+	}
 	result, err := ctl.merchant.GenerateAIReferralCopies(merchantID, req)
 	if err != nil {
-		utils.Error(c, aiUnavailableHTTPStatus(err), err.Error())
+		writeAIError(c, err)
 		return
 	}
 	utils.Success(c, result)
@@ -1125,10 +1151,12 @@ func (ctl *MerchantController) GenerateAIShareReview(c *gin.Context) {
 		return
 	}
 	var req dto.GenerateAIShareReviewRequest
-	_ = c.ShouldBindJSON(&req)
+	if !bindAIJSON(c, &req) {
+		return
+	}
 	result, err := ctl.merchant.GenerateAIShareReview(merchantID, req)
 	if err != nil {
-		utils.Error(c, aiUnavailableHTTPStatus(err), err.Error())
+		writeAIError(c, err)
 		return
 	}
 	utils.Success(c, result)

@@ -92,7 +92,7 @@ func (ctl *MerchantController) OpsContentScripts(c *gin.Context) {
 	}
 	script, err := ctl.merchant.OpsContentScripts(c.Request.Context(), merchantID, c.Query("scenario"))
 	if err != nil {
-		utils.Error(c, http.StatusBadRequest, err.Error())
+		writeAIError(c, err)
 		return
 	}
 	utils.Success(c, script)
@@ -147,7 +147,12 @@ func (ctl *MerchantController) OpsAnomalyReview(c *gin.Context) {
 		utils.Error(c, http.StatusForbidden, "merchant context missing")
 		return
 	}
-	explain := c.Query("explain") == "1" || c.Query("explain") == "true"
+	explainRaw := c.Query("explain")
+	if explainRaw != "" && explainRaw != "0" && explainRaw != "1" && explainRaw != "true" && explainRaw != "false" {
+		c.JSON(http.StatusBadRequest, dto.APIResponse{Code: http.StatusBadRequest, Message: "AI 请求参数无效，请检查后重试", Data: gin.H{"error_code": "invalid_request"}})
+		return
+	}
+	explain := explainRaw == "1" || explainRaw == "true"
 	review, err := ctl.merchant.OpsAnomalyReview(c.Request.Context(), merchantID, explain)
 	if err != nil {
 		utils.Error(c, http.StatusBadRequest, err.Error())
@@ -165,13 +170,13 @@ func (ctl *MerchantController) OpsCampaignPlan(c *gin.Context) {
 		utils.Error(c, http.StatusForbidden, "merchant context missing")
 		return
 	}
-	var req struct {
-		PlaybookKey string `json:"playbook_key"`
+	var req dto.OpsCampaignPlanRequest
+	if !bindAIJSON(c, &req) {
+		return
 	}
-	_ = c.ShouldBindJSON(&req)
 	plan, err := ctl.merchant.OpsCampaignPlan(c.Request.Context(), merchantID, req.PlaybookKey)
 	if err != nil {
-		utils.Error(c, http.StatusBadRequest, err.Error())
+		writeAIError(c, err)
 		return
 	}
 	utils.Success(c, plan)

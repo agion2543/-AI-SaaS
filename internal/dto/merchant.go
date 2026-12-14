@@ -112,25 +112,29 @@ type SavePromotionRequest struct {
 }
 
 type GeneratePromotionDraftRequest struct {
-	CustomerTag string `json:"customer_tag"`
+	CustomerTag string `json:"customer_tag" binding:"omitempty,max=60"`
+}
+
+type OpsCampaignPlanRequest struct {
+	PlaybookKey string `json:"playbook_key" binding:"omitempty,max=60"`
 }
 
 type GenerateAIMarketingCopyRequest struct {
-	Scenario    string `json:"scenario"`
-	CustomerTag string `json:"customer_tag"`
-	Goal        string `json:"goal"`
-	ProductName string `json:"product_name"`
+	Scenario    string `json:"scenario" binding:"omitempty,max=60"`
+	CustomerTag string `json:"customer_tag" binding:"omitempty,max=60"`
+	Goal        string `json:"goal" binding:"omitempty,max=500"`
+	ProductName string `json:"product_name" binding:"omitempty,max=120"`
 }
 
 type GenerateAIReferralCopyRequest struct {
-	ProductName string `json:"product_name"`
-	Tone        string `json:"tone"`
-	Goal        string `json:"goal"`
+	ProductName string `json:"product_name" binding:"omitempty,max=120"`
+	Tone        string `json:"tone" binding:"omitempty,max=60"`
+	Goal        string `json:"goal" binding:"omitempty,max=500"`
 }
 
 type GenerateAIShareReviewRequest struct {
-	StartDate string `json:"start_date"`
-	EndDate   string `json:"end_date"`
+	StartDate string `json:"start_date" binding:"omitempty,max=10"`
+	EndDate   string `json:"end_date" binding:"omitempty,max=10"`
 }
 
 type CreateMerchantSubscriptionOrderRequest struct {
