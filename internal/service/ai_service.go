@@ -43,6 +43,8 @@ func (e *AICallError) Error() string {
 		return "AI 请求参数无效，请检查后重试"
 	case "ai_unavailable":
 		return ErrAIUnavailable.Error()
+	case "ai_cancelled":
+		return "AI 请求已取消"
 	case "ai_rate_limited":
 		return "AI 服务繁忙，请稍后再试"
 	case "ai_rejected":
@@ -140,6 +142,11 @@ func (s *AIService) Generate(ctx context.Context, req AIRequest) (*AIResult, err
 	req.UserPrompt = "<merchant_data>\n" + strings.TrimSpace(userPrompt) + "\n</merchant_data>"
 	if s == nil || s.provider == nil {
 		return nil, newAICallError(AIOutcomeNotSent, "ai_unavailable", http.StatusServiceUnavailable, ErrAIUnavailable)
+	}
+	if ctx != nil && ctx.Err() != nil {
+		// Cancelled before the provider was invoked: definitely not sent,
+		// so no usage row and no quota consumption.
+		return nil, newAICallError(AIOutcomeNotSent, "ai_cancelled", 499, ctx.Err())
 	}
 	result, err := s.provider.Generate(ctx, req)
 	if err != nil {
@@ -461,6 +468,14 @@ func (p *OpenAICompatibleAIProvider) Generate(ctx context.Context, req AIRequest
 		return r
 	}
 	for attempt := 0; attempt < 2; attempt++ {
+		if ctx.Err() != nil {
+			if attempt == 0 {
+				return nil, newAICallError(AIOutcomeNotSent, "ai_cancelled", 499, ctx.Err())
+			}
+			// First attempt was an explicit rate-limit rejection and the
+			// retry was never sent.
+			return nil, newAICallError(AIOutcomeRejected, "ai_rate_limited", http.StatusTooManyRequests, ctx.Err())
+		}
 		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 		if err != nil {
 			return nil, newAICallError(AIOutcomeNotSent, "invalid_request", http.StatusBadRequest, err)
@@ -494,7 +509,9 @@ func (p *OpenAICompatibleAIProvider) Generate(ctx context.Context, req AIRequest
 					if wait <= 5*time.Second {
 						if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) >= wait+10*time.Second {
 							if err := aiRetrySleep(ctx, wait); err != nil {
-								return partial(nil), newAICallError(AIOutcomeUnknown, "ai_outcome_unknown", 0, err)
+								// Explicit 429 rejection already received;
+								// the retry was not sent.
+								return nil, newAICallError(AIOutcomeRejected, "ai_rate_limited", http.StatusTooManyRequests, err)
 							}
 							continue
 						}

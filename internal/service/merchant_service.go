@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1529,7 +1530,7 @@ func normalizeAICustomerTag(v string) (string, error) {
 	return "", invalidAIRequest("invalid customer_tag")
 }
 
-func (s *MerchantService) GenerateAIMarketingCopy(merchantID uint, req dto.GenerateAIMarketingCopyRequest) (*AIResult, error) {
+func (s *MerchantService) GenerateAIMarketingCopy(ctx context.Context, merchantID uint, req dto.GenerateAIMarketingCopyRequest) (*AIResult, error) {
 	scenario, err := normalizeAIScenario(req.Scenario)
 	if err != nil {
 		return nil, err
@@ -1582,9 +1583,9 @@ func (s *MerchantService) GenerateAIMarketingCopy(merchantID uint, req dto.Gener
 7. 风险提醒
 		要求：适合直接填入商品表单，避免夸大承诺，优先完善商品图片、描述、上下架状态和排序；不要把库存数量作为餐品可售条件。`, merchant.Name, scenarioLabel, customerTag, strings.TrimSpace(req.ProductName), goal, stats)
 
-		ctx, cancel := s.aiCallContext()
+		callCtx, cancel := s.aiCallContextFrom(ctx)
 		defer cancel()
-		result, err := s.callAIAndRecord(ctx, merchantID, scenario, AIRequest{Model: decision.DowngradeModel, SystemPrompt: systemPrompt, UserPrompt: userPrompt})
+		result, err := s.callAIAndRecord(callCtx, merchantID, scenario, AIRequest{Model: decision.DowngradeModel, SystemPrompt: systemPrompt, UserPrompt: userPrompt})
 		if err != nil {
 			return nil, err
 		}
@@ -1609,9 +1610,9 @@ func (s *MerchantService) GenerateAIMarketingCopy(merchantID uint, req dto.Gener
 6. 风险提醒和成本控制
 要求：短句、适合手机海报、不要夸大承诺。`, merchant.Name, scenarioLabel, customerTag, goal, strings.TrimSpace(req.ProductName), stats)
 
-	ctx, cancel := s.aiCallContext()
+	callCtx, cancel := s.aiCallContextFrom(ctx)
 	defer cancel()
-	result, err := s.callAIAndRecord(ctx, merchantID, scenario, AIRequest{Model: decision.DowngradeModel, SystemPrompt: systemPrompt, UserPrompt: userPrompt})
+	result, err := s.callAIAndRecord(callCtx, merchantID, scenario, AIRequest{Model: decision.DowngradeModel, SystemPrompt: systemPrompt, UserPrompt: userPrompt})
 	if err != nil {
 		return nil, err
 	}
@@ -1619,7 +1620,7 @@ func (s *MerchantService) GenerateAIMarketingCopy(merchantID uint, req dto.Gener
 	return result, nil
 }
 
-func (s *MerchantService) GenerateAIReferralCopies(merchantID uint, req dto.GenerateAIReferralCopyRequest) (map[string]interface{}, error) {
+func (s *MerchantService) GenerateAIReferralCopies(ctx context.Context, merchantID uint, req dto.GenerateAIReferralCopyRequest) (map[string]interface{}, error) {
 	if err := checkAIRuneLimit("product_name", req.ProductName, 120); err != nil {
 		return nil, err
 	}
@@ -1705,9 +1706,9 @@ func (s *MerchantService) GenerateAIReferralCopies(merchantID uint, req dto.Gene
 - 短视频口播脚本 15-30 秒，包含镜头建议和口播词。
 - 明确提醒商家观察扫码、领券、下单和核销数据。`, merchant.Name, productName, tone, goal, businessStats, shareSummary)
 
-	ctx, cancel := s.aiCallContext()
+	callCtx, cancel := s.aiCallContextFrom(ctx)
 	defer cancel()
-	result, err := s.callAIAndRecord(ctx, merchantID, "referral_multi_copy", AIRequest{Model: decision.DowngradeModel, SystemPrompt: systemPrompt, UserPrompt: userPrompt})
+	result, err := s.callAIAndRecord(callCtx, merchantID, "referral_multi_copy", AIRequest{Model: decision.DowngradeModel, SystemPrompt: systemPrompt, UserPrompt: userPrompt})
 	if err != nil {
 		return nil, err
 	}
@@ -1720,7 +1721,7 @@ func (s *MerchantService) GenerateAIReferralCopies(merchantID uint, req dto.Gene
 	}, nil
 }
 
-func (s *MerchantService) GenerateAIShareReview(merchantID uint, req dto.GenerateAIShareReviewRequest) (map[string]interface{}, error) {
+func (s *MerchantService) GenerateAIShareReview(ctx context.Context, merchantID uint, req dto.GenerateAIShareReviewRequest) (map[string]interface{}, error) {
 	params, err := parseAIShareReviewRange(req.StartDate, req.EndDate)
 	if err != nil {
 		return nil, err
@@ -1762,9 +1763,9 @@ func (s *MerchantService) GenerateAIShareReview(merchantID uint, req dto.Generat
 4. 是否建议加大优惠、降低门槛、继续观察或停用活动
 5. 下一步 3 个动作`, merchant.Name, formatFen(config.FriendCouponAmount), formatFen(config.FriendCouponThreshold), formatFen(config.ReferrerCouponAmount), config.ValidDays, stats.TotalCampaigns, stats.ScanCount, stats.RewardCouponCount, stats.UsedCouponCount, stats.ExpiredCouponCount, stats.VoidedCouponCount, stats.ConversionCount, formatFen(stats.ConversionAmount), review)
 
-	ctx, cancel := s.aiCallContext()
+	callCtx, cancel := s.aiCallContextFrom(ctx)
 	defer cancel()
-	result, err := s.callAIAndRecord(ctx, merchantID, "share_campaign_review", AIRequest{Model: decision.DowngradeModel, SystemPrompt: systemPrompt, UserPrompt: userPrompt})
+	result, err := s.callAIAndRecord(callCtx, merchantID, "share_campaign_review", AIRequest{Model: decision.DowngradeModel, SystemPrompt: systemPrompt, UserPrompt: userPrompt})
 	if err != nil {
 		return nil, err
 	}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"go-web-gin-health/internal/config"
+	"go-web-gin-health/internal/dto"
 	"go-web-gin-health/internal/model"
 
 	"gorm.io/gorm"
@@ -254,5 +255,122 @@ func TestB0PatchSuspectedBankCardMaskingMatrix(t *testing.T) {
 	got, err := sanitizeAIPrompt("价格138.00 日期2026-12-14 规格500g 数量2 编号123456")
 	if err != nil || got != "价格138.00 日期2026-12-14 规格500g 数量2 编号123456" {
 		t.Fatalf("business data harmed: %q err=%v", got, err)
+	}
+}
+
+type contextBlockingAIProvider struct {
+	entered chan context.Context
+	calls   atomic.Int64
+}
+
+func (f *contextBlockingAIProvider) Name() string { return "fake-context" }
+func (f *contextBlockingAIProvider) Generate(ctx context.Context, _ AIRequest) (*AIResult, error) {
+	f.calls.Add(1)
+	f.entered <- ctx
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestB0PatchMerchantEntriesPropagateRequestCancellation(t *testing.T) {
+	entries := []struct {
+		name string
+		call func(context.Context, *MerchantService, uint) error
+	}{
+		{"marketing", func(ctx context.Context, svc *MerchantService, id uint) error {
+			_, err := svc.GenerateAIMarketingCopy(ctx, id, dto.GenerateAIMarketingCopyRequest{Scenario: "裂变海报"})
+			return err
+		}},
+		{"referral", func(ctx context.Context, svc *MerchantService, id uint) error {
+			_, err := svc.GenerateAIReferralCopies(ctx, id, dto.GenerateAIReferralCopyRequest{})
+			return err
+		}},
+		{"share review", func(ctx context.Context, svc *MerchantService, id uint) error {
+			_, err := svc.GenerateAIShareReview(ctx, id, dto.GenerateAIShareReviewRequest{})
+			return err
+		}},
+	}
+	for _, entry := range entries {
+		t.Run(entry.name, func(t *testing.T) {
+			db := newAIUsageStoreTestDB(t)
+			svc := NewMerchantService(&config.Config{AITimeoutSeconds: 30}, db)
+			merchant := createAIUsageStoreMerchant(t, db, "synthetic-b0-patch-ctx-"+entry.name)
+			provider := &contextBlockingAIProvider{entered: make(chan context.Context, 1)}
+			svc.ai = NewAIServiceWithProvider(provider)
+			type ctxKey string
+			ctx, cancel := context.WithCancel(context.WithValue(context.Background(), ctxKey("request"), "req-1"))
+			done := make(chan error, 1)
+			go func() { done <- entry.call(ctx, svc, merchant.ID) }()
+			var providerCtx context.Context
+			select {
+			case providerCtx = <-provider.entered:
+			case <-time.After(5 * time.Second):
+				t.Fatal("provider was not called")
+			}
+			if providerCtx.Value(ctxKey("request")) != "req-1" {
+				t.Fatalf("request context value not propagated: %v", providerCtx.Value(ctxKey("request")))
+			}
+			if _, ok := providerCtx.Deadline(); !ok {
+				t.Fatal("overall AI timeout deadline missing")
+			}
+			cancel()
+			select {
+			case err := <-done:
+				var callErr *AICallError
+				if !errors.As(err, &callErr) || callErr.Outcome != AIOutcomeUnknown {
+					t.Fatalf("cancel during call must be unknown (supplier may have processed it), err=%v", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("entry did not return after cancellation")
+			}
+			if provider.calls.Load() != 1 {
+				t.Fatalf("provider calls=%d want 1", provider.calls.Load())
+			}
+			var rows []model.MerchantAIUsageLog
+			db.Where("merchant_id=?", merchant.ID).Find(&rows)
+			if len(rows) != 1 || rows[0].Success || !strings.Contains(rows[0].Error, "estimated_input_cost_lower_bound") {
+				t.Fatalf("cancelled-in-flight usage row mismatch: %+v", rows)
+			}
+		})
+	}
+}
+
+func TestB0PatchCancelledBeforeCallIsNotSent(t *testing.T) {
+	db := newAIUsageStoreTestDB(t)
+	svc := NewMerchantService(&config.Config{}, db)
+	merchant := createAIUsageStoreMerchant(t, db, "synthetic-b0-patch-precancel")
+	fake := &fakeAIProvider{result: &AIResult{Content: "ok"}}
+	svc.ai = NewAIServiceWithProvider(fake)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := svc.callAIAndRecord(ctx, merchant.ID, "referral_poster", AIRequest{UserPrompt: "x"})
+	var callErr *AICallError
+	if !errors.As(err, &callErr) || callErr.Outcome != AIOutcomeNotSent || callErr.Code != "ai_cancelled" {
+		t.Fatalf("err=%v", err)
+	}
+	if fake.calls != 0 {
+		t.Fatalf("provider calls=%d want 0", fake.calls)
+	}
+	var count int64
+	db.Model(&model.MerchantAIUsageLog{}).Where("merchant_id=?", merchant.ID).Count(&count)
+	if count != 0 {
+		t.Fatalf("usage rows=%d want 0", count)
+	}
+}
+
+func TestB0PatchAICallContextOverlaysTimeout(t *testing.T) {
+	svc := NewMerchantService(&config.Config{AITimeoutSeconds: 5}, nil)
+	parent, cancelParent := context.WithTimeout(context.Background(), time.Hour)
+	defer cancelParent()
+	ctx, cancel := svc.aiCallContextFrom(parent)
+	defer cancel()
+	deadline, ok := ctx.Deadline()
+	if !ok || time.Until(deadline) > 6*time.Second {
+		t.Fatalf("deadline=%v ok=%v, want overall AI timeout overlay", deadline, ok)
+	}
+	cancelParent()
+	select {
+	case <-ctx.Done():
+	case <-time.After(time.Second):
+		t.Fatal("parent cancellation not propagated")
 	}
 }

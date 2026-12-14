@@ -1117,7 +1117,7 @@ func (ctl *MerchantController) GenerateAIMarketingCopy(c *gin.Context) {
 	if !bindAIJSON(c, &req) {
 		return
 	}
-	result, err := ctl.merchant.GenerateAIMarketingCopy(merchantID, req)
+	result, err := ctl.merchant.GenerateAIMarketingCopy(c.Request.Context(), merchantID, req)
 	if err != nil {
 		writeAIError(c, err)
 		return
@@ -1136,7 +1136,7 @@ func (ctl *MerchantController) GenerateAIReferralCopy(c *gin.Context) {
 	if !bindAIJSON(c, &req) {
 		return
 	}
-	result, err := ctl.merchant.GenerateAIReferralCopies(merchantID, req)
+	result, err := ctl.merchant.GenerateAIReferralCopies(c.Request.Context(), merchantID, req)
 	if err != nil {
 		writeAIError(c, err)
 		return
@@ -1154,7 +1154,7 @@ func (ctl *MerchantController) GenerateAIShareReview(c *gin.Context) {
 	if !bindAIJSON(c, &req) {
 		return
 	}
-	result, err := ctl.merchant.GenerateAIShareReview(merchantID, req)
+	result, err := ctl.merchant.GenerateAIShareReview(c.Request.Context(), merchantID, req)
 	if err != nil {
 		writeAIError(c, err)
 		return

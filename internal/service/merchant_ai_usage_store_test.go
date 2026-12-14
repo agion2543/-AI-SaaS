@@ -155,19 +155,19 @@ func TestAIEntryPointsAttributeUsageToDefaultStore(t *testing.T) {
 	// Disabled provider is not_sent: no usage row and no quota consumption.
 	for _, call := range []func() error{
 		func() error {
-			_, err := svc.GenerateAIMarketingCopy(merchant.ID, dto.GenerateAIMarketingCopyRequest{Scenario: "裂变海报"})
+			_, err := svc.GenerateAIMarketingCopy(context.Background(), merchant.ID, dto.GenerateAIMarketingCopyRequest{Scenario: "裂变海报"})
 			return err
 		},
 		func() error {
-			_, err := svc.GenerateAIMarketingCopy(merchant.ID, dto.GenerateAIMarketingCopyRequest{Scenario: "商品优化"})
+			_, err := svc.GenerateAIMarketingCopy(context.Background(), merchant.ID, dto.GenerateAIMarketingCopyRequest{Scenario: "商品优化"})
 			return err
 		},
 		func() error {
-			_, err := svc.GenerateAIReferralCopies(merchant.ID, dto.GenerateAIReferralCopyRequest{})
+			_, err := svc.GenerateAIReferralCopies(context.Background(), merchant.ID, dto.GenerateAIReferralCopyRequest{})
 			return err
 		},
 		func() error {
-			_, err := svc.GenerateAIShareReview(merchant.ID, dto.GenerateAIShareReviewRequest{})
+			_, err := svc.GenerateAIShareReview(context.Background(), merchant.ID, dto.GenerateAIShareReviewRequest{})
 			return err
 		},
 	} {
@@ -316,7 +316,7 @@ func TestPlatformDailyAICostHardLimit(t *testing.T) {
 			decision.Action != "denied_platform_daily_cost_limit" {
 			t.Fatalf("at platform limit must deny: decision=%+v err=%v", decision, err)
 		}
-		if _, err := svc.GenerateAIMarketingCopy(merchant.ID, dto.GenerateAIMarketingCopyRequest{Scenario: "裂变海报"}); !errors.Is(err, ErrAIPlatformDailyCostLimitExceeded) {
+		if _, err := svc.GenerateAIMarketingCopy(context.Background(), merchant.ID, dto.GenerateAIMarketingCopyRequest{Scenario: "裂变海报"}); !errors.Is(err, ErrAIPlatformDailyCostLimitExceeded) {
 			t.Fatalf("direct generation entry must return platform limit error: %v", err)
 		}
 		script, err := svc.OpsContentScripts(context.Background(), merchant.ID, "new_dish")

@@ -100,19 +100,13 @@ func classifyAIUsageRecordError(err error) string {
 	}
 }
 
-func (s *MerchantService) aiCallContext() (context.Context, context.CancelFunc) {
-	timeout := 45 * time.Second
-	if s != nil && s.cfg != nil && s.cfg.AITimeoutSeconds > 0 {
-		timeout = time.Duration(s.cfg.AITimeoutSeconds) * time.Second
-	}
-	return context.WithTimeout(context.Background(), timeout)
-}
+// aiCallContextFrom derives the model-call context from the caller's
+// (HTTP request) context so client cancellation propagates to the provider,
+// while always overlaying the configured overall AI timeout. A parent with
+// an earlier deadline still wins via context.WithTimeout semantics.
 func (s *MerchantService) aiCallContextFrom(ctx context.Context) (context.Context, context.CancelFunc) {
 	if ctx == nil {
-		return s.aiCallContext()
-	}
-	if _, ok := ctx.Deadline(); ok {
-		return ctx, func() {}
+		ctx = context.Background()
 	}
 	timeout := 45 * time.Second
 	if s != nil && s.cfg != nil && s.cfg.AITimeoutSeconds > 0 {
