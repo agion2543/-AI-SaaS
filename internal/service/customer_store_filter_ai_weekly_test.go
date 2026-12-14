@@ -54,7 +54,10 @@ func TestAIQuotaWeeklyPercent(t *testing.T) {
 	merchant := createAIUsageStoreMerchant(t, db, "synthetic-weekly-quota-merchant")
 	// No active subscription: daily limit 5 -> weekly budget
 	// 5*7*4000 = 140000 estimated tokens. One 14000-token log = 10%.
-	now := time.Now()
+	// Seed in Beijing time to match aiWeekWindow; a UTC host writing
+	// local time breaks SQLite string comparison on Beijing Monday
+	// 00:00-08:00 (UTC Sunday evening).
+	now := time.Now().In(beijingTimeZone)
 	if err := db.Create(&model.MerchantAIUsageLog{
 		MerchantID: merchant.ID, Scenario: "synthetic", Success: true,
 		TotalTokens: 14000, UsedAt: now,
