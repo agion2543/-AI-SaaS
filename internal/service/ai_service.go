@@ -222,7 +222,7 @@ var (
 	mainlandPhonePattern = regexp.MustCompile(`(^|[^\d])((?:\+86|86)[ -]?)?(1[3-9](?:[ -]?\d){9})([^\d]|$)`)
 	aiEmailPattern       = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
 	aiIDCardPattern      = regexp.MustCompile(`(^|[^\dXx])(\d{17}[\dXx])([^\dXx]|$)`)
-	aiBankCardPattern    = regexp.MustCompile(`(^|[^\d])(\d(?:[ -]?\d){15,18})([^\d]|$)`)
+	aiBankCardPattern    = regexp.MustCompile(`\d(?:[ -]?\d){14,18}`)
 )
 
 // redactAIPrompt removes mainland mobile numbers before any prompt leaves the
@@ -238,13 +238,7 @@ func sanitizeAIPrompt(text string) (string, error) {
 			return "", newAICallError(AIOutcomeNotSent, "invalid_request", http.StatusBadRequest, errors.New("ai prompt contains identity card number"))
 		}
 	}
-	for _, m := range aiBankCardPattern.FindAllStringSubmatch(text, -1) {
-		digits := strings.NewReplacer(" ", "", "-", "").Replace(m[2])
-		if validBankCard(digits) {
-			return "", newAICallError(AIOutcomeNotSent, "invalid_request", http.StatusBadRequest, errors.New("ai prompt contains bank card number"))
-		}
-	}
-	return redactAIPrompt(text), nil
+	return redactAIPrompt(maskSuspectedBankCardNumbers(text)), nil
 }
 
 func validChineseIDCard(v string) bool {
@@ -268,15 +262,73 @@ func validChineseIDCard(v string) bool {
 	return strings.EqualFold(string(v[17]), string(checks[sum%11]))
 }
 
-func validBankCard(digits string) bool {
-	if len(digits) < 16 || len(digits) > 19 {
+// maskSuspectedBankCardNumbers locally masks digit strings that look like
+// payment-card numbers. The prefix rules below are a deliberately narrow
+// heuristic, not reliable BIN/IIN identification and not complete card
+// coverage: an ordinary order or product number can still match by chance,
+// so a match only masks that number and never rejects the whole request.
+func maskSuspectedBankCardNumbers(text string) string {
+	locs := aiBankCardPattern.FindAllStringIndex(text, -1)
+	if len(locs) == 0 {
+		return text
+	}
+	var b strings.Builder
+	last := 0
+	for _, loc := range locs {
+		// A longer digit run is not a 15-19 digit card candidate; do not
+		// mask a 19-digit slice of it.
+		if loc[0] > 0 && text[loc[0]-1] >= '0' && text[loc[0]-1] <= '9' {
+			continue
+		}
+		if loc[1] < len(text) && text[loc[1]] >= '0' && text[loc[1]] <= '9' {
+			continue
+		}
+		digits := strings.NewReplacer(" ", "", "-", "").Replace(text[loc[0]:loc[1]])
+		if !suspectedBankCardNumber(digits) {
+			continue
+		}
+		b.WriteString(text[last:loc[0]])
+		b.WriteString("[疑似银行卡号已脱敏]")
+		last = loc[1]
+	}
+	if last == 0 {
+		return text
+	}
+	b.WriteString(text[last:])
+	return b.String()
+}
+
+func suspectedBankCardNumber(digits string) bool {
+	if len(digits) < 15 || len(digits) > 19 {
 		return false
 	}
-	// Reliable BIN prefixes only; ordinary order/spec numbers are not rejected
-	// merely for passing Luhn.
-	if !(strings.HasPrefix(digits, "62") || strings.HasPrefix(digits, "60") || strings.HasPrefix(digits, "4") || strings.HasPrefix(digits, "5") || strings.HasPrefix(digits, "3")) {
-		return false
+	prefix2, _ := strconv.Atoi(digits[:2])
+	prefix3, _ := strconv.Atoi(digits[:3])
+	prefix4, _ := strconv.Atoi(digits[:4])
+	knownPrefix := false
+	switch {
+	case len(digits) == 15:
+		// Amex-style 34/37 only; other 15-digit numbers are left alone.
+		knownPrefix = prefix2 == 34 || prefix2 == 37
+	case digits[0] == '4': // Visa-style
+		knownPrefix = true
+	case prefix2 >= 51 && prefix2 <= 55: // Mastercard-style
+		knownPrefix = true
+	case prefix4 >= 2221 && prefix4 <= 2720: // Mastercard 2-series-style
+		knownPrefix = true
+	case prefix2 == 62: // UnionPay-style
+		knownPrefix = true
+	case prefix4 == 6011 || prefix2 == 65 || (prefix3 >= 644 && prefix3 <= 649): // Discover-style
+		knownPrefix = true
+	case prefix2 == 35: // JCB-style
+		knownPrefix = true
+	case prefix4 == 6759 || (prefix4 >= 6761 && prefix4 <= 6763): // Maestro-style
+		knownPrefix = true
 	}
+	return knownPrefix && luhnValid(digits)
+}
+
+func luhnValid(digits string) bool {
 	sum := 0
 	double := false
 	for i := len(digits) - 1; i >= 0; i-- {

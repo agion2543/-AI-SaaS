@@ -94,12 +94,17 @@ func TestB0PIIAndPromptLimit(t *testing.T) {
 	if !strings.Contains(fake.last.UserPrompt, "138.00") || !strings.Contains(fake.last.UserPrompt, "2026-12-14") {
 		t.Fatalf("business numbers harmed: %s", fake.last.UserPrompt)
 	}
-	// Valid-checksum synthetic ID and Luhn bank card are rejected pre-call.
-	for _, prompt := range []string{"身份证 110101199001011237", "银行卡 6222021234567894"} {
-		before := fake.calls
-		if _, err := svc.Generate(context.Background(), AIRequest{UserPrompt: prompt}); err == nil || fake.calls != before {
-			t.Fatalf("prompt %q err=%v calls=%d", prompt, err, fake.calls)
-		}
+	// Valid-checksum synthetic ID is rejected pre-call.
+	before := fake.calls
+	if _, err := svc.Generate(context.Background(), AIRequest{UserPrompt: "身份证 110101199001011237"}); err == nil || fake.calls != before {
+		t.Fatalf("identity card err=%v calls=%d", err, fake.calls)
+	}
+	// A suspected bank card is masked locally and does not block generation.
+	if _, err := svc.Generate(context.Background(), AIRequest{UserPrompt: "银行卡 6222021234567894，活动照常"}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(fake.last.UserPrompt, "6222021234567894") || !strings.Contains(fake.last.UserPrompt, "[疑似银行卡号已脱敏]") || !strings.Contains(fake.last.UserPrompt, "活动照常") {
+		t.Fatalf("bank card not locally masked: %s", fake.last.UserPrompt)
 	}
 	if _, err := svc.Generate(context.Background(), AIRequest{UserPrompt: strings.Repeat("文", 4001)}); err == nil {
 		t.Fatal("overlong prompt accepted")
@@ -172,5 +177,48 @@ func TestB0InputValidationBeforeGate(t *testing.T) {
 	}
 	if _, err := parseAIShareReviewRange("2026-12-10", "2026-12-01"); err == nil {
 		t.Fatal("inverted range accepted")
+	}
+}
+
+func TestB0PatchSuspectedBankCardMaskingMatrix(t *testing.T) {
+	masked := []string{
+		"6222021234567894",    // synthetic UnionPay-style
+		"4000000000000002",    // Visa-style 16
+		"4000000000000000006", // Visa-style 19
+		"5100000000000008",    // Mastercard-style 51
+		"5500000000000004",    // Mastercard-style 55
+		"2221000000000009",    // Mastercard 2-series lower bound
+		"2720000000000005",    // Mastercard 2-series upper bound
+		"340000000000009",     // Amex-style 15
+		"370000000000002",     // Amex-style 15
+		"6222 0212 3456 7894", // space separated
+		"6222-0212-3456-7894", // hyphen separated
+		"3400 000000 00009",   // Amex-style grouped
+	}
+	for _, number := range masked {
+		got, err := sanitizeAIPrompt("编号：" + number + "，继续生成")
+		if err != nil || strings.Contains(got, number) || !strings.Contains(got, "[疑似银行卡号已脱敏]") || !strings.Contains(got, "继续生成") {
+			t.Fatalf("number %q got=%q err=%v", number, got, err)
+		}
+	}
+	kept := []string{
+		"6222021234567895",     // Luhn fails
+		"4111111111111112",     // Luhn fails
+		"1234567890123456",     // ordinary 16-digit order number
+		"2026121412345678",     // date-like 16-digit order number
+		"9876543210987654321",  // ordinary 19-digit logistics number
+		"1000000000000001",     // ordinary product code
+		"123456789012345",      // 15 digits, not Amex-style prefix
+		"12345678901234567890", // 20 digits: no 19-digit slice masking
+	}
+	for _, number := range kept {
+		got, err := sanitizeAIPrompt("订单号：" + number)
+		if err != nil || !strings.Contains(got, number) {
+			t.Fatalf("ordinary number %q harmed: got=%q err=%v", number, got, err)
+		}
+	}
+	got, err := sanitizeAIPrompt("价格138.00 日期2026-12-14 规格500g 数量2 编号123456")
+	if err != nil || got != "价格138.00 日期2026-12-14 规格500g 数量2 编号123456" {
+		t.Fatalf("business data harmed: %q err=%v", got, err)
 	}
 }
