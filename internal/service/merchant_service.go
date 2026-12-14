@@ -770,7 +770,10 @@ func (s *MerchantService) SavePaymentConfig(merchantID uint, req dto.SaveMerchan
 	if channel != "alipay" && channel != "wechat" && channel != "bank" {
 		return nil, errors.New("收款渠道无效")
 	}
-	if mode != "direct" && mode != "platform" && mode != "service_provider" {
+	if mode == "platform" || mode == "service_provider" {
+		return nil, errors.New("该收款模式尚未开放，请调整为商家收款码模式后保存")
+	}
+	if mode != "direct" {
 		return nil, errors.New("收款模式无效")
 	}
 	if accountName == "" || accountNo == "" {

@@ -1,19 +1,23 @@
 <template>
     <div class="subscription-page">
       <PageHeader
-        :title="isActive ? '订阅续费与升级' : isBasicFree ? '基础免费版已开通，可升级增长版' : '开通商家工作台'"
+        :title="!hasLoaded ? '订阅状态暂不可用' : isActive ? '订阅续费与升级' : isBasicFree ? '基础免费版已开通，可升级增长版' : '开通商家工作台'"
         :description="`${sourceCopy}基础版无到期日；增长版到期后按只读规则保留已开放数据。价格仍待真实商家验证，不是市场定价结论。`"
       >
         <template #actions>
-          <el-tag size="large" :type="isActive || isBasicFree ? 'success' : isPaused ? 'warning' : 'danger'">
-            {{ isActive ? '增长版有效' : isBasicFree ? '基础免费版' : isPaused ? '订阅已暂停' : '订阅未开通或已过期' }}
+          <el-tag size="large" :type="!hasLoaded ? 'danger' : isActive || isBasicFree ? 'success' : isPaused ? 'warning' : 'danger'">
+            {{ !hasLoaded ? '加载失败' : isActive ? '增长版有效' : isBasicFree ? '基础免费版' : isPaused ? '订阅已暂停' : '订阅未开通或已过期' }}
           </el-tag>
           <el-button v-if="isActive || isBasicFree" type="success" @click="enterWorkspace">进入工作台</el-button>
         </template>
       </PageHeader>
 
+    <el-alert v-if="loadError" type="error" show-icon :closable="false" :title="loadErrorTitle">
+      <template #default><el-button size="small" type="primary" plain :loading="loading" @click="load">重试</el-button></template>
+    </el-alert>
+
     <el-alert
-      v-if="isPaused"
+      v-if="hasLoaded && isPaused"
       type="error"
       show-icon
       :closable="false"
@@ -22,7 +26,7 @@
     />
 
     <el-alert
-      v-if="isPendingOnboarding"
+      v-if="hasLoaded && isPendingOnboarding"
       type="warning"
       show-icon
       :closable="false"
@@ -56,12 +60,12 @@
         </div>
       </div>
       <div class="summary-strip current-strip">
-        <div class="summary-strip__item summary-strip__item--hero"><span class="summary-strip__label">商家名称</span><strong class="summary-strip__value">{{ merchant.name || '-' }}</strong></div>
-        <div class="summary-strip__item"><span class="summary-strip__label">当前套餐</span><strong class="summary-strip__value">{{ currentPlanName }}</strong></div>
-        <div class="summary-strip__item"><span class="summary-strip__label">服务状态</span><strong class="summary-strip__value">{{ subscriptionState.title }}</strong><small class="summary-strip__hint">{{ subscriptionState.hint }}</small></div>
-        <div class="summary-strip__item"><span class="summary-strip__label">剩余时长</span><strong class="summary-strip__value">{{ remainingDaysText }}</strong></div>
-        <div class="summary-strip__item"><span class="summary-strip__label">到期时间</span><strong class="summary-strip__value">{{ formatDateTime(merchantExpiry) }}</strong></div>
-        <div class="summary-strip__item"><span class="summary-strip__label">商家状态</span><strong class="summary-strip__value">{{ statusLabel(merchant.status) }}</strong></div>
+        <div class="summary-strip__item summary-strip__item--hero"><span class="summary-strip__label">商家名称</span><strong class="summary-strip__value">{{ hasLoaded ? (merchant.name || '-') : '—' }}</strong></div>
+        <div class="summary-strip__item"><span class="summary-strip__label">当前套餐</span><strong class="summary-strip__value">{{ hasLoaded ? currentPlanName : '—' }}</strong></div>
+        <div class="summary-strip__item"><span class="summary-strip__label">服务状态</span><strong class="summary-strip__value">{{ hasLoaded ? subscriptionState.title : '—' }}</strong><small class="summary-strip__hint">{{ hasLoaded ? subscriptionState.hint : '订阅状态尚未成功加载' }}</small></div>
+        <div class="summary-strip__item"><span class="summary-strip__label">剩余时长</span><strong class="summary-strip__value">{{ hasLoaded ? remainingDaysText : '—' }}</strong></div>
+        <div class="summary-strip__item"><span class="summary-strip__label">到期时间</span><strong class="summary-strip__value">{{ hasLoaded ? formatDateTime(merchantExpiry) : '—' }}</strong></div>
+        <div class="summary-strip__item"><span class="summary-strip__label">商家状态</span><strong class="summary-strip__value">{{ hasLoaded ? statusLabel(merchant.status) : '—' }}</strong></div>
       </div>
     </section>
 
@@ -72,7 +76,7 @@
       </div>
       <div class="redeem-form">
         <el-input v-model="cardCode" placeholder="请输入订阅卡密，例如 CARD-xxxx" clearable />
-        <el-button type="primary" :loading="redeeming" :disabled="isPendingOnboarding" @click="redeemCard">兑换订阅</el-button>
+        <el-button type="primary" :loading="redeeming" :disabled="isPendingOnboarding || !hasLoaded" @click="redeemCard">兑换订阅</el-button>
       </div>
     </section>
 
@@ -93,7 +97,7 @@
           <li v-for="feature in planFeatures(plan)" :key="feature">{{ feature }}</li>
         </ul>
         <div class="pay-actions">
-          <el-button type="primary" :loading="payingPlanId === plan.id" :disabled="isPendingOnboarding" @click="subscribe(plan)">生成订阅付款单</el-button>
+          <el-button type="primary" :loading="payingPlanId === plan.id" :disabled="isPendingOnboarding || !hasLoaded" @click="subscribe(plan)">生成订阅付款单</el-button>
         </div>
       </article>
     </section>
@@ -168,6 +172,14 @@ const sourceCopy = computed(() => subscriptionSourceCopy(route.query.source))
 const router = useRouter()
 const authStore = useMerchantAuthStore()
 const merchant = ref({})
+const hasLoaded = ref(false)
+const loading = ref(false)
+const loadError = ref('')
+const lastSuccessAt = ref('')
+const pollError = ref(false)
+const loadErrorTitle = computed(() => hasLoaded.value
+  ? `订阅状态刷新失败，以下为上次成功数据（${lastSuccessAt.value}），不是最新状态，请重试。`
+  : '订阅状态加载失败，无法确认是否已开通，请重试。')
 const plans = ref([])
 const payment = ref(null)
 const platformPayment = ref({})
@@ -211,7 +223,7 @@ const remainingDaysText = computed(() => {
   return `${remainingDays.value} 天`
 })
 const subscriptionState = computed(() => merchantSubscriptionDisplayState(merchant.value))
-const paymentStatusText = computed(() => currentOrderNo.value ? '待平台确认到账' : '等待生成付款单')
+const paymentStatusText = computed(() => pollError.value ? '状态查询失败，正在重试' : currentOrderNo.value ? '待平台确认到账' : '等待生成付款单')
 const payFlowSteps = [
   { label: '01', title: '选择增长版', text: '基础免费版已可营业；升级后开放顾客、活动、经营分析等增长功能。' },
   { label: '02', title: '扫码付款', text: '使用平台支付宝或微信收款码付款，系统保留订阅付款单。' },
@@ -237,12 +249,25 @@ const displayPlanName = (plan = {}) => {
 }
 
 const load = async () => {
-  const res = await fetchMerchantSubscription()
-  merchant.value = res.data.merchant || {}
-  plans.value = res.data.plans || []
-  platformPayment.value = res.data.platform_payment || {}
-  authStore.merchant = merchant.value
-  localStorage.setItem('merchant_current', JSON.stringify(merchant.value))
+  loading.value = true
+  try {
+    const res = await fetchMerchantSubscription()
+    if (!res.data?.merchant || typeof res.data.merchant !== 'object' || !Array.isArray(res.data.plans)) throw new Error('响应格式异常')
+    merchant.value = res.data.merchant
+    plans.value = res.data.plans
+    platformPayment.value = res.data.platform_payment || {}
+    authStore.merchant = merchant.value
+    localStorage.setItem('merchant_current', JSON.stringify(merchant.value))
+    hasLoaded.value = true
+    loadError.value = ''
+    lastSuccessAt.value = new Date().toLocaleString('zh-CN', { hour12: false })
+    return true
+  } catch (error) {
+    loadError.value = error?.response?.status === 403 ? '权限不足：当前账号无权查看订阅状态。' : '订阅状态加载失败。'
+    return false
+  } finally {
+    loading.value = false
+  }
 }
 
 const enterWorkspace = () => {
@@ -294,22 +319,31 @@ const subscribe = async (plan) => {
 const startPolling = () => {
   stopPolling()
   polling.value = true
+  pollError.value = false
+  pollingText.value = manualPaidMarked.value ? '已提交付款提醒，等待平台核对到账...' : '等待平台确认到账...'
   pollTimer = window.setInterval(async () => {
     if (!currentOrderNo.value) return
     try {
       const res = await fetchMerchantSubscriptionOrder(currentOrderNo.value)
+      pollError.value = false
       if (res.data.marked_paid) {
         manualPaidMarked.value = true
         pollingText.value = '已提交付款提醒，等待平台核对到账...'
+      } else {
+        pollingText.value = '等待平台确认到账...'
       }
       if (res.data.paid && res.data.valid) {
         stopPolling()
-        await load()
-        ElMessage.success('订阅成功')
-        router.push(route.query.redirect || '/merchant/dashboard')
+        if (await load()) {
+          ElMessage.success('订阅成功')
+          router.push(route.query.redirect || '/merchant/dashboard')
+        } else {
+          ElMessage.warning('订阅已开通，但详情刷新失败，当前展示可能不是最新状态，请重试。')
+        }
       }
     } catch {
-      pollingText.value = '正在等待平台确认到账...'
+      pollError.value = true
+      pollingText.value = '状态查询失败，正在重试...'
     }
   }, 3000)
 }

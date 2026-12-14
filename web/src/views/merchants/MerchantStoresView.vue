@@ -9,6 +9,10 @@
       </template>
     </PageHeader>
 
+    <el-alert v-if="loadError" type="error" show-icon :closable="false" :title="loadErrorTitle">
+      <template #default><el-button size="small" type="primary" plain :loading="loading" @click="load">重试</el-button></template>
+    </el-alert>
+
     <section class="summary-strip stores-strip" aria-label="门店汇总">
       <div
         v-for="item in storeHealthCards"
@@ -16,7 +20,7 @@
         :class="['summary-strip__item', { 'summary-strip__item--hero': item.label === '门店总数' }]"
       >
         <span class="summary-strip__label">{{ item.label }}</span>
-        <strong class="summary-strip__value">{{ item.value }}</strong>
+        <strong class="summary-strip__value">{{ hasLoaded ? item.value : '—' }}</strong>
         <p class="summary-strip__hint">{{ item.hint }}</p>
       </div>
     </section>
@@ -41,7 +45,10 @@
 
     <section class="page-card stores-table-card">
     <div class="stores-table-wrap">
-    <el-table :data="stores">
+    <el-table v-loading="loading" :data="stores">
+      <template #empty>
+        <el-empty :description="loadError && !hasLoaded ? '门店加载失败，无法确认是否有门店，请重试' : '暂无门店，可新增门店后开始营业'" />
+      </template>
       <el-table-column prop="name" label="门店名称" min-width="160" />
       <el-table-column prop="address" label="地址" min-width="200" />
       <el-table-column prop="contact_phone" label="联系电话" min-width="130" />
@@ -198,6 +205,13 @@ const authStore = useMerchantAuthStore()
 const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
 const isBasicFree = computed(() => merchantSubscriptionAccessState(authStore.merchant || {}) === 'free')
 const stores = ref([])
+const hasLoaded = ref(false)
+const loading = ref(false)
+const loadError = ref('')
+const lastSuccessAt = ref('')
+const loadErrorTitle = computed(() => hasLoaded.value
+  ? `门店刷新失败，以下为上次成功数据（${lastSuccessAt.value}），不是最新门店状态，请重试。`
+  : '门店加载失败，无法确认当前是否有门店，请重试。')
 const total = ref(0)
 const page = ref(1)
 const pageSize = 10
@@ -281,9 +295,22 @@ const resetForm = () => {
 }
 
 const load = async () => {
-  const res = await fetchMerchantStores({ page: page.value, page_size: pageSize })
-  stores.value = res.data.list || []
-  total.value = res.data.total || 0
+  loading.value = true
+  try {
+    const res = await fetchMerchantStores({ page: page.value, page_size: pageSize })
+    if (!Array.isArray(res.data?.list) || typeof res.data?.total !== 'number') throw new Error('响应格式异常')
+    stores.value = res.data.list
+    total.value = res.data.total
+    hasLoaded.value = true
+    loadError.value = ''
+    lastSuccessAt.value = new Date().toLocaleString('zh-CN', { hour12: false })
+    return true
+  } catch (error) {
+    loadError.value = error?.response?.status === 403 ? '权限不足：当前账号无权查看门店。' : '门店加载失败。'
+    return false
+  } finally {
+    loading.value = false
+  }
 }
 
 const validateForm = () => {
@@ -449,8 +476,9 @@ const disableStore = async (row) => {
 }
 
 const changePage = async (nextPage) => {
+  const previous = page.value
   page.value = nextPage
-  await load()
+  if (!(await load())) page.value = previous
 }
 
 onMounted(load)

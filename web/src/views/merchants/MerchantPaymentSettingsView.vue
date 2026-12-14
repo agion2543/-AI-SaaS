@@ -5,29 +5,40 @@
       :description="canWrite ? '配置商家自己的收款账户。当前阶段用于订单对账、退款追踪和后续直连支付通道切换。' : '订阅到期后仅可查看已有收款配置，修改账户、上传收款码和保存需续费后恢复。'"
     >
       <template #actions>
-        <el-tag size="large" :type="auditType(config.audit_status)">{{ auditLabel(config.audit_status) }}</el-tag>
+        <el-tag size="large" :type="hasLoaded ? auditType(config.audit_status) : 'danger'">{{ hasLoaded ? auditLabel(config.audit_status) : '加载失败' }}</el-tag>
       </template>
     </PageHeader>
+
+    <el-alert v-if="loadError" type="error" show-icon :closable="false" :title="loadErrorTitle">
+      <template #default><el-button size="small" type="primary" plain :loading="loading" @click="load">重试</el-button></template>
+    </el-alert>
+    <el-alert
+      v-if="hasLoaded && form.mode !== 'direct'"
+      type="warning"
+      show-icon
+      :closable="false"
+      title="存量配置为尚未开放的收款模式，可正常查看；再次保存前请调整为商家收款码模式，原配置不会被静默覆盖。"
+    />
 
     <section class="summary-strip payment-strip" aria-label="收款配置状态">
       <div class="summary-strip__item summary-strip__item--hero">
         <span class="summary-strip__label">审核状态</span>
-        <strong class="summary-strip__value">{{ auditLabel(config.audit_status) }}</strong>
+        <strong class="summary-strip__value">{{ hasLoaded ? auditLabel(config.audit_status) : '—' }}</strong>
         <p class="summary-strip__hint">{{ config.audit_remark || '暂无审核备注' }}</p>
       </div>
       <div class="summary-strip__item">
         <span class="summary-strip__label">启用状态</span>
-        <strong class="summary-strip__value">{{ statusLabel(config.status) }}</strong>
+        <strong class="summary-strip__value">{{ hasLoaded ? statusLabel(config.status) : '—' }}</strong>
         <p class="summary-strip__hint">{{ isApprovedAndEnabled ? '顾客端会展示收款码' : '审核通过并启用后顾客端可见' }}</p>
       </div>
       <div class="summary-strip__item">
         <span class="summary-strip__label">收款码</span>
-        <strong class="summary-strip__value">{{ qrPreviewItems.filter((item) => item.value).length }} 个已配置</strong>
+        <strong class="summary-strip__value">{{ hasLoaded ? `${qrPreviewItems.filter((item) => item.value).length} 个已配置` : '—' }}</strong>
         <p class="summary-strip__hint">支付宝、微信至少配置一个</p>
       </div>
       <div class="summary-strip__item">
         <span class="summary-strip__label">更新时间</span>
-        <strong class="summary-strip__value payment-strip__time">{{ formatTime(config.updated_at) }}</strong>
+        <strong class="summary-strip__value payment-strip__time">{{ hasLoaded ? formatTime(config.updated_at) : '—' }}</strong>
         <p class="summary-strip__hint">最近一次保存或审核更新</p>
       </div>
     </section>
@@ -65,7 +76,7 @@
     </section>
 
     <section class="page-card form-card">
-      <el-form label-width="120px" :model="form" :disabled="!canWrite">
+      <el-form label-width="120px" :model="form" :disabled="!canWrite || !hasLoaded">
         <el-form-item label="收款渠道">
           <el-radio-group v-model="form.channel">
             <el-radio-button label="alipay">支付宝</el-radio-button>
@@ -76,8 +87,8 @@
         <el-form-item label="收款模式">
           <el-select v-model="form.mode" placeholder="请选择收款模式">
             <el-option label="商家收款码模式（MVP 推荐）" value="direct" />
-            <el-option label="平台统一收款（后续/需合规确认）" value="platform" />
-            <el-option label="服务商分账模式（后续/需资质）" value="service_provider" />
+            <el-option label="平台统一收款（尚未开放）" value="platform" disabled />
+            <el-option label="服务商分账模式（尚未开放）" value="service_provider" disabled />
           </el-select>
         </el-form-item>
         <el-alert
@@ -153,7 +164,7 @@
         </el-form-item>
       </el-form>
       <div class="payment-actions">
-        <el-button v-if="canWrite" type="primary" :loading="saving" :disabled="Boolean(uploadingKey)" @click="save">{{ saveButtonText }}</el-button>
+        <el-button v-if="canWrite" type="primary" :loading="saving" :disabled="Boolean(uploadingKey) || !hasLoaded || Boolean(loadError) || form.mode !== 'direct'" @click="save">{{ saveButtonText }}</el-button>
         <el-button :loading="loading" @click="load">重新加载</el-button>
       </div>
     </section>
@@ -173,6 +184,12 @@ import { fetchMerchantPaymentConfig, saveMerchantPaymentConfig, uploadMerchantPa
 const authStore = useMerchantAuthStore()
 const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
 const loading = ref(false)
+const hasLoaded = ref(false)
+const loadError = ref('')
+const lastSuccessAt = ref('')
+const loadErrorTitle = computed(() => hasLoaded.value
+  ? `收款配置刷新失败，以下为上次成功数据（${lastSuccessAt.value}），不是最新配置，请重试。`
+  : '收款配置加载失败，无法确认当前是否已配置；保存已禁用，请重试。')
 const saving = ref(false)
 const config = ref({})
 const brokenQrs = ref({})
@@ -223,12 +240,15 @@ const accountWarning = computed(() => {
   return ''
 })
 const qrWarning = computed(() => {
-  if (form.mode !== 'direct') return ''
+  if (form.mode !== 'direct') return '该收款模式尚未开放，请调整为商家收款码模式后保存。'
   if (!hasAnyQrCode.value) return '商家收款码模式至少需要填写一个收款码，否则顾客无法在订单页扫码付款。'
   if (qrPreviewItems.value.some((item) => item.value.length > 1000)) return '收款码链接过长，请控制在 1000 字以内。'
   return ''
 })
 const customerPayStatus = computed(() => {
+  if (!hasLoaded.value) {
+    return { tone: 'danger', tag: 'danger', badge: '加载失败', title: '收款配置暂不可用', description: '配置尚未成功加载，不能判断顾客端是否展示收款码；请重试，保存已禁用以防覆盖原配置。' }
+  }
   if (isApprovedAndEnabled.value) {
     return {
       tone: 'success',
@@ -316,12 +336,25 @@ const load = async () => {
       remark: config.value.remark || ''
     })
     clearPendingQr()
+    hasLoaded.value = true
+    loadError.value = ''
+    lastSuccessAt.value = new Date().toLocaleString('zh-CN', { hour12: false })
+  } catch (error) {
+    loadError.value = error?.response?.status === 403 ? '权限不足：当前账号无权查看收款配置。' : '收款配置加载失败。'
   } finally {
     loading.value = false
   }
 }
 
 const save = async () => {
+  if (!hasLoaded.value || loadError.value) {
+    ElMessage.warning('收款配置尚未加载成功，不能保存，以免覆盖原配置。')
+    return
+  }
+  if (form.mode !== 'direct') {
+    ElMessage.warning('该收款模式尚未开放，请调整为商家收款码模式后保存。')
+    return
+  }
   if (accountWarning.value) {
     ElMessage.warning(accountWarning.value)
     return
@@ -350,6 +383,9 @@ const save = async () => {
       remark: config.value.remark || ''
     })
     clearPendingQr()
+    hasLoaded.value = true
+    loadError.value = ''
+    lastSuccessAt.value = new Date().toLocaleString('zh-CN', { hour12: false })
     ElMessage.success('收款信息已提交，等待平台审核')
   } catch (error) {
     ElMessage.error(error?.response?.data?.message || '收款信息提交失败，请检查后重试')

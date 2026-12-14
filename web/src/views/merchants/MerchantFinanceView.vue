@@ -11,6 +11,19 @@
       </template>
     </PageHeader>
 
+    <el-alert
+      v-for="item in failedModules"
+      :key="item.key"
+      type="error"
+      show-icon
+      :closable="false"
+      :title="item.title"
+    >
+      <template #default>
+        <el-button size="small" type="primary" plain @click="retryModule(item.key)">重试</el-button>
+      </template>
+    </el-alert>
+
     <section class="summary-strip finance-strip" aria-label="财务汇总">
       <div
         v-for="item in summaryItems"
@@ -107,7 +120,7 @@
           <div class="finance-table-wrap">
           <el-table v-loading="loading" :data="incomeOrders">
             <template #empty>
-              <el-empty description="暂无已支付扫码订单，调整日期或门店筛选后重试">
+              <el-empty :description="moduleState.income.error && !moduleState.income.loaded ? '加载失败，无法确认是否有数据，请重试' : '暂无已支付扫码订单，调整日期或门店筛选后重试'">
                 <el-button type="primary" @click="resetFilters">重置筛选</el-button>
               </el-empty>
             </template>
@@ -146,11 +159,11 @@
           <el-pagination background layout="prev, pager, next, total" :total="incomeTotal" :page-size="pageSize" :current-page="incomePage" @current-change="changeIncomePage" />
         </el-tab-pane>
 
-        <el-tab-pane :label="`异常核对 ${financeSummary.exception_count}`" name="exception">
+        <el-tab-pane :label="`异常核对 ${moduleState.summary.loaded ? financeSummary.exception_count : '—'}`" name="exception">
           <div class="finance-table-wrap">
           <el-table v-loading="loading" :data="exceptionOrders">
             <template #empty>
-              <el-empty description="当前筛选内暂无异常订单">
+              <el-empty :description="moduleState.exception.error && !moduleState.exception.loaded ? '加载失败，无法确认是否有数据，请重试' : '当前筛选内暂无异常订单'">
                 <el-button type="primary" @click="resetFilters">重置筛选</el-button>
               </el-empty>
             </template>
@@ -198,7 +211,7 @@
           <div class="finance-table-wrap">
           <el-table v-loading="loading" :data="refunds">
             <template #empty>
-              <el-empty description="暂无退款记录，产生退款后出现在这里">
+              <el-empty :description="moduleState.refund.error && !moduleState.refund.loaded ? '加载失败，无法确认是否有数据，请重试' : '暂无退款记录，产生退款后出现在这里'">
                 <el-button type="primary" @click="router.push('/merchant/orders')">去订单管理</el-button>
               </el-empty>
             </template>
@@ -242,12 +255,12 @@
             type="info"
             show-icon
             :closable="false"
-            title="结算单按净额核对：订单实付 - 已记录退款 = 对账净额（参考，非平台结算打款）。商家收款码模式下，平台仅作对账参考。"
+            title="结算单按净额核对：订单实付 - 已记录退款 = 对账净额（参考，非平台结算打款）。商家收款码模式下，平台仅作对账参考。结算导出按页面日期筛选（周期重叠）；结算记录无门店维度，门店筛选不作用于结算导出。"
           />
           <div class="finance-table-wrap">
           <el-table v-loading="loading" :data="settlements">
             <template #empty>
-              <el-empty description="暂无结算单，平台生成结算单后出现在这里">
+              <el-empty :description="moduleState.settlement.error && !moduleState.settlement.loaded ? '加载失败，无法确认是否有数据，请重试' : '暂无结算单，平台生成结算单后出现在这里'">
                 <el-button type="primary" @click="load">刷新财务</el-button>
               </el-empty>
             </template>
@@ -293,6 +306,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import {
   fetchMerchantFinanceOrders,
   fetchMerchantFinanceReconciliation,
@@ -336,6 +350,16 @@ const periodMode = ref('today')
 const reconcilePeriod = ref('week')
 const reconcileAnchorDate = ref('')
 const reconcileExporting = ref(false)
+const moduleLabels = { summary: '财务汇总', income: '收入明细', exception: '异常核对', refund: '退款售后', settlement: '结算记录', stores: '门店筛选' }
+const moduleState = reactive(Object.fromEntries(Object.keys(moduleLabels).map((key) => [key, { loaded: false, error: '', at: '' }])))
+const failedModules = computed(() => Object.entries(moduleState)
+  .filter(([, state]) => state.error)
+  .map(([key, state]) => ({
+    key,
+    title: state.loaded
+      ? `${moduleLabels[key]}刷新失败，以下为上次成功数据（${state.at}），不是最新数据，请重试。`
+      : `${moduleLabels[key]}加载失败，无法确认当前数据，请重试。`
+  })))
 
 const totalPaid = computed(() => financeSummary.value.paid_amount)
 const totalReceivable = computed(() => financeSummary.value.receivable_amount)
@@ -347,44 +371,44 @@ const refundRate = computed(() => financeSummary.value.refund_rate_percent)
 const summaryItems = computed(() => [
   {
     label: '系统记录净额',
-    value: formatMoney(netIncome.value),
+    value: moduleState.summary.loaded ? formatMoney(netIncome.value) : '—',
     hint: '系统确认交易 - 系统记录退款，非完整经营净收入',
     hero: true
   },
   {
     label: '系统确认交易',
-    value: formatMoney(totalPaid.value),
-    hint: `${financeSummary.value.paid_count} 笔已进入经营流水`
+    value: moduleState.summary.loaded ? formatMoney(totalPaid.value) : '—',
+    hint: moduleState.summary.loaded ? `${financeSummary.value.paid_count} 笔已进入经营流水` : '汇总尚未成功加载'
   },
   {
     label: '应收金额',
-    value: formatMoney(totalReceivable.value),
+    value: moduleState.summary.loaded ? formatMoney(totalReceivable.value) : '—',
     hint: '当前筛选内订单账面金额'
   },
   {
     label: '待顾客付款',
-    value: formatMoney(customerPendingAmount.value),
-    hint: `${financeSummary.value.pending_customer_count} 笔待支付/支付失败，不计入已确认收款`
+    value: moduleState.summary.loaded ? formatMoney(customerPendingAmount.value) : '—',
+    hint: moduleState.summary.loaded ? `${financeSummary.value.pending_customer_count} 笔待支付/支付失败，不计入已确认收款` : '汇总尚未成功加载'
   },
   {
     label: '待确认收款',
-    value: formatMoney(unconfirmedAmount.value),
-    hint: `${financeSummary.value.unconfirmed_count} 笔顾客已标记付款，需核对到账`
+    value: moduleState.summary.loaded ? formatMoney(unconfirmedAmount.value) : '—',
+    hint: moduleState.summary.loaded ? `${financeSummary.value.unconfirmed_count} 笔顾客已标记付款，需核对到账` : '汇总尚未成功加载'
   },
   {
     label: '系统记录退款',
-    value: formatMoney(totalRefunded.value),
-    hint: `退款率 ${refundRate.value}%`
+    value: moduleState.summary.loaded ? formatMoney(totalRefunded.value) : '—',
+    hint: moduleState.summary.loaded ? `退款率 ${refundRate.value}%` : '汇总尚未成功加载'
   },
   {
     label: '异常核对',
-    value: `${financeSummary.value.exception_count} 笔`,
-    hint: financeSummary.value.exception_count ? '待支付、待确认、退款或待结算需要复核' : '当前筛选范围无异常'
+    value: moduleState.summary.loaded ? `${financeSummary.value.exception_count} 笔` : '—',
+    hint: !moduleState.summary.loaded ? '汇总尚未成功加载' : financeSummary.value.exception_count ? '待支付、待确认、退款或待结算需要复核' : '当前筛选范围无异常'
   },
   {
     label: '待结算净额',
-    value: formatMoney(settlementSummary.value.pending_net_amount),
-    hint: `${settlementSummary.value.pending_order_count || 0} 笔待结算订单 · 实付 ${formatMoney(settlementSummary.value.pending_order_amount)} · 退款 ${formatMoney(settlementSummary.value.pending_refund_amount)}`
+    value: moduleState.settlement.loaded ? formatMoney(settlementSummary.value.pending_net_amount) : '—',
+    hint: moduleState.settlement.loaded ? `${settlementSummary.value.pending_order_count || 0} 笔待结算订单 · 实付 ${formatMoney(settlementSummary.value.pending_order_amount)} · 退款 ${formatMoney(settlementSummary.value.pending_refund_amount)}` : '结算数据尚未成功加载'
   }
 ])
 const reconcileShortcuts = computed(() => [
@@ -414,6 +438,7 @@ const reconcileShortcuts = computed(() => [
   }
 ])
 const reconcileBrief = computed(() => {
+  if (!moduleState.summary.loaded) return { title: '财务汇总暂不可用', content: '汇总尚未成功加载，不能据此判断经营情况；请点击上方重试，成功后再查看简报。' }
   if (!canWrite.value) return { title: '财务记录仅供只读核对', content: '可查看历史系统记录、系统记录退款和对账状态；确认收款、退款处理及导出需续费后恢复。' }
   if (financeSummary.value.unconfirmed_count > 0) {
     return {
@@ -453,32 +478,68 @@ const financeParams = () => ({
   payment_channel: filters.paymentChannel || ''
 })
 
-const loadIncome = async () => {
+const assertListPayload = (res) => {
+  if (!Array.isArray(res.data?.list) || typeof res.data?.total !== 'number') throw new Error('响应格式异常')
+}
+const runModule = async (key, task) => {
+  try {
+    await task()
+    moduleState[key].loaded = true
+    moduleState[key].error = ''
+    moduleState[key].at = new Date().toLocaleString('zh-CN', { hour12: false })
+    return true
+  } catch (error) {
+    moduleState[key].error = error?.response?.status === 403 ? '权限不足' : '加载失败'
+    return false
+  }
+}
+const loadSummary = () => runModule('summary', async () => {
+  const res = await fetchMerchantFinanceSummary(financeParams())
+  if (!res.data?.summary || typeof res.data.summary !== 'object') throw new Error('响应格式异常')
+  financeSummary.value = normalizeMerchantFinanceSummary(res.data.summary)
+})
+const loadStores = () => runModule('stores', async () => {
+  const res = await fetchMerchantStores({ page: 1, page_size: 100 })
+  assertListPayload(res)
+  stores.value = res.data.list
+})
+const loadIncome = () => runModule('income', async () => {
   const res = await fetchMerchantFinanceOrders({ ...financeParams(), kind: 'income', page: incomePage.value, page_size: pageSize })
-  incomeOrders.value = res.data.list || []
-  incomeTotal.value = res.data.total || 0
-}
-const loadExceptions = async () => {
+  assertListPayload(res)
+  incomeOrders.value = res.data.list
+  incomeTotal.value = res.data.total
+})
+const loadExceptions = () => runModule('exception', async () => {
   const res = await fetchMerchantFinanceOrders({ ...financeParams(), kind: 'exception', page: exceptionPage.value, page_size: pageSize })
-  exceptionOrders.value = res.data.list || []
-  exceptionTotal.value = res.data.total || 0
-}
-const loadRefunds = async () => {
+  assertListPayload(res)
+  exceptionOrders.value = res.data.list
+  exceptionTotal.value = res.data.total
+})
+const loadRefunds = () => runModule('refund', async () => {
   const params = financeParams()
   const res = await fetchMerchantRefunds({ start_date: params.start_date, end_date: params.end_date, store_id: params.store_id, page: refundPage.value, page_size: pageSize })
-  refunds.value = res.data.list || []
-  refundTotal.value = res.data.total || 0
-}
-const loadSettlements = async () => {
+  assertListPayload(res)
+  refunds.value = res.data.list
+  refundTotal.value = res.data.total
+})
+const loadSettlements = () => runModule('settlement', async () => {
   const res = await fetchMerchantSettlements({ page: settlementPage.value, page_size: pageSize })
-  settlements.value = res.data.list || []
-  settlementTotal.value = res.data.total || 0
+  assertListPayload(res)
+  settlements.value = res.data.list
+  settlementTotal.value = res.data.total
   settlementSummary.value = res.data.summary || {}
+})
+const moduleLoaders = { summary: loadSummary, stores: loadStores, income: loadIncome, exception: loadExceptions, refund: loadRefunds, settlement: loadSettlements }
+const retryModule = (key) => moduleLoaders[key]?.()
+const changePage = async (pageRef, page, loader) => {
+  const previous = pageRef.value
+  pageRef.value = page
+  if (!(await loader())) pageRef.value = previous
 }
-const changeIncomePage = async (page) => { incomePage.value = page; await loadIncome() }
-const changeExceptionPage = async (page) => { exceptionPage.value = page; await loadExceptions() }
-const changeRefundPage = async (page) => { refundPage.value = page; await loadRefunds() }
-const changeSettlementPage = async (page) => { settlementPage.value = page; await loadSettlements() }
+const changeIncomePage = (page) => changePage(incomePage, page, loadIncome)
+const changeExceptionPage = (page) => changePage(exceptionPage, page, loadExceptions)
+const changeRefundPage = (page) => changePage(refundPage, page, loadRefunds)
+const changeSettlementPage = (page) => changePage(settlementPage, page, loadSettlements)
 
 const load = async () => {
   loading.value = true
@@ -487,13 +548,7 @@ const load = async () => {
   refundPage.value = 1
   settlementPage.value = 1
   try {
-    const [summaryRes, storesRes] = await Promise.all([
-      fetchMerchantFinanceSummary(financeParams()),
-      fetchMerchantStores({ page: 1, page_size: 100 })
-    ])
-    financeSummary.value = normalizeMerchantFinanceSummary(summaryRes.data.summary)
-    stores.value = storesRes.data.list || []
-    await Promise.all([loadIncome(), loadExceptions(), loadRefunds(), loadSettlements()])
+    await Promise.allSettled([loadSummary(), loadStores(), loadIncome(), loadExceptions(), loadRefunds(), loadSettlements()])
   } finally {
     loading.value = false
   }
@@ -652,44 +707,55 @@ const statusType = (status) => ({
 }[status] || 'info')
 
 const exportIncomeXlsx = async () => {
-  const exportOrders = []
-  let exportPage = 1
-  let exportTotal = 0
-  do {
-    const res = await fetchMerchantFinanceOrders({ ...financeParams(), kind: 'income', page: exportPage, page_size: 100 })
-    exportOrders.push(...(res.data.list || []))
-    exportTotal = res.data.total || 0
-    exportPage += 1
-  } while (exportOrders.length < exportTotal)
-  const rows = buildMerchantIncomeExportRows({
-    summaryItems: [
-      { label: '筛选范围', value: filterRangeLabel.value },
-      { label: '应收金额', value: centsToYuan(totalReceivable.value) },
-      { label: '待顾客付款', value: `${financeSummary.value.pending_customer_count} 笔 / ${centsToYuan(customerPendingAmount.value)}` },
-      { label: '待确认收款', value: `${financeSummary.value.unconfirmed_count} 笔 / ${centsToYuan(unconfirmedAmount.value)}` },
-      { label: '已确认收款订单数', value: `${financeSummary.value.paid_count} 笔` },
-      { label: '已确认收款金额', value: centsToYuan(totalPaid.value) },
-      { label: '系统记录退款', value: centsToYuan(totalRefunded.value) },
-      { label: '退款处理说明', value: '商家收款码订单的退款记录仅用于系统财务核对，真实退款需在支付宝、微信或线下收款账户执行。' },
-      { label: '系统记录净额', value: centsToYuan(netIncome.value) },
-      { label: '退款率', value: `${refundRate.value}%` },
-      { label: '待结算订单', value: `${financeSummary.value.pending_settlement_count} 笔` },
-      { label: '异常核对订单', value: `${financeSummary.value.exception_count} 笔` }
-    ],
-    details: exportOrders.map((row) => ({
-      orderNo: row.order_no,
-      storeName: row.store?.name || storeName(row.store_id),
-      paymentChannel: channelLabel(row.payment_channel),
-      paidAmount: centsToYuan(orderPaidAmount(row)),
-      refundAmount: centsToYuan(row.refunded_amount),
-      netIncome: centsToYuan(netReceived(row)),
-      exceptionType: row.finance_exception ? exceptionType(row).label : '',
-      settlementStatus: settlementLabel(row),
-      orderStatus: statusLabel(row.status),
-      paidAt: formatTime(row.paid_at || row.updated_at)
-    }))
-  })
-  exportRowsToXlsx('商家财务收入明细.xlsx', '收入明细', rows)
+  const params = financeParams()
+  const scopeLabel = filterRangeLabel.value
+  try {
+    const summaryRes = await fetchMerchantFinanceSummary(params)
+    if (!summaryRes.data?.summary || typeof summaryRes.data.summary !== 'object') throw new Error('响应格式异常')
+    const fresh = normalizeMerchantFinanceSummary(summaryRes.data.summary)
+    const exportOrders = []
+    let exportPage = 1
+    let exportTotal = 0
+    do {
+      const res = await fetchMerchantFinanceOrders({ ...params, kind: 'income', page: exportPage, page_size: 100 })
+      assertListPayload(res)
+      exportOrders.push(...res.data.list)
+      exportTotal = res.data.total
+      exportPage += 1
+    } while (exportOrders.length < exportTotal)
+    const rows = buildMerchantIncomeExportRows({
+      summaryItems: [
+        { label: '筛选范围', value: scopeLabel },
+        { label: '应收金额', value: centsToYuan(fresh.receivable_amount) },
+        { label: '待顾客付款', value: `${fresh.pending_customer_count} 笔 / ${centsToYuan(fresh.pending_customer_amount)}` },
+        { label: '待确认收款', value: `${fresh.unconfirmed_count} 笔 / ${centsToYuan(fresh.unconfirmed_amount)}` },
+        { label: '已确认收款订单数', value: `${fresh.paid_count} 笔` },
+        { label: '已确认收款金额', value: centsToYuan(fresh.paid_amount) },
+        { label: '系统记录退款', value: centsToYuan(fresh.refund_amount) },
+        { label: '退款处理说明', value: '商家收款码订单的退款记录仅用于系统财务核对，真实退款需在支付宝、微信或线下收款账户执行。' },
+        { label: '系统记录净额', value: centsToYuan(fresh.net_amount) },
+        { label: '退款率', value: `${fresh.refund_rate_percent}%` },
+        { label: '待结算订单', value: `${fresh.pending_settlement_count} 笔` },
+        { label: '异常核对订单', value: `${fresh.exception_count} 笔` }
+      ],
+      details: exportOrders.map((row) => ({
+        orderNo: row.order_no,
+        storeName: row.store?.name || storeName(row.store_id),
+        paymentChannel: channelLabel(row.payment_channel),
+        paidAmount: centsToYuan(orderPaidAmount(row)),
+        refundAmount: centsToYuan(row.refunded_amount),
+        netIncome: centsToYuan(netReceived(row)),
+        exceptionType: row.finance_exception ? exceptionType(row).label : '',
+        settlementStatus: settlementLabel(row),
+        orderStatus: statusLabel(row.status),
+        paidAt: formatTime(row.paid_at || row.updated_at)
+      }))
+    })
+    exportRowsToXlsx('商家财务收入明细.xlsx', '收入明细', rows)
+    ElMessage.success(`收入导出完成，范围：${scopeLabel}`)
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || '收入导出失败，未生成文件，请重试。')
+  }
 }
 
 const refundIsManualRecord = (row) => Boolean(row.manual_record)
@@ -701,20 +767,35 @@ const refundSyncHint = (row) => {
 }
 
 const exportSettlementXlsx = async () => {
-  const exportSettlements = []
-  let exportPage = 1
-  let exportTotal = 0
-  do {
-    const res = await fetchMerchantSettlements({ page: exportPage, page_size: 100 })
-    exportSettlements.push(...(res.data.list || []))
-    exportTotal = res.data.total || 0
-    exportPage += 1
-  } while (exportSettlements.length < exportTotal)
-  exportRowsToXlsx(
-    '商家结算记录.xlsx',
-    '结算记录',
-    buildMerchantSettlementExportRows(exportSettlements, { centsToYuan, formatDate, formatTime })
-  )
+  const [startDate, endDate] = filters.dateRange?.length === 2 ? filters.dateRange : ['', '']
+  const storeSelected = Boolean(filters.storeId)
+  try {
+    const all = []
+    let exportPage = 1
+    let exportTotal = 0
+    do {
+      const res = await fetchMerchantSettlements({ page: exportPage, page_size: 100 })
+      assertListPayload(res)
+      all.push(...res.data.list)
+      exportTotal = res.data.total
+      exportPage += 1
+    } while (all.length < exportTotal)
+    const scoped = startDate && endDate
+      ? all.filter((row) => row.settlement_period_start && row.settlement_period_end
+        && String(row.settlement_period_start).slice(0, 10) <= endDate
+        && String(row.settlement_period_end).slice(0, 10) >= startDate)
+      : all
+    exportRowsToXlsx(
+      '商家结算记录.xlsx',
+      '结算记录',
+      buildMerchantSettlementExportRows(scoped, { centsToYuan, formatDate, formatTime })
+    )
+    const scopeText = startDate && endDate ? `结算周期与 ${startDate} 至 ${endDate} 重叠的记录` : '全部结算记录'
+    if (storeSelected) ElMessage.warning(`结算记录无门店维度，本次导出未按门店筛选；导出范围：${scopeText}。`)
+    else ElMessage.success(`结算导出完成，范围：${scopeText}。`)
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || '结算导出失败，未生成文件，请重试。')
+  }
 }
 
 const exportReconciliationXlsx = async () => {
@@ -729,6 +810,8 @@ const exportReconciliationXlsx = async () => {
     const rows = buildMerchantReconciliationExportRows({ summary, centsToYuan })
     const periodLabel = summary.period === 'month' ? '月对账' : '周对账'
     exportRowsToXlsx(`商家财务${periodLabel}-${summary.start_date || ''}-${summary.end_date || ''}.xlsx`, '对账汇总', rows)
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || '对账导出失败，未生成文件，请重试。')
   } finally {
     reconcileExporting.value = false
   }
