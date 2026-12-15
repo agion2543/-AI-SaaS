@@ -17,7 +17,7 @@ test('M-C-B expired admin keeps account self-service, loses management sections'
   assert.equal(access.canChangePassword, true)
   assert.equal(access.showNotifications, true)
   assert.equal(access.showDataExit, true)
-  assert.equal(access.showAuthorizationPanel, false)
+  assert.equal(access.showAuthorizationPanel, true)
   assert.equal(access.canLogout, true)
   assert.equal(access.canEditProfile, false)
   assert.equal(access.canManageStaff, false)
@@ -115,7 +115,7 @@ test('M-C-B settings page wiring: shared state gate, no staff request when gated
   assert.match(page, /退出登录/)
 })
 
-test('M-C-B-PATCH-1 expired admin keeps data-exit, hides authorization revocation', () => {
+test('M-C-B-PATCH-2B expired admin keeps data-exit and authorization revocation', () => {
   const panel = read('../components/DataExitRequestPanel.vue')
   // Optional prop defaults to the original behaviour for other callers.
   assert.match(panel, /defineProps\(\{ showAuthorizationPanel: \{ type: Boolean, default: true \} \}\)/)

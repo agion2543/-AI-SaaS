@@ -107,6 +107,8 @@
           </div>
           <div v-else class="state-card"><p>暂未获取到可用套餐，请重新检查订阅状态或联系平台支持。</p></div>
         </section>
+
+        <AuthorizationPanel v-if="showAuthorizationEntry" />
       </template>
 
       <section v-if="paymentOrder" class="state-card payment-card" aria-live="polite">
@@ -162,6 +164,9 @@ import {
   resubmitMerchantOnboarding
 } from '@/api/modules'
 import { merchantFromSubscriptionPayload, mobileMerchantSubscriptionState, mobileSubscriptionActions } from '@/utils/mobileMerchantSubscription'
+import { merchantMobileRole } from '@/utils/merchantStaff'
+import { showAuthorizationOnMobileSubscription } from '@/utils/merchantAuthorizationAccess'
+import AuthorizationPanel from '@/components/AuthorizationPanel.vue'
 import { isMerchantOnboardingRejected } from '@/utils/merchantOnboarding'
 import { subscriptionSourceCopy } from '@/utils/growthHook'
 
@@ -182,6 +187,13 @@ const resubmitting = ref(false)
 const cardCode = ref('')
 let pollTimer = null
 const actions = computed(() => mobileSubscriptionActions(state.value))
+// M-C-B-PATCH-2B: narrow authorization entry only for pending/paused
+// (incl. suspended mapped to paused) admins; role from token claims,
+// state from the server response. Active/free/expired use settings.
+const showAuthorizationEntry = computed(() => showAuthorizationOnMobileSubscription({
+  role: merchantMobileRole(window.localStorage),
+  state: state.value
+}))
 const isRejected = computed(() => isMerchantOnboardingRejected(merchant.value))
 const stateTitle = computed(() => ({
   loading: '正在核对状态', active: '增长版服务正常', free: '基础免费版已开通', expired: '订阅已到期', paused: '业务访问已锁定', pending: '历史待处理账号', unknown: '订阅状态待确认', error: '暂时无法确认状态'

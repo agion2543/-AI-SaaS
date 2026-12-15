@@ -139,6 +139,8 @@
       </div>
     </section>
 
+    <AuthorizationPanel v-if="showAuthorizationEntry" />
+
     <ContractInvoicePanel />
   </div>
 </template>
@@ -158,14 +160,17 @@ import {
 import {
   isMerchantBasicFree,
   isMerchantSubscriptionActive,
+  merchantRoleFromToken,
   merchantSubscriptionDisplayState,
   merchantSubscriptionExpiry
 } from '../../utils/merchantSubscriptionState'
+import { showAuthorizationOnPcSubscription } from '../../utils/merchantAuthorizationAccess'
 import { subscriptionSourceCopy } from '../../utils/growthHook'
 import { resolveQrDisplayUrl } from '../../utils/qrImage.js'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import PageHeader from '../../components/design/PageHeader.vue'
 import ContractInvoicePanel from '../../components/ContractInvoicePanel.vue'
+import AuthorizationPanel from '../../components/AuthorizationPanel.vue'
 
 const route = useRoute()
 const sourceCopy = computed(() => subscriptionSourceCopy(route.query.source))
@@ -196,6 +201,14 @@ const redeeming = ref(false)
 let pollTimer = null
 sessionStorage.removeItem('merchant_subscription_message')
 
+// M-C-B-PATCH-2B: narrow authorization entry only for admins with no
+// other reachable panel (pending/paused/suspended); role from token
+// claims, merchant state from the server response, nothing before load.
+const showAuthorizationEntry = computed(() => showAuthorizationOnPcSubscription({
+  role: merchantRoleFromToken(authStore.token),
+  merchant: merchant.value,
+  hasLoaded: hasLoaded.value
+}))
 const merchantExpiry = computed(() => merchantSubscriptionExpiry(merchant.value))
 const isActive = computed(() => isMerchantSubscriptionActive(merchant.value))
 const isBasicFree = computed(() => isMerchantBasicFree(merchant.value))

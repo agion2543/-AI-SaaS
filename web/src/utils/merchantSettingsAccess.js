@@ -26,9 +26,12 @@ export const merchantSettingsAccess = (state = 'unknown', isStaff = false) => {
     // Data-exit request panel: backend allows expired admins.
     showDataExit: !isStaff,
     // Third-party/marketing authorization revocation inside the data-exit
-    // panel: writable admins only. Expired admins keep the data-exit
-    // request itself but not this unapproved extra entry (M-C-B-PATCH-1).
-    showAuthorizationPanel: adminManage,
+    // panel: account data-control right, not a paid business function
+    // (M-C-B-PATCH-2B). Active/free/expired admins who can reach settings
+    // keep it; pending/paused/unknown/error gain nothing here (the guard
+    // keeps them out of settings; their narrow entry is the subscription
+    // page). Staff never see it.
+    showAuthorizationPanel: !isStaff && (state === 'active' || state === 'free' || state === 'expired'),
     // Self-service available to every signed-in role/state that can reach
     // the page: change own password, notification prefs, logout.
     canChangePassword: true,
