@@ -332,7 +332,7 @@ func TestMerchantOrderServiceEnforcesTenantBoundaryForReadsAndWrites(t *testing.
 		{name: "accept", call: func() error { return service.AcceptMerchantOrder(other.ID, order.ID) }},
 		{name: "confirm payment", call: func() error { _, err := service.ConfirmMerchantOrderPayment(other.ID, order.ID); return err }},
 		{name: "complete", call: func() error { return service.CompleteMerchantOrder(other.ID, order.ID) }},
-		{name: "close", call: func() error { return service.CloseMerchantOrder(other.ID, order.ID) }},
+		{name: "close", call: func() error { return service.CloseMerchantOrder(other.ID, order.ID, dto.CloseMerchantOrderRequest{}) }},
 		{name: "update note", call: func() error {
 			_, err := service.UpdateMerchantOrderNote(other.ID, order.ID, "越权修改")
 			return err

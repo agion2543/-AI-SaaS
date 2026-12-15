@@ -442,7 +442,7 @@ async function confirmReject() {
     return
   }
   try {
-    await closeMerchantOrder(currentRejectOrderId.value)
+    await closeMerchantOrder(currentRejectOrderId.value, { action: 'reject', reason: rejectReason.value.trim() })
     showSuccessToast('已拒单')
     loadOrders()
   } catch (e) {

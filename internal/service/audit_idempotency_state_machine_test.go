@@ -345,7 +345,7 @@ func TestIllegalOrderTransitionsFailWithHumanErrors(t *testing.T) {
 		Actor: AuditActor{ID: 7, Type: "merchant_admin", IP: "192.0.2.80", UserAgent: "synthetic-close-agent"},
 		Input: AuditRecordInput{Action: "merchant_order_close", TargetType: "order"},
 	}
-	if err := service.CloseMerchantOrder(merchant.ID, order.ID, audit); err != nil {
+	if err := service.CloseMerchantOrder(merchant.ID, order.ID, dto.CloseMerchantOrderRequest{}, audit); err != nil {
 		t.Fatalf("close order: %v", err)
 	}
 	if count := countAuditAction(t, db, "merchant_order_close"); count != 1 {
@@ -359,7 +359,7 @@ func TestIllegalOrderTransitionsFailWithHumanErrors(t *testing.T) {
 		t.Fatalf("close audit attribution/summary mismatch: %+v", closeAudit)
 	}
 
-	if err := service.CloseMerchantOrder(merchant.ID, order.ID, audit); err == nil || !strings.Contains(err.Error(), "已取消") {
+	if err := service.CloseMerchantOrder(merchant.ID, order.ID, dto.CloseMerchantOrderRequest{}, audit); err == nil || !strings.Contains(err.Error(), "已取消") {
 		t.Fatalf("duplicate close err=%v, want human already-cancelled error", err)
 	}
 	if _, err := service.MarkCustomerStoreOrderPaid(order.OrderNo, order.CustomerAccessToken); err == nil || !strings.Contains(err.Error(), "已取消") {

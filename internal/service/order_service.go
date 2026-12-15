@@ -1456,12 +1456,40 @@ func (s *OrderService) CompleteMerchantOrder(merchantID, orderID uint) error {
 	})
 }
 
-// CloseMerchantOrder cancels a merchant order. Besides the operation log
-// entry on the order itself, a merchant_order_close audit row (actor,
-// IP/UA, status before/after, amount) is written in the same transaction
-// when the caller supplies an audit event, matching the payment-confirm
-// and refund pattern.
-func (s *OrderService) CloseMerchantOrder(merchantID, orderID uint, audit ...AuditEvent) error {
+// CloseMerchantOrder closes a merchant order, or rejects it (拒单) when
+// req.Action == "reject" with a required reason. Rejecting a refund is not
+// a close: there is no such action here and it must never be mapped onto
+// this path.
+//
+// Money gate (P0-REFUND-INTEGRITY-01), enforced in the service inside the
+// row-locked transaction so no caller can bypass it:
+//   - payment_confirming (customer claims paid, merchant unconfirmed) is
+//     unknown money state: refuse, the merchant must confirm or the
+//     customer-side expiry handles it.
+//   - paid (PaidAt set) but not fully refunded by successful refund
+//     records: refuse; refund or register the offline refund first.
+//   - any reserved refund (processing/unknown/pending_review), unknown
+//     refund-record status, or order/refund amount inconsistency: refuse.
+//   - refund-record query failure: refuse (fail closed).
+//   - unpaid with no refund facts, or paid and fully refunded with
+//     consistent records: close, preserving payment/refund history.
+// A rejection reason is kept in the order operation log (the audit detail
+// whitelist intentionally drops free text); the audit row records actor,
+// merchant, order, status transition, amount and result in the same tx.
+func (s *OrderService) CloseMerchantOrder(merchantID, orderID uint, req dto.CloseMerchantOrderRequest, audit ...AuditEvent) error {
+	action := strings.TrimSpace(req.Action)
+	reason := strings.TrimSpace(req.Reason)
+	if action != "" && action != "reject" {
+		return errors.New("不支持的操作")
+	}
+	if action == "reject" {
+		if reason == "" {
+			return errors.New("请输入拒单原因")
+		}
+		if len([]rune(reason)) > 255 {
+			return errors.New("拒单原因不能超过255个字符")
+		}
+	}
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		var order model.Order
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Preload("Store").Preload("Promotion").Where("merchant_id = ? AND id = ?", merchantID, orderID).First(&order).Error; err != nil {
@@ -1480,9 +1508,16 @@ func (s *OrderService) CloseMerchantOrder(merchantID, orderID uint, audit ...Aud
 				return errors.New("当前订单状态不能取消，请刷新后重试")
 			}
 		}
+		if err := assertOrderCloseMoneyGateTx(tx, &order); err != nil {
+			return err
+		}
 		statusBefore := order.Status
 		order.Status = "closed"
-		order.OperationLogs = s.appendOrderLog(order.OperationLogs, "closed", "商家已取消订单")
+		if action == "reject" {
+			order.OperationLogs = s.appendOrderLog(order.OperationLogs, "merchant_rejected", "商家已拒单，原因："+reason)
+		} else {
+			order.OperationLogs = s.appendOrderLog(order.OperationLogs, "closed", "商家已取消订单")
+		}
 		if err := tx.Save(&order).Error; err != nil {
 			return err
 		}
@@ -1492,10 +1527,15 @@ func (s *OrderService) CloseMerchantOrder(merchantID, orderID uint, audit ...Aud
 			event.Input.TargetType = "order"
 			event.Input.TargetID = order.ID
 			event.Input.MerchantID = &merchantID
+			result := "closed"
+			if action == "reject" {
+				result = "rejected"
+			}
 			event.Input.Detail = map[string]interface{}{
 				"status_before": statusBefore,
 				"status_after":  "closed",
 				"amount_cents":  order.TotalAmount,
+				"result":        result,
 			}
 			if err := appendOptionalAuditTx(tx, []AuditEvent{event}); err != nil {
 				return err
@@ -1509,6 +1549,58 @@ func (s *OrderService) CloseMerchantOrder(merchantID, orderID uint, audit ...Aud
 		}
 		return updateCustomerProfileLastStatusTx(tx, order)
 	})
+}
+
+// assertOrderCloseMoneyGateTx fails closed on any money state that is not
+// provably "unpaid with no refund facts" or "paid and fully refunded".
+// Amounts are cents, matching Order.TotalAmount / RefundedAmount.
+func assertOrderCloseMoneyGateTx(tx *gorm.DB, order *model.Order) error {
+	if order.Status == "payment_confirming" {
+		return errors.New("顾客已标记付款、收款尚未确认，不能直接关闭；请先核对到账并确认收款，或等待订单超时")
+	}
+	var records []model.RefundRecord
+	if err := tx.Where("order_id = ?", order.ID).Find(&records).Error; err != nil {
+		return errors.New("退款记录查询失败，资金状态无法确认，已拒绝关闭")
+	}
+	var successSum int64
+	for _, r := range records {
+		switch r.Status {
+		case "success":
+			if r.Amount < 0 {
+				return errors.New("退款记录金额异常，资金状态无法确认，已拒绝关闭")
+			}
+			successSum += r.Amount
+		case "failed", "review_rejected":
+			// terminal, no money moved
+		case "processing", "unknown", "pending_review":
+			return errors.New("退款处理中或结果未确认，不能关闭订单")
+		default:
+			return errors.New("退款状态无法确认，已拒绝关闭")
+		}
+	}
+	if order.TotalAmount < 0 || order.RefundedAmount < 0 {
+		return errors.New("订单金额异常，资金状态无法确认，已拒绝关闭")
+	}
+	if order.PaidAt == nil {
+		if order.RefundedAmount > 0 || successSum > 0 || (order.RefundStatus != "" && order.RefundStatus != "none") {
+			return errors.New("支付与退款状态不一致，资金状态无法确认，已拒绝关闭")
+		}
+		return nil
+	}
+	// Paid: only a provably full refund may close.
+	if order.TotalAmount == 0 {
+		if order.RefundedAmount == 0 && successSum == 0 {
+			return nil
+		}
+		return errors.New("支付与退款状态不一致，资金状态无法确认，已拒绝关闭")
+	}
+	if successSum < order.TotalAmount || order.RefundedAmount < order.TotalAmount {
+		return errors.New("订单已付款且未全额退款，不能直接关闭；请先完成退款或登记线下退款")
+	}
+	if successSum != order.RefundedAmount {
+		return errors.New("退款记录与订单退款金额不一致，资金状态无法确认，已拒绝关闭")
+	}
+	return nil
 }
 
 func (s *OrderService) UpdateMerchantOrderNote(merchantID, orderID uint, note string) (*model.Order, error) {

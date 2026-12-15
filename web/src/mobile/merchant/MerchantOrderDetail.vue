@@ -173,21 +173,9 @@
                 <van-radio name="approve" />
               </template>
             </van-cell>
-            <van-cell title="拒绝退款" clickable @click="refundAction = 'reject'">
-              <template #right-icon>
-                <van-radio name="reject" />
-              </template>
-            </van-cell>
           </van-cell-group>
         </van-radio-group>
-        <van-field
-          v-if="refundAction === 'reject'"
-          v-model="refundReason"
-          type="textarea"
-          placeholder="请输入拒绝原因"
-          rows="2"
-          style="margin-top: 12px;"
-        />
+        <p style="margin-top: 12px;">拒绝退款暂不可用：如不退款，请与顾客线下沟通，订单与支付状态不会因此改变。</p>
       </div>
     </van-dialog>
     <!-- 线下退款登记弹窗 -->
@@ -426,7 +414,7 @@ function confirmReject() {
 
 async function doReject() {
   try {
-    await closeMerchantOrder(orderId.value)
+    await closeMerchantOrder(orderId.value, { action: 'reject', reason: rejectReason.value.trim() })
     showSuccessToast('已拒单')
     router.back()
   } catch (e) {
@@ -536,12 +524,8 @@ async function doRefund() {
       refundIdempotencyKey.value = ''
       refundIdempotencyPayload.value = ''
     } else {
-      if (!refundReason.value.trim()) {
-        showToast('请输入拒绝原因')
-        return
-      }
-      await closeMerchantOrder(orderId.value)
-      showSuccessToast('已拒绝退款')
+      showToast('拒绝退款暂不可用，订单状态未改变')
+      return
     }
     router.back()
   } catch (e) {

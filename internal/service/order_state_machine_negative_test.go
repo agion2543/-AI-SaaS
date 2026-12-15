@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"go-web-gin-health/internal/dto"
 	"go-web-gin-health/internal/model"
 )
 
@@ -32,8 +33,8 @@ func TestIllegalOrderTransitionMatrixRejected(t *testing.T) {
 		{"submitted", "complete-before-accept", func(id uint) error { return service.CompleteMerchantOrder(merchant.ID, id) }},
 		{"completed", "complete-again", func(id uint) error { return service.CompleteMerchantOrder(merchant.ID, id) }},
 		{"closed", "complete", func(id uint) error { return service.CompleteMerchantOrder(merchant.ID, id) }},
-		{"completed", "close", func(id uint) error { return service.CloseMerchantOrder(merchant.ID, id) }},
-		{"closed", "close-again", func(id uint) error { return service.CloseMerchantOrder(merchant.ID, id) }},
+		{"completed", "close", func(id uint) error { return service.CloseMerchantOrder(merchant.ID, id, dto.CloseMerchantOrderRequest{}) }},
+		{"closed", "close-again", func(id uint) error { return service.CloseMerchantOrder(merchant.ID, id, dto.CloseMerchantOrderRequest{}) }},
 		{"pending", "confirm-payment", func(id uint) error { _, err := service.ConfirmMerchantOrderPayment(merchant.ID, id); return err }},
 		{"completed", "confirm-payment", func(id uint) error { _, err := service.ConfirmMerchantOrderPayment(merchant.ID, id); return err }},
 		{"closed", "confirm-payment", func(id uint) error { _, err := service.ConfirmMerchantOrderPayment(merchant.ID, id); return err }},
@@ -72,7 +73,7 @@ func TestIllegalOrderTransitionMatrixRejected(t *testing.T) {
 	for name, run := range map[string]func() error{
 		"accept":   func() error { return service.AcceptMerchantOrder(other.ID, order.ID) },
 		"complete": func() error { return service.CompleteMerchantOrder(other.ID, order.ID) },
-		"close":    func() error { return service.CloseMerchantOrder(other.ID, order.ID) },
+		"close":    func() error { return service.CloseMerchantOrder(other.ID, order.ID, dto.CloseMerchantOrderRequest{}) },
 		"confirm":  func() error { _, err := service.ConfirmMerchantOrderPayment(other.ID, order.ID); return err },
 	} {
 		if err := run(); err == nil {

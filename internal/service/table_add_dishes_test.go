@@ -161,10 +161,22 @@ func TestCancelledAndTimedOutAddDishesRoundsKeepTableDining(t *testing.T) {
 	completeTableRound(t, fixture, first)
 
 	cancelled := checkoutTableRound(t, fixture, 1, "1")
+	// Money gate: a claimed/paid round cannot be closed directly; the
+	// merchant confirms payment, registers the full offline refund, and
+	// only then closes.
 	if _, err := fixture.service.orders.MarkCustomerStoreOrderPaid(cancelled.OrderNo, strings.Repeat("9", 64)); err != nil {
 		t.Fatal(err)
 	}
-	if err := fixture.service.orders.CloseMerchantOrder(fixture.merchant.ID, cancelled.ID); err != nil {
+	if err := fixture.service.orders.CloseMerchantOrder(fixture.merchant.ID, cancelled.ID, dto.CloseMerchantOrderRequest{}); err == nil {
+		t.Fatal("payment_confirming round must not close directly")
+	}
+	if _, err := fixture.service.orders.ConfirmMerchantOrderPayment(fixture.merchant.ID, cancelled.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := fixture.service.orders.RecordManualRefundMerchantOrder(fixture.merchant.ID, cancelled.ID, dto.RefundOrderRequest{Full: true, Reason: "取消本轮线下退回"}, 1, "merchant_admin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.service.orders.CloseMerchantOrder(fixture.merchant.ID, cancelled.ID, dto.CloseMerchantOrderRequest{}); err != nil {
 		t.Fatalf("close add-dishes round: %v", err)
 	}
 	board, err := fixture.service.MerchantTableBoard(fixture.merchant.ID, fixture.store.ID)

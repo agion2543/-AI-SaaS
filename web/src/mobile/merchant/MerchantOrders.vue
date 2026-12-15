@@ -90,15 +90,8 @@
         <p>订单金额: {{ formatCents(currentOrder?.total_amount ?? currentOrder?.amount ?? 0) }}</p>
         <van-radio-group v-model="refundAction">
           <van-radio name="approve">同意退款</van-radio>
-          <van-radio name="reject">拒绝退款</van-radio>
         </van-radio-group>
-        <van-field
-          v-if="refundAction === 'reject'"
-          v-model="refundReason"
-          type="textarea"
-          placeholder="请输入拒绝原因"
-          rows="2"
-        />
+        <p class="refund-unavailable">拒绝退款暂不可用：如不退款，请与顾客线下沟通，订单与支付状态不会因此改变。</p>
       </div>
     </van-dialog>
   </div>
@@ -316,7 +309,7 @@ async function confirmReject() {
     return
   }
   try {
-    await closeMerchantOrder(currentRejectOrderId.value)
+    await closeMerchantOrder(currentRejectOrderId.value, { action: 'reject', reason: rejectReason.value.trim() })
     showSuccessToast('已拒单')
     refreshOrders()
   } catch (e) {
@@ -361,8 +354,8 @@ async function confirmRefund() {
       refundIdempotencyKey.value = ''
       refundIdempotencyPayload.value = ''
     } else {
-      await closeMerchantOrder(currentOrder.value.id)
-      showSuccessToast('已拒绝退款')
+      showToast('拒绝退款暂不可用，订单状态未改变')
+      return
     }
     refreshOrders()
   } catch (e) {

@@ -302,7 +302,9 @@ func TestCustomerProfileLastStatusOnlyForLatestOrder(t *testing.T) {
 		t.Fatalf("last_status=%q, want completed", lastStatus())
 	}
 	// Closing the older (accepted) order leaves the latest status alone.
-	if err := orderSvc.CloseMerchantOrder(merchant.ID, first.ID); err != nil {
+	// Paid orders must be fully refunded before closing (money gate).
+	seedFullRefundForClose(t, db, merchant.ID, first)
+	if err := orderSvc.CloseMerchantOrder(merchant.ID, first.ID, dto.CloseMerchantOrderRequest{}); err != nil {
 		t.Fatalf("close older order: %v", err)
 	}
 	if lastStatus() != "completed" {
@@ -320,7 +322,8 @@ func TestCustomerProfileLastStatusOnlyForLatestOrder(t *testing.T) {
 	if lastStatus() != "received" {
 		t.Fatalf("last_status=%q after third payment, want received", lastStatus())
 	}
-	if err := orderSvc.CloseMerchantOrder(merchant.ID, third.ID); err != nil {
+	seedFullRefundForClose(t, db, merchant.ID, third)
+	if err := orderSvc.CloseMerchantOrder(merchant.ID, third.ID, dto.CloseMerchantOrderRequest{}); err != nil {
 		t.Fatalf("close latest order: %v", err)
 	}
 	if lastStatus() != "closed" {
@@ -332,7 +335,7 @@ func TestCustomerProfileLastStatusOnlyForLatestOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	setProfileOrderFacts(t, db, unpaid.ID, "13800000031", base.Add(6*time.Minute), 0)
-	if err := orderSvc.CloseMerchantOrder(merchant.ID, unpaid.ID); err != nil {
+	if err := orderSvc.CloseMerchantOrder(merchant.ID, unpaid.ID, dto.CloseMerchantOrderRequest{}); err != nil {
 		t.Fatalf("close unpaid order: %v", err)
 	}
 	if lastStatus() != "closed" {

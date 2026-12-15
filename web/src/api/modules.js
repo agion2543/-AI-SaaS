@@ -119,7 +119,7 @@ export const fetchMerchantOrderDetail = (id) => http.get(`/merchant/orders/${id}
 export const acceptMerchantOrder = (id) => http.put(`/merchant/orders/${id}/accept`)
 export const confirmMerchantOrderPayment = (id) => http.put(`/merchant/orders/${id}/confirm-payment`)
 export const completeMerchantOrder = (id) => http.put(`/merchant/orders/${id}/complete`)
-export const closeMerchantOrder = (id) => http.put(`/merchant/orders/${id}/close`)
+export const closeMerchantOrder = (id, payload) => http.put(`/merchant/orders/${id}/close`, payload)
 export const updateMerchantOrderNote = (id, payload) => http.put(`/merchant/orders/${id}/note`, payload)
 export const refundMerchantOrder = (id, payload) => http.post(`/merchant/orders/${id}/refund`, payload)
 export const recordManualRefundMerchantOrder = (id, payload) => http.post(`/merchant/orders/${id}/refund/manual-record`, payload)

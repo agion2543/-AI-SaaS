@@ -58,6 +58,14 @@ type MerchantOrderFilterRequest struct {
 	PageSize int    `form:"page_size"`
 }
 
+// CloseMerchantOrderRequest optionally distinguishes a merchant rejection
+// (拒单, action="reject" with a required reason) from a plain close.
+// Rejecting a refund is NOT a close action and has no representation here.
+type CloseMerchantOrderRequest struct {
+	Action string `json:"action"`
+	Reason string `json:"reason"`
+}
+
 type UpdateMerchantOrderNoteRequest struct {
 	MerchantNote string `json:"merchant_note"`
 }

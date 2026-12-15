@@ -481,8 +481,15 @@ func (ctl *OrderController) CloseMerchantOrder(c *gin.Context) {
 		return
 	}
 
+	var req dto.CloseMerchantOrderRequest
+	if c.Request.ContentLength > 0 {
+		if err := c.ShouldBindJSON(&req); err != nil {
+			utils.Error(c, http.StatusBadRequest, "请求参数不正确")
+			return
+		}
+	}
 	orderID := uint(atoi(c.Param("id")))
-	if err := ctl.service.CloseMerchantOrder(merchantID, orderID, service.AuditEvent{
+	if err := ctl.service.CloseMerchantOrder(merchantID, orderID, req, service.AuditEvent{
 		Actor: service.AuditActorFromContext(c),
 		Input: service.AuditRecordInput{Action: "merchant_order_close", TargetType: "order"},
 	}); err != nil {
