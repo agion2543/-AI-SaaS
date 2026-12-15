@@ -201,9 +201,10 @@ const redeeming = ref(false)
 let pollTimer = null
 sessionStorage.removeItem('merchant_subscription_message')
 
-// M-C-B-PATCH-2B: narrow authorization entry only for admins with no
-// other reachable panel (pending/paused/suspended); role from token
-// claims, merchant state from the server response, nothing before load.
+// M-C-B-PATCH-2B (+PATCH-1): narrow authorization entry only for admins
+// whose profile page (already carrying the panel) is unreachable under
+// the existing PC permission matrix; role from token claims, merchant
+// state from the server response, nothing before load.
 const showAuthorizationEntry = computed(() => showAuthorizationOnPcSubscription({
   role: merchantRoleFromToken(authStore.token),
   merchant: merchant.value,

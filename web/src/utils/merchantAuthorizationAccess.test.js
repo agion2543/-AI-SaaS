@@ -42,14 +42,30 @@ test('PATCH-2B entry-state classification covers six admin states, unknown fails
   assert.equal(merchantAuthorizationEntryState([], NOW), 'unknown')
 })
 
-test('PATCH-2B PC subscription entry: only pending/paused/suspended admins after load', () => {
-  for (const state of ['pending', 'paused', 'suspended']) {
-    assert.equal(showAuthorizationOnPcSubscription({ role: 'merchant_admin', merchant: merchants[state], hasLoaded: true, now: NOW }), true, state)
-  }
+test('PATCH-2B-PATCH-1 PC subscription entry: only when profile page unreachable per PC matrix', () => {
+  const show = (merchant) => showAuthorizationOnPcSubscription({ role: 'merchant_admin', merchant, hasLoaded: true, now: NOW })
+  // Pending admins already reach the panel on the profile page
+  // (PENDING_ALLOWED_IDS includes profile): no duplicate entry.
+  assert.equal(show(merchants.pending), false, 'pending')
+  // Paused admins cannot reach the profile page: narrow entry stays.
+  assert.equal(show(merchants.paused), true, 'paused')
+  // Suspended account: follow the existing PC matrix on subscription
+  // fields. Active-looking (not yet expired) or expired subscription
+  // still opens the profile page, so no duplicate; paused/inactive/free
+  // subscription fields leave the profile entry denied (basic-free
+  // excludes suspended accounts), so the narrow entry stays.
+  assert.equal(show(merchants.suspended), false, 'suspended + active')
+  assert.equal(show({ status: 'suspended', subscription_status: 'active', subscription_expire_at: PAST }), false, 'suspended + expired')
+  assert.equal(show({ status: 'suspended', subscription_status: 'paused', subscription_expire_at: FUTURE }), true, 'suspended + paused')
+  assert.equal(show({ status: 'suspended', subscription_status: 'inactive' }), true, 'suspended + inactive')
+  assert.equal(show({ status: 'suspended', subscription_status: 'free' }), true, 'suspended + free (profile denied by matrix)')
   // No duplicate entry where the profile page already carries the panel.
   for (const state of ['active', 'free', 'expired']) {
-    assert.equal(showAuthorizationOnPcSubscription({ role: 'merchant_admin', merchant: merchants[state], hasLoaded: true, now: NOW }), false, state)
+    assert.equal(show(merchants[state]), false, state)
   }
+  // Unknown/unconfirmed merchant state never shows the entry.
+  assert.equal(show({}), false, 'empty merchant')
+  assert.equal(show({ status: 'inactive', subscription_status: 'free' }), false, 'inactive account')
   for (const state of Object.keys(merchants)) {
     assert.equal(showAuthorizationOnPcSubscription({ role: 'merchant_staff', merchant: merchants[state], hasLoaded: true, now: NOW }), false, `staff ${state}`)
     assert.equal(showAuthorizationOnPcSubscription({ role: '', merchant: merchants[state], hasLoaded: true, now: NOW }), false, `unknown role ${state}`)
