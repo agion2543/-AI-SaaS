@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -270,24 +271,47 @@ func (ctl *ComplianceController) DataExitExecutionExecute(c *gin.Context) {
 	utils.Success(c, gin.H{"plan": plan, "executed": true})
 }
 
-func (ctl *ComplianceController) ListAuthorizations(c *gin.Context) {
+// merchantAdminContext is the explicit backend gate for authorization
+// list/revoke: only the merchant admin of the merchant in the trusted auth
+// context. Staff are rejected here even if middleware changes; subscription
+// state is deliberately not checked (account data-control right).
+func merchantAdminContext(c *gin.Context) (uint, bool) {
 	merchantID, ok := currentMerchantID(c)
+	if !ok || merchantID == 0 || c.GetString("role") != "merchant_admin" || c.GetUint("user_id") == 0 {
+		return 0, false
+	}
+	return merchantID, true
+}
+
+func authorizationError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, service.ErrAuthorizationForbidden):
+		utils.Error(c, http.StatusForbidden, "无权操作该商家的授权")
+	case errors.Is(err, service.ErrAuthorizationInvalid):
+		utils.Error(c, http.StatusBadRequest, err.Error())
+	default:
+		utils.Error(c, http.StatusInternalServerError, "授权操作失败，请稍后重试")
+	}
+}
+
+func (ctl *ComplianceController) ListAuthorizations(c *gin.Context) {
+	merchantID, ok := merchantAdminContext(c)
 	if !ok {
-		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		utils.Error(c, http.StatusForbidden, "无权操作该商家的授权")
 		return
 	}
 	rows, err := ctl.merchant.ListAuthorizations(merchantID)
 	if err != nil {
-		utils.Error(c, http.StatusBadRequest, err.Error())
+		authorizationError(c, err)
 		return
 	}
 	utils.Success(c, gin.H{"list": rows, "total": len(rows)})
 }
 
 func (ctl *ComplianceController) RevokeAuthorization(c *gin.Context) {
-	merchantID, ok := currentMerchantID(c)
+	merchantID, ok := merchantAdminContext(c)
 	if !ok {
-		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		utils.Error(c, http.StatusForbidden, "无权操作该商家的授权")
 		return
 	}
 	var req dto.MerchantAuthorizationRevokeRequest
@@ -297,7 +321,7 @@ func (ctl *ComplianceController) RevokeAuthorization(c *gin.Context) {
 	}
 	row, err := ctl.merchant.RevokeAuthorization(merchantID, req.Channel, req.ConfirmText, service.AuditEvent{Actor: service.AuditActorFromContext(c)})
 	if err != nil {
-		utils.Error(c, http.StatusBadRequest, err.Error())
+		authorizationError(c, err)
 		return
 	}
 	utils.Success(c, gin.H{"authorization": row})
