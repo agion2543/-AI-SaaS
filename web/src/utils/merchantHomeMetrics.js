@@ -74,6 +74,6 @@ export function todayMetricDisplay({ isStaff, status, summary } = {}) {
 // any other state falls back to number-free copy.
 export function aiTodaySummarySource({ isStaff, status, summary } = {}) {
   if (isStaff || !summary) return null
-  if (status !== 'ready' && status !== 'stale') return null
+  if (status !== 'ready') return null
   return summary
 }

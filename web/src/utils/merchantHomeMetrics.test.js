@@ -45,14 +45,15 @@ test('staff today metric is dash with permission note, never estimated', () => {
   assert.equal(aiTodaySummarySource({ isStaff: true, status: 'ready', summary: validatedTodaySummary(todaySummary) }), null)
 })
 
-test('stale refresh keeps validated values labelled, AI copy only from today summary', () => {
+test('stale refresh keeps top values labelled, AI copy shows numbers only when ready', () => {
   const summary = validatedTodaySummary(todaySummary)
   const stale = todayMetricDisplay({ isStaff: false, status: 'stale', summary })
   assert.equal(stale.ordersText, '7')
   assert.match(stale.note, /显示上一次数据/)
-  assert.equal(aiTodaySummarySource({ isStaff: false, status: 'stale', summary }), summary)
-  assert.equal(aiTodaySummarySource({ isStaff: false, status: 'error', summary: null }), null)
-  assert.equal(aiTodaySummarySource({ isStaff: false, status: 'loading', summary: null }), null)
+  assert.equal(aiTodaySummarySource({ isStaff: false, status: 'ready', summary }), summary)
+  assert.equal(aiTodaySummarySource({ isStaff: false, status: 'stale', summary }), null)
+  assert.equal(aiTodaySummarySource({ isStaff: false, status: 'error', summary }), null)
+  assert.equal(aiTodaySummarySource({ isStaff: false, status: 'loading', summary }), null)
 })
 
 test('overview scope must match requested period store and custom dates', () => {
