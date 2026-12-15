@@ -39,15 +39,19 @@
         </div>
         <div v-else class="quiet-strip">当前没有待处理订单</div>
 
-        <div v-if="orderSummaryStatus === 'error'" class="inline-error" role="alert">
-          <span>订单摘要加载失败</span>
-          <button type="button" @click="loadOrders">重试</button>
-        </div>
-        <div v-else class="metric-grid" :aria-busy="orderSummaryStatus === 'loading'">
-          <div><strong>{{ stats.todayOrders }}</strong><span>今日订单</span></div>
-          <div v-if="!isStaff"><strong>{{ formatCents(stats.todayRevenue) }}</strong><span>今日系统确认交易</span></div><div v-else><strong>{{ alertTotal }}</strong><span>待处理</span></div>
+        <div class="metric-grid" :aria-busy="todayMetricStatus === 'loading'">
+          <div><strong>{{ todayDisplay.ordersText }}</strong><span>今日订单</span></div>
+          <div v-if="!isStaff"><strong v-if="todayDisplay.revenueCents !== null">{{ formatCents(stats.todayRevenue) }}</strong><strong v-else>—</strong><span>今日系统确认交易</span></div><div v-else><strong>{{ alertTotal }}</strong><span>待处理</span></div>
           <div><strong>{{ alertSummary.payment_confirmation || 0 }}</strong><span>待核对</span></div>
           <div><strong>{{ (alertSummary.acceptance || 0) + (alertSummary.fulfillment || 0) }}</strong><span>待接/制作</span></div>
+        </div>
+        <div v-if="todayDisplay.note" class="inline-error" role="alert">
+          <span>{{ todayDisplay.note }}</span>
+          <button v-if="!isStaff" type="button" @click="loadTodaySummary">重试</button>
+        </div>
+        <div v-if="orderSummaryStatus === 'error'" class="inline-error" role="alert">
+          <span>订单摘要加载失败{{ orders.length ? '，显示上一次数据' : '' }}</span>
+          <button type="button" @click="loadOrders">重试</button>
         </div>
 
         <div v-if="isBasicFree && basicDiagnostics" class="basic-line">
@@ -102,7 +106,7 @@
           <input v-model="overviewEnd" type="date" aria-label="结束日期" @change="loadOverview" />
         </div>
         <div v-if="overviewError" class="inline-error" role="alert"><span>{{ overviewError }}</span><button type="button" @click="loadOverview">重试</button></div>
-        <template v-else-if="overview">
+        <template v-if="overview && overviewDataVisible">
           <div class="overview-grid">
             <div><span>订单金额</span><strong>{{ formatCents(overview.summary.trade_cents) }}</strong><small>系统确认交易 L1</small></div>
             <div><span>有效订单数</span><strong>{{ overview.summary.order_count }} 单</strong><small>客单价 {{ overview.summary.order_count ? formatCents(overview.summary.avg_order_cents) : '暂无' }}</small></div>
@@ -123,7 +127,7 @@
           </ul>
           <p v-if="overview.updated_at" class="card-note">更新于 {{ overview.updated_at.slice(11) }} · 渠道验证未接入</p>
         </template>
-        <div v-else class="quiet-strip">正在读取经营概览...</div>
+        <div v-else-if="!overviewError" class="quiet-strip">正在读取经营概览...</div>
       </section>
 
       <section class="home-card" data-home-section="entries" aria-labelledby="home-entries-title">
@@ -163,7 +167,6 @@
           <span class="ai-copy"><strong>经营洞察与建议</strong><small>{{ aiSummaryText }}</small></span>
           <van-icon name="arrow" />
         </button>
-        <div v-if="periodError" class="inline-error" role="alert"><span>{{ periodError }}</span><button type="button" @click="loadPeriodComparisons">重试</button></div>
       </section>
     </main>
 
@@ -192,7 +195,8 @@ import {
 } from '@/api/modules'
 import { mobileMerchantSubscriptionState, mobileSubscriptionActions, mobileSubscriptionState, setMobileMerchantSubscriptionError, setMobileMerchantSubscriptionMerchant } from '@/utils/mobileMerchantSubscription'
 import { formatCents } from '@/utils/productPricing'
-import { animateCountUp } from '@/utils/countUp'
+import { createLatestRequestGuard } from '@/utils/latestRequest'
+import { aiTodaySummarySource, overviewScopeMatches, todayMetricDisplay, validatedTodaySummary } from '@/utils/merchantHomeMetrics'
 import { merchantAvatarDataUri } from '@/utils/merchantIdentity'
 import { tableBoardCounts } from '@/utils/tableBoard'
 import { growthHookFromDiagnostics, hookDismissedRecently, dismissGrowthHook } from '@/utils/growthHook'
@@ -207,10 +211,14 @@ const merchantInfo = ref({})
 const subscription = ref(null)
 const orders = ref([])
 const orderSummaryStatus = ref('loading')
-const periodComparisons = ref(null)
+const todaySummary = ref(null)
+const todayMetricStatus = ref('loading')
+const todayGuard = createLatestRequestGuard()
+const overviewGuard = createLatestRequestGuard()
 const overview = ref(null)
 const overviewLoading = ref(false)
 const overviewError = ref('')
+const overviewDataVisible = ref(true)
 const overviewStores = ref([])
 const overviewStoreId = ref(0)
 const overviewPeriod = ref('today')
@@ -223,8 +231,6 @@ const overviewTrendBars = computed(() => {
   const max = Math.max(...rows.map((d) => Number(d.trade_cents || 0)), 1)
   return rows.map((d) => ({ ...d, height: Math.max(4, Math.round(Number(d.trade_cents || 0) / max * 100)) }))
 })
-const periodLoading = ref(false)
-const periodError = ref('')
 const basicDiagnostics = ref(null)
 const hookDismissed = ref(false)
 const growthHook = computed(() => {
@@ -247,9 +253,10 @@ const alertCategoryText = computed(() => [
   alertSummary.value.fulfillment ? `制作中 ${alertSummary.value.fulfillment}` : ''
 ].filter(Boolean).join(' · '))
 const occupiedTableCount = computed(() => Math.max(0, Number(tableCounts.value.all || 0) - Number(tableCounts.value.available || 0)))
+const todayDisplay = computed(() => todayMetricDisplay({ isStaff, status: todayMetricStatus.value, summary: todaySummary.value }))
 const aiSummaryText = computed(() => {
-  const a = overview.value?.summary
-  return a ? `今日系统确认交易 ${formatCents(a.trade_cents)}（商家确认 ${formatCents(a.merchant_confirmed_cents)} · 来源未核实 ${formatCents(a.unverified_cents)} · 渠道验证未接入），点击查看分析与建议` : '查看经营分析、商品检查与活动建议'
+  const a = aiTodaySummarySource({ isStaff, status: todayMetricStatus.value, summary: todaySummary.value })
+  return a ? `今日系统确认交易 ${formatCents(a.tradeCents)}（商家确认 ${formatCents(a.merchantConfirmedCents)} · 来源未核实 ${formatCents(a.unverifiedCents)} · 渠道验证未接入），点击查看分析与建议` : '查看经营分析、商品检查与活动建议'
 })
 const refreshAlerts = () => orderAlerts?.refresh?.()
 const openLatestAlert = () => orderAlerts?.openLatest ? orderAlerts.openLatest() : router.push('/m/merchant/orders')
@@ -294,21 +301,6 @@ const pendingOrders = computed(() => {
   return orders.value.filter(o => ['pending', 'failed', 'payment_confirming', 'submitted', 'received', 'accepted', 'preparing'].includes(o.status)).slice(0, 5)
 })
 
-// Count Up：六个看板数字 300ms 内从当前值滚动到新值（Ease Out）。
-// 刷新（接单/确认收款后重算）也一样滚动；减少动态设置时 animateCountUp 直接跳到目标值。
-const statCancelFns = []
-function animateStatsTo(targets) {
-  statCancelFns.forEach((cancel) => cancel())
-  statCancelFns.length = 0
-  for (const [key, target] of Object.entries(targets)) {
-    const from = Number(stats.value[key]) || 0
-    statCancelFns.push(animateCountUp({
-      from,
-      to: target,
-      onUpdate: (value) => { stats.value[key] = Math.round(value) }
-    }))
-  }
-}
 const isConfirmedPaid = (order) => Boolean(order?.paid_at) && Number(order.total_amount ?? order.amount ?? 0) > 0
 
 function getOrderType(status) {
@@ -362,7 +354,7 @@ async function confirmPayment(order) {
   try {
     await confirmMerchantOrderPayment(id)
     showSuccessToast('已按门店核对结果确认收款')
-    await loadOrders()
+    await Promise.all([loadOrders(), loadTodaySummary()])
   } catch (e) {
     showFailToast(e.response?.data?.message || '确认收款失败，请刷新订单状态后重试')
   } finally {
@@ -372,31 +364,64 @@ async function confirmPayment(order) {
   }
 }
 
-async function loadOverview() {
-  if (isStaff || overviewLoading.value) return
-  if (overviewPeriod.value === 'custom' && (!overviewStart.value || !overviewEnd.value)) return
-  overviewLoading.value = true
+async function loadTodaySummary() {
+  if (isStaff) { todayMetricStatus.value = 'ready'; return }
+  if (!todaySummary.value) todayMetricStatus.value = 'loading'
+  const token = todayGuard.begin()
   try {
-    const params = { period: overviewPeriod.value, store_id: overviewStoreId.value || undefined }
-    if (overviewPeriod.value === 'custom') { params.start_date = overviewStart.value; params.end_date = overviewEnd.value }
+    const params = { period: 'today' }
     const res = await fetchMerchantOverview(params)
-    overview.value = res?.data || null
-    periodComparisons.value = overview.value?.summary || null
-    if (periodComparisons.value) {
-      stats.value.todayOrders = Number(periodComparisons.value.order_count || 0)
-      stats.value.todayRevenue = Number(periodComparisons.value.trade_cents || 0)
-    }
-    overviewError.value = ''
-    periodError.value = ''
+    if (!todayGuard.isCurrent(token)) return
+    const validated = validatedTodaySummary(res?.data?.summary)
+    if (!validated) throw new Error('今日指标响应范围无法确认')
+    todaySummary.value = validated
+    stats.value.todayOrders = validated.orderCount
+    stats.value.todayRevenue = validated.tradeCents
+    todayMetricStatus.value = 'ready'
   } catch {
-    overviewError.value = overview.value ? '经营概览刷新失败，显示上一次数据。' : '经营概览加载失败，请重试。'
-  } finally {
+    if (!todayGuard.isCurrent(token)) return
+    todayMetricStatus.value = todaySummary.value ? 'stale' : 'error'
+  }
+}
+
+async function loadOverview() {
+  if (isStaff) return
+  if (overviewPeriod.value === 'custom' && (!overviewStart.value || !overviewEnd.value)) {
+    overviewGuard.begin()
     overviewLoading.value = false
+    overviewError.value = '请选择完整的开始与结束日期。'
+    overviewDataVisible.value = false
+    return
+  }
+  const request = {
+    period: overviewPeriod.value,
+    storeId: overviewStoreId.value || 0,
+    startDate: overviewStart.value,
+    endDate: overviewEnd.value
+  }
+  overviewLoading.value = true
+  const token = overviewGuard.begin()
+  try {
+    const params = { period: request.period, store_id: request.storeId || undefined }
+    if (request.period === 'custom') { params.start_date = request.startDate; params.end_date = request.endDate }
+    const res = await fetchMerchantOverview(params)
+    if (!overviewGuard.isCurrent(token)) return
+    const data = res?.data || null
+    if (!data || !overviewScopeMatches(data.summary, request)) throw new Error('经营概览响应范围无法确认')
+    overview.value = data
+    overviewError.value = ''
+    overviewDataVisible.value = true
+  } catch {
+    if (!overviewGuard.isCurrent(token)) return
+    overviewError.value = overview.value ? '经营概览刷新失败，显示上一次数据。' : '经营概览加载失败，请重试。'
+    overviewDataVisible.value = Boolean(overview.value)
+  } finally {
+    if (overviewGuard.isCurrent(token)) overviewLoading.value = false
   }
 }
 function setOverviewPeriod(value) {
   overviewPeriod.value = value
-  if (value !== 'custom') loadOverview()
+  loadOverview()
 }
 function goOverviewTarget(target) {
   if (target === 'finance') router.push(isBasicFree.value ? '/m/merchant/subscription' : '/m/merchant/finance')
@@ -404,7 +429,6 @@ function goOverviewTarget(target) {
   else if (target === 'tables') router.push('/m/merchant/table-board')
   else router.push('/m/merchant/orders')
 }
-const loadPeriodComparisons = loadOverview
 
 function rejectOrder(id) {
   currentRejectOrderId.value = id
@@ -468,45 +492,6 @@ async function loadOrders() {
       : (Array.isArray(res?.data?.items) ? res.data.items : (Array.isArray(res?.data) ? res.data : null))
     if (!orderList) throw new Error('订单接口未返回有效列表')
     orders.value = orderList
-
-    // 计算统计数据
-    const today = new Date().toDateString()
-    const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
-
-    let todayOrders = 0
-    let todayRevenue = 0
-    let pendingOrders = 0
-    let refundRequests = 0
-    let monthOrders = 0
-    let monthRevenue = 0
-
-    orders.value.forEach(order => {
-      const orderDate = new Date(order.created_at)
-      if (orderDate.toDateString() === today) {
-        todayOrders++
-      }
-      if (orderDate >= monthStart) {
-        monthOrders++
-      }
-      const paidDate = order.paid_at ? new Date(order.paid_at) : null
-      const payable = Number(order.total_amount ?? order.amount ?? 0)
-      if (paidDate && payable > 0) {
-        if (paidDate.toDateString() === today) todayRevenue += payable
-        if (paidDate >= monthStart) monthRevenue += payable
-      }
-      if (['pending', 'failed', 'payment_confirming', 'submitted', 'received'].includes(order.status)) {
-        pendingOrders++
-      }
-      if (Number(order.refunded_amount || 0) > 0) {
-        refundRequests++
-      }
-    })
-
-    animateStatsTo({
-      todayOrders: periodComparisons.value ? Number(periodComparisons.value.order_count || 0) : todayOrders,
-      todayRevenue: periodComparisons.value ? Number(periodComparisons.value.trade_cents || 0) : todayRevenue,
-      pendingOrders, refundRequests, monthOrders, monthRevenue
-    })
     orderSummaryStatus.value = 'ready'
   } catch (e) {
     console.error('加载订单失败:', e)
@@ -545,7 +530,7 @@ async function loadBasicDiagnostics() {
 onMounted(async () => {
   loading.value = true
   const canLoadBusinessData = await loadMerchantInfo()
-  if (canLoadBusinessData) await Promise.all([loadOrders(), loadPeriodComparisons(), loadBasicDiagnostics(), loadTableOverview()])
+  if (canLoadBusinessData) await Promise.all([loadOrders(), loadTodaySummary(), loadOverview(), loadBasicDiagnostics(), loadTableOverview()])
   loading.value = false
 })
 </script>
