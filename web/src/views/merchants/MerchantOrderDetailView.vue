@@ -489,6 +489,7 @@ import { createSubmitGuard } from '../../utils/submitGuard'
 import { createLatestRequestGuard } from '../../utils/latestRequest'
 import { merchantPaymentTimelineStage } from '../../utils/merchantPaymentTimeline'
 import { clearRefundIdempotency, getOrCreateRefundIdempotency } from '../../utils/refundIdempotency'
+import { refundErrorClearsIdempotency, refundSubmitOutcome } from '../../utils/refundReview'
 import {
   buildManualRefundPayload,
   canShowManualRefundRecord,
@@ -963,24 +964,29 @@ const submitRefund = async () => {
   refundIdempotencyPayload.value = idempotency.fingerprint
   refundSaving.value = true
   try {
-    await refundMerchantOrder(orderID, {
+    const res = await refundMerchantOrder(orderID, {
       ...requestPayload,
       idempotency_key: refundIdempotencyKey.value
     })
-    clearRefundIdempotency(orderID)
+    // M-D-02-A：HTTP 200 不等于退款成功，按后端 refunded/review_pending 判定；
+    // 待复核/未知保留幂等键且不关弹窗，绝不提示退款成功。
+    const outcome = refundSubmitOutcome(res?.data)
+    if (outcome.clearIdempotency) clearRefundIdempotency(orderID)
     if (!isStillOnOrderRoute(orderID)) {
-      // 请求已发送且成功：如实提示原订单结果，不关闭新订单弹窗、不刷新新订单页。
-      ElMessage.success('原订单支付宝退款已确认成功（当前已切换订单）')
+      // 请求已发送：如实提示原订单结果，不关闭新订单弹窗、不刷新新订单页。
+      ElMessage[outcome.kind === 'success' ? 'success' : 'warning'](`原订单${outcome.message}（当前已切换订单）`)
       return
     }
-    ElMessage.success('支付宝退款已确认成功')
-    refundIdempotencyKey.value = ''
-    refundIdempotencyPayload.value = ''
-    refundDialogVisible.value = false
+    ElMessage[outcome.kind === 'success' ? 'success' : 'warning'](outcome.message)
+    if (outcome.clearIdempotency) {
+      refundIdempotencyKey.value = ''
+      refundIdempotencyPayload.value = ''
+      refundDialogVisible.value = false
+    }
     await refreshAfterAction(orderID)
   } catch (error) {
     const message = String(error?.response?.data?.message || error?.message || '')
-    if (message.toLowerCase().includes('definitively rejected')) {
+    if (refundErrorClearsIdempotency(message)) {
       clearRefundIdempotency(orderID)
       if (isStillOnOrderRoute(orderID)) {
         refundIdempotencyKey.value = ''

@@ -248,6 +248,7 @@ import {
   manualRefundableAmount
 } from '@/utils/manualRefundRecord'
 import { clearRefundIdempotency, getOrCreateRefundIdempotency } from '@/utils/refundIdempotency'
+import { refundErrorClearsIdempotency, refundSubmitOutcome } from '@/utils/refundReview'
 import { createSubmitGuard } from '@/utils/submitGuard'
 import { formatCents } from '@/utils/productPricing'
 import { mobileSubscriptionState } from '@/utils/mobileMerchantSubscription'
@@ -518,11 +519,16 @@ async function doRefund() {
       }
       refundIdempotencyKey.value = idempotency.key
       refundIdempotencyPayload.value = idempotency.fingerprint
-      await refundMerchantOrder(orderId.value, { ...requestPayload, idempotency_key: idempotency.key })
-      showSuccessToast('退款渠道已确认处理')
-      clearRefundIdempotency(orderId.value)
-      refundIdempotencyKey.value = ''
-      refundIdempotencyPayload.value = ''
+      const res = await refundMerchantOrder(orderId.value, { ...requestPayload, idempotency_key: idempotency.key })
+      // M-D-02-A：待复核/未知不提示成功、不清幂等键。
+      const outcome = refundSubmitOutcome(res?.data)
+      if (outcome.kind === 'success') showSuccessToast(outcome.message)
+      else showToast(outcome.message)
+      if (outcome.clearIdempotency) {
+        clearRefundIdempotency(orderId.value)
+        refundIdempotencyKey.value = ''
+        refundIdempotencyPayload.value = ''
+      }
     } else {
       showToast('拒绝退款暂不可用，订单状态未改变')
       return
@@ -530,7 +536,7 @@ async function doRefund() {
     router.back()
   } catch (e) {
     const message = String(e.response?.data?.message || e.message || '')
-    if (message.toLowerCase().includes('definitively rejected')) {
+    if (refundErrorClearsIdempotency(message)) {
       clearRefundIdempotency(orderId.value)
       refundIdempotencyKey.value = ''
       refundIdempotencyPayload.value = ''

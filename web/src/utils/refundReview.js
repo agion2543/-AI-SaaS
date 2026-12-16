@@ -32,10 +32,32 @@ export const thresholdYuanError = (yuan) => {
 export const isThresholdCentsValid = (cents) =>
   Number.isInteger(cents) && cents >= 0 && cents <= REFUND_REVIEW_THRESHOLD_MAX_CENTS
 
-// 管理员退款提交后的提示：超阈值时后端返回 review_pending=true，
-// 此时退款尚未执行、只是已提交待超管复核，绝不能提示“已确认成功”。
-export const refundSubmitMessage = (data) =>
-  data?.review_pending ? '已提交待超管复核' : '支付宝退款已确认成功'
+// 退款提交结果判定（M-D-02-A）：HTTP 200 不等于退款成功。只有后端明确
+// refunded=true 才可提示成功；review_pending 时退款尚未执行；空/未知响应
+// 一律按结果待核实处理，绝不默认成功。clearIdempotency 仅在结果已确定
+// （成功或复核拒绝）时为 true：待复核/未知保留幂等键，重复提交由后端
+// 按同一键回放/拦截，复核拒绝后清键才可重新申请。
+export const refundSubmitOutcome = (data) => {
+  const status = data?.refund?.status || data?.status
+  if (data?.review_pending === true || status === 'pending_review') {
+    return { kind: 'pending_review', message: '退款申请已提交，等待平台审核，审核通过后才能执行退款', clearIdempotency: false }
+  }
+  if (status === 'review_rejected') {
+    return { kind: 'review_rejected', message: '退款复核未通过，未执行退款', clearIdempotency: true }
+  }
+  if (data?.refunded === true) {
+    return { kind: 'success', message: '支付宝退款已确认成功', clearIdempotency: true }
+  }
+  return { kind: 'unknown', message: '退款结果待核实，请勿重复提交，先核对退款记录', clearIdempotency: false }
+}
+export const refundSubmitMessage = (data) => refundSubmitOutcome(data).message
+
+// 退款请求报错后是否可清幂等键：仅后端明确终局拒绝（渠道明确拒绝或
+// 复核拒绝，后端均要求换新键重试）才清；超时/网络/待复核等未知结果保留。
+export const refundErrorClearsIdempotency = (message) => {
+  const text = String(message || '').toLowerCase()
+  return text.includes('definitively rejected') || text.includes('rejected during review')
+}
 
 // 退款记录状态中文映射：含 M2 新增的 pending_review / review_rejected。
 export const refundRecordStatusLabel = (status) => ({
