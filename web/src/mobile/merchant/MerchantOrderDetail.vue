@@ -22,8 +22,8 @@
         </div>
         <div class="status-text">{{ statusText }}</div>
       </div>
-      <p v-if="order.status === 'payment_confirming'" class="payment-confirmation-note">
-        顾客的操作只会通知门店核对，不代表平台已验证到账。请先在商户自己的收款账户核实实际到账，再手动确认；系统只记录商户的确认。
+      <p v-if="merchantConfirmPaymentHint(order)" class="payment-confirmation-note">
+        {{ merchantConfirmPaymentHint(order) }}
       </p>
 
       <!-- 订单信息 -->
@@ -81,7 +81,7 @@
       <!-- 操作按钮 -->
       <div class="action-buttons">
         <van-button
-          v-if="actions.orderDetail.confirmPayment && order.status === 'payment_confirming'"
+          v-if="actions.orderDetail.confirmPayment && canConfirmMerchantPayment(order)"
           type="warning"
           block
           :loading="confirmPaymentSaving"
@@ -254,6 +254,7 @@ import { formatCents } from '@/utils/productPricing'
 import { mobileSubscriptionState } from '@/utils/mobileMerchantSubscription'
 import { merchantMobileActionVisibility, merchantMobileRole } from '@/utils/merchantStaff'
 import { isContactableCustomerPhone } from '@/utils/customerPhone'
+import { canConfirmMerchantPayment, merchantConfirmPaymentHint } from '@/utils/merchantConfirmPayment'
 
 const route = useRoute()
 const router = useRouter()

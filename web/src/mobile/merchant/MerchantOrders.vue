@@ -54,13 +54,14 @@
         </div>
         <div v-if="Number(order.refunded_amount || 0) > 0" class="order-refund">已退款 {{ formatCents(order.refunded_amount) }}</div>
         <div class="order-actions" @click.stop>
-          <van-button v-if="actions.orders.confirmPayment && order.status === 'payment_confirming'" size="small" type="warning" :loading="confirmingPaymentIds.has(order.id)" :disabled="confirmingPaymentIds.has(order.id)" @click="confirmPayment(order)">确认收款</van-button>
+          <van-button v-if="actions.orders.confirmPayment && canConfirmMerchantPayment(order)" size="small" type="warning" :loading="confirmingPaymentIds.has(order.id)" :disabled="confirmingPaymentIds.has(order.id)" @click="confirmPayment(order)">确认收款</van-button>
           <van-button v-if="actions.orders.accept && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid(order) || payable(order) === 0)" size="small" type="primary" @click="acceptOrder(order.id)">接单</van-button>
           <van-button v-if="actions.orders.reject && ['submitted', 'received', 'payment_confirming'].includes(order.status)" size="small" type="danger" plain @click="showRejectDialog(order.id)">拒单</van-button>
           <van-button v-if="actions.orders.complete && ['accepted', 'preparing'].includes(order.status)" size="small" type="success" @click="completeOrder(order.id)">完成</van-button>
           <van-button v-if="actions.orders.refund && canRefund(order)" size="small" type="warning" @click="handleRefund(order)">处理退款</van-button>
           <van-button size="small" plain @click="viewOrderDetail(order.id)">详情</van-button>
         </div>
+        <p v-if="actions.orders.confirmPayment && canConfirmMerchantPayment(order)" class="confirm-payment-hint">{{ merchantConfirmPaymentHint(order) }}</p>
       </article>
     </van-list>
 
@@ -115,6 +116,7 @@ import { refundErrorClearsIdempotency, refundSubmitOutcome } from '@/utils/refun
 import { mobileSubscriptionState } from '@/utils/mobileMerchantSubscription'
 import { createMerchantOrderRequestCoordinator } from '@/utils/merchantOrderRequestCoordinator'
 import { merchantMobileActionVisibility, merchantMobileRole } from '@/utils/merchantStaff'
+import { canConfirmMerchantPayment, merchantConfirmPaymentHint } from '@/utils/merchantConfirmPayment'
 
 const router = useRouter()
 const actions = computed(() => merchantMobileActionVisibility(merchantMobileRole(window.localStorage), mobileSubscriptionState.value))
@@ -418,6 +420,7 @@ onBeforeUnmount(() => {
 .order-refund { margin-top: 5px; text-align: right; font-size: 12px; color: #b45309; }
 .order-actions { display: flex; justify-content: flex-end; gap: 7px; flex-wrap: wrap; margin-top: 9px; }
 .order-actions :deep(.van-button) { min-width: 58px; height: 32px; min-height: 32px; padding: 0 11px; border-radius: 9px; }
+.confirm-payment-hint { margin: 7px 0 0; font-size: 12px; line-height: 1.5; color: #92400e; }
 .refund-content {
   padding: 16px;
 }

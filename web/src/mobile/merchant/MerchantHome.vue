@@ -74,7 +74,7 @@
             </div>
             <strong class="pending-amount">{{ formatCents(order.total_amount ?? order.amount ?? 0) }}</strong>
             <div class="pending-actions" @click.stop>
-              <van-button v-if="canWrite && order.status === 'payment_confirming'" size="mini" type="warning" @click="confirmPayment(order)">确认收款</van-button>
+              <van-button v-if="canWrite && canConfirmMerchantPayment(order)" size="mini" type="warning" @click="confirmPayment(order)">{{ order.status === 'accepted' ? '核实到账后确认收款' : '确认收款' }}</van-button>
               <template v-else-if="canWrite && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid(order) || Number(order.total_amount ?? order.amount ?? 0) === 0)">
                 <button v-if="actions.orders.reject" type="button" class="reject-link" @click="rejectOrder(order.id)">拒单</button>
                 <van-button size="mini" type="primary" @click="acceptOrder(order.id)">接单</van-button>
@@ -202,6 +202,7 @@ import { tableBoardCounts } from '@/utils/tableBoard'
 import { growthHookFromDiagnostics, hookDismissedRecently, dismissGrowthHook } from '@/utils/growthHook'
 import { isMerchantStaffByToken, merchantMobileActionVisibility, merchantMobileRole, merchantStaffSubscriptionSummary } from '@/utils/merchantStaff'
 import { merchantMobileHomeEntries } from '@/utils/merchantMobileIA'
+import { canConfirmMerchantPayment } from '@/utils/merchantConfirmPayment'
 
 const router = useRouter()
 const isStaff = isMerchantStaffByToken(window.localStorage)
