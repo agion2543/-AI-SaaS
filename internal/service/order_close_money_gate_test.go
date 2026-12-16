@@ -113,6 +113,52 @@ func TestCloseMerchantOrderMoneyGate(t *testing.T) {
 		{"unpaid-with-refund-facts", "submitted", false, func(m model.Merchant, o model.Order) {
 			db.Exec("UPDATE orders SET refunded_amount=100, refund_status='partial' WHERE id=?", o.ID)
 		}},
+		{"success-sum-over-total", "received", true, func(m model.Merchant, o model.Order) {
+			db.Create(&model.RefundRecord{OrderID: o.ID, MerchantID: &m.ID, RefundNo: "RF-OVER1", Amount: 700, Status: "success"})
+			db.Create(&model.RefundRecord{OrderID: o.ID, MerchantID: &m.ID, RefundNo: "RF-OVER2", Amount: 400, Status: "success"})
+			db.Exec("UPDATE orders SET refunded_amount=1000, refund_status='full' WHERE id=?", o.ID)
+		}},
+		{"refunded-amount-over-total", "received", true, func(m model.Merchant, o model.Order) {
+			db.Create(&model.RefundRecord{OrderID: o.ID, MerchantID: &m.ID, RefundNo: "RF-OVER3", Amount: 1000, Status: "success"})
+			db.Exec("UPDATE orders SET refunded_amount=1100, refund_status='full' WHERE id=?", o.ID)
+		}},
+		{"both-over-total-and-equal", "received", true, func(m model.Merchant, o model.Order) {
+			db.Create(&model.RefundRecord{OrderID: o.ID, MerchantID: &m.ID, RefundNo: "RF-OVER4", Amount: 1100, Status: "success"})
+			db.Exec("UPDATE orders SET refunded_amount=1100, refund_status='full' WHERE id=?", o.ID)
+		}},
+		{"status-none-with-success-record", "received", true, func(m model.Merchant, o model.Order) {
+			db.Create(&model.RefundRecord{OrderID: o.ID, MerchantID: &m.ID, RefundNo: "RF-NONE", Amount: 1000, Status: "success"})
+			db.Exec("UPDATE orders SET refunded_amount=1000, refund_status='none' WHERE id=?", o.ID)
+		}},
+		{"status-full-but-insufficient", "received", true, func(m model.Merchant, o model.Order) {
+			db.Create(&model.RefundRecord{OrderID: o.ID, MerchantID: &m.ID, RefundNo: "RF-SHORT", Amount: 400, Status: "success"})
+			db.Exec("UPDATE orders SET refunded_amount=400, refund_status='full' WHERE id=?", o.ID)
+		}},
+		{"status-partial-but-full-amount", "received", true, func(m model.Merchant, o model.Order) {
+			db.Create(&model.RefundRecord{OrderID: o.ID, MerchantID: &m.ID, RefundNo: "RF-PFULL", Amount: 1000, Status: "success"})
+			db.Exec("UPDATE orders SET refunded_amount=1000, refund_status='partial' WHERE id=?", o.ID)
+		}},
+		{"sum-vs-refunded-mismatch", "received", true, func(m model.Merchant, o model.Order) {
+			db.Create(&model.RefundRecord{OrderID: o.ID, MerchantID: &m.ID, RefundNo: "RF-MISM", Amount: 600, Status: "success"})
+			db.Exec("UPDATE orders SET refunded_amount=400, refund_status='partial' WHERE id=?", o.ID)
+		}},
+		{"unknown-order-refund-status", "received", true, func(m model.Merchant, o model.Order) {
+			db.Create(&model.RefundRecord{OrderID: o.ID, MerchantID: &m.ID, RefundNo: "RF-UST", Amount: 1000, Status: "success"})
+			db.Exec("UPDATE orders SET refunded_amount=1000, refund_status='mystery' WHERE id=?", o.ID)
+		}},
+		{"processing-status-without-reserved-record", "received", true, func(m model.Merchant, o model.Order) {
+			db.Exec("UPDATE orders SET refund_status='processing' WHERE id=?", o.ID)
+		}},
+		{"negative-refunded-amount", "received", true, func(m model.Merchant, o model.Order) {
+			db.Exec("UPDATE orders SET refunded_amount=-1 WHERE id=?", o.ID)
+		}},
+		{"negative-success-record", "received", true, func(m model.Merchant, o model.Order) {
+			db.Create(&model.RefundRecord{OrderID: o.ID, MerchantID: &m.ID, RefundNo: "RF-NEG", Amount: -100, Status: "success"})
+		}},
+		{"huge-success-record-overflow", "received", true, func(m model.Merchant, o model.Order) {
+			db.Create(&model.RefundRecord{OrderID: o.ID, MerchantID: &m.ID, RefundNo: "RF-HUGE", Amount: 9223372036854775807, Status: "success"})
+			db.Create(&model.RefundRecord{OrderID: o.ID, MerchantID: &m.ID, RefundNo: "RF-HUGE2", Amount: 9223372036854775807, Status: "success"})
+		}},
 	}
 	for i, tc := range cases {
 		m, o := closeGateOrder(t, db, fmt.Sprintf("GATE-%d", i), tc.status, 1000, tc.paid)
@@ -169,7 +215,7 @@ func TestCloseMerchantOrderMoneyGate(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			errs[i] = svc.CloseMerchantOrder(m4.ID, conc.ID, dto.CloseMerchantOrderRequest{})
+			errs[i] = closeWithLockRetry(svc, m4.ID, conc.ID)
 		}(i)
 	}
 	wg.Wait()
@@ -182,6 +228,43 @@ func TestCloseMerchantOrderMoneyGate(t *testing.T) {
 	if ok != 1 {
 		t.Fatalf("concurrent close successes=%d want 1 (%v)", ok, errs)
 	}
+
+	// Concurrent close of a paid, fully refunded order: gate holds under
+	// the row lock, exactly one success.
+	m5, concFull := closeGateOrder(t, db, "GATE-CONC-FULL", "received", 1000, true)
+	seedFullRefundForClose(t, db, m5.ID, concFull)
+	errs = make([]error, 4)
+	for i := range errs {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			errs[i] = closeWithLockRetry(svc, m5.ID, concFull.ID)
+		}(i)
+	}
+	wg.Wait()
+	ok = 0
+	for _, e := range errs {
+		if e == nil {
+			ok++
+		}
+	}
+	if ok != 1 {
+		t.Fatalf("concurrent full-refund close successes=%d want 1 (%v)", ok, errs)
+	}
+}
+
+// closeWithLockRetry retries transient SQLite table-lock errors in the
+// concurrency sections; a genuinely refused close keeps failing.
+func closeWithLockRetry(svc *OrderService, merchantID, orderID uint) error {
+	var err error
+	for attempt := 0; attempt < 30; attempt++ {
+		err = svc.CloseMerchantOrder(merchantID, orderID, dto.CloseMerchantOrderRequest{})
+		if err == nil || !strings.Contains(err.Error(), "locked") {
+			return err
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return err
 }
 
 func TestCloseMerchantOrderRefundQueryFailureFailsClosed(t *testing.T) {

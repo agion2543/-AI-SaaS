@@ -1473,6 +1473,7 @@ func (s *OrderService) CompleteMerchantOrder(merchantID, orderID uint) error {
 //   - refund-record query failure: refuse (fail closed).
 //   - unpaid with no refund facts, or paid and fully refunded with
 //     consistent records: close, preserving payment/refund history.
+//
 // A rejection reason is kept in the order operation log (the audit detail
 // whitelist intentionally drops free text); the audit row records actor,
 // merchant, order, status transition, amount and result in the same tx.
@@ -1558,16 +1559,29 @@ func assertOrderCloseMoneyGateTx(tx *gorm.DB, order *model.Order) error {
 	if order.Status == "payment_confirming" {
 		return errors.New("顾客已标记付款、收款尚未确认，不能直接关闭；请先核对到账并确认收款，或等待订单超时")
 	}
+	// Amounts are integer cents. Negative or over-total refund amounts are
+	// illegal money state, never rounded or clamped into consistency.
+	if order.TotalAmount < 0 || order.RefundedAmount < 0 {
+		return errors.New("订单金额异常，资金状态无法确认，已拒绝关闭")
+	}
+	if order.RefundedAmount > order.TotalAmount {
+		return errors.New("订单已退款金额超过订单总金额，资金状态无法确认，已拒绝关闭")
+	}
 	var records []model.RefundRecord
 	if err := tx.Where("order_id = ?", order.ID).Find(&records).Error; err != nil {
 		return errors.New("退款记录查询失败，资金状态无法确认，已拒绝关闭")
 	}
 	var successSum int64
 	for _, r := range records {
+		if r.Amount < 0 {
+			return errors.New("退款记录金额异常，资金状态无法确认，已拒绝关闭")
+		}
 		switch r.Status {
 		case "success":
-			if r.Amount < 0 {
-				return errors.New("退款记录金额异常，资金状态无法确认，已拒绝关闭")
+			// Cap-checked accumulation: successSum <= TotalAmount is an
+			// invariant here, so this also prevents int64 overflow.
+			if r.Amount > order.TotalAmount-successSum {
+				return errors.New("成功退款累计金额超过订单总金额，资金状态无法确认，已拒绝关闭")
 			}
 			successSum += r.Amount
 		case "failed", "review_rejected":
@@ -1578,27 +1592,39 @@ func assertOrderCloseMoneyGateTx(tx *gorm.DB, order *model.Order) error {
 			return errors.New("退款状态无法确认，已拒绝关闭")
 		}
 	}
-	if order.TotalAmount < 0 || order.RefundedAmount < 0 {
-		return errors.New("订单金额异常，资金状态无法确认，已拒绝关闭")
+	if successSum != order.RefundedAmount {
+		return errors.New("退款记录与订单退款金额不一致，资金状态无法确认，已拒绝关闭")
+	}
+	// Order-level RefundStatus (none/partial/full/processing, "" legacy
+	// default) must agree with the refund facts above. Reserved records
+	// already refused; a processing/unknown order status without them is
+	// inconsistent and also refuses.
+	switch order.RefundStatus {
+	case "", "none":
+		if successSum != 0 {
+			return errors.New("订单退款状态与退款记录不一致，资金状态无法确认，已拒绝关闭")
+		}
+	case "partial":
+		if successSum == 0 || successSum >= order.TotalAmount {
+			return errors.New("订单退款状态与退款记录不一致，资金状态无法确认，已拒绝关闭")
+		}
+	case "full":
+		if successSum != order.TotalAmount {
+			return errors.New("订单退款状态与退款记录不一致，资金状态无法确认，已拒绝关闭")
+		}
+	default:
+		return errors.New("订单退款状态无法确认，已拒绝关闭")
 	}
 	if order.PaidAt == nil {
-		if order.RefundedAmount > 0 || successSum > 0 || (order.RefundStatus != "" && order.RefundStatus != "none") {
+		if successSum > 0 {
 			return errors.New("支付与退款状态不一致，资金状态无法确认，已拒绝关闭")
 		}
 		return nil
 	}
-	// Paid: only a provably full refund may close.
-	if order.TotalAmount == 0 {
-		if order.RefundedAmount == 0 && successSum == 0 {
-			return nil
-		}
-		return errors.New("支付与退款状态不一致，资金状态无法确认，已拒绝关闭")
-	}
-	if successSum < order.TotalAmount || order.RefundedAmount < order.TotalAmount {
+	// Paid: only a provably full refund may close (zero-total paid orders
+	// have nothing to refund; status none/full both describe 0 == 0).
+	if successSum < order.TotalAmount {
 		return errors.New("订单已付款且未全额退款，不能直接关闭；请先完成退款或登记线下退款")
-	}
-	if successSum != order.RefundedAmount {
-		return errors.New("退款记录与订单退款金额不一致，资金状态无法确认，已拒绝关闭")
 	}
 	return nil
 }
