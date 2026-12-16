@@ -1463,9 +1463,10 @@ func (s *OrderService) CompleteMerchantOrder(merchantID, orderID uint) error {
 //
 // Money gate (P0-REFUND-INTEGRITY-01), enforced in the service inside the
 // row-locked transaction so no caller can bypass it:
-//   - payment_confirming (customer claims paid, merchant unconfirmed) is
-//     unknown money state: refuse, the merchant must confirm or the
-//     customer-side expiry handles it.
+//   - payment_confirming (customer marked paid, merchant has not
+//     confirmed arrival) is unknown money state: refuse; the merchant
+//     must first verify actual arrival. No automatic expiry closes this
+//     state, so never suggest waiting for a timeout.
 //   - paid (PaidAt set) but not fully refunded by successful refund
 //     records: refuse; refund or register the offline refund first.
 //   - any reserved refund (processing/unknown/pending_review), unknown
@@ -1557,7 +1558,7 @@ func (s *OrderService) CloseMerchantOrder(merchantID, orderID uint, req dto.Clos
 // Amounts are cents, matching Order.TotalAmount / RefundedAmount.
 func assertOrderCloseMoneyGateTx(tx *gorm.DB, order *model.Order) error {
 	if order.Status == "payment_confirming" {
-		return errors.New("顾客已标记付款、收款尚未确认，不能直接关闭；请先核对到账并确认收款，或等待订单超时")
+		return errors.New("顾客已标记付款，商家尚未确认到账，当前不能直接关闭订单；请先核实实际到账情况")
 	}
 	// Amounts are integer cents. Negative or over-total refund amounts are
 	// illegal money state, never rounded or clamped into consistency.

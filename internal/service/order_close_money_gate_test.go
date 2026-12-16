@@ -281,3 +281,31 @@ func TestCloseMerchantOrderRefundQueryFailureFailsClosed(t *testing.T) {
 		t.Fatalf("status changed: %s", s)
 	}
 }
+
+// PATCH-2: payment_confirming has no automatic expiry, so the refusal
+// message must not suggest waiting for a timeout; it must state the
+// customer marked paid, arrival is unconfirmed, close is not allowed,
+// and actual arrival must be verified first.
+func TestClosePaymentConfirmingMessageAccuracy(t *testing.T) {
+	db := newOrderBoundaryTestDB(t)
+	svc := NewOrderService(db)
+	m, o := closeGateOrder(t, db, "GATE-PCMSG", "payment_confirming", 1000, false)
+	err := svc.CloseMerchantOrder(m.ID, o.ID, dto.CloseMerchantOrderRequest{})
+	if err == nil {
+		t.Fatal("payment_confirming close must be refused")
+	}
+	msg := err.Error()
+	for _, want := range []string{"顾客已标记付款", "商家尚未确认到账", "不能直接关闭订单", "核实实际到账"} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("message %q missing %q", msg, want)
+		}
+	}
+	for _, banned := range []string{"超时", "自动"} {
+		if strings.Contains(msg, banned) {
+			t.Fatalf("message %q must not imply automatic expiry (%q)", msg, banned)
+		}
+	}
+	if s := orderStatus(t, db, o.ID).Status; s != "payment_confirming" {
+		t.Fatalf("status changed: %s", s)
+	}
+}
