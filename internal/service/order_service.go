@@ -485,25 +485,76 @@ func (s *OrderService) MarkCustomerStoreOrderPaid(orderNo, accessToken string) (
 			return nil, errors.New("商家收款码当前不可用，请联系门店核实")
 		}
 	}
-	previousStatus := order.Status
-	operationLogs := s.appendOrderLog(order.OperationLogs, "customer_paid", "顾客已标记付款，等待商家确认收款")
-	result := s.db.Model(&model.Order{}).
-		Where("id = ? AND status = ? AND paid_at IS NULL", order.ID, previousStatus).
-		Updates(map[string]interface{}{"status": "payment_confirming", "operation_logs": operationLogs})
-	if result.Error != nil {
-		return nil, result.Error
-	}
-	updated, err := s.orders.FindByOrderNo(orderNo)
+	var updated model.Order
+	err = s.db.Transaction(func(tx *gorm.DB) error {
+		var locked model.Order
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, order.ID).Error; err != nil {
+			return errors.New("order not found")
+		}
+		if locked.OrderType != "store_order" || !customerOrderAccessTokenMatches(&locked, accessToken) {
+			return errors.New("order not found")
+		}
+		if locked.PaidAt != nil || locked.Status == "payment_confirming" {
+			updated = locked
+			return nil
+		}
+		if locked.TotalAmount <= 0 {
+			return errors.New("该订单无需付款")
+		}
+		isPendingMerchantQR := locked.PaymentChannel == "merchant_qr" && locked.Status == "pending"
+		if locked.Status != "submitted" && locked.Status != "preparing" && !isPendingMerchantQR {
+			return errors.New("订单状态已变化，不能标记付款，请刷新后重试")
+		}
+		if locked.MerchantID == nil {
+			return errors.New("order not found")
+		}
+		if err := assertNoUnclearMoneyFactsTx(tx, &locked); err != nil {
+			return err
+		}
+		if locked.PaymentMarkCycle > 0 {
+			events, err := loadCurrentPaymentMarkEvents(tx, &locked)
+			if err != nil {
+				return err
+			}
+			if err := validatePaymentMarkChain(&locked, events); err != nil {
+				return err
+			}
+			if paymentMarkChainTypes(events) != "marked,rejected" ||
+				events[0].PreviousStatus != locked.Status ||
+				locked.PaymentMarkPreviousStatus != locked.Status {
+				return errPaymentMarkChainMalformed
+			}
+		} else if locked.PaymentMarkPreviousStatus != "" || locked.PaymentMarkDeadlineAt != nil {
+			return errPaymentMarkChainMalformed
+		}
+		previousStatus := locked.Status
+		locked.PaymentMarkCycle++
+		locked.PaymentMarkPreviousStatus = previousStatus
+		locked.PaymentMarkDeadlineAt = nil
+		locked.Status = "payment_confirming"
+		locked.OperationLogs = s.appendOrderLog(locked.OperationLogs, "customer_paid", "顾客已标记付款，等待商家确认收款")
+		event := &model.OrderPaymentMarkEvent{
+			OrderID: locked.ID, MerchantID: *locked.MerchantID, Cycle: locked.PaymentMarkCycle,
+			EventType: "marked", PreviousStatus: previousStatus,
+			StatusBefore: previousStatus, StatusAfter: "payment_confirming",
+			AmountCents: locked.TotalAmount, ActorID: 0, ActorRole: "customer",
+		}
+		if err := insertPaymentMarkEventTx(tx, event); err != nil {
+			return err
+		}
+		if err := tx.Save(&locked).Error; err != nil {
+			return err
+		}
+		updated = locked
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	if result.RowsAffected == 0 && updated.PaidAt == nil && updated.Status != "payment_confirming" {
-		return nil, errors.New("订单状态已变化，不能标记付款，请刷新后重试")
-	}
-	if err := NewTableOrderingService(s.db, s).AttachTableNumber(updated); err != nil {
+	if err := NewTableOrderingService(s.db, s).AttachTableNumber(&updated); err != nil {
 		return nil, err
 	}
-	return updated, nil
+	return &updated, nil
 }
 
 func (s *OrderService) CancelCustomerStoreOrder(orderNo, accessToken string) (*model.Order, error) {
@@ -520,9 +571,23 @@ func (s *OrderService) CancelCustomerStoreOrder(orderNo, accessToken string) (*m
 		}
 		return nil, errors.New("当前订单不能直接取消，请联系商家处理")
 	}
-	logs := s.appendOrderLog(order.OperationLogs, "closed", "顾客已取消未付款订单")
 	err = s.db.Transaction(func(tx *gorm.DB) error {
-		result := tx.Model(&model.Order{}).Where("id = ? AND status IN ? AND paid_at IS NULL", order.ID, []string{"pending", "failed"}).Updates(map[string]interface{}{"status": "closed", "operation_logs": logs})
+		var locked model.Order
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, order.ID).Error; err != nil {
+			return errors.New("order not found")
+		}
+		if locked.PaidAt != nil || locked.Status == "payment_confirming" {
+			return errors.New("订单已标记付款或已确认收款，不能直接取消，请联系商家处理")
+		}
+		if locked.Status != "pending" && locked.Status != "failed" {
+			return errors.New("订单状态已变化，不能直接取消，请刷新后联系商家")
+		}
+		if err := assertOrderUnpaidMoneyClearTx(tx, &locked); err != nil {
+			return err
+		}
+		*order = locked
+		logs := s.appendOrderLog(locked.OperationLogs, "closed", "顾客已取消未付款订单")
+		result := tx.Model(&model.Order{}).Where("id = ? AND status IN ? AND paid_at IS NULL", order.ID, []string{"pending", "failed"}).Updates(map[string]interface{}{"status": "closed", "operation_logs": logs, "payment_mark_previous_status": "", "payment_mark_deadline_at": nil})
 		if result.Error != nil {
 			return result.Error
 		}
@@ -695,7 +760,14 @@ func (s *OrderService) PrepareCustomerOrderRetry(orderNo, accessToken string) (*
 		if err := s.expireCheckoutOrderIfDue(order.ID, time.Now()); err != nil {
 			return nil, err
 		}
-		return nil, errors.New("payment window expired; order is closed")
+		current, err := s.findCustomerOrderWithAccess(orderNo, accessToken)
+		if err != nil {
+			return nil, err
+		}
+		if current.Status == "closed" {
+			return nil, errors.New("payment window expired; order is closed")
+		}
+		return nil, errors.New("订单资金状态待人工核实，不能重新发起支付，请联系商家处理")
 	}
 	if order.TableNo > 0 {
 		return nil, errors.New("桌位订单不可使用平台支付入口，请使用商家收款码并等待门店核对")
@@ -871,11 +943,25 @@ func (s *OrderService) CancelOrder(userID uint, orderNo string) error {
 		}
 	}
 
-	operationLogs := s.appendOrderLog(order.OperationLogs, "closed", "用户已取消订单")
 	return s.db.Transaction(func(tx *gorm.DB) error {
+		var locked model.Order
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, order.ID).Error; err != nil {
+			return errors.New("order not found")
+		}
+		if locked.UserID == nil || *locked.UserID != userID {
+			return errors.New("order not found")
+		}
+		if locked.Status != "pending" {
+			return errors.New("订单状态已变化，不能取消，请刷新后重试")
+		}
+		if err := assertOrderUnpaidMoneyClearTx(tx, &locked); err != nil {
+			return err
+		}
+		*order = locked
+		operationLogs := s.appendOrderLog(locked.OperationLogs, "closed", "用户已取消订单")
 		result := tx.Model(&model.Order{}).
-			Where("id = ? AND status = ?", order.ID, "pending").
-			Updates(map[string]interface{}{"status": "closed", "operation_logs": operationLogs})
+			Where("id = ? AND status = ? AND paid_at IS NULL", order.ID, "pending").
+			Updates(map[string]interface{}{"status": "closed", "operation_logs": operationLogs, "payment_mark_previous_status": "", "payment_mark_deadline_at": nil})
 		if result.Error != nil {
 			return result.Error
 		}
@@ -940,14 +1026,23 @@ func (s *OrderService) HandlePaymentCallback(req dto.PaymentCallbackRequest) (*m
 		if order.OrderType == "merchant_subscription" && order.PaymentChannel == "platform_qr" {
 			return errors.New("platform static QR subscription payments require manual reconciliation")
 		}
+		expiryBlocked := false
 		if isUnpaidCheckoutExpired(order, time.Now()) {
-			order.Status = "closed"
-			order.OperationLogs = s.appendOrderLog(order.OperationLogs, "checkout_expired", "未付款订单超过10分钟有效期，系统已关闭")
-			if err := tx.Save(&order).Error; err != nil {
-				return err
-			}
-			if err := NewShareService(tx).ReleaseCouponForOrder(&order); err != nil {
-				return err
+			if err := assertOrderUnpaidMoneyClearTx(tx, &order); err != nil {
+				// Window elapsed but money state is unprovable: do not
+				// close; a success callback below is forced into the
+				// paid-review exception instead of auto-fulfilment.
+				expiryBlocked = true
+			} else {
+				order.Status = "closed"
+				clearPaymentMarkProjection(&order)
+				order.OperationLogs = s.appendOrderLog(order.OperationLogs, "checkout_expired", "未付款订单超过10分钟有效期，系统已关闭")
+				if err := tx.Save(&order).Error; err != nil {
+					return err
+				}
+				if err := NewShareService(tx).ReleaseCouponForOrder(&order); err != nil {
+					return err
+				}
 			}
 		}
 
@@ -981,7 +1076,7 @@ func (s *OrderService) HandlePaymentCallback(req dto.PaymentCallbackRequest) (*m
 				paymentStatus = "duplicate_success"
 				exceptionAction = "duplicate_payment_exception"
 				exceptionText = fmt.Sprintf("检测到同一订单的另一笔成功收款，已登记为重复收款异常；交易号：%s，金额：%s 元", req.TransactionNo, formatFen(req.Amount))
-			} else if order.Status != "pending" {
+			} else if expiryBlocked || order.Status != "pending" {
 				paymentStatus = model.PaymentStatusPaidReviewRequired
 				exceptionAction = "late_payment_exception"
 				exceptionText = fmt.Sprintf("支付渠道已确认付款，但订单已过期或不允许自动履约；已保留为已付款待人工核对，系统不会自动履约、开通订阅权益或退款；交易号：%s，金额：%s 元", req.TransactionNo, formatFen(req.Amount))
@@ -1001,7 +1096,7 @@ func (s *OrderService) HandlePaymentCallback(req dto.PaymentCallbackRequest) (*m
 		}
 
 		if req.Status == "failed" {
-			if order.Status == "pending" {
+			if order.Status == "pending" && !expiryBlocked {
 				order.Status = "failed"
 				order.OperationLogs = s.appendOrderLog(order.OperationLogs, "payment_failed", "支付关闭或失败，订单可重新发起支付")
 				if err := tx.Save(&order).Error; err != nil {
@@ -1019,6 +1114,7 @@ func (s *OrderService) HandlePaymentCallback(req dto.PaymentCallbackRequest) (*m
 			if paidTransition {
 				paidAt := time.Now()
 				order.PaidAt = &paidAt
+				clearPaymentMarkProjection(&order)
 				order.TransactionNo = req.TransactionNo
 				order.PaymentChannel = req.PaymentChannel
 			}
@@ -1045,6 +1141,7 @@ func (s *OrderService) HandlePaymentCallback(req dto.PaymentCallbackRequest) (*m
 
 		paidAt := time.Now()
 		order.PaidAt = &paidAt
+		clearPaymentMarkProjection(&order)
 		order.TransactionNo = req.TransactionNo
 
 		if order.OrderType == "store_order" {
@@ -1329,17 +1426,19 @@ func (s *OrderService) ConfirmMerchantOrderPayment(merchantID, orderID uint, aud
 		if order.TotalAmount <= 0 {
 			return errors.New("该订单无需付款，不能确认收款")
 		}
-		if order.Status != "payment_confirming" && order.Status != "submitted" && order.Status != "preparing" && order.Status != "accepted" {
+		if order.Status != "payment_confirming" && order.Status != "submitted" && order.Status != "preparing" && order.Status != "accepted" && order.Status != "pending" {
 			switch order.Status {
 			case "closed":
 				return errors.New("订单已取消，不能确认收款")
 			case "completed":
 				return errors.New("订单已完成，不能再确认收款")
-			case "pending":
-				return errors.New("顾客尚未标记付款，不能确认收款")
 			default:
 				return errors.New("当前订单状态不能确认收款，请刷新后重试")
 			}
+		}
+		plan, err := planPaymentMarkConfirmTx(tx, &order, merchantID)
+		if err != nil {
+			return err
 		}
 		statusBefore := order.Status
 		paidAt := time.Now()
@@ -1365,6 +1464,7 @@ func (s *OrderService) ConfirmMerchantOrderPayment(merchantID, orderID uint, aud
 			return err
 		}
 		order.PaidAt = &paidAt
+		clearPaymentMarkProjection(&order)
 		order.TransactionNo = transactionNo
 		order.PaymentChannel = "merchant_qr"
 		if order.Status == "accepted" || orderHasAction(order.OperationLogs, "auto_accepted") {
@@ -1375,6 +1475,24 @@ func (s *OrderService) ConfirmMerchantOrderPayment(merchantID, orderID uint, aud
 		order.OperationLogs = s.appendOrderLog(order.OperationLogs, "merchant_payment_confirmed", "商家已确认收到顾客付款")
 		if err := tx.Save(&order).Error; err != nil {
 			return err
+		}
+		var confirmedEventID uint
+		if plan.writeConfirmed {
+			actorID, actorRole := uint(0), ""
+			if len(audit) > 0 {
+				actorID = audit[0].Actor.ID
+				actorRole = audit[0].Actor.Type
+			}
+			event := &model.OrderPaymentMarkEvent{
+				OrderID: order.ID, MerchantID: merchantID, Cycle: order.PaymentMarkCycle,
+				EventType: "confirmed", PreviousStatus: plan.previousStatus,
+				StatusBefore: statusBefore, StatusAfter: order.Status,
+				AmountCents: order.TotalAmount, ActorID: actorID, ActorRole: actorRole,
+			}
+			if err := insertPaymentMarkEventTx(tx, event); err != nil {
+				return err
+			}
+			confirmedEventID = event.ID
 		}
 		// v16: PaidAt just transitioned nil -> set (the function returns
 		// early when PaidAt is already set); fold the order into the
@@ -1396,6 +1514,10 @@ func (s *OrderService) ConfirmMerchantOrderPayment(merchantID, orderID uint, aud
 				"status_before": statusBefore,
 				"status_after":  order.Status,
 				"amount_cents":  order.TotalAmount,
+			}
+			if plan.writeConfirmed {
+				event.Input.Detail["payment_mark_cycle"] = order.PaymentMarkCycle
+				event.Input.Detail["payment_mark_event_id"] = confirmedEventID
 			}
 			if err := appendOptionalAuditTx(tx, []AuditEvent{event}); err != nil {
 				return err
@@ -1515,6 +1637,7 @@ func (s *OrderService) CloseMerchantOrder(merchantID, orderID uint, req dto.Clos
 		}
 		statusBefore := order.Status
 		order.Status = "closed"
+		clearPaymentMarkProjection(&order)
 		if action == "reject" {
 			order.OperationLogs = s.appendOrderLog(order.OperationLogs, "merchant_rejected", "商家已拒单，原因："+reason)
 		} else {

@@ -13,8 +13,10 @@ import (
 
 const checkoutOrderExpiryDuration = 10 * time.Minute
 
-// CheckoutOrderExpireTime derives the customer-facing payment deadline from
-// existing order fields; non-checkout, paid, and zero-amount orders have none.
+// CheckoutOrderExpireTime derives the customer-facing payment deadline;
+// non-checkout, paid, and zero-amount orders have none. A rejected
+// pending-source payment mark carries its own re-payment deadline,
+// which takes precedence over the creation-based window.
 func CheckoutOrderExpireTime(order *model.Order) *time.Time {
 	if order == nil || order.TotalAmount <= 0 || order.PaidAt != nil || order.CreatedAt.IsZero() {
 		return nil
@@ -22,9 +24,17 @@ func CheckoutOrderExpireTime(order *model.Order) *time.Time {
 	if order.Status != "pending" && order.Status != "failed" {
 		return nil
 	}
+	if order.PaymentMarkDeadlineAt != nil {
+		expiresAt := *order.PaymentMarkDeadlineAt
+		return &expiresAt
+	}
 	expiresAt := order.CreatedAt.Add(checkoutOrderExpiryDuration)
 	return &expiresAt
 }
+
+// checkoutExpiryDueWhere matches orders whose effective deadline has
+// elapsed: the payment-mark deadline when set, otherwise creation+10m.
+const checkoutExpiryDueWhere = "((payment_mark_deadline_at IS NOT NULL AND payment_mark_deadline_at <= ?) OR (payment_mark_deadline_at IS NULL AND created_at <= ?))"
 
 func isUnpaidCheckoutExpired(order model.Order, now time.Time) bool {
 	expiresAt := CheckoutOrderExpireTime(&order)
@@ -40,12 +50,18 @@ func (s *OrderService) expireCheckoutOrderIfDue(orderID uint, now time.Time) err
 		if !isUnpaidCheckoutExpired(order, now) {
 			return nil
 		}
+		if err := assertOrderUnpaidMoneyClearTx(tx, &order); err != nil {
+			// Deadline elapsed but money state is unprovable: leave
+			// the order untouched for manual handling.
+			return nil
+		}
 		order.Status = "closed"
+		clearPaymentMarkProjection(&order)
 		order.OperationLogs = s.appendOrderLog(order.OperationLogs, "checkout_expired", "未付款订单超过10分钟有效期，系统已关闭")
 		result := tx.Model(&model.Order{}).
-			Where("id = ? AND total_amount > ? AND paid_at IS NULL AND status IN ? AND created_at <= ?",
-				order.ID, 0, []string{"pending", "failed"}, now.Add(-checkoutOrderExpiryDuration)).
-			Updates(map[string]interface{}{"status": order.Status, "operation_logs": order.OperationLogs})
+			Where("id = ? AND total_amount > ? AND paid_at IS NULL AND status IN ? AND "+checkoutExpiryDueWhere,
+				order.ID, 0, []string{"pending", "failed"}, now, now.Add(-checkoutOrderExpiryDuration)).
+			Updates(map[string]interface{}{"status": order.Status, "operation_logs": order.OperationLogs, "payment_mark_previous_status": "", "payment_mark_deadline_at": nil})
 		if result.Error != nil {
 			return result.Error
 		}
@@ -65,19 +81,25 @@ func (s *OrderService) ExpireUnpaidCheckoutOrders(now time.Time) (int64, error) 
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		var orders []model.Order
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("total_amount > ? AND paid_at IS NULL AND status IN ? AND created_at <= ?",
-				0, []string{"pending", "failed"}, cutoff).
+			Where("total_amount > ? AND paid_at IS NULL AND status IN ? AND "+checkoutExpiryDueWhere,
+				0, []string{"pending", "failed"}, now, cutoff).
 			Order("id ASC").
 			Find(&orders).Error; err != nil {
 			return err
 		}
 		for _, order := range orders {
+			if err := assertOrderUnpaidMoneyClearTx(tx, &order); err != nil {
+				// One blocked order must not roll back the sweep.
+				log.Printf("checkout expiry blocked for order %d: %v", order.ID, err)
+				continue
+			}
 			order.Status = "closed"
+			clearPaymentMarkProjection(&order)
 			order.OperationLogs = s.appendOrderLog(order.OperationLogs, "checkout_expired", "未付款订单超过10分钟有效期，系统已关闭")
 			result := tx.Model(&model.Order{}).
-				Where("id = ? AND total_amount > ? AND paid_at IS NULL AND status IN ? AND created_at <= ?",
-					order.ID, 0, []string{"pending", "failed"}, cutoff).
-				Updates(map[string]interface{}{"status": order.Status, "operation_logs": order.OperationLogs})
+				Where("id = ? AND total_amount > ? AND paid_at IS NULL AND status IN ? AND "+checkoutExpiryDueWhere,
+					order.ID, 0, []string{"pending", "failed"}, now, cutoff).
+				Updates(map[string]interface{}{"status": order.Status, "operation_logs": order.OperationLogs, "payment_mark_previous_status": "", "payment_mark_deadline_at": nil})
 			if result.Error != nil {
 				return result.Error
 			}

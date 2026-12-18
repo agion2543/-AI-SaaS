@@ -66,6 +66,13 @@ type CloseMerchantOrderRequest struct {
 	Reason string `json:"reason"`
 }
 
+// RejectPaymentMarkRequest carries the preset rejection reason code
+// and an optional customer-visible note (C1 backend; merchant UI is C2).
+type RejectPaymentMarkRequest struct {
+	ReasonCode string `json:"reason_code"`
+	ReasonNote string `json:"reason_note"`
+}
+
 type UpdateMerchantOrderNoteRequest struct {
 	MerchantNote string `json:"merchant_note"`
 }

@@ -32,6 +32,7 @@ func TestMerchantStaffLeastPrivilegeAndLifecycle(t *testing.T) {
 		&model.OrderItem{}, &model.ReferralCoupon{}, &model.MerchantGroupBuyLink{},
 		&model.GroupBuyManualRedemption{}, &model.AuditLog{}, &model.CustomerProfile{},
 		&model.MerchantPaymentConfig{}, &model.MerchantSettlement{}, &model.RefundRecord{},
+		&model.PaymentRecord{}, &model.OrderPaymentMarkEvent{},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -182,6 +183,36 @@ func TestMerchantStaffLeastPrivilegeAndLifecycle(t *testing.T) {
 		if res := request(staffToken, http.MethodPut, otherOrderPath+suffix, ""); res.Code == http.StatusOK {
 			t.Fatalf("staff cross-tenant order %s succeeded body=%s", suffix, res.Body.String())
 		}
+	}
+	if res := request(staffToken, http.MethodPut, otherOrderPath+"/reject-payment-mark", `{"reason_code":"not_received"}`); res.Code == http.StatusOK {
+		t.Fatalf("staff cross-tenant reject-payment-mark succeeded body=%s", res.Body.String())
+	}
+
+	// Staff may reject a payment mark on their own merchant's order
+	// (same tier as confirm-payment), restoring the pre-mark status.
+	markedOrder := model.Order{OrderNo: "SYNTHETIC-STAFF-REJECT-MARK", OrderType: "store_order", MerchantID: &merchant.ID, StoreID: &store.ID,
+		TotalAmount: 1200, Status: "payment_confirming", PaymentChannel: "merchant_qr", Items: "[]",
+		PaymentMarkPreviousStatus: "submitted", PaymentMarkCycle: 1}
+	if err := db.Create(&markedOrder).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.OrderPaymentMarkEvent{
+		OrderID: markedOrder.ID, MerchantID: merchant.ID, Cycle: 1, EventType: "marked",
+		PreviousStatus: "submitted", StatusBefore: "submitted", StatusAfter: "payment_confirming",
+		AmountCents: 1200, ActorRole: "customer", Result: "success",
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	markedPath := "/api/v1/merchant/orders/" + strconv.FormatUint(uint64(markedOrder.ID), 10) + "/reject-payment-mark"
+	if res := request(staffToken, http.MethodPut, markedPath, `{"reason_code":"not_received"}`); res.Code != http.StatusOK {
+		t.Fatalf("staff reject-payment-mark status=%d body=%s", res.Code, res.Body.String())
+	}
+	var savedMarked model.Order
+	if err := db.First(&savedMarked, markedOrder.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if savedMarked.Status != "submitted" || savedMarked.PaidAt != nil {
+		t.Fatalf("staff reject did not restore order: status=%q paidAt=%v", savedMarked.Status, savedMarked.PaidAt)
 	}
 	var savedOther model.Order
 	if err := db.First(&savedOther, otherOrder.ID).Error; err != nil {

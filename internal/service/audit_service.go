@@ -202,7 +202,8 @@ var auditDetailNumericKeys = map[string]bool{
 	"orders_pii_anonymized": true, "customer_profiles_deleted": true,
 	"stores": true, "users": true, "customer_profiles": true,
 	"coupons_pii": true, "orders_pii": true, "group_buy_links": true,
-	"disabled_links": true,
+	"disabled_links":     true,
+	"payment_mark_cycle": true, "payment_mark_event_id": true,
 }
 
 var auditDetailBoolKeys = map[string]bool{
@@ -344,6 +345,8 @@ func auditPurposeForAction(action string) string {
 		return "商家退款处理"
 	case "merchant_order_payment_confirm":
 		return "商家确认收到顾客付款"
+	case "merchant_order_payment_mark_reject":
+		return "商家驳回顾客付款标记，未核实到到账"
 	case "merchant_store_disable":
 		return "商家停用门店"
 	case "merchant_product_disable":

@@ -1163,11 +1163,15 @@ func (s *TableOrderingService) TransitionMerchantTableBoardAction(merchantID, st
 				return ErrTableBoardInvalidTransition
 			}
 			if order != nil && isUnpaidCheckoutExpired(*order, now) {
+				if err := assertOrderUnpaidMoneyClearTx(tx, order); err != nil {
+					return ErrTableBoardInvalidTransition
+				}
 				order.Status = "closed"
+				clearPaymentMarkProjection(order)
 				order.OperationLogs = s.orders.appendOrderLog(order.OperationLogs, "checkout_expired", "未付款订单超过10分钟有效期，系统已关闭")
 				result := tx.Model(&model.Order{}).
 					Where("id = ? AND paid_at IS NULL AND status IN ?", order.ID, []string{"pending", "failed"}).
-					Updates(map[string]interface{}{"status": order.Status, "operation_logs": order.OperationLogs, "updated_at": now})
+					Updates(map[string]interface{}{"status": order.Status, "operation_logs": order.OperationLogs, "updated_at": now, "payment_mark_previous_status": "", "payment_mark_deadline_at": nil})
 				if result.Error != nil {
 					return result.Error
 				}

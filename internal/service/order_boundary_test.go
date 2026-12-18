@@ -53,6 +53,7 @@ func newOrderBoundaryTestDB(t *testing.T) *gorm.DB {
 		&model.MaintenancePlan{},
 		&model.OrderItem{},
 		&model.CustomerProfile{},
+		&model.OrderPaymentMarkEvent{},
 	); err != nil {
 		t.Fatalf("migrate order test schema: %v", err)
 	}

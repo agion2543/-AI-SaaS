@@ -343,3 +343,27 @@ func TestExpiredStaticQRSubscriptionRequiresAdminReconciliation(t *testing.T) {
 		t.Fatalf("only explicit admin reconciliation should activate subscription: status=%q plan=%v expire=%v", activeMerchant.SubscriptionStatus, activeMerchant.SubscriptionPlanID, activeMerchant.SubscriptionExpireAt)
 	}
 }
+
+func TestCheckoutOrderExpireTimePrefersPaymentMarkDeadline(t *testing.T) {
+	created := time.Date(2026, time.December, 18, 10, 0, 0, 0, time.UTC)
+	deadline := created.Add(time.Hour)
+	order := model.Order{
+		BaseModel: model.BaseModel{CreatedAt: created}, OrderType: "store_order",
+		TotalAmount: 1200, Status: "pending", PaymentChannel: "merchant_qr",
+		PaymentMarkPreviousStatus: "pending", PaymentMarkCycle: 1,
+		PaymentMarkDeadlineAt: &deadline,
+	}
+	if got := CheckoutOrderExpireTime(&order); got == nil || !got.Equal(deadline) {
+		t.Fatalf("expire time=%v want payment-mark deadline %v", got, deadline)
+	}
+	if isUnpaidCheckoutExpired(order, created.Add(checkoutOrderExpiryDuration)) {
+		t.Fatal("rejected order must not expire on the creation window")
+	}
+	if !isUnpaidCheckoutExpired(order, deadline) {
+		t.Fatal("rejected order must expire at its re-payment deadline")
+	}
+	order.PaymentMarkDeadlineAt = nil
+	if got := CheckoutOrderExpireTime(&order); got == nil || !got.Equal(created.Add(checkoutOrderExpiryDuration)) {
+		t.Fatalf("expire time without deadline=%v want creation window", got)
+	}
+}

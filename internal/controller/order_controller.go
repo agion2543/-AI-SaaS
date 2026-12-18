@@ -459,6 +459,32 @@ func (ctl *OrderController) ConfirmMerchantOrderPayment(c *gin.Context) {
 	utils.Success(c, gin.H{"order": serializeMerchantOrderSummary(order), "confirmed": true})
 }
 
+// RejectMerchantOrderPaymentMark is the C1 backend endpoint for a
+// merchant who cannot verify a customer's reported payment. No
+// merchant UI calls it yet (that is C2).
+func (ctl *OrderController) RejectMerchantOrderPaymentMark(c *gin.Context) {
+	merchantID, ok := currentMerchantOrderMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	var req dto.RejectPaymentMarkRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	orderID := uint(atoi(c.Param("id")))
+	order, err := ctl.service.RejectMerchantOrderPaymentMark(merchantID, orderID, req, service.AuditEvent{
+		Actor: service.AuditActorFromContext(c),
+		Input: service.AuditRecordInput{Action: "merchant_order_payment_mark_reject", TargetType: "order"},
+	})
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"order": serializeMerchantOrderSummary(order), "rejected": true})
+}
+
 func (ctl *OrderController) CompleteMerchantOrder(c *gin.Context) {
 	merchantID, ok := currentMerchantOrderMerchantID(c)
 	if !ok {

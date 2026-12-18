@@ -53,6 +53,7 @@ var basicFreeMerchantRoutes = map[string]struct{}{
 	"GET /orders/:id":                         {},
 	"PUT /orders/:id/accept":                  {},
 	"PUT /orders/:id/confirm-payment":         {},
+	"PUT /orders/:id/reject-payment-mark":     {},
 	"PUT /orders/:id/complete":                {},
 	"PUT /orders/:id/close":                   {},
 	"PUT /orders/:id/note":                    {},
@@ -96,7 +97,7 @@ var merchantStaffRoutes = map[string]struct{}{
 	"PUT /password": {}, "GET /stores": {}, "GET /store-tables/:storeId": {},
 	"GET /store-tables/:storeId/board": {}, "POST /store-tables/:storeId/:tableNo/actions": {},
 	"GET /orders": {}, "GET /order-alerts/summary": {}, "GET /orders/:id": {},
-	"PUT /orders/:id/accept": {}, "PUT /orders/:id/confirm-payment": {}, "PUT /orders/:id/complete": {},
+	"PUT /orders/:id/accept": {}, "PUT /orders/:id/confirm-payment": {}, "PUT /orders/:id/reject-payment-mark": {}, "PUT /orders/:id/complete": {},
 	"GET /coupons": {}, "PUT /coupons/:id/redeem": {},
 	"GET /group-buy-manual-redemptions": {}, "POST /group-buy-manual-redemptions": {},
 }

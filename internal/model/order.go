@@ -67,6 +67,14 @@ type Order struct {
 	SubscriptionEndAt        *time.Time                             `json:"subscription_end_at"`
 	ManualReview             *MerchantSubscriptionManualReview      `gorm:"-" json:"manual_review,omitempty"`
 	ManualReviewAudit        *MerchantSubscriptionManualReviewAudit `gorm:"-" json:"manual_review_audit,omitempty"`
+	// Payment-mark projection (schema v28): the current cycle's source
+	// status, active re-payment deadline, and monotonic cycle watermark.
+	// The authoritative history lives in order_payment_mark_events;
+	// these columns only mirror the current cycle for row-lock checks
+	// and expiry scans, and are never exposed to clients.
+	PaymentMarkPreviousStatus string     `gorm:"size:20;not null;default:''" json:"-"`
+	PaymentMarkDeadlineAt     *time.Time `json:"-"`
+	PaymentMarkCycle          uint64     `gorm:"not null;default:0" json:"-"`
 }
 
 type PaymentRecord struct {
