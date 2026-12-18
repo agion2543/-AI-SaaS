@@ -431,3 +431,176 @@ func TestPaymentMarkConcurrentRejectAndConfirmStayConsistent(t *testing.T) {
 		t.Fatalf("success payment records=%d want 1", payments)
 	}
 }
+
+func TestPaymentMarkSubmittedRejectAcceptThenConfirm(t *testing.T) {
+	db, merchant, order, token := setupPaymentMarkOrder(t, "SYNTHETIC-PM-ACCEPTED", "submitted")
+	service := NewOrderService(db)
+	// Deferred-settlement orders carry the submitted operation log;
+	// that is what legally lets the merchant accept before payment.
+	if err := db.Model(&model.Order{}).Where("id = ?", order.ID).
+		Update("operation_logs", service.appendOrderLog("", "submitted", "顾客已提交订单，稍后结算")).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.MarkCustomerStoreOrderPaid(order.OrderNo, token); err != nil {
+		t.Fatal(err)
+	}
+	rejected, err := service.RejectMerchantOrderPaymentMark(merchant.ID, order.ID,
+		dto.RejectPaymentMarkRequest{ReasonCode: "not_received"}, paymentMarkAudit())
+	if err != nil || rejected.Status != "submitted" {
+		t.Fatalf("reject: %+v err=%v", rejected, err)
+	}
+	if err := service.AcceptMerchantOrder(merchant.ID, order.ID); err != nil {
+		t.Fatalf("accept after reject: %v", err)
+	}
+	if got := reloadOrder(t, db, order.ID); got.Status != "accepted" || got.PaidAt != nil {
+		t.Fatalf("accepted unpaid order: %+v", got)
+	}
+	confirmAudit := AuditEvent{
+		Actor: AuditActor{ID: 7, Type: "merchant_staff"},
+		Input: AuditRecordInput{Action: "merchant_order_payment_confirm", TargetType: "order"},
+	}
+	confirmed, err := service.ConfirmMerchantOrderPayment(merchant.ID, order.ID, confirmAudit)
+	if err != nil || confirmed.PaidAt == nil || confirmed.Status != "accepted" ||
+		confirmed.PaymentMarkPreviousStatus != "" || confirmed.PaymentMarkDeadlineAt != nil ||
+		confirmed.PaymentMarkCycle != 1 {
+		t.Fatalf("confirm from accepted: %+v err=%v", confirmed, err)
+	}
+	events := paymentMarkEvents(t, db, order.ID)
+	if len(events) != 3 || events[2].EventType != "confirmed" ||
+		events[2].PreviousStatus != "submitted" ||
+		events[2].StatusBefore != "accepted" || events[2].StatusAfter != "accepted" ||
+		events[2].AmountCents != order.TotalAmount || events[2].Cycle != 1 {
+		t.Fatalf("confirmed event from accepted: %+v", events)
+	}
+	// The recorded chain must itself validate as a legal history.
+	if err := validatePaymentMarkChain(confirmed, events); err != nil {
+		t.Fatalf("accepted confirmed chain must validate: %v", err)
+	}
+	var payments, audits int64
+	db.Model(&model.PaymentRecord{}).Where("order_id = ? AND status = ?", order.ID, "success").Count(&payments)
+	db.Model(&model.AuditLog{}).Where("action = ?", "merchant_order_payment_confirm").Count(&audits)
+	if payments != 1 || audits != 1 {
+		t.Fatalf("payments=%d audits=%d want 1/1", payments, audits)
+	}
+	// Repeat confirm stays idempotent: no second event/payment/audit.
+	if _, err := service.ConfirmMerchantOrderPayment(merchant.ID, order.ID, confirmAudit); err != nil {
+		t.Fatal(err)
+	}
+	db.Model(&model.PaymentRecord{}).Where("order_id = ? AND status = ?", order.ID, "success").Count(&payments)
+	db.Model(&model.AuditLog{}).Where("action = ?", "merchant_order_payment_confirm").Count(&audits)
+	if events := paymentMarkEvents(t, db, order.ID); len(events) != 3 || payments != 1 || audits != 1 {
+		t.Fatalf("repeat confirm duplicated records: events=%d payments=%d audits=%d", len(events), payments, audits)
+	}
+}
+
+func TestPaymentMarkAcceptedConfirmRejectsOtherSources(t *testing.T) {
+	// preparing/pending sources can never legally reach accepted with
+	// an unclosed cycle; a tampered status must fail closed.
+	for _, status := range []string{"preparing", "pending"} {
+		db, merchant, order, token := setupPaymentMarkOrder(t, "SYNTHETIC-PM-ACCEPTED-"+strings.ToUpper(status), status)
+		service := NewOrderService(db)
+		if _, err := service.MarkCustomerStoreOrderPaid(order.OrderNo, token); err != nil {
+			t.Fatalf("%s mark: %v", status, err)
+		}
+		if _, err := service.RejectMerchantOrderPaymentMark(merchant.ID, order.ID,
+			dto.RejectPaymentMarkRequest{ReasonCode: "not_received"}, paymentMarkAudit()); err != nil {
+			t.Fatalf("%s reject: %v", status, err)
+		}
+		if err := db.Model(&model.Order{}).Where("id = ?", order.ID).
+			Update("status", "accepted").Error; err != nil {
+			t.Fatal(err)
+		}
+		if _, err := service.ConfirmMerchantOrderPayment(merchant.ID, order.ID); err == nil {
+			t.Fatalf("%s-source accepted confirm must be refused", status)
+		}
+		if got := reloadOrder(t, db, order.ID); got.PaidAt != nil {
+			t.Fatalf("%s-source refused confirm mutated order: %+v", status, got)
+		}
+		if events := paymentMarkEvents(t, db, order.ID); len(events) != 2 {
+			t.Fatalf("%s-source refused confirm wrote events: %+v", status, events)
+		}
+		var payments int64
+		db.Model(&model.PaymentRecord{}).Where("order_id = ?", order.ID).Count(&payments)
+		if payments != 0 {
+			t.Fatalf("%s-source refused confirm wrote payment records: %d", status, payments)
+		}
+	}
+}
+
+func TestPaymentMarkDeadlineProjectionConsistency(t *testing.T) {
+	// Pending source: missing projection deadline refuses derivation
+	// and repeat-reject replay.
+	db, merchant, order, token := setupPaymentMarkOrder(t, "SYNTHETIC-PM-DEADLINE-MISSING", "pending")
+	service := NewOrderService(db)
+	if _, err := service.MarkCustomerStoreOrderPaid(order.OrderNo, token); err != nil {
+		t.Fatal(err)
+	}
+	rejected, err := service.RejectMerchantOrderPaymentMark(merchant.ID, order.ID,
+		dto.RejectPaymentMarkRequest{ReasonCode: "not_received"}, paymentMarkAudit())
+	if err != nil || rejected.PaymentMarkDeadlineAt == nil {
+		t.Fatalf("reject: %+v err=%v", rejected, err)
+	}
+	if err := db.Model(&model.Order{}).Where("id = ?", order.ID).
+		Update("payment_mark_deadline_at", nil).Error; err != nil {
+		t.Fatal(err)
+	}
+	tampered := reloadOrder(t, db, order.ID)
+	if current, err := service.CurrentPaymentMarkRejection(&tampered); err == nil || current != nil {
+		t.Fatalf("missing deadline projection must refuse derivation: %+v err=%v", current, err)
+	}
+	if _, err := service.RejectMerchantOrderPaymentMark(merchant.ID, order.ID,
+		dto.RejectPaymentMarkRequest{ReasonCode: "not_received"}, paymentMarkAudit()); err == nil {
+		t.Fatal("repeat reject with missing deadline projection must fail closed")
+	}
+	if events := paymentMarkEvents(t, db, order.ID); len(events) != 2 {
+		t.Fatalf("refused repeat reject wrote events: %+v", events)
+	}
+
+	// Pending source: wrong projection deadline also refuses both.
+	wrong := rejected.PaymentMarkDeadlineAt.Add(time.Hour)
+	if err := db.Model(&model.Order{}).Where("id = ?", order.ID).
+		Update("payment_mark_deadline_at", wrong).Error; err != nil {
+		t.Fatal(err)
+	}
+	tampered = reloadOrder(t, db, order.ID)
+	if current, err := service.CurrentPaymentMarkRejection(&tampered); err == nil || current != nil {
+		t.Fatalf("wrong deadline projection must refuse derivation: %+v err=%v", current, err)
+	}
+	if _, err := service.RejectMerchantOrderPaymentMark(merchant.ID, order.ID,
+		dto.RejectPaymentMarkRequest{ReasonCode: "other"}, paymentMarkAudit()); err == nil {
+		t.Fatal("repeat reject with wrong deadline projection must fail closed")
+	}
+
+	// Submitted source: both deadlines must stay nil; a stray
+	// projection deadline refuses derivation and repeat reject,
+	// while the consistent state derives normally.
+	db2, merchant2, order2, token2 := setupPaymentMarkOrder(t, "SYNTHETIC-PM-DEADLINE-SUBMITTED", "submitted")
+	service2 := NewOrderService(db2)
+	if _, err := service2.MarkCustomerStoreOrderPaid(order2.OrderNo, token2); err != nil {
+		t.Fatal(err)
+	}
+	rejected2, err := service2.RejectMerchantOrderPaymentMark(merchant2.ID, order2.ID,
+		dto.RejectPaymentMarkRequest{ReasonCode: "amount_mismatch"}, paymentMarkAudit())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if current, err := service2.CurrentPaymentMarkRejection(rejected2); err != nil || current == nil ||
+		current.ReasonCode != "amount_mismatch" {
+		t.Fatalf("consistent submitted rejection must derive: %+v err=%v", current, err)
+	}
+	if err := db2.Model(&model.Order{}).Where("id = ?", order2.ID).
+		Update("payment_mark_deadline_at", time.Now().Add(time.Hour)).Error; err != nil {
+		t.Fatal(err)
+	}
+	tampered2 := reloadOrder(t, db2, order2.ID)
+	if current, err := service2.CurrentPaymentMarkRejection(&tampered2); err == nil || current != nil {
+		t.Fatalf("stray deadline projection must refuse derivation: %+v err=%v", current, err)
+	}
+	if _, err := service2.RejectMerchantOrderPaymentMark(merchant2.ID, order2.ID,
+		dto.RejectPaymentMarkRequest{ReasonCode: "amount_mismatch"}, paymentMarkAudit()); err == nil {
+		t.Fatal("repeat reject with stray deadline projection must fail closed")
+	}
+	if events := paymentMarkEvents(t, db2, order2.ID); len(events) != 2 {
+		t.Fatalf("refused repeat reject wrote events: %+v", events)
+	}
+}

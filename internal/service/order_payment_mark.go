@@ -89,7 +89,15 @@ func validatePaymentMarkChain(order *model.Order, events []model.OrderPaymentMar
 				return errPaymentMarkChainMalformed
 			}
 		case "confirmed":
-			if (event.StatusBefore != "payment_confirming" && event.StatusBefore != previous) ||
+			// The accepted-before form is deliberately narrow: only a
+			// submitted-source cycle that was rejected, then accepted
+			// as a deferred-settlement order, may confirm from
+			// accepted (and stays accepted). It is not a general
+			// relaxation for other source statuses.
+			acceptedAfterReject := previous == "submitted" &&
+				event.StatusBefore == "accepted" && event.StatusAfter == "accepted"
+			if (!acceptedAfterReject &&
+				event.StatusBefore != "payment_confirming" && event.StatusBefore != previous) ||
 				(event.StatusAfter != "received" && event.StatusAfter != "accepted") ||
 				event.ReasonCode != "" || event.ReasonNote != "" || event.PaymentDeadlineAt != nil {
 				return errPaymentMarkChainMalformed
@@ -101,10 +109,17 @@ func validatePaymentMarkChain(order *model.Order, events []model.OrderPaymentMar
 	sequence := strings.Join(types, ",")
 	switch sequence {
 	case "marked", "marked,rejected", "marked,confirmed", "marked,rejected,confirmed":
-		return nil
 	default:
 		return errPaymentMarkChainMalformed
 	}
+	// Confirming from accepted is only reachable through a rejected
+	// submitted-source cycle; a direct marked->confirmed chain can
+	// never legitimately record accepted as its before-status.
+	if last := events[len(events)-1]; last.EventType == "confirmed" &&
+		last.StatusBefore == "accepted" && sequence != "marked,rejected,confirmed" {
+		return errPaymentMarkChainMalformed
+	}
+	return nil
 }
 
 func paymentMarkChainTypes(events []model.OrderPaymentMarkEvent) string {
@@ -113,6 +128,20 @@ func paymentMarkChainTypes(events []model.OrderPaymentMarkEvent) string {
 		types[i] = event.EventType
 	}
 	return strings.Join(types, ",")
+}
+
+// paymentMarkDeadlineProjectionConsistent reports whether the order's
+// deadline projection matches the current cycle's rejected event:
+// a pending-source rejection grants a re-payment window, so both
+// must be non-nil and equal; submitted/preparing sources have no
+// payment window, so both must be nil. Any mismatch is malformed
+// evidence and callers must fail closed rather than guess.
+func paymentMarkDeadlineProjectionConsistent(order *model.Order, rejected *model.OrderPaymentMarkEvent) bool {
+	if rejected.PreviousStatus == "pending" {
+		return order.PaymentMarkDeadlineAt != nil && rejected.PaymentDeadlineAt != nil &&
+			order.PaymentMarkDeadlineAt.UnixMilli() == rejected.PaymentDeadlineAt.UnixMilli()
+	}
+	return order.PaymentMarkDeadlineAt == nil && rejected.PaymentDeadlineAt == nil
 }
 
 // assertOrderUnpaidMoneyClearTx is the shared funds guard for the two
@@ -161,9 +190,7 @@ func assertOrderUnpaidMoneyClearTx(tx *gorm.DB, order *model.Order) error {
 	if paymentMarkChainTypes(events) != "marked,rejected" ||
 		events[0].PreviousStatus != "pending" ||
 		order.PaymentMarkPreviousStatus != "pending" ||
-		order.PaymentMarkDeadlineAt == nil ||
-		events[1].PaymentDeadlineAt == nil ||
-		events[1].PaymentDeadlineAt.UnixMilli() != order.PaymentMarkDeadlineAt.UnixMilli() {
+		!paymentMarkDeadlineProjectionConsistent(order, &events[1]) {
 		return errPaymentMarkChainMalformed
 	}
 	return nil
@@ -205,6 +232,12 @@ func (s *OrderService) CurrentPaymentMarkRejection(order *model.Order) (*model.O
 		order.PaymentMarkPreviousStatus != events[0].PreviousStatus {
 		return nil, nil
 	}
+	// The deadline projection must agree with the rejected event
+	// before its reason may be shown as current; a missing or wrong
+	// projection is malformed evidence, never a reason to guess.
+	if !paymentMarkDeadlineProjectionConsistent(order, &events[1]) {
+		return nil, errPaymentMarkChainMalformed
+	}
 	rejected := events[1]
 	return &rejected, nil
 }
@@ -243,6 +276,13 @@ func (s *OrderService) RejectMerchantOrderPaymentMark(merchantID, orderID uint, 
 			if validatePaymentMarkChain(&order, events) == nil &&
 				paymentMarkChainTypes(events) == "marked,rejected" &&
 				events[0].PreviousStatus == order.Status {
+				// Idempotent replay is only a success when the
+				// deadline projection still matches the rejected
+				// event; otherwise the evidence is malformed and
+				// the repeat must fail closed, not report success.
+				if !paymentMarkDeadlineProjectionConsistent(&order, &events[1]) {
+					return errPaymentMarkChainMalformed
+				}
 				result = order
 				return nil
 			}
@@ -413,9 +453,7 @@ func planPaymentMarkConfirmTx(tx *gorm.DB, order *model.Order, merchantID uint) 
 			order.PaymentChannel != "merchant_qr" ||
 			events[0].AmountCents != order.TotalAmount ||
 			events[1].AmountCents != order.TotalAmount ||
-			order.PaymentMarkDeadlineAt == nil ||
-			events[1].PaymentDeadlineAt == nil ||
-			events[1].PaymentDeadlineAt.UnixMilli() != order.PaymentMarkDeadlineAt.UnixMilli() {
+			!paymentMarkDeadlineProjectionConsistent(order, &events[1]) {
 			return plan, errors.New("顾客尚未标记付款，不能确认收款")
 		}
 		if err := assertNoUnclearMoneyFactsTx(tx, order); err != nil {
@@ -427,16 +465,40 @@ func planPaymentMarkConfirmTx(tx *gorm.DB, order *model.Order, merchantID uint) 
 		return plan, nil
 	case "submitted", "preparing":
 		if previous != order.Status || paymentMarkChainTypes(events) != "marked,rejected" ||
-			order.PaymentMarkDeadlineAt != nil {
+			!paymentMarkDeadlineProjectionConsistent(order, &events[1]) {
 			return plan, errPaymentMarkChainMalformed
 		}
 		plan.writeConfirmed = true
 		plan.rejectedEventID = events[1].ID
 		return plan, nil
+	case "accepted":
+		// Deferred-settlement path: submitted -> payment_confirming
+		// -> rejected back to submitted -> merchant accepts ->
+		// merchant verifies arrival and confirms. Only that exact
+		// shape may confirm with a live cycle: submitted source,
+		// complete current-cycle [marked, rejected] chain, merchant
+		// and amount evidence matching the order, no deadline
+		// projection, and no unclear money facts. Other sources
+		// (pending/preparing) can never legally reach accepted with
+		// an unclosed cycle and fail closed. Orders with no mark
+		// cycle never reach here and keep the original confirm path.
+		if previous != "submitted" || paymentMarkChainTypes(events) != "marked,rejected" ||
+			order.MerchantID == nil || *order.MerchantID != merchantID ||
+			events[0].AmountCents != order.TotalAmount ||
+			events[1].AmountCents != order.TotalAmount ||
+			!paymentMarkDeadlineProjectionConsistent(order, &events[1]) {
+			return plan, errPaymentMarkChainMalformed
+		}
+		if err := assertNoUnclearMoneyFactsTx(tx, order); err != nil {
+			return plan, err
+		}
+		plan.writeConfirmed = true
+		plan.rejectedEventID = events[1].ID
+		return plan, nil
 	default:
-		// accepted/completed/closed with an unclosed live cycle cannot
-		// arise from the legal transitions; fail closed. Callers map
-		// the ordinary status errors before reaching here where the
+		// completed/closed with an unclosed live cycle cannot arise
+		// from the legal transitions; fail closed. Callers map the
+		// ordinary status errors before reaching here where the
 		// status itself is the problem.
 		return plan, errPaymentMarkChainMalformed
 	}
