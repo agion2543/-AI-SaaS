@@ -57,9 +57,9 @@
 
         <div class="metric-grid" :aria-busy="todayMetricStatus === 'loading'">
           <div><strong>{{ todayDisplay.ordersText }}</strong><span>今日订单</span></div>
-          <div v-if="!isStaff"><strong v-if="todayDisplay.revenueCents !== null">{{ formatCents(stats.todayRevenue) }}</strong><strong v-else>—</strong><span>今日系统确认交易</span></div><div v-else><strong>{{ alertTotal }}</strong><span>待处理</span></div>
-          <div><strong>{{ alertSummary.payment_confirmation || 0 }}</strong><span>待核对</span></div>
-          <div><strong>{{ (alertSummary.acceptance || 0) + (alertSummary.fulfillment || 0) }}</strong><span>待接/制作</span></div>
+          <div v-if="!isStaff"><strong v-if="todayDisplay.revenueCents !== null">{{ formatCents(stats.todayRevenue) }}</strong><strong v-else>—</strong><span>今日系统确认交易</span></div><div v-else><strong>{{ alertConfirmed ? alertTotal : '—' }}</strong><span>待处理</span></div>
+          <div><strong>{{ alertConfirmed ? (alertSummary.payment_confirmation || 0) : '—' }}</strong><span>待核对</span></div>
+          <div><strong>{{ alertConfirmed ? (alertSummary.acceptance || 0) + (alertSummary.fulfillment || 0) : '—' }}</strong><span>待接/制作</span></div>
         </div>
         <div v-if="todayDisplay.note" class="inline-error" role="alert">
           <span>{{ todayDisplay.note }}</span>
