@@ -123,6 +123,7 @@ const {
   connectionError: orderAlertConnectionError,
   refreshing: orderAlertRefreshing,
   rawDataValid: orderAlertRawDataValid,
+  rawCategories: orderAlertRawCategories,
   refresh: refreshOrderAlerts,
 } = useMerchantOrderAlerts({
   enabled: orderAlertsEnabled,
@@ -137,6 +138,7 @@ provide('merchantOrderAlerts', {
   connectionError: orderAlertConnectionError,
   refreshing: orderAlertRefreshing,
   rawDataValid: orderAlertRawDataValid,
+  rawCategories: orderAlertRawCategories,
   refresh: refreshOrderAlerts,
   openLatest: () => openLatestOrderAlert()
 })

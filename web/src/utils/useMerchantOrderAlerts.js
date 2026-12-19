@@ -22,6 +22,7 @@ export const useMerchantOrderAlerts = ({ enabled, expired, suppressSound } = {})
   const connectionError = ref('')
   const refreshing = ref(false)
   const rawDataValid = ref(false)
+  const rawCategories = ref({})
   const lastSuccessAt = ref('')
   let initialized = false
   let seenKeys = new Set()
@@ -103,6 +104,7 @@ export const useMerchantOrderAlerts = ({ enabled, expired, suppressSound } = {})
         const response = await fetchMerchantOrderAlertSummary()
         const raw = response.data?.summary || response.data || {}
         const validCount = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0
+        rawCategories.value = { payment_confirmation: raw.payment_confirmation, acceptance: raw.acceptance, fulfillment: raw.fulfillment }
         rawDataValid.value = validCount(raw.total) && ['payment_confirmation','acceptance','fulfillment'].every((k) => raw[k] === undefined || validCount(raw[k]))
         const nextSummary = normalizeMerchantOrderAlertSummary(response.data)
         const newSoundAlerts = findNewMerchantOrderSoundAlerts(
@@ -202,6 +204,7 @@ export const useMerchantOrderAlerts = ({ enabled, expired, suppressSound } = {})
     connectionError,
     refreshing,
     rawDataValid,
+    rawCategories,
     lastSuccessAt,
     setSoundEnabled,
     refresh

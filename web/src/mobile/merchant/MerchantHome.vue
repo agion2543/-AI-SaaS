@@ -58,8 +58,8 @@
         <div class="metric-grid" :aria-busy="todayMetricStatus === 'loading'">
           <div><strong>{{ todayDisplay.ordersText }}</strong><span>今日订单</span></div>
           <div v-if="!isStaff"><strong v-if="todayDisplay.revenueCents !== null">{{ formatCents(stats.todayRevenue) }}</strong><strong v-else>—</strong><span>今日系统确认交易</span></div><div v-else><strong>{{ alertConfirmed ? alertTotal : '—' }}</strong><span>待处理</span></div>
-          <div><strong>{{ alertConfirmed ? (alertSummary.payment_confirmation || 0) : '—' }}</strong><span>待核对</span></div>
-          <div><strong>{{ alertConfirmed ? (alertSummary.acceptance || 0) + (alertSummary.fulfillment || 0) : '—' }}</strong><span>待接/制作</span></div>
+          <div><strong>{{ paymentConfirmationText }}</strong><span>待核对</span></div>
+          <div><strong>{{ acceptanceFulfillmentText }}</strong><span>待接/制作</span></div>
         </div>
         <div v-if="todayDisplay.note" class="inline-error" role="alert">
           <span>{{ todayDisplay.note }}</span>
@@ -266,6 +266,9 @@ const alertSummary = computed(() => orderAlerts?.summary?.value || { total: 0, p
 const alertTotal = computed(() => Number(orderAlerts?.total?.value || alertSummary.value.total || 0))
 const alertConnectionError = computed(() => orderAlerts?.connectionError?.value || '')
 const alertConfirmed = computed(() => Boolean(alertSummary.value.generated_at) && !alertConnectionError.value && !orderAlerts?.refreshing?.value && orderAlerts?.rawDataValid?.value && Number.isFinite(Number(alertSummary.value.total)) && Number(alertSummary.value.total) >= 0)
+const validRawCount = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0
+const paymentConfirmationText = computed(() => alertConfirmed.value && validRawCount(orderAlerts?.rawCategories?.value?.payment_confirmation) ? orderAlerts.rawCategories.value.payment_confirmation : '—')
+const acceptanceFulfillmentText = computed(() => alertConfirmed.value && validRawCount(orderAlerts?.rawCategories?.value?.acceptance) && validRawCount(orderAlerts?.rawCategories?.value?.fulfillment) ? orderAlerts.rawCategories.value.acceptance + orderAlerts.rawCategories.value.fulfillment : '—')
 const alertCategoryText = computed(() => [
   alertSummary.value.payment_confirmation ? `待核对 ${alertSummary.value.payment_confirmation}` : '',
   alertSummary.value.acceptance ? `待接单 ${alertSummary.value.acceptance}` : '',
