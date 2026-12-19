@@ -1,0 +1,22 @@
+name: AI idempotency MySQL validation
+on:
+  push:
+    branches: [dev/mainline]
+  workflow_dispatch:
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8
+        env:
+          MYSQL_ROOT_PASSWORD: rootpass
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=3s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - name: Install MySQL client
+        run: sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends default-mysql-client
+      - name: Validate idempotency semantics
+        run: bash scripts/validate-ai-idempotency-mysql.sh
