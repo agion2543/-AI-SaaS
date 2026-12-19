@@ -43,7 +43,7 @@
         <p v-else-if="todayMetricStatus === 'ready'" class="brief-line">订单提醒数据暂不可用，不能确认待处理订单情况。</p>
         <p v-else-if="todayMetricStatus !== 'loading'" class="brief-line">经营数据暂时不足，不生成结论。</p>
         <p v-if="showCaliber" class="brief-line">统计口径：今日自然日、本门店系统记录；系统确认交易按系统记录统计，不代表渠道实际到账。</p>
-        <button v-if="alertTotal > 0" type="button" class="pending-strip" data-testid="merchant-order-alert-banner" @click="openLatestAlert">
+        <button v-if="alertConfirmed && alertTotal > 0" type="button" class="pending-strip" data-testid="merchant-order-alert-banner" @click="openLatestAlert">
           <strong>待处理 {{ alertTotal }} 单</strong>
           <span>{{ alertCategoryText }}</span>
           <van-icon name="arrow" />
