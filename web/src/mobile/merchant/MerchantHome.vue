@@ -52,7 +52,8 @@
           <span>订单提醒暂时无法读取</span>
           <button type="button" @click="refreshAlerts">重试</button>
         </div>
-        <div v-else class="quiet-strip">当前没有待处理订单</div>
+        <div v-else-if="alertConfirmed" class="quiet-strip">当前没有待处理订单</div>
+        <div v-else class="quiet-strip">订单提醒数据暂不可用</div>
 
         <div class="metric-grid" :aria-busy="todayMetricStatus === 'loading'">
           <div><strong>{{ todayDisplay.ordersText }}</strong><span>今日订单</span></div>
@@ -264,7 +265,7 @@ const maintenanceNotice = computed(() => layoutNotices.maintenanceNotice?.value 
 const alertSummary = computed(() => orderAlerts?.summary?.value || { total: 0, payment_confirmation: 0, acceptance: 0, fulfillment: 0 })
 const alertTotal = computed(() => Number(orderAlerts?.total?.value || alertSummary.value.total || 0))
 const alertConnectionError = computed(() => orderAlerts?.connectionError?.value || '')
-const alertConfirmed = computed(() => Boolean(alertSummary.value.generated_at) && !alertConnectionError.value)
+const alertConfirmed = computed(() => Boolean(alertSummary.value.generated_at) && !alertConnectionError.value && !orderAlerts?.refreshing?.value && Number.isFinite(Number(alertSummary.value.total)) && Number(alertSummary.value.total) >= 0)
 const alertCategoryText = computed(() => [
   alertSummary.value.payment_confirmation ? `待核对 ${alertSummary.value.payment_confirmation}` : '',
   alertSummary.value.acceptance ? `待接单 ${alertSummary.value.acceptance}` : '',
