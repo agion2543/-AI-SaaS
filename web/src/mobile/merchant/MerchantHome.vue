@@ -34,10 +34,14 @@
       </section>
       <section class="home-card" data-home-section="orders" aria-labelledby="home-orders-title">
         <div class="card-head">
-          <h2 id="home-orders-title">订单与当前状态</h2>
+          <h2 id="home-orders-title">今日经营简报</h2>
+          <button type="button" class="text-link" aria-label="统计口径说明" @click="showCaliber = !showCaliber">ⓘ</button>
           <button type="button" class="text-link" @click="router.push('/m/merchant/orders')">全部订单</button>
         </div>
 
+        <p v-if="todayMetricStatus === 'ready'" class="brief-line">{{ alertTotal > 0 ? `今日已有经营记录，${alertTotal} 单待处理，先处理待办再看建议。` : '今日经营记录已更新，当前没有待处理订单。' }}</p>
+        <p v-else-if="todayMetricStatus !== 'loading'" class="brief-line">经营数据暂时不足，不生成结论。</p>
+        <p v-if="showCaliber" class="brief-line">统计口径：今日自然日、本门店系统记录；系统确认交易按系统记录统计，不代表渠道实际到账。</p>
         <button v-if="alertTotal > 0" type="button" class="pending-strip" data-testid="merchant-order-alert-banner" @click="openLatestAlert">
           <strong>待处理 {{ alertTotal }} 单</strong>
           <span>{{ alertCategoryText }}</span>
@@ -224,6 +228,7 @@ const orders = ref([])
 const orderSummaryStatus = ref('loading')
 const todaySummary = ref(null)
 const todayMetricStatus = ref('loading')
+const showCaliber = ref(false)
 const todayGuard = createLatestRequestGuard()
 const overviewGuard = createLatestRequestGuard()
 const overview = ref(null)
@@ -617,4 +622,5 @@ onMounted(async () => {
 .overview-reminders{list-style:none;margin:10px 0 0;padding:0}.overview-reminders li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #eef2f7}
 .overview-reminders strong{display:block;font-size:14px;color:#0f172a}.overview-reminders small{color:#64748b}
 .assistant-quick{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.assistant-input{width:100%;text-align:left;padding:12px;border:1px solid #dbe4f0;border-radius:999px;background:#fff;color:#64748b}
+.brief-line{margin:8px 0;color:#475569;font-size:13px;line-height:1.6}
 </style>
