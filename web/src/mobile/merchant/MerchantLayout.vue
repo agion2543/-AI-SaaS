@@ -122,6 +122,7 @@ const {
   soundPlayCount: orderAlertSoundPlayCount,
   connectionError: orderAlertConnectionError,
   refreshing: orderAlertRefreshing,
+  rawDataValid: orderAlertRawDataValid,
   refresh: refreshOrderAlerts,
 } = useMerchantOrderAlerts({
   enabled: orderAlertsEnabled,
@@ -135,6 +136,7 @@ provide('merchantOrderAlerts', {
   latestAlert: latestOrderAlert,
   connectionError: orderAlertConnectionError,
   refreshing: orderAlertRefreshing,
+  rawDataValid: orderAlertRawDataValid,
   refresh: refreshOrderAlerts,
   openLatest: () => openLatestOrderAlert()
 })
