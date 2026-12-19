@@ -22,6 +22,16 @@
     <div v-if="loading" class="loading-container"><van-loading type="spinner" size="36px">加载中...</van-loading></div>
 
     <main v-else class="home-sections">
+      <section v-if="!isStaff && !isBasicFree" class="home-card">
+        <div class="card-head"><h2>经营助手</h2></div>
+        <p>早上好，今天门店怎么样？我可以帮你分析经营、找出沉睡顾客、准备营销活动。</p>
+        <div class="assistant-quick">
+          <van-button size="small" plain type="primary" @click="router.push('/m/merchant/ai')">分析经营情况</van-button>
+          <van-button size="small" plain type="primary" @click="router.push('/m/merchant/customers')">找出沉睡顾客</van-button>
+          <van-button size="small" plain type="primary" @click="router.push('/m/merchant/coupons')">准备营销活动</van-button>
+        </div>
+        <button type="button" class="assistant-input" @click="router.push('/m/merchant/ai')">你可以直接告诉我经营目标…</button>
+      </section>
       <section class="home-card" data-home-section="orders" aria-labelledby="home-orders-title">
         <div class="card-head">
           <h2 id="home-orders-title">订单与当前状态</h2>
@@ -606,4 +616,5 @@ onMounted(async () => {
 .overview-bar i{display:block;width:min(28px,80%);background:#93c5fd;border-radius:4px 4px 0 0}.overview-bar:last-child i{background:#2563eb}
 .overview-reminders{list-style:none;margin:10px 0 0;padding:0}.overview-reminders li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #eef2f7}
 .overview-reminders strong{display:block;font-size:14px;color:#0f172a}.overview-reminders small{color:#64748b}
+.assistant-quick{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.assistant-input{width:100%;text-align:left;padding:12px;border:1px solid #dbe4f0;border-radius:999px;background:#fff;color:#64748b}
 </style>

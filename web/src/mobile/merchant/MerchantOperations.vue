@@ -17,9 +17,11 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { isMerchantStaffByToken } from '@/utils/merchantStaff'
+import { mobileSubscriptionState } from '@/utils/mobileMerchantSubscription'
 
 const router = useRouter()
 const isStaff = isMerchantStaffByToken(window.localStorage)
+const isBasicFree = computed(() => !isStaff && mobileSubscriptionState.value === 'free')
 const groups = computed(() => isStaff ? [
   { title: '日常工作', items: [
     { title: '订单', icon: 'orders-o', to: '/m/merchant/orders' },
@@ -39,7 +41,7 @@ const groups = computed(() => isStaff ? [
     { title: 'AI营销助手', icon: 'chat-o', to: '/m/merchant/ai' },
     { title: '财务', icon: 'balance-o', to: '/m/merchant/finance' }
   ] }
-])
+].map(g => ({ ...g, items: g.items.filter(i => !isBasicFree.value || ['/m/merchant/orders','/m/merchant/products','/m/merchant/table-board'].includes(i.to)) })).filter(g => g.items.length))
 </script>
 
 <style scoped>

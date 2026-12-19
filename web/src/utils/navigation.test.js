@@ -21,7 +21,7 @@ const pcOpsDashboard = await readFile(new URL('../views/merchants/MerchantOpsDas
 
 test('H5 AI assistant is the third home section and only growth can see it', () => {
   assert.match(mobileLayout, /to="\/m\/merchant\/operations" icon="shop-o">\s*经营\s*<\/van-tabbar-item>/)
-  assert.match(mobileLayout, /to="\/m\/merchant\/orders" icon="todo-list-o"[^>]*>\s*待办\s*<\/van-tabbar-item>/)
+  assert.match(mobileLayout, /to="\/m\/merchant\/orders" icon="todo-list-o"[^>]*>\s*任务\s*<\/van-tabbar-item>/)
   assert.doesNotMatch(mobileLayout, /to="\/m\/merchant\/ai"/)
   assert.ok(merchantHome.indexOf('data-home-section="orders"') < merchantHome.indexOf('data-home-section="tables"'))
   assert.ok(merchantHome.indexOf('data-home-section="tables"') < merchantHome.indexOf('data-home-section="ai"'))

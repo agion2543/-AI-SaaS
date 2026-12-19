@@ -32,11 +32,11 @@
       placeholder
       safe-area-inset-bottom
     >
-      <van-tabbar-item to="/m/merchant/home" icon="home-o">
-        今日
+      <van-tabbar-item to="/m/merchant/home" icon="chat-o">
+        助手
       </van-tabbar-item>
       <van-tabbar-item to="/m/merchant/orders" icon="todo-list-o" :badge="orderAlertBadgeText || undefined">
-        待办
+        任务
       </van-tabbar-item>
       <van-tabbar-item to="/m/merchant/operations" icon="shop-o">
         经营
