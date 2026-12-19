@@ -213,5 +213,5 @@ func (ctl *TableOrderingController) tableURL(storeID uint, tableNo int, code str
 	values := url.Values{}
 	values.Set("table_no", fmt.Sprint(tableNo))
 	values.Set("table_code", code)
-	return strings.TrimRight(base, "/") + fmt.Sprintf("/customer/store/%d", storeID) + "?" + values.Encode()
+	return strings.TrimRight(base, "/") + fmt.Sprintf("/m/store/%d", storeID) + "?" + values.Encode()
 }

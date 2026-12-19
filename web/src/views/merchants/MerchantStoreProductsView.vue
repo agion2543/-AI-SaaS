@@ -909,7 +909,7 @@ const applyAIProductDraft = () => {
 }
 
 const openCustomerPreview = () => {
-  window.open(`${window.location.origin}/customer/store/${storeId}`, '_blank')
+  window.open(`${window.location.origin}/m/store/${storeId}`, '_blank')
 }
 
 const openEdit = (row) => {

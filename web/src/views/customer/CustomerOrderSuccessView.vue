@@ -348,7 +348,7 @@ const primaryDisabled = computed(() => !storeId.value && ['返回门店', '重�
 const storeUrl = computed(() => {
   if (!storeId.value) return window.location.href
   const code = shareCampaign.value.share_code
-  return `${window.location.origin}/customer/store/${storeId.value}${code ? `?share_code=${encodeURIComponent(code)}` : ''}`
+  return `${window.location.origin}/m/store/${storeId.value}${code ? `?share_code=${encodeURIComponent(code)}` : ''}`
 })
 const posterQrUrl = computed(() => resolveQrDisplayUrl(storeUrl.value))
 const posterCopy = computed(() => shareCampaign.value.poster_copy || `我刚在${storeName.value || '这家本地好店'}下单，扫码看看有没有你的专属优惠。`)

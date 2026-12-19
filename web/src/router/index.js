@@ -189,7 +189,7 @@ const routes = [
   },
   { path: '/m/:pathMatch(.*)*', component: LoginView },
   { path: '/legal/:doc', component: LegalDocPage },
-  { path: '/customer/store/:storeId', component: CustomerStoreView },
+  { path: '/customer/store/:storeId', component: CustomerStoreView, beforeEnter: (to) => { const query = to.fullPath.includes('?') ? to.fullPath.slice(to.fullPath.indexOf('?')) : ''; window.location.replace(`/m/store/${to.params.storeId}${query}`); return false } },
   { path: '/customer/order-success', component: CustomerOrderSuccessView },
   { path: '/customer/orders/:orderNo', component: CustomerOrderSuccessView },
   {

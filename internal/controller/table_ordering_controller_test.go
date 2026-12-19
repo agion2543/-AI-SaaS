@@ -130,3 +130,12 @@ func TestTableCheckoutReturnsApprovedMerchantQRCodeWithoutGatewayPayload(t *test
 		t.Fatalf("table checkout must not return an application-level gateway payload: %#v", envelope.Data.Payment)
 	}
 }
+
+func TestTableURLPointsToMobileCustomerStore(t *testing.T) {
+	ctl := NewTableOrderingController(nil, "https://demo.example.invalid/")
+	got := ctl.tableURL(3, 5, "demo-table-code")
+	want := "https://demo.example.invalid/m/store/3?table_code=demo-table-code&table_no=5"
+	if got != want {
+		t.Fatalf("table URL = %q, want %q", got, want)
+	}
+}
