@@ -39,7 +39,8 @@
           <button type="button" class="text-link" @click="router.push('/m/merchant/orders')">全部订单</button>
         </div>
 
-        <p v-if="todayMetricStatus === 'ready'" class="brief-line">{{ alertTotal > 0 ? `今日已有经营记录，${alertTotal} 单待处理，先处理待办再看建议。` : '今日经营记录已更新，当前没有待处理订单。' }}</p>
+        <p v-if="todayMetricStatus === 'ready' && alertConfirmed" class="brief-line">{{ alertTotal > 0 ? `今日已有经营记录，${alertTotal} 单待处理，先处理待办再看建议。` : '今日经营记录已更新，当前没有待处理订单。' }}</p>
+        <p v-else-if="todayMetricStatus === 'ready'" class="brief-line">订单提醒数据暂不可用，不能确认待处理订单情况。</p>
         <p v-else-if="todayMetricStatus !== 'loading'" class="brief-line">经营数据暂时不足，不生成结论。</p>
         <p v-if="showCaliber" class="brief-line">统计口径：今日自然日、本门店系统记录；系统确认交易按系统记录统计，不代表渠道实际到账。</p>
         <button v-if="alertTotal > 0" type="button" class="pending-strip" data-testid="merchant-order-alert-banner" @click="openLatestAlert">
@@ -263,6 +264,7 @@ const maintenanceNotice = computed(() => layoutNotices.maintenanceNotice?.value 
 const alertSummary = computed(() => orderAlerts?.summary?.value || { total: 0, payment_confirmation: 0, acceptance: 0, fulfillment: 0 })
 const alertTotal = computed(() => Number(orderAlerts?.total?.value || alertSummary.value.total || 0))
 const alertConnectionError = computed(() => orderAlerts?.connectionError?.value || '')
+const alertConfirmed = computed(() => Boolean(alertSummary.value.generated_at) && !alertConnectionError.value)
 const alertCategoryText = computed(() => [
   alertSummary.value.payment_confirmation ? `待核对 ${alertSummary.value.payment_confirmation}` : '',
   alertSummary.value.acceptance ? `待接单 ${alertSummary.value.acceptance}` : '',
