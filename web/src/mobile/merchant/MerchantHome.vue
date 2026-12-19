@@ -22,7 +22,7 @@
     <div v-if="loading" class="loading-container"><van-loading type="spinner" size="36px">加载中...</van-loading></div>
 
     <main v-else class="home-sections">
-      <section v-if="!isStaff && !isBasicFree" class="home-card">
+      <section v-if="canUseGrowth" class="home-card">
         <div class="card-head"><h2>经营助手</h2></div>
         <p>早上好，今天门店怎么样？我可以帮你分析经营、找出沉睡顾客、准备营销活动。</p>
         <div class="assistant-quick">
@@ -30,7 +30,7 @@
           <van-button size="small" plain type="primary" @click="router.push('/m/merchant/customers')">找出沉睡顾客</van-button>
           <van-button size="small" plain type="primary" @click="router.push('/m/merchant/coupons')">准备营销活动</van-button>
         </div>
-        <button type="button" class="assistant-input" @click="router.push('/m/merchant/ai')">你可以直接告诉我经营目标…</button>
+        <button type="button" class="assistant-input" @click="router.push('/m/merchant/ai')">进入 AI 营销助手…</button>
       </section>
       <section class="home-card" data-home-section="orders" aria-labelledby="home-orders-title">
         <div class="card-head">
