@@ -20,8 +20,8 @@ const merchantProducts = await readFile(new URL('../mobile/merchant/MerchantProd
 const pcOpsDashboard = await readFile(new URL('../views/merchants/MerchantOpsDashboardView.vue', import.meta.url), 'utf8')
 
 test('H5 AI assistant is the third home section and only growth can see it', () => {
-  assert.match(mobileLayout, /<van-tabbar-item v-if="!isStaff" to="\/m\/merchant\/products" icon="shop-o">\s*商品\s*<\/van-tabbar-item>/)
-  assert.match(mobileLayout, /<van-tabbar-item v-else to="\/m\/merchant\/table-board"/)
+  assert.match(mobileLayout, /to="\/m\/merchant\/operations" icon="shop-o">\s*经营\s*<\/van-tabbar-item>/)
+  assert.match(mobileLayout, /to="\/m\/merchant\/orders" icon="todo-list-o"[^>]*>\s*待办\s*<\/van-tabbar-item>/)
   assert.doesNotMatch(mobileLayout, /to="\/m\/merchant\/ai"/)
   assert.ok(merchantHome.indexOf('data-home-section="orders"') < merchantHome.indexOf('data-home-section="tables"'))
   assert.ok(merchantHome.indexOf('data-home-section="tables"') < merchantHome.indexOf('data-home-section="ai"'))
@@ -152,18 +152,18 @@ test('A-4 banner priority: paused > pending orders > renewal > expired > basic, 
   assert.ok(pcMerchantLayout.includes("activeBanner === 'renewal'"))
 })
 
-test('H5 AI page stays under home while product management selects the third tab', () => {
+test('four-zone tabs: today, todo, operations, mine', () => {
   assert.equal(getMerchantMobileActiveTab('/m/merchant/home'), 0)
-  assert.equal(getMerchantMobileActiveTab('/m/merchant/stores'), 0)
-  assert.equal(getMerchantMobileActiveTab('/m/merchant/group-buy'), 0)
-  assert.equal(getMerchantMobileActiveTab('/m/merchant/coupons'), 0)
+  assert.equal(getMerchantMobileActiveTab('/m/merchant/stores'), 2)
+  assert.equal(getMerchantMobileActiveTab('/m/merchant/group-buy'), 2)
+  assert.equal(getMerchantMobileActiveTab('/m/merchant/coupons'), 2)
   assert.equal(getMerchantMobileActiveTab('/m/merchant/products'), 2)
   assert.equal(getMerchantMobileActiveTab('/m/merchant/products?group=featured'), 2)
-  assert.equal(getMerchantMobileActiveTab('/m/merchant/table-board'), 1)
+  assert.equal(getMerchantMobileActiveTab('/m/merchant/table-board'), 2)
   assert.equal(getMerchantMobileActiveTab('/m/merchant/orders'), 1)
   assert.equal(getMerchantMobileActiveTab('/m/merchant/orders/42'), 1)
-  assert.equal(getMerchantMobileActiveTab('/m/merchant/finance'), 1)
-  assert.equal(getMerchantMobileActiveTab('/m/merchant/ai'), 0)
+  assert.equal(getMerchantMobileActiveTab('/m/merchant/finance'), 2)
+  assert.equal(getMerchantMobileActiveTab('/m/merchant/ai'), 2)
   assert.equal(getMerchantMobileActiveTab('/m/merchant/mine'), 3)
   assert.equal(getMerchantMobileActiveTab('/m/merchant/settings'), 3)
   assert.equal(getMerchantMobileActiveTab('/m/merchant/subscription'), 3)

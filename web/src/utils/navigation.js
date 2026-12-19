@@ -20,34 +20,27 @@ export const getMerchantPcActivePath = (path) => {
 
 export const getMerchantMobileActiveTab = (path) => {
   const pathname = normalizePath(path)
-
   if (
-    isWithinRoute(pathname, '/m/merchant/table-board') ||
     isWithinRoute(pathname, '/m/merchant/orders') ||
-    isWithinRoute(pathname, '/m/merchant/finance')
+    isWithinRoute(pathname, '/m/merchant/notifications')
   ) return 1
-
-  if (isWithinRoute(pathname, '/m/merchant/products')) return 2
-
   if (
-    isWithinRoute(pathname, '/m/merchant/home') ||
-    isWithinRoute(pathname, '/m/merchant/stores') ||
-    isWithinRoute(pathname, '/m/merchant/quick-onboarding') ||
-    isWithinRoute(pathname, '/m/merchant/group-buy') ||
-    isWithinRoute(pathname, '/m/merchant/coupons') ||
+    isWithinRoute(pathname, '/m/merchant/operations') ||
+    isWithinRoute(pathname, '/m/merchant/products') ||
+    isWithinRoute(pathname, '/m/merchant/table-board') ||
     isWithinRoute(pathname, '/m/merchant/customers') ||
-    isWithinRoute(pathname, '/m/merchant/ai')
-  ) return 0
-
+    isWithinRoute(pathname, '/m/merchant/coupons') ||
+    isWithinRoute(pathname, '/m/merchant/group-buy') ||
+    isWithinRoute(pathname, '/m/merchant/finance') ||
+    isWithinRoute(pathname, '/m/merchant/ai') ||
+    isWithinRoute(pathname, '/m/merchant/stores')
+  ) return 2
   if (
     isWithinRoute(pathname, '/m/merchant/mine') ||
     isWithinRoute(pathname, '/m/merchant/settings') ||
     isWithinRoute(pathname, '/m/merchant/subscription') ||
-    // Tickets entry lives on the Mine page, so the tickets page highlights 我的.
     isWithinRoute(pathname, '/m/merchant/tickets')
   ) return 3
-
-  // Keep a visible selection for future secondary merchant pages.
   return 0
 }
 

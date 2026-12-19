@@ -39,6 +39,7 @@ export const merchantMobileActionVisibility = (role = '', subscriptionState = 'u
 
 export const merchantStaffMobileAllowed = (path) => (
   path === '/m/merchant/home' ||
+  path === '/m/merchant/operations' ||
   path === '/m/merchant/orders' ||
   path.startsWith('/m/merchant/orders/') ||
   path === '/m/merchant/table-board' ||

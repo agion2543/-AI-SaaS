@@ -21,6 +21,7 @@ const MerchantCustomers = () => import('../mobile/merchant/MerchantCustomers.vue
 const MerchantAI = () => import('../mobile/merchant/MerchantAI.vue')
 const MerchantGroupBuy = () => import('../mobile/merchant/MerchantGroupBuy.vue')
 const MerchantMine = () => import('../mobile/merchant/MerchantMine.vue')
+const MerchantOperations = () => import('../mobile/merchant/MerchantOperations.vue')
 const MerchantTickets = () => import('../mobile/merchant/MerchantTickets.vue')
 const MerchantNotifications = () => import('../mobile/merchant/MerchantNotifications.vue')
 const MerchantSettings = () => import('../mobile/merchant/MerchantSettings.vue')
@@ -50,6 +51,7 @@ const routes = [
       { path: '', redirect: '/m/merchant/home' },
       { path: 'home', component: MerchantHome, name: 'MerchantHome', meta: { allowBasicFree: true, allowExpiredReadOnly: true } },
       { path: 'mine', component: MerchantMine, name: 'MerchantMine', meta: { allowBasicFree: true, allowExpiredReadOnly: true } },
+      { path: 'operations', component: MerchantOperations, name: 'MerchantOperations', meta: { allowBasicFree: true, allowExpiredReadOnly: true } },
       { path: 'table-board', component: MerchantTableBoard, name: 'MerchantTableBoard', meta: { allowBasicFree: true, allowExpiredReadOnly: true } },
       { path: 'orders', component: MerchantOrders, name: 'MerchantOrders', meta: { allowBasicFree: true, allowExpiredReadOnly: true } },
       { path: 'orders/:id', component: MerchantOrderDetail, name: 'MerchantOrderDetail', meta: { allowBasicFree: true, allowExpiredReadOnly: true } },

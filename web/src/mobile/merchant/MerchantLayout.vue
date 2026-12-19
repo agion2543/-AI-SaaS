@@ -33,16 +33,13 @@
       safe-area-inset-bottom
     >
       <van-tabbar-item to="/m/merchant/home" icon="home-o">
-        首页
+        今日
       </van-tabbar-item>
-      <van-tabbar-item to="/m/merchant/orders" icon="orders-o" :badge="orderAlertBadgeText || undefined">
-        订单
+      <van-tabbar-item to="/m/merchant/orders" icon="todo-list-o" :badge="orderAlertBadgeText || undefined">
+        待办
       </van-tabbar-item>
-      <van-tabbar-item v-if="!isStaff" to="/m/merchant/products" icon="shop-o">
-        商品
-      </van-tabbar-item>
-      <van-tabbar-item v-else to="/m/merchant/table-board" icon="wap-home-o">
-        桌台
+      <van-tabbar-item to="/m/merchant/operations" icon="shop-o">
+        经营
       </van-tabbar-item>
       <van-tabbar-item to="/m/merchant/mine" icon="manager-o" :badge="notificationBadge || undefined">
         我的
