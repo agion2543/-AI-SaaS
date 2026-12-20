@@ -114,7 +114,7 @@ func verifyObjectInventoryV28(objects schemaObjects, base baselineDefinition, v2
 // fingerprint on a v28 schema by excluding the new table, the three
 // projection columns, and the expiry index.
 func paymentMarkEventsV27Fingerprint(ctx context.Context, conn *sql.Conn) (string, error) {
-	return schemaFingerprintFilteredIndexes(ctx, conn, paymentMarkEventsV28NewTables, nil, paymentMarkEventsV28NewColumns, []schemaIndex{{table: "orders", name: "idx_orders_payment_mark_expiry"}})
+	return schemaFingerprintFilteredIndexes(ctx, conn, paymentMarkEventsV28NewTables, nil, append(append([]schemaColumn{}, paymentMarkEventsV28NewColumns...), aiRequestIdempotencyV29NewColumns...), []schemaIndex{{table: "orders", name: "idx_orders_payment_mark_expiry"}, {table: "merchant_ai_usage_logs", name: "uk_ai_usage_idempotency"}})
 }
 
 func applyPaymentMarkEventsV28(ctx context.Context, conn *sql.Conn, base baselineDefinition, v2 incrementalMigrationDefinition, v7 platformExpensesV7Definition, v8 platformExpenseReversalsV8Definition, v9 tableOrderingV9Definition) error {
@@ -238,7 +238,7 @@ func verifyManagedSchemaV28(ctx context.Context, conn *sql.Conn, objects schemaO
 	if stored := byVersion[SuggestionActionV27Version].fingerprint.String; stored != v27Actual {
 		return fmt.Errorf("refusing v27 schema drift: stored fingerprint %s, actual %s", stored, v27Actual)
 	}
-	actual, err := schemaFingerprint(ctx, conn)
+	actual, err := schemaFingerprintFilteredIndexes(ctx, conn, nil, nil, aiRequestIdempotencyV29NewColumns, []schemaIndex{{table: "merchant_ai_usage_logs", name: "uk_ai_usage_idempotency"}})
 	if err != nil {
 		return fmt.Errorf("verify v28 managed schema fingerprint: %w", err)
 	}
