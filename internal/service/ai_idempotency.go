@@ -57,11 +57,10 @@ func aiContentHash(scenario string, req AIRequest) string {
 // inserts a reserved row in one transaction. Returns existing row when the
 // key was already used.
 func (s *MerchantService) reserveAIRequest(merchantID, userID uint, scenario, key, hash string, reservedCostCents ...int64) (*model.MerchantAIUsageLog, bool, error) {
-	reserveCost := int64(50)
-	if len(reservedCostCents) > 0 && reservedCostCents[0] > 0 {
-		reserveCost = reservedCostCents[0]
+	if len(reservedCostCents) == 0 || reservedCostCents[0] <= 0 {
+		return nil, false, errors.New("ai reserve cost unavailable")
 	}
-	_ = reserveCost
+	reserveCost := reservedCostCents[0]
 	for attempt := 0; attempt < 2; attempt++ {
 		var reserved *model.MerchantAIUsageLog
 		var existing bool
@@ -111,7 +110,7 @@ func (s *MerchantService) reserveAIRequest(merchantID, userID uint, scenario, ke
 					Select("COALESCE(SUM(estimated_cost_cents),0)").Scan(&used).Error; err != nil {
 					return err
 				}
-				if used >= period.limit {
+				if reserveCost > period.limit-used {
 					return errors.New("merchant ai " + period.name + " budget exceeded")
 				}
 			}

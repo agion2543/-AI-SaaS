@@ -63,7 +63,8 @@ export const markMerchantSubscriptionOrderPaid = (orderNo) => http.post(`/mercha
 export const redeemMerchantSubscriptionCard = (payload) => http.post('/merchant/subscription/cards/redeem', payload)
 export const fetchMerchantAIInsights = () => http.get('/merchant/ai/insights')
 export const fetchMerchantAIQuota = () => http.get('/merchant/ai/quota')
-const aiIdempotencyHeaders = (key) => ({ 'Idempotency-Key': key || crypto.randomUUID() })
+export const newAIRequestKey = () => crypto.randomUUID()
+const aiIdempotencyHeaders = (key) => { if (!key) throw new Error('Idempotency-Key required'); return { 'Idempotency-Key': key } }
 export const generateMerchantAIMarketingCopy = (payload = {}, key) => http.post('/merchant/ai/marketing-copy', payload, { timeout: 60000, headers: aiIdempotencyHeaders(key) })
 export const generateMerchantAIReferralCopy = (payload = {}, key) => http.post('/merchant/ai/referral-copy', payload, { timeout: 60000, headers: aiIdempotencyHeaders(key) })
 export const generateMerchantAIShareReview = (payload = {}, key) => http.post('/merchant/ai/share-review', payload, { timeout: 60000, headers: aiIdempotencyHeaders(key) })
