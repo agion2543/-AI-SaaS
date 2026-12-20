@@ -18,8 +18,16 @@ func (s *MerchantService) callAIAndRecord(ctx context.Context, merchantID uint, 
 	if idErr != nil {
 		return nil, newAICallError(AIOutcomeNotSent, "idempotency_rejected", 400, idErr)
 	}
+	modelName := firstNonEmpty(strings.TrimSpace(req.Model), strings.TrimSpace(s.cfg.AIModel))
+	if !aiModelRateKnown(normalizeAIProviderName(s.cfg), modelName) {
+		return nil, newAICallError(AIOutcomeNotSent, "ai_model_rate_unknown", 503, errors.New("unknown ai model rate"))
+	}
+	promptRunes := len([]rune(req.SystemPrompt + req.UserPrompt))
+	if promptRunes > 20000 {
+		return nil, newAICallError(AIOutcomeNotSent, "ai_prompt_too_long", 400, errors.New("ai prompt exceeds limit"))
+	}
 	hash := aiContentHash(scenario, req)
-	reserved, existing, rErr := s.reserveAIRequest(merchantID, userID, scenario, requestKey, hash, estimateAICostCents(normalizeAIProviderName(s.cfg), firstNonEmpty(strings.TrimSpace(req.Model), strings.TrimSpace(s.cfg.AIModel)), approximateTokens(req.SystemPrompt+"\n"+req.UserPrompt), 2000))
+	reserved, existing, rErr := s.reserveAIRequest(merchantID, userID, scenario, requestKey, hash, estimateAICostCents(normalizeAIProviderName(s.cfg), firstNonEmpty(strings.TrimSpace(req.Model), strings.TrimSpace(s.cfg.AIModel)), promptRunes, 2000))
 	if rErr != nil {
 		return nil, newAICallError(AIOutcomeNotSent, "idempotency_reserve_failed", 409, rErr)
 	}

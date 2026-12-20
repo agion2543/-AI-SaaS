@@ -147,3 +147,18 @@ func (s *MerchantService) transitionAIRequest(id uint, status, resultText string
 	}
 	return nil
 }
+
+// aiModelRateKnown lists first-version supported provider/model rates.
+func aiModelRateKnown(provider, model string) bool {
+	m := strings.ToLower(model)
+	p := strings.ToLower(provider)
+	for _, known := range []string{"qwen3.8-flash", "qwen-flash", "qwen-plus", "qwen-turbo"} {
+		if strings.Contains(m, known) {
+			return true
+		}
+	}
+	if strings.Contains(p, "deepseek") || strings.Contains(p, "moonshot") || strings.Contains(p, "kimi") {
+		return true
+	}
+	return false
+}
