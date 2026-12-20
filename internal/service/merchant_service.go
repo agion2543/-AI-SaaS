@@ -1996,6 +1996,10 @@ func (s *MerchantService) defaultStoreID(merchantID uint) *uint {
 }
 
 func (s *MerchantService) recordAIUsage(merchantID uint, scenario string, result *AIResult, callErr error, duration time.Duration) error {
+	return s.updateReservedAIUsage(0, merchantID, scenario, result, callErr, duration)
+}
+
+func (s *MerchantService) updateReservedAIUsage(reservedID, merchantID uint, scenario string, result *AIResult, callErr error, duration time.Duration) error {
 	provider := normalizeAIProviderName(s.cfg)
 	modelName := strings.TrimSpace(s.cfg.AIModel)
 	fallback := false
@@ -2043,6 +2047,9 @@ func (s *MerchantService) recordAIUsage(merchantID uint, scenario string, result
 		"UsedAt":             now,
 		"CreatedAt":          now,
 		"UpdatedAt":          now,
+	}
+	if reservedID > 0 {
+		return s.db.Model(&model.MerchantAIUsageLog{}).Where("id = ?", reservedID).Updates(values).Error
 	}
 	return s.db.Model(&model.MerchantAIUsageLog{}).Create(values).Error
 }

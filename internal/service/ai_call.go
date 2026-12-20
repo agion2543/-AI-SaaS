@@ -15,6 +15,30 @@ func (s *MerchantService) callAIAndRecord(ctx context.Context, merchantID uint, 
 	if s.ai == nil {
 		return nil, newAICallError(AIOutcomeNotSent, "ai_unavailable", 503, ErrAIUnavailable)
 	}
+	userID, requestKey, idErr := aiIdempotencyIdentity(ctx)
+	if idErr != nil {
+		return nil, newAICallError(AIOutcomeNotSent, "idempotency_rejected", 400, idErr)
+	}
+	hash := aiContentHash(scenario, req)
+	reserved, existing, rErr := s.reserveAIRequest(merchantID, userID, scenario, requestKey, hash)
+	if rErr != nil {
+		return nil, newAICallError(AIOutcomeNotSent, "idempotency_reserve_failed", 409, rErr)
+	}
+	if existing {
+		if reserved.ContentHash == nil || *reserved.ContentHash != hash {
+			return nil, newAICallError(AIOutcomeNotSent, "idempotency_conflict", 409, errors.New("same key different content"))
+		}
+		switch {
+		case reserved.Status != nil && *reserved.Status == "completed" && reserved.ResultText != nil:
+			return &AIResult{Content: *reserved.ResultText}, nil
+		case reserved.Status != nil && *reserved.Status == "uncertain":
+			return nil, newAICallError(AIOutcomeUnknown, "idempotency_uncertain", 409, errors.New("result uncertain, do not retry"))
+		case reserved.Status != nil && *reserved.Status == "failed":
+			return nil, newAICallError(AIOutcomeNotSent, "idempotency_failed", 409, errors.New("previous request failed before model call"))
+		default:
+			return nil, newAICallError(AIOutcomeUnknown, "idempotency_in_progress", 409, errors.New("request in progress"))
+		}
+	}
 	start := time.Now()
 	result, err := s.ai.Generate(ctx, req)
 	outcome, code := aiErrorOutcome(err, result)
@@ -48,7 +72,7 @@ func (s *MerchantService) callAIAndRecord(ctx context.Context, merchantID uint, 
 			}
 			recordErr = errors.New(marker)
 		}
-		if recErr := s.recordAIUsage(merchantID, scenario, result, recordErr, time.Since(start)); recErr != nil {
+		if recErr := s.updateReservedAIUsage(reserved.ID, merchantID, scenario, result, recordErr, time.Since(start)); recErr != nil {
 			// Content already generated is still delivered; never induce a
 			// duplicate call by returning an ordinary error here. Recording
 			// is attempted exactly once: a blind retry could duplicate the
@@ -58,10 +82,19 @@ func (s *MerchantService) callAIAndRecord(ctx context.Context, merchantID uint, 
 				merchantID, scenario, outcome, resultProvider(result), resultModel(result), aiResultInt(result, "prompt"), aiResultInt(result, "completion"), aiResultInt(result, "total"), aiResultCost(result), time.Since(start).Milliseconds(), classifyAIUsageRecordError(recErr))
 		}
 	}
-	if outcome != AIOutcomeSuccess {
-		return nil, err
+	if outcome == AIOutcomeSuccess {
+		if tErr := s.transitionAIRequest(reserved.ID, "completed", result.Content); tErr != nil {
+			_ = s.transitionAIRequest(reserved.ID, "uncertain", "")
+			return nil, newAICallError(AIOutcomeUnknown, "idempotency_record_failed", 502, tErr)
+		}
+		return result, nil
 	}
-	return result, nil
+	if outcome == AIOutcomeNotSent {
+		_ = s.transitionAIRequest(reserved.ID, "failed", "")
+	} else {
+		_ = s.transitionAIRequest(reserved.ID, "uncertain", "")
+	}
+	return nil, err
 }
 
 func resultProvider(r *AIResult) string {

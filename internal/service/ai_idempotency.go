@@ -1,0 +1,103 @@
+package service
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"regexp"
+	"strings"
+	"time"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"go-web-gin-health/internal/model"
+)
+
+var aiRequestKeyPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{8,64}$`)
+
+// aiIdempotencyIdentity reads trusted identity injected by auth middleware.
+func aiIdempotencyIdentity(ctx context.Context) (uint, string, error) {
+	if ctx == nil {
+		return 0, "", errors.New("missing idempotency identity")
+	}
+	userID, _ := ctx.Value("ai_user_id").(uint)
+	key, _ := ctx.Value("ai_idempotency_key").(string)
+	key = strings.TrimSpace(key)
+	if userID == 0 {
+		return 0, "", errors.New("missing trusted user_id")
+	}
+	if !aiRequestKeyPattern.MatchString(key) {
+		return 0, "", errors.New("invalid Idempotency-Key")
+	}
+	return userID, key, nil
+}
+
+func aiContentHash(scenario string, req AIRequest) string {
+	sum := sha256.Sum256([]byte(strings.Join([]string{scenario, req.Model, req.SystemPrompt, req.UserPrompt}, "\x00")))
+	return hex.EncodeToString(sum[:])
+}
+
+// reserveAIRequest locks the merchant budget row, checks existing key and
+// inserts a reserved row in one transaction. Returns existing row when the
+// key was already used.
+func (s *MerchantService) reserveAIRequest(merchantID, userID uint, scenario, key, hash string) (*model.MerchantAIUsageLog, bool, error) {
+	for attempt := 0; attempt < 2; attempt++ {
+		var reserved *model.MerchantAIUsageLog
+		var existing bool
+		err := s.db.Transaction(func(tx *gorm.DB) error {
+			var budget model.MerchantAIBudget
+			err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("merchant_id = ?", merchantID).First(&budget).Error
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				if err := tx.Create(&model.MerchantAIBudget{MerchantID: merchantID}).Error; err != nil {
+					return err
+				}
+				if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("merchant_id = ?", merchantID).First(&budget).Error; err != nil {
+					return err
+				}
+			} else if err != nil {
+				return err
+			}
+			var row model.MerchantAIUsageLog
+			err = tx.Where("merchant_id = ? AND user_id = ? AND scenario = ? AND request_key = ?", merchantID, userID, scenario, key).First(&row).Error
+			if err == nil {
+				reserved, existing = &row, true
+				return nil
+			}
+			if !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+			status := "reserved"
+			row = model.MerchantAIUsageLog{MerchantID: merchantID, UserID: &userID, Scenario: scenario, RequestKey: &key, ContentHash: &hash, Status: &status, UsedAt: time.Now()}
+			if err := tx.Create(&row).Error; err != nil {
+				return err
+			}
+			reserved = &row
+			return nil
+		})
+		if err == nil {
+			return reserved, existing, nil
+		}
+		if attempt == 0 && (strings.Contains(strings.ToLower(err.Error()), "duplicate") || strings.Contains(strings.ToLower(err.Error()), "unique")) {
+			continue // budget-row race: rollback done, reopen transaction
+		}
+		return nil, false, err
+	}
+	return nil, false, errors.New("ai reservation conflict")
+}
+
+func (s *MerchantService) transitionAIRequest(id uint, status, resultText string) error {
+	updates := map[string]interface{}{"status": status}
+	if resultText != "" {
+		updates["result_text"] = resultText
+	}
+	res := s.db.Model(&model.MerchantAIUsageLog{}).Where("id = ? AND status = ?", id, "reserved").Updates(updates)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected != 1 {
+		return errors.New("ai request state transition rejected")
+	}
+	return nil
+}

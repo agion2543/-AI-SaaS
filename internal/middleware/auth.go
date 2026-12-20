@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"crypto/subtle"
 	"net/http"
 	"strings"
@@ -219,6 +220,10 @@ func Auth(cfg *config.Config, requiredRole string, db *gorm.DB) gin.HandlerFunc 
 		c.Set("role", effectiveRole)
 		c.Set("merchant_id", claims.MerchantID)
 		c.Set("identity", claims.Identity)
+		ctx := context.WithValue(c.Request.Context(), "ai_user_id", claims.UserID)
+		ctx = context.WithValue(ctx, "ai_merchant_id", claims.MerchantID)
+		ctx = context.WithValue(ctx, "ai_idempotency_key", c.GetHeader("Idempotency-Key"))
+		c.Request = c.Request.WithContext(ctx)
 		c.Next()
 	}
 }
