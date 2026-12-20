@@ -24,12 +24,8 @@ var aiRequestIdempotencyV29NewColumns = []schemaColumn{
 	{table: "merchant_ai_usage_logs", column: "result_text"},
 }
 
-// aiRequestIdempotencyV29Statements adds the append-only structured
-// payment-mark event table plus the three current-cycle projection
-// columns on orders. Historical orders keep cycle 0 / empty projection:
-// no source status is guessed from operation logs and no event is
-// backfilled, so legacy payment_confirming orders keep only the
-// merchant confirm-payment exit.
+// aiRequestIdempotencyV29Statements adds nullable idempotency columns
+// then the composite unique index; historical rows keep NULL keys.
 var aiRequestIdempotencyV29Statements = []string{
 	"ALTER TABLE `merchant_ai_usage_logs` ADD COLUMN `request_key` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL, ADD COLUMN `content_hash` char(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL, ADD COLUMN `status` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL, ADD COLUMN `result_text` text COLLATE utf8mb4_unicode_ci",
 	"ALTER TABLE `merchant_ai_usage_logs` ADD UNIQUE KEY `uk_ai_usage_idempotency` (`merchant_id`,`user_id`,`scenario`,`request_key`)",
@@ -44,8 +40,8 @@ func validateAIRequestIdempotencyV29Definition() error {
 	return nil
 }
 
-// ApplyAIRequestIdempotencyV29 creates the payment-mark event table and
-// order projection columns on an exact managed v28 schema. Fresh
+// ApplyAIRequestIdempotencyV29 creates the ai-idempotency event table and
+// usage idempotency columns on an exact managed v28 schema. Fresh
 // installs reach it through the same ApplyLatest step chain, so new
 // and upgraded databases share this single v28 definition.
 func ApplyAIRequestIdempotencyV29(ctx context.Context, db *sql.DB) (Result, error) {
@@ -113,7 +109,7 @@ func verifyObjectInventoryV29(objects schemaObjects, base baselineDefinition, v2
 
 // aiRequestIdempotencyV28Fingerprint recomputes the immutable v27
 // fingerprint on a v29 schema by excluding the new table, the three
-// projection columns, and the expiry index.
+// projection columns, and the unique index.
 func aiRequestIdempotencyV28Fingerprint(ctx context.Context, conn *sql.Conn) (string, error) {
 	return schemaFingerprintFilteredIndexes(ctx, conn, aiRequestIdempotencyV29NewTables, nil, aiRequestIdempotencyV29NewColumns, []schemaIndex{{table: "merchant_ai_usage_logs", name: "uk_ai_usage_idempotency"}})
 }
@@ -216,8 +212,10 @@ func verifyManagedSchemaV29(ctx context.Context, conn *sql.Conn, objects schemaO
 		{LoginLockV21Version, LoginLockV21Checksum},
 		{CouponLockChannelV22Version, CouponLockChannelV22Checksum},
 		{AnalyticsDedupeV23Version, AnalyticsDedupeV23Checksum},
+		{QueryIndexesV24Version, QueryIndexesV24Checksum},
 		{DynamicPaymentV25Version, DynamicPaymentV25Checksum},
 		{PlatformMatrixV26Version, PlatformMatrixV26Checksum},
+		{SuggestionActionV27Version, SuggestionActionV27Checksum},
 		{PaymentMarkEventsV28Version, PaymentMarkEventsV28Checksum},
 		{AIRequestIdempotencyV29Version, AIRequestIdempotencyV29Checksum},
 	}

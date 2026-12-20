@@ -215,6 +215,7 @@ func verifyManagedSchemaV28(ctx context.Context, conn *sql.Conn, objects schemaO
 		{LoginLockV21Version, LoginLockV21Checksum},
 		{CouponLockChannelV22Version, CouponLockChannelV22Checksum},
 		{AnalyticsDedupeV23Version, AnalyticsDedupeV23Checksum},
+		{QueryIndexesV24Version, QueryIndexesV24Checksum},
 		{DynamicPaymentV25Version, DynamicPaymentV25Checksum},
 		{PlatformMatrixV26Version, PlatformMatrixV26Checksum},
 		{SuggestionActionV27Version, SuggestionActionV27Checksum},

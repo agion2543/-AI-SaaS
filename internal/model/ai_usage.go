@@ -4,15 +4,15 @@ import "time"
 
 type MerchantAIUsageLog struct {
 	BaseModel
-	MerchantID uint     `gorm:"index;not null" json:"merchant_id"`
+	MerchantID uint     `gorm:"index;not null;uniqueIndex:uk_ai_usage_idempotency,priority:1" json:"merchant_id"`
 	Merchant   Merchant `json:"merchant,omitempty"`
-	UserID     *uint    `gorm:"index" json:"user_id"`
+	UserID     *uint    `gorm:"index;uniqueIndex:uk_ai_usage_idempotency,priority:2" json:"user_id"`
 	// StoreID 为调用归属门店；自 2026-11-28 起写入时解析商家的默认门店
 	// （最早创建且在用的那家，见 MerchantService.defaultStoreID），
 	// 商家无门店时仍为 NULL，按门店统计时归入“未指定门店”，不虚构归属。
 	// 历史行（2026-11-28 前写入）的 NULL 保持原样，不回填。
 	StoreID          *uint  `gorm:"index" json:"store_id"`
-	Scenario         string `gorm:"size:120" json:"scenario"`
+	Scenario         string `gorm:"size:120;uniqueIndex:uk_ai_usage_idempotency,priority:3" json:"scenario"`
 	Model            string `gorm:"size:120" json:"model"`
 	Provider         string `gorm:"size:80" json:"provider"`
 	Fallback         bool   `gorm:"default:false" json:"fallback"`
