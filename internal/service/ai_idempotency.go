@@ -26,7 +26,16 @@ func aiIdempotencyIdentity(ctx context.Context, merchantID ...uint) (uint, strin
 	key, _ := ctx.Value("ai_idempotency_key").(string)
 	key = strings.TrimSpace(key)
 	if len(merchantID) > 0 {
-		if ctxMerchant, _ := ctx.Value("ai_merchant_id").(uint); ctxMerchant != 0 && ctxMerchant != merchantID[0] {
+		var ctxMerchant uint
+		switch v := ctx.Value("ai_merchant_id").(type) {
+		case *uint:
+			if v != nil {
+				ctxMerchant = *v
+			}
+		case uint:
+			ctxMerchant = v
+		}
+		if ctxMerchant == 0 || ctxMerchant != merchantID[0] {
 			return 0, "", errors.New("merchant identity mismatch")
 		}
 	}
@@ -47,7 +56,12 @@ func aiContentHash(scenario string, req AIRequest) string {
 // reserveAIRequest locks the merchant budget row, checks existing key and
 // inserts a reserved row in one transaction. Returns existing row when the
 // key was already used.
-func (s *MerchantService) reserveAIRequest(merchantID, userID uint, scenario, key, hash string) (*model.MerchantAIUsageLog, bool, error) {
+func (s *MerchantService) reserveAIRequest(merchantID, userID uint, scenario, key, hash string, reservedCostCents ...int64) (*model.MerchantAIUsageLog, bool, error) {
+	reserveCost := int64(50)
+	if len(reservedCostCents) > 0 && reservedCostCents[0] > 0 {
+		reserveCost = reservedCostCents[0]
+	}
+	_ = reserveCost
 	for attempt := 0; attempt < 2; attempt++ {
 		var reserved *model.MerchantAIUsageLog
 		var existing bool
@@ -55,7 +69,14 @@ func (s *MerchantService) reserveAIRequest(merchantID, userID uint, scenario, ke
 			var budget model.MerchantAIBudget
 			err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("merchant_id = ?", merchantID).First(&budget).Error
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				if err := tx.Create(&model.MerchantAIBudget{MerchantID: merchantID}).Error; err != nil {
+				newBudget := model.MerchantAIBudget{MerchantID: merchantID}
+				var global model.MerchantAIBudget
+				if err := tx.Where("merchant_id = ?", 0).First(&global).Error; err == nil {
+					newBudget.DailyBudgetCents = global.DailyBudgetCents
+					newBudget.MonthlyBudgetCents = global.MonthlyBudgetCents
+					newBudget.OverLimitAction = global.OverLimitAction
+				}
+				if err := tx.Create(&newBudget).Error; err != nil {
 					return err
 				}
 				if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("merchant_id = ?", merchantID).First(&budget).Error; err != nil {
@@ -73,27 +94,29 @@ func (s *MerchantService) reserveAIRequest(merchantID, userID uint, scenario, ke
 			if !errors.Is(err, gorm.ErrRecordNotFound) {
 				return err
 			}
-			limit := budget.DailyBudgetCents
-			if limit <= 0 {
-				var global model.MerchantAIBudget
-				if err := tx.Where("merchant_id = ?", 0).First(&global).Error; err == nil {
-					limit = global.DailyBudgetCents
+			now := time.Now().In(time.Local)
+			dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
+			monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.Local)
+			for _, period := range []struct {
+				limit int64
+				since time.Time
+				name  string
+			}{{budget.DailyBudgetCents, dayStart, "daily"}, {budget.MonthlyBudgetCents, monthStart, "monthly"}} {
+				if period.limit <= 0 {
+					continue // explicit 0 = unlimited for this merchant
 				}
-			}
-			if limit > 0 {
 				var used int64
-				dayStart := time.Now().Truncate(24 * time.Hour)
 				if err := tx.Model(&model.MerchantAIUsageLog{}).
-					Where("merchant_id = ? AND used_at >= ? AND (status IS NULL OR status IN ('completed','reserved','uncertain'))", merchantID, dayStart).
+					Where("merchant_id = ? AND used_at >= ? AND (status IS NULL OR status IN ('completed','reserved','uncertain'))", merchantID, period.since).
 					Select("COALESCE(SUM(estimated_cost_cents),0)").Scan(&used).Error; err != nil {
 					return err
 				}
-				if used >= limit {
-					return errors.New("merchant ai daily budget exceeded")
+				if used >= period.limit {
+					return errors.New("merchant ai " + period.name + " budget exceeded")
 				}
 			}
 			status := "reserved"
-			row = model.MerchantAIUsageLog{MerchantID: merchantID, UserID: &userID, Scenario: scenario, RequestKey: &key, ContentHash: &hash, Status: &status, EstimatedCostCents: 1, UsedAt: time.Now()}
+			row = model.MerchantAIUsageLog{MerchantID: merchantID, UserID: &userID, Scenario: scenario, RequestKey: &key, ContentHash: &hash, Status: &status, EstimatedCostCents: reserveCost, UsedAt: time.Now()}
 			if err := tx.Create(&row).Error; err != nil {
 				return err
 			}

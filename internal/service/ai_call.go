@@ -19,7 +19,7 @@ func (s *MerchantService) callAIAndRecord(ctx context.Context, merchantID uint, 
 		return nil, newAICallError(AIOutcomeNotSent, "idempotency_rejected", 400, idErr)
 	}
 	hash := aiContentHash(scenario, req)
-	reserved, existing, rErr := s.reserveAIRequest(merchantID, userID, scenario, requestKey, hash)
+	reserved, existing, rErr := s.reserveAIRequest(merchantID, userID, scenario, requestKey, hash, estimateAICostCents(normalizeAIProviderName(s.cfg), firstNonEmpty(strings.TrimSpace(req.Model), strings.TrimSpace(s.cfg.AIModel)), approximateTokens(req.SystemPrompt+"\n"+req.UserPrompt), 2000))
 	if rErr != nil {
 		return nil, newAICallError(AIOutcomeNotSent, "idempotency_reserve_failed", 409, rErr)
 	}
