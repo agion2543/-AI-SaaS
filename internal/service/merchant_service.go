@@ -2049,6 +2049,8 @@ func (s *MerchantService) updateReservedAIUsage(reservedID, merchantID uint, sce
 		"UpdatedAt":          now,
 	}
 	if reservedID > 0 {
+		delete(values, "UsedAt")
+		delete(values, "CreatedAt")
 		return s.db.Model(&model.MerchantAIUsageLog{}).Where("id = ?", reservedID).Updates(values).Error
 	}
 	return s.db.Model(&model.MerchantAIUsageLog{}).Create(values).Error

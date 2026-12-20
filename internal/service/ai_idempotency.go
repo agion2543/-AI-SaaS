@@ -18,13 +18,18 @@ import (
 var aiRequestKeyPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{8,64}$`)
 
 // aiIdempotencyIdentity reads trusted identity injected by auth middleware.
-func aiIdempotencyIdentity(ctx context.Context) (uint, string, error) {
+func aiIdempotencyIdentity(ctx context.Context, merchantID ...uint) (uint, string, error) {
 	if ctx == nil {
 		return 0, "", errors.New("missing idempotency identity")
 	}
 	userID, _ := ctx.Value("ai_user_id").(uint)
 	key, _ := ctx.Value("ai_idempotency_key").(string)
 	key = strings.TrimSpace(key)
+	if len(merchantID) > 0 {
+		if ctxMerchant, _ := ctx.Value("ai_merchant_id").(uint); ctxMerchant != 0 && ctxMerchant != merchantID[0] {
+			return 0, "", errors.New("merchant identity mismatch")
+		}
+	}
 	if userID == 0 {
 		return 0, "", errors.New("missing trusted user_id")
 	}
@@ -68,8 +73,27 @@ func (s *MerchantService) reserveAIRequest(merchantID, userID uint, scenario, ke
 			if !errors.Is(err, gorm.ErrRecordNotFound) {
 				return err
 			}
+			limit := budget.DailyBudgetCents
+			if limit <= 0 {
+				var global model.MerchantAIBudget
+				if err := tx.Where("merchant_id = ?", 0).First(&global).Error; err == nil {
+					limit = global.DailyBudgetCents
+				}
+			}
+			if limit > 0 {
+				var used int64
+				dayStart := time.Now().Truncate(24 * time.Hour)
+				if err := tx.Model(&model.MerchantAIUsageLog{}).
+					Where("merchant_id = ? AND used_at >= ? AND (status IS NULL OR status IN ('completed','reserved','uncertain'))", merchantID, dayStart).
+					Select("COALESCE(SUM(estimated_cost_cents),0)").Scan(&used).Error; err != nil {
+					return err
+				}
+				if used >= limit {
+					return errors.New("merchant ai daily budget exceeded")
+				}
+			}
 			status := "reserved"
-			row = model.MerchantAIUsageLog{MerchantID: merchantID, UserID: &userID, Scenario: scenario, RequestKey: &key, ContentHash: &hash, Status: &status, UsedAt: time.Now()}
+			row = model.MerchantAIUsageLog{MerchantID: merchantID, UserID: &userID, Scenario: scenario, RequestKey: &key, ContentHash: &hash, Status: &status, EstimatedCostCents: 1, UsedAt: time.Now()}
 			if err := tx.Create(&row).Error; err != nil {
 				return err
 			}
