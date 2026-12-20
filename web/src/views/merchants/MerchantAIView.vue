@@ -606,7 +606,7 @@ async function generateVideoScript() {
       customer_tag: copyForm.customer_tag,
       product_name: videoForm.topic || copyForm.product_name,
       goal
-    })
+    }, newAIRequestKey())
     if (seq !== aiRequestSeq) return
     videoResult.value = res.data?.result || res.data || {}
     videoResultMeta.scenario = 'short_video_script'
