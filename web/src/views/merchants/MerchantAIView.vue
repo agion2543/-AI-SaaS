@@ -234,6 +234,7 @@ import {
   createMerchantPromotion,
   generateMerchantAIMarketingCopy,
   generateMerchantPromotionDraft
+  newAIRequestKey,
 } from '../../api/modules'
 import { animateCountUp } from '../../utils/countUp'
 import PageHeader from '../../components/design/PageHeader.vue'
@@ -569,7 +570,7 @@ async function generateMarketingCopy(scenario) {
   const requestScenario = copyForm.scenario
   copyLoading.value = true
   try {
-    const res = await generateMerchantAIMarketingCopy({ ...copyForm, scenario: requestScenario })
+    const res = await generateMerchantAIMarketingCopy({ ...copyForm, scenario: requestScenario }, newAIRequestKey())
     if (seq !== aiRequestSeq) return
     aiResult.value = res.data?.result || res.data || {}
     aiResultMeta.scenario = requestScenario

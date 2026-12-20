@@ -11,6 +11,7 @@ import {
   generateMerchantAIShareReview,
   optimizeMerchantSharePoster,
   saveMerchantShareConfig
+  newAIRequestKey,
 } from '../../../api/modules'
 import { shareConfigAmountYuan } from '../../../utils/merchantShareMoney'
 import { createAIInFlightGuard, describeAIError } from '../../../utils/aiContract'
@@ -294,7 +295,7 @@ const generateAIReview = async () => {
     const res = await generateMerchantAIShareReview({
       start_date: dateRange.value?.[0],
       end_date: dateRange.value?.[1]
-    })
+    }, newAIRequestKey())
     shareReview.value = res.data?.review || null
     aiReviewText.value = res.data?.raw?.content || ''
     ElMessage.success('AI 复盘已生成，请结合本店数据人工确认后再执行')
@@ -312,7 +313,7 @@ const generateAICopy = async () => {
   aiBusy.value = true
   generatingCopy.value = true
   try {
-    const res = await generateMerchantAIReferralCopy({})
+    const res = await generateMerchantAIReferralCopy({}, newAIRequestKey())
     aiVariants.value = res.data?.variants || []
     if (!aiVariants.value.length) throw { response: { data: { data: { error_code: 'ai_empty_result' } } } }
     ElMessage.success('AI 文案已生成，可复制或应用到海报')

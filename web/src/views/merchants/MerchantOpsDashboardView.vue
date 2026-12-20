@@ -463,6 +463,7 @@ createMerchantCampaignTarget,
 createMerchantCampaignPostmortem,
 fetchMerchantSuggestionExecutions,
 updateMerchantSuggestionExecution,
+  newAIRequestKey,
 } from '../../api/modules'
 import { formatCents } from '../../utils/aiCostControl'
 import { formatLocalDate, formatLocalDateTime } from '../../utils/visibleDisplay'
@@ -765,7 +766,7 @@ aiBusy.value = true
 const seq = ++aiRequestSeq
 scriptLoading.value = true
 try {
-const res = await fetchOpsContentScript({ scenario: scriptScenario.value })
+const res = await fetchOpsContentScript({ scenario: scriptScenario.value }, newAIRequestKey())
 if (seq !== aiRequestSeq) return
 script.value = res?.data || null
 } catch (err) {
@@ -783,7 +784,7 @@ if (explain) { aiBusy.value = true; anomalyExplaining.value = true }
 else anomalyLoading.value = true
 const seq = explain ? ++aiRequestSeq : aiRequestSeq
 try {
-const res = await fetchOpsAnomalyReview(explain ? { explain: 1 } : {})
+const res = await fetchOpsAnomalyReview(explain ? { explain: 1 } : {}, newAIRequestKey())
 if (explain && seq !== aiRequestSeq) return
 anomalyReview.value = res?.data || null
 anomalyError.value = ''
@@ -831,7 +832,7 @@ aiBusy.value = true
 const seq = ++aiRequestSeq
 campaignLoading.value = true
 try {
-const res = await generateOpsCampaignPlan({ playbook_key: campaignPlaybook.value })
+const res = await generateOpsCampaignPlan({ playbook_key: campaignPlaybook.value }, newAIRequestKey())
 if (seq !== aiRequestSeq) return
 campaignPlan.value = res?.data || null
 if (campaignPlan.value) campaignPlaybook.value = campaignPlan.value.selected_playbook.key
