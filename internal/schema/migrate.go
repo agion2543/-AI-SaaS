@@ -363,6 +363,10 @@ func schemaFingerprintFilteredIndexes(ctx context.Context, conn *sql.Conn, exclu
 	for _, excluded := range excludedIndexes {
 		indexFilter += " AND NOT (TABLE_NAME=? AND INDEX_NAME=?)"
 		indexArgs = append(indexArgs, excluded.table, excluded.name)
+		// A unique index also appears as a UNIQUE constraint; exclude
+		// that row too or prior-version fingerprints never match.
+		constraintFilter += " AND NOT (tc.TABLE_NAME=? AND tc.CONSTRAINT_NAME=?)"
+		constraintArgs = append(constraintArgs, excluded.table, excluded.name)
 	}
 	triggerFilter := ""
 	triggerArgs := make([]any, 0, len(excludedTriggers))
