@@ -35,6 +35,21 @@ func TestMySQLAIRequestIdempotencyV29Evidence(t *testing.T) {
 	if _, err := db.Exec(`ALTER TABLE merchant_ai_usage_logs DROP COLUMN unknown_probe_col`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.Exec(`ALTER TABLE merchant_ai_usage_logs ADD INDEX idx_unknown_probe (scenario)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplyLatest(ctx, db); err == nil {
+		t.Fatal("unknown index was not rejected")
+	}
+	if _, err := db.Exec(`ALTER TABLE merchant_ai_usage_logs DROP INDEX idx_unknown_probe`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`ALTER TABLE orders DROP INDEX idx_orders_payment_mark_expiry`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplyLatest(ctx, db); err == nil {
+		t.Fatal("v28 original index modification was not rejected")
+	}
 	if _, err := db.Exec(`ALTER TABLE orders MODIFY COLUMN payment_mark_cycle int unsigned NOT NULL DEFAULT 0`); err != nil {
 		t.Fatal(err)
 	}
