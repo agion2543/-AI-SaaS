@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"log"
 	"strings"
 	"time"
 )
@@ -75,13 +74,6 @@ func (s *MerchantService) callAIAndRecord(ctx context.Context, merchantID uint, 
 		if recErr := s.updateReservedAIUsage(reserved.ID, merchantID, scenario, result, recordErr, time.Since(start)); recErr != nil {
 			_ = s.transitionAIRequest(reserved.ID, "uncertain", "")
 			return nil, newAICallError(AIOutcomeUnknown, "idempotency_record_failed", 502, recErr)
-			// Content already generated is still delivered; never induce a
-			// duplicate call by returning an ordinary error here. Recording
-			// is attempted exactly once: a blind retry could duplicate the
-			// row if the first insert committed but its reply was lost, so
-			// a rare under-record is left for reconciliation (B1 ledger).
-			log.Printf("ERROR ai usage record failed merchant_id=%d scenario=%s outcome=%s provider=%s model=%s prompt_tokens=%d completion_tokens=%d total_tokens=%d estimated_cost_cents=%d duration_ms=%d db_error_class=%s",
-				merchantID, scenario, outcome, resultProvider(result), resultModel(result), aiResultInt(result, "prompt"), aiResultInt(result, "completion"), aiResultInt(result, "total"), aiResultCost(result), time.Since(start).Milliseconds(), classifyAIUsageRecordError(recErr))
 		}
 	}
 	if outcome == AIOutcomeSuccess {
