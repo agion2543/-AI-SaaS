@@ -30,12 +30,15 @@ count=$($MYSQL idem_test -e "SELECT COUNT(*) FROM merchant_ai_usage_logs WHERE r
 $MYSQL idem_test -e "INSERT IGNORE INTO merchant_ai_usage_logs (merchant_id,user_id,scenario,request_key,content_hash,status) VALUES (1,2,'qa','k1','h1','reserved');"
 count=$($MYSQL idem_test -e "SELECT COUNT(*) FROM merchant_ai_usage_logs WHERE request_key='k1';")
 [ "$count" = "1" ] || exit 1
-# same key different content: conflict check must reject and leave original untouched
+# same key different content: actual INSERT must hit unique-key conflict (DB layer only; Go app-layer rejection NOT COVERED)
 before=$($MYSQL idem_test -e "SELECT CONCAT(content_hash,'|',status) FROM merchant_ai_usage_logs WHERE request_key='k1';")
-incoming=hDIFF
-stored=$($MYSQL idem_test -e "SELECT content_hash FROM merchant_ai_usage_logs WHERE merchant_id=1 AND user_id=2 AND scenario='qa' AND request_key='k1';")
-if [ "$stored" = "$incoming" ]; then echo "FAIL: different content accepted"; exit 1; fi
-echo "same-key different-content rejected at DB-layer check (application-layer rejection NOT COVERED)"
+set +e
+$MYSQL idem_test -e "INSERT INTO merchant_ai_usage_logs (merchant_id,user_id,scenario,request_key,content_hash,status) VALUES (1,2,'qa','k1','hDIFF','reserved');" >/tmp/conflict.out 2>&1
+conflict_exit=$?
+set -e
+echo "conflict insert exit=$conflict_exit"; cat /tmp/conflict.out
+[ "$conflict_exit" -ne 0 ] || { echo "FAIL: different-content insert unexpectedly succeeded"; exit 1; }
+grep -qi "duplicate" /tmp/conflict.out || { echo "FAIL: not a unique-key conflict"; exit 1; }
 after=$($MYSQL idem_test -e "SELECT CONCAT(content_hash,'|',status) FROM merchant_ai_usage_logs WHERE request_key='k1';")
 [ "$before" = "$after" ] || { echo "FAIL: original record changed"; exit 1; }
 # four-state budget
@@ -47,7 +50,7 @@ completed=$($MYSQL idem_test -e "SELECT COALESCE(SUM(estimated_cost_cents),0) FR
 occupied=$($MYSQL idem_test -e "SELECT COALESCE(SUM(estimated_cost_cents),0) FROM merchant_ai_usage_logs WHERE status IN ('completed','reserved','uncertain');")
 reserved_occ=$($MYSQL idem_test -e "SELECT COALESCE(SUM(estimated_cost_cents),0) FROM merchant_ai_usage_logs WHERE status='reserved';")
 uncertain_occ=$($MYSQL idem_test -e "SELECT COALESCE(SUM(estimated_cost_cents),0) FROM merchant_ai_usage_logs WHERE status='uncertain';")
-echo "actual_completed=$completed reserved_occupied=$reserved_occ uncertain_occupied=$uncertain_occ total_occupied=$occupied (DB-layer simulation, no business stats function called)"
+echo "completed_estimated_cost=$completed reserved_occupied_estimate=$reserved_occ uncertain_occupied_estimate=$uncertain_occ total_occupied_estimate=$occupied (DB-layer simulation, no business stats function called)"
 [ "$completed" = "100" ] && [ "$occupied" = "250" ] || exit 1
 # tombstone: clear result keeps key
 $MYSQL idem_test -e "UPDATE merchant_ai_usage_logs SET result_text=NULL WHERE request_key='k1';"
