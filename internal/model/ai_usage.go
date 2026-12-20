@@ -27,4 +27,10 @@ type MerchantAIUsageLog struct {
 	TotalTokens        int       `gorm:"default:0" json:"total_tokens"`
 	EstimatedCostCents int64     `gorm:"default:0" json:"estimated_cost_cents"`
 	UsedAt             time.Time `gorm:"index" json:"used_at"`
+	// AI request idempotency (schema v29): nullable so historical rows
+	// keep NULL request keys and coexist under the unique index.
+	RequestKey  *string `gorm:"size:64;uniqueIndex:uk_ai_usage_idempotency,priority:4" json:"-"`
+	ContentHash *string `gorm:"type:char(64)" json:"-"`
+	Status      *string `gorm:"size:16" json:"-"`
+	ResultText  *string `gorm:"type:text" json:"-"`
 }

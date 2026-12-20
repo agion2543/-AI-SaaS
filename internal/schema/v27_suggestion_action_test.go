@@ -9,7 +9,7 @@ func TestSuggestionActionV27Definition(t *testing.T) {
 	if SuggestionActionV27Version != "schema-v27-suggestion-action-20261209" {
 		t.Fatalf("v27 version=%q", SuggestionActionV27Version)
 	}
-	if LatestVersion != PaymentMarkEventsV28Version {
+	if LatestVersion != AIRequestIdempotencyV29Version {
 		t.Fatalf("LatestVersion=%q, want %q", LatestVersion, SuggestionActionV27Version)
 	}
 	if err := validateSuggestionActionV27Definition(); err != nil {

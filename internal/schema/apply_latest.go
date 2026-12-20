@@ -13,7 +13,7 @@ import (
 // LatestVersion is the newest managed schema version ApplyLatest can
 // install. Keep it in step with the last entry of the steps list in
 // ApplyLatest so operator output never prints a stale version.
-const LatestVersion = PaymentMarkEventsV28Version
+const LatestVersion = AIRequestIdempotencyV29Version
 
 // ApplyLatest installs v1 into a genuinely empty schema, then appends the
 // subscription manual-review v2, administrator auth-version v3, phone OTP
@@ -72,6 +72,7 @@ func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
 		{PlatformMatrixV26Version, ApplyPlatformMatrixV26},
 		{SuggestionActionV27Version, ApplySuggestionActionV27},
 		{PaymentMarkEventsV28Version, ApplyPaymentMarkEventsV28},
+		{AIRequestIdempotencyV29Version, ApplyAIRequestIdempotencyV29},
 	}
 	continueFrom := func(version string, prior Result) (Result, error) {
 		current := -1
@@ -112,6 +113,7 @@ func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
 	// untouched; a successful probe is then advanced through every later step.
 	probes := []migrationStep{
 		{PaymentMarkEventsV28Version, ApplyPaymentMarkEventsV28},
+		{AIRequestIdempotencyV29Version, ApplyAIRequestIdempotencyV29},
 		{SuggestionActionV27Version, ApplySuggestionActionV27},
 		{PlatformMatrixV26Version, ApplyPlatformMatrixV26},
 		{DynamicPaymentV25Version, ApplyDynamicPaymentV25},
