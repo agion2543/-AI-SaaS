@@ -9,7 +9,6 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"go-web-gin-health/internal/config"
 	"go-web-gin-health/internal/model"
 )
 
@@ -35,7 +34,7 @@ func newOpsDashboardTestService(t *testing.T) (*MerchantService, *gorm.DB) {
 		t.Fatalf("get synthetic ops dashboard database: %v", err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	return NewMerchantService(&config.Config{}, db), db
+	return NewMerchantService(aiTestConfig(), db), db
 }
 
 func opsBeijingDay(t *testing.T, daysAgo int) time.Time {
@@ -392,14 +391,14 @@ func TestOpsContentScriptsRefreshDoesNotRegenerateOrRecordUsageTwice(t *testing.
 	provider := &countingAIProvider{}
 	s.ai = NewAIServiceWithProvider(provider)
 
-	first, err := s.OpsContentScripts(context.Background(), merchant.ID, "new_dish")
+	first, err := s.OpsContentScripts(aiTestCtx(merchant.ID), merchant.ID, "new_dish")
 	if err != nil {
 		t.Fatalf("first content script: %v", err)
 	}
 	if first.GeneratedBy != "ai" || first.Fallback || len(first.Lines) != 1 || first.Lines[0] != "模型生成的脚本内容" {
 		t.Fatalf("first script=%+v, want model content", first)
 	}
-	second, err := s.OpsContentScripts(context.Background(), merchant.ID, "new_dish")
+	second, err := s.OpsContentScripts(aiTestCtx(merchant.ID), merchant.ID, "new_dish")
 	if err != nil {
 		t.Fatalf("refresh content script: %v", err)
 	}
@@ -423,7 +422,7 @@ func TestOpsContentScriptsEmergencySwitchAndBudgetBlockGeneration(t *testing.T) 
 		if err := db.Create(&model.AIEmergencySwitch{ID: 1, Disabled: true, Reason: "合成紧急关闭"}).Error; err != nil {
 			t.Fatalf("seed emergency switch: %v", err)
 		}
-		script, err := s.OpsContentScripts(context.Background(), merchant.ID, "new_dish")
+		script, err := s.OpsContentScripts(aiTestCtx(merchant.ID), merchant.ID, "new_dish")
 		if err != nil {
 			t.Fatalf("content script: %v", err)
 		}
@@ -455,7 +454,7 @@ func TestOpsContentScriptsEmergencySwitchAndBudgetBlockGeneration(t *testing.T) 
 		}).Error; err != nil {
 			t.Fatalf("seed prior usage: %v", err)
 		}
-		script, err := s.OpsContentScripts(context.Background(), merchant.ID, "new_dish")
+		script, err := s.OpsContentScripts(aiTestCtx(merchant.ID), merchant.ID, "new_dish")
 		if err != nil {
 			t.Fatalf("content script: %v", err)
 		}

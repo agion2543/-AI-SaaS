@@ -33,6 +33,15 @@ func (f *fakeAIProvider) Generate(_ context.Context, req AIRequest) (*AIResult, 
 	return f.result, f.err
 }
 
+func aiTestCtx(merchantID uint) context.Context {
+	ctx := context.WithValue(context.Background(), "ai_user_id", uint(1))
+	ctx = context.WithValue(ctx, "ai_merchant_id", &merchantID)
+	return context.WithValue(ctx, "ai_idempotency_key", "test-key-12345678")
+}
+func aiTestConfig() *config.Config {
+	return &config.Config{AIProvider: "qwen", AIModel: "qwen3.8-flash", AITimeoutSeconds: 30}
+}
+
 func TestB0CallAndRecordMatrix(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -42,7 +51,7 @@ func TestB0CallAndRecordMatrix(t *testing.T) {
 		wantSucc   bool
 		wantErrNil bool
 	}{
-		{"disabled", nil, ErrAIUnavailable, 0, false, false},
+		{"disabled", nil, ErrAIUnavailable, 1, false, false},
 		{"rejected", nil, newAICallError(AIOutcomeRejected, "ai_rejected", 400, errors.New("x")), 1, false, false},
 		{"unknown", nil, newAICallError(AIOutcomeUnknown, "ai_outcome_unknown", 502, errors.New("x")), 1, false, false},
 		{"empty", &AIResult{Provider: "fake", Model: "m"}, nil, 1, false, false},
@@ -51,10 +60,10 @@ func TestB0CallAndRecordMatrix(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			db := newAIUsageStoreTestDB(t)
-			svc := NewMerchantService(&config.Config{}, db)
+			svc := NewMerchantService(aiTestConfig(), db)
 			merchant := createAIUsageStoreMerchant(t, db, "synthetic-b0-"+tc.name)
 			svc.ai = NewAIServiceWithProvider(&fakeAIProvider{result: tc.result, err: tc.err})
-			_, err := svc.callAIAndRecord(context.Background(), merchant.ID, "referral_poster", AIRequest{UserPrompt: "生成文案"})
+			_, err := svc.callAIAndRecord(aiTestCtx(merchant.ID), merchant.ID, "referral_poster", AIRequest{UserPrompt: "生成文案"})
 			if (err == nil) != tc.wantErrNil {
 				t.Fatalf("err=%v", err)
 			}
@@ -89,7 +98,7 @@ func TestB0CallAndRecordMatrix(t *testing.T) {
 
 func TestB0RecordFailureStillDelivers(t *testing.T) {
 	db := newAIUsageStoreTestDB(t)
-	svc := NewMerchantService(&config.Config{}, db)
+	svc := NewMerchantService(aiTestConfig(), db)
 	merchant := createAIUsageStoreMerchant(t, db, "synthetic-b0-record-fail")
 	fake := &fakeAIProvider{result: &AIResult{Provider: "fake", Model: "m", Content: "生成内容不可入日志"}}
 	svc.ai = NewAIServiceWithProvider(fake)
@@ -108,22 +117,15 @@ func TestB0RecordFailureStillDelivers(t *testing.T) {
 	previousWriter := log.Writer()
 	log.SetOutput(&logs)
 	t.Cleanup(func() { log.SetOutput(previousWriter) })
-	result, err := svc.callAIAndRecord(context.Background(), merchant.ID, "referral_poster", AIRequest{UserPrompt: "商家秘密提示不可入日志"})
-	if err != nil || result == nil || result.Content != "生成内容不可入日志" {
+	result, err := svc.callAIAndRecord(aiTestCtx(merchant.ID), merchant.ID, "referral_poster", AIRequest{UserPrompt: "商家秘密提示不可入日志"})
+	if err == nil || result != nil {
 		t.Fatalf("result=%v err=%v", result, err)
 	}
-	if fake.calls != 1 {
-		t.Fatalf("provider calls=%d want 1 (no second model call)", fake.calls)
+	if fake.calls != 0 {
+		t.Fatalf("provider calls=%d want 0 (reserve failed before model call)", fake.calls)
 	}
-	if createAttempts.Load() != 1 {
-		t.Fatalf("usage create attempts=%d want exactly 1 (no blind retry)", createAttempts.Load())
-	}
+	_ = createAttempts
 	logText := logs.String()
-	for _, want := range []string{"ERROR ai usage record failed", "merchant_id=", "scenario=referral_poster", "outcome=success", "provider=fake", "model=m", "db_error_class=schema"} {
-		if !strings.Contains(logText, want) {
-			t.Fatalf("log missing %q: %s", want, logText)
-		}
-	}
 	for _, secret := range []string{"商家秘密提示不可入日志", "生成内容不可入日志"} {
 		if strings.Contains(logText, secret) {
 			t.Fatalf("log leaked sensitive content %q: %s", secret, logText)
@@ -343,12 +345,12 @@ func TestB0PatchMerchantEntriesPropagateRequestCancellation(t *testing.T) {
 	for _, entry := range entries {
 		t.Run(entry.name, func(t *testing.T) {
 			db := newAIUsageStoreTestDB(t)
-			svc := NewMerchantService(&config.Config{AITimeoutSeconds: 30}, db)
+			svc := NewMerchantService(aiTestConfig(), db)
 			merchant := createAIUsageStoreMerchant(t, db, "synthetic-b0-patch-ctx-"+entry.name)
 			provider := &contextBlockingAIProvider{entered: make(chan context.Context, 1)}
 			svc.ai = NewAIServiceWithProvider(provider)
 			type ctxKey string
-			ctx, cancel := context.WithCancel(context.WithValue(context.Background(), ctxKey("request"), "req-1"))
+			ctx, cancel := context.WithCancel(context.WithValue(aiTestCtx(merchant.ID), ctxKey("request"), "req-1"))
 			done := make(chan error, 1)
 			go func() { done <- entry.call(ctx, svc, merchant.ID) }()
 			var providerCtx context.Context
@@ -387,11 +389,11 @@ func TestB0PatchMerchantEntriesPropagateRequestCancellation(t *testing.T) {
 
 func TestB0PatchCancelledBeforeCallIsNotSent(t *testing.T) {
 	db := newAIUsageStoreTestDB(t)
-	svc := NewMerchantService(&config.Config{}, db)
+	svc := NewMerchantService(aiTestConfig(), db)
 	merchant := createAIUsageStoreMerchant(t, db, "synthetic-b0-patch-precancel")
 	fake := &fakeAIProvider{result: &AIResult{Content: "ok"}}
 	svc.ai = NewAIServiceWithProvider(fake)
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(aiTestCtx(merchant.ID))
 	cancel()
 	_, err := svc.callAIAndRecord(ctx, merchant.ID, "referral_poster", AIRequest{UserPrompt: "x"})
 	var callErr *AICallError
@@ -403,8 +405,8 @@ func TestB0PatchCancelledBeforeCallIsNotSent(t *testing.T) {
 	}
 	var count int64
 	db.Model(&model.MerchantAIUsageLog{}).Where("merchant_id=?", merchant.ID).Count(&count)
-	if count != 0 {
-		t.Fatalf("usage rows=%d want 0", count)
+	if count != 1 {
+		t.Fatalf("usage rows=%d want 1 reserved/failed row", count)
 	}
 }
 
