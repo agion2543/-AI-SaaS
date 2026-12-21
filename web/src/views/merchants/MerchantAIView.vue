@@ -233,7 +233,7 @@ import {
   fetchMerchantAIQuota,
   createMerchantPromotion,
   generateMerchantAIMarketingCopy,
-  generateMerchantPromotionDraft
+  generateMerchantPromotionDraft,
   newAIRequestKey,
 } from '../../api/modules'
 import { animateCountUp } from '../../utils/countUp'
