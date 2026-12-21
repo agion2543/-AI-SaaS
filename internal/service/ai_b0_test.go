@@ -124,7 +124,7 @@ func TestB0RecordFailureStillDelivers(t *testing.T) {
 	if fake.calls != 0 {
 		t.Fatalf("provider calls=%d want 0 (reserve failed before model call)", fake.calls)
 	}
-	_ = createAttempts
+	_ = createAttempts.Load()
 	logText := logs.String()
 	for _, secret := range []string{"商家秘密提示不可入日志", "生成内容不可入日志"} {
 		if strings.Contains(logText, secret) {
@@ -482,5 +482,30 @@ func TestB0PatchNonceFailureFailsClosed(t *testing.T) {
 	}
 	if fake.calls != 0 {
 		t.Fatalf("provider calls=%d want 0 (no fixed delimiter fallback)", fake.calls)
+	}
+}
+
+type deleteReservedProvider struct{ db *gorm.DB }
+
+func (p *deleteReservedProvider) Name() string { return "fake" }
+func (p *deleteReservedProvider) Generate(_ context.Context, req AIRequest) (*AIResult, error) {
+	p.db.Where("1=1").Delete(&model.MerchantAIUsageLog{})
+	return &AIResult{Provider: "fake", Model: "m", Content: "ok"}, nil
+}
+
+// Model succeeds but completion recording fails: must not deliver as success.
+func TestB0RecordFailureAfterModelSuccess(t *testing.T) {
+	db := newAIUsageStoreTestDB(t)
+	svc := NewMerchantService(aiTestConfig(), db)
+	merchant := createAIUsageStoreMerchant(t, db, "synthetic-b0-record-fail-after")
+	svc.ai = NewAIServiceWithProvider(&deleteReservedProvider{db: db})
+	result, err := svc.callAIAndRecord(aiTestCtx(merchant.ID), merchant.ID, "referral_poster", AIRequest{UserPrompt: "x"})
+	if err == nil || result != nil {
+		t.Fatalf("result=%v err=%v, want uncertain error", result, err)
+	}
+	var rows []model.MerchantAIUsageLog
+	db.Where("merchant_id=? AND status=?", merchant.ID, "completed").Find(&rows)
+	if len(rows) != 0 {
+		t.Fatalf("completed rows=%d want 0", len(rows))
 	}
 }
