@@ -10,7 +10,7 @@ import {
   generateMerchantAIReferralCopy,
   generateMerchantAIShareReview,
   optimizeMerchantSharePoster,
-  saveMerchantShareConfig
+  saveMerchantShareConfig,
   newAIRequestKey,
 } from '../../../api/modules'
 import { shareConfigAmountYuan } from '../../../utils/merchantShareMoney'
