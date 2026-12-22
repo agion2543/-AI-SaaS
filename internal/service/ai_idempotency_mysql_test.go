@@ -263,6 +263,12 @@ func TestMySQLAIIdempotencyA2SameKeyConcurrentReserve(t *testing.T) {
 		merchantID := uint(9100 + round)
 		userID := uint(9200 + round)
 		requestKey := fmt.Sprintf("a2-same-key-round-%d", round)
+		// merchant_ai_usage_logs has an FK to merchants(id) in the real
+		// schema, so seed the merchant row first (test data only).
+		if err := gdb.Exec(`INSERT INTO merchants (id, name, created_at, updated_at) VALUES (?, ?, NOW(), NOW())`,
+			merchantID, fmt.Sprintf("b1-it-merchant-%d", round)).Error; err != nil {
+			t.Fatalf("round %d: seed merchant row: %v", round, err)
+		}
 		// Pre-seed the budget row: A2 tests same-key reservation, not the
 		// first-creation race (that is A3 in B-2).
 		if err := gdb.Create(&model.MerchantAIBudget{
