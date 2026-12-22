@@ -83,6 +83,14 @@
         <div class="fee-row total"><span>{{ isConfirmedPaid ? '已确认收款' : '应付金额' }}</span><strong>¥{{ formatPrice(payableAmount) }}</strong></div>
       </section>
 
+      <section v-if="showPartnerFeedbackEntry" class="partner-feedback-entry">
+        <div>
+          <strong>分享本次消费体验</strong>
+          <span>自愿参与，真实反馈即可</span>
+        </div>
+        <van-button size="small" type="primary" plain :disabled="partnerFeedbackNavigating" @click="openPartnerFeedback">去分享</van-button>
+      </section>
+
       <van-collapse v-model="expandedSections" class="detail-collapse">
         <van-collapse-item title="订单信息" name="order">
           <div class="detail-row">
@@ -136,6 +144,7 @@ import { customerOrderPollIntervalMs, isCustomerOrderStatusPollable } from '@/ut
 import { isCheckoutDeadlineReached, isUnpaidCheckoutOrder, remainingCheckoutTime } from '@/utils/customerOrderExpiry'
 import { isMerchantQrPayableOrder, merchantQrPaymentState, shouldPromptMerchantQrPaymentReturn, truncatedOrderNo } from '@/utils/customerOrderPayment'
 import { readTableAccess } from '@/utils/tableCustomer'
+import { createPartnerFeedbackNavigator, shouldShowPartnerFeedbackEntry } from '@/utils/partnerFeedbackEntry'
 
 const route = useRoute()
 const router = useRouter()
@@ -186,6 +195,18 @@ const showMerchantQrMissing = computed(() => {
 })
 const canInitiatePayment = computed(() => isUnpaidCheckout.value && !checkoutDeadlineReached.value && !isTableOrder.value)
 const canCancelOrder = computed(() => ['pending','failed'].includes(order.value?.status) && !order.value?.paid_at && !checkoutDeadlineReached.value)
+// Z-1: build-time configured partner entry; unset/invalid URL hides it.
+const partnerFeedbackUrl = import.meta.env.VITE_PARTNER_FEEDBACK_URL
+const showPartnerFeedbackEntry = computed(() => shouldShowPartnerFeedbackEntry(order.value, partnerFeedbackUrl))
+const partnerFeedbackNavigating = ref(false)
+const partnerFeedbackNavigator = createPartnerFeedbackNavigator({
+  url: partnerFeedbackUrl,
+  navigate: (url) => { window.location.href = url }
+})
+function openPartnerFeedback() {
+  if (partnerFeedbackNavigating.value) return
+  if (partnerFeedbackNavigator.open()) partnerFeedbackNavigating.value = true
+}
 
 const statusClass = computed(() => {
   if (checkoutDeadlineReached.value || order.value?.expired_unpaid) return 'is-closed'
@@ -376,7 +397,7 @@ async function onVisibilityChange() {
   if (document.visibilityState !== 'visible') return stopPolling(false)
   await refreshAfterReturn()
 }
-async function onPageShow() { await refreshAfterReturn() }
+async function onPageShow() { partnerFeedbackNavigating.value = false; await refreshAfterReturn() }
 
 async function handlePayment() {
   if (!orderNo.value || !canInitiatePayment.value || paying.value) return
@@ -523,6 +544,9 @@ onUnmounted(() => {
 .fee-row.discount { color: #dc2626; }
 .fee-row.total { margin-top: 5px; padding-top: 9px; border-top: 1px solid #eef0f3; color: #111827; font-size: 15px; }
 .fee-row.total strong { color: #dc2626; font-size: 18px; }
+.partner-feedback-entry { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: #fff; }
+.partner-feedback-entry strong { display: block; font-size: 15px; }
+.partner-feedback-entry span { display: block; margin-top: 2px; color: #6b7280; font-size: 12px; }
 .detail-collapse { margin-top: 10px; border-radius: 12px; overflow: hidden; }
 .detail-row { justify-content: space-between; padding: 7px 0; font-size: 13px; }
 .detail-row > span:first-child { color: #6b7280; }
