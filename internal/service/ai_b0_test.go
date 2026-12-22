@@ -559,3 +559,95 @@ func TestB0RecordFailureAfterModelSuccess(t *testing.T) {
 		t.Fatalf("same-key rows after replay/conflict=%d want 1", count)
 	}
 }
+
+// D-1 supplement: updateReservedAIUsage must not silently succeed when the
+// reserved row does not exist, and must not create a replacement record.
+func TestUpdateReservedAIUsageTargetNotFound(t *testing.T) {
+	db := newAIUsageStoreTestDB(t)
+	svc := NewMerchantService(aiTestConfig(), db)
+	merchant := createAIUsageStoreMerchant(t, db, "synthetic-d1-target-not-found")
+	result := &AIResult{Provider: "qwen", Model: "qwen3.8-flash", Content: "ok", PromptTokens: 10, CompletionTokens: 5, TotalTokens: 15, EstimatedCostCents: 5}
+
+	err := svc.updateReservedAIUsage(999999, merchant.ID, "referral_poster", result, nil, time.Second)
+	if err == nil {
+		t.Fatal("updateReservedAIUsage with nonexistent reservedID returned nil, want explicit error")
+	}
+	if !strings.Contains(err.Error(), "target not found") {
+		t.Fatalf("err=%v want target-not-found error", err)
+	}
+	var count int64
+	if err := db.Model(&model.MerchantAIUsageLog{}).Where("merchant_id=?", merchant.ID).Count(&count).Error; err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("usage rows=%d want 0 (no record may be created for a missing target)", count)
+	}
+}
+
+// D-1 supplement: when the actual-cost estimate is 0, completing the reserved
+// row must keep the reserved EstimatedCostCents occupation instead of
+// overwriting it with 0, while other usage fields still update.
+func TestUpdateReservedAIUsageZeroActualCostKeepsReservedCost(t *testing.T) {
+	db := newAIUsageStoreTestDB(t)
+	svc := NewMerchantService(aiTestConfig(), db)
+	merchant := createAIUsageStoreMerchant(t, db, "synthetic-d1-zero-actual-cost")
+	status := "reserved"
+	requestKey := "test-key-d1-zero-cost"
+	usedAt := time.Now().Add(-time.Hour).Truncate(time.Second)
+	reserved := model.MerchantAIUsageLog{
+		MerchantID:         merchant.ID,
+		Scenario:           "referral_poster",
+		Model:              "qwen3.8-flash",
+		Provider:           "qwen",
+		EstimatedCostCents: 42,
+		UsedAt:             usedAt,
+		RequestKey:         &requestKey,
+		Status:             &status,
+	}
+	if err := db.Create(&reserved).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	result := &AIResult{Provider: "qwen", Model: "qwen3.8-flash", Content: "ok", PromptTokens: 10, CompletionTokens: 5, CachedTokens: 2, TotalTokens: 15, EstimatedCostCents: 0}
+	// Prove the estimatedCost == 0 branch is really taken, using the same
+	// inputs production uses: the result's own estimate is 0 and the price
+	// table has no effective price that could replace it with a positive cost.
+	if got := aiResultCost(result); got != 0 {
+		t.Fatalf("aiResultCost=%d want 0 precondition", got)
+	}
+	_, _, priced, err := NewAICostGuard(db).EstimateAICostCents(result.Provider, result.Model, result.PromptTokens, result.CompletionTokens, result.CachedTokens, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if priced {
+		t.Fatal("price table unexpectedly priced; test would not exercise estimatedCost == 0 branch")
+	}
+
+	if err := svc.updateReservedAIUsage(reserved.ID, merchant.ID, "referral_poster", result, nil, 1500*time.Millisecond); err != nil {
+		t.Fatalf("updateReservedAIUsage: %v", err)
+	}
+
+	var row model.MerchantAIUsageLog
+	if err := db.First(&row, reserved.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.EstimatedCostCents != 42 {
+		t.Fatalf("estimated_cost_cents=%d want 42 (reserved occupation must not be zeroed)", row.EstimatedCostCents)
+	}
+	if !row.Success || row.PromptTokens != 10 || row.CompletionTokens != 5 || row.CachedTokens != 2 || row.TotalTokens != 15 {
+		t.Fatalf("usage fields not updated as expected: %+v", row)
+	}
+	if row.DurationMS != 1500 || row.Model != "qwen3.8-flash" || row.Provider != "qwen" || row.Scenario != "referral_poster" {
+		t.Fatalf("usage fields not updated as expected: %+v", row)
+	}
+	if !row.UsedAt.Equal(usedAt) {
+		t.Fatalf("used_at=%v want preserved %v", row.UsedAt, usedAt)
+	}
+	var count int64
+	if err := db.Model(&model.MerchantAIUsageLog{}).Where("merchant_id=?", merchant.ID).Count(&count).Error; err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("usage rows=%d want exactly 1", count)
+	}
+}
