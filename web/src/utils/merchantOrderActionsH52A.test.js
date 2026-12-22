@@ -91,7 +91,7 @@ test('pages wire dialog-before-request, reject before-close, failure refresh', (
   // empty reject reason blocks submit and keeps dialog (return false)
   for (const src of pages) assert.match(src, /if \(!rejectReason\.value\.trim\(\)\) \{\s+showToast\('请输入拒单原因'\)\s+return false/)
   // failure paths re-fetch
-  assert.match(pages[0], /确认收款失败[\s\S]{0,200}await loadOrders\(\)/)
+  assert.match(pages[0], /确认收款失败[\s\S]{0,200}await refreshHome\(/)
   assert.match(pages[1], /确认收款失败[\s\S]{0,200}await refreshOrders\(\)/)
-  assert.match(pages[2], /catch \(e\) \{\s+showFailToast[\s\S]{0,200}await loadOrder\(\)/)
+  assert.match(pages[2], /catch \(e\) \{\s+showFailToast[\s\S]{0,200}await loadOrder\(\{ silent: true \}\)/)
 })

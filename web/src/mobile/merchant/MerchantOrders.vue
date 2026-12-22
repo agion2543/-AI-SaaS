@@ -24,7 +24,10 @@
       <van-tab title="已退款" name="refunded" />
     </van-tabs>
 
+    <button v-if="showNewOrderBanner" type="button" class="new-order-banner" data-testid="new-order-banner" @click="onBannerRefresh">有新订单，点击刷新</button>
+    <div v-if="listStale" class="list-stale" role="alert"><span>刷新失败，当前列表可能已过期</span><button type="button" @click="onPullRefresh">重试</button></div>
     <!-- 订单列表 -->
+    <van-pull-refresh v-model="pullRefreshing" @refresh="onPullRefresh">
     <van-list
       v-model:loading="loading"
       v-model:error="orderLoadError"
@@ -64,6 +67,7 @@
         <p v-if="actions.orders.confirmPayment && canConfirmMerchantPayment(order)" class="confirm-payment-hint">{{ merchantConfirmPaymentHint(order) }}</p>
       </article>
     </van-list>
+    </van-pull-refresh>
 
     <!-- 拒单弹窗 -->
     <van-dialog
@@ -99,7 +103,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { ref, computed, inject, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast, showConfirmDialog } from 'vant'
 import {
@@ -118,6 +122,7 @@ import { createMerchantOrderRequestCoordinator } from '@/utils/merchantOrderRequ
 import { merchantMobileActionVisibility, merchantMobileRole } from '@/utils/merchantStaff'
 import { canConfirmMerchantPayment, canRejectMerchantOrder, canCompleteMerchantOrder, merchantConfirmPaymentHint, merchantConfirmPaymentDialog } from '@/utils/merchantConfirmPayment'
 import { createKeyedSubmitGuard } from '@/utils/submitGuard'
+import { createForegroundRefresher, createPullRefreshController, shouldShowNewOrderBanner } from '@/utils/merchantRefreshSync'
 
 const router = useRouter()
 const actions = computed(() => merchantMobileActionVisibility(merchantMobileRole(window.localStorage), mobileSubscriptionState.value))
@@ -135,6 +140,16 @@ const activeTab = ref('all')
 const page = ref(1)
 const pageSize = 10
 const orderRequestCoordinator = createMerchantOrderRequestCoordinator()
+const orderAlerts = inject('merchantOrderAlerts', null)
+const pullRefreshing = ref(false)
+const listStale = ref(false)
+const alertBaselineTotal = ref(null)
+const showNewOrderBanner = computed(() => shouldShowNewOrderBanner({
+  baselineTotal: alertBaselineTotal.value,
+  total: Number(orderAlerts?.total?.value || 0),
+  latestId: orderAlerts?.latestAlert?.value?.id ?? null,
+  knownIds: orders.value.map((o) => o.id)
+}))
 
 const rejectDialogVisible = ref(false)
 const currentRejectOrderId = ref(null)
@@ -246,6 +261,8 @@ async function loadOrders() {
 
       if (request.page === 1) {
         orders.value = data
+        listStale.value = false
+        alertBaselineTotal.value = Number(orderAlerts?.total?.value || 0)
       } else {
         orders.value.push(...data)
       }
@@ -259,7 +276,8 @@ async function loadOrders() {
     } catch (e) {
       if (orderRequestCoordinator.isCurrent(request)) {
         console.error('加载订单失败:', e)
-        orderLoadError.value = true
+        if (orders.value.length) listStale.value = true
+        else orderLoadError.value = true
         showToast('加载失败')
       }
     } finally {
@@ -280,10 +298,10 @@ async function acceptOrder(id) {
     try {
       await acceptMerchantOrder(id)
       showSuccessToast('已接单')
-      await refreshOrders()
+      await refreshOrders(); orderAlerts?.refresh?.()
     } catch (e) {
       showFailToast(e.response?.data?.message || '操作失败')
-      await refreshOrders()
+      await refreshOrders(); orderAlerts?.refresh?.()
     }
   })
 }
@@ -296,10 +314,10 @@ async function confirmPayment(order) {
     try {
       await confirmMerchantOrderPayment(order.id)
       showSuccessToast('已按门店核对结果确认收款')
-      await refreshOrders()
+      await refreshOrders(); orderAlerts?.refresh?.()
     } catch (e) {
       showFailToast(e.response?.data?.message || '确认收款失败，请刷新订单状态后重试')
-      await refreshOrders()
+      await refreshOrders(); orderAlerts?.refresh?.()
     }
   })
 }
@@ -325,7 +343,7 @@ async function beforeRejectClose(action) {
     } catch (e) {
       showFailToast(e.response?.data?.message || '操作失败')
     }
-    await refreshOrders()
+    await refreshOrders(); orderAlerts?.refresh?.()
   })
   return true
 }
@@ -335,10 +353,10 @@ async function completeOrder(id) {
     try {
       await completeMerchantOrder(id)
       showSuccessToast('订单已完成')
-      await refreshOrders()
+      await refreshOrders(); orderAlerts?.refresh?.()
     } catch (e) {
       showFailToast(e.response?.data?.message || '操作失败')
-      await refreshOrders()
+      await refreshOrders(); orderAlerts?.refresh?.()
     }
   })
 }
@@ -378,7 +396,7 @@ async function confirmRefund() {
       showToast('拒绝退款暂不可用，订单状态未改变')
       return
     }
-    refreshOrders()
+    await refreshOrders(); orderAlerts?.refresh?.()
   } catch (e) {
     const message = String(e.response?.data?.message || e.message || '')
     if (refundErrorClearsIdempotency(message)) {
@@ -387,29 +405,47 @@ async function confirmRefund() {
       refundIdempotencyPayload.value = ''
     }
     showFailToast(message || '操作失败')
+    await refreshOrders(); orderAlerts?.refresh?.()
   }
 }
 
-function refreshOrders() {
+function refreshOrders({ clear = false } = {}) {
   orderRequestCoordinator.invalidate()
   page.value = 1
   finished.value = false
-  orders.value = []
+  if (clear) orders.value = []
   loading.value = false
   orderLoadError.value = false
   return loadOrders()
 }
+const pullController = createPullRefreshController(async () => {
+  await refreshOrders()
+  return !listStale.value && !orderLoadError.value
+})
+async function onPullRefresh() {
+  pullRefreshing.value = true
+  try { await pullController.pull() } finally { pullRefreshing.value = false }
+}
+async function onBannerRefresh() {
+  await onPullRefresh()
+  orderAlerts?.refresh?.()
+}
+const listRefresher = createForegroundRefresher({
+  task: () => { if (!rejectDialogVisible.value && !refundDialogVisible.value && busyOrderIds.value.size === 0) refreshOrders() }
+})
 
 // 监听 Tab 切换
 watch(activeTab, () => {
-  refreshOrders()
+  refreshOrders({ clear: true })
 })
 
 onMounted(() => {
   loadOrders()
+  listRefresher.start()
 })
 
 onBeforeUnmount(() => {
+  listRefresher.stop()
   orderRequestCoordinator.invalidate()
 })
 </script>
@@ -434,6 +470,9 @@ onBeforeUnmount(() => {
 .order-actions { display: flex; justify-content: flex-end; gap: 7px; flex-wrap: wrap; margin-top: 9px; }
 .order-actions :deep(.van-button) { min-width: 58px; height: 32px; min-height: 32px; padding: 0 11px; border-radius: 9px; }
 .confirm-payment-hint { margin: 7px 0 0; font-size: 12px; line-height: 1.5; color: #92400e; }
+.new-order-banner{display:block;width:calc(100% - 24px);margin:10px 12px 0;padding:10px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff;color:#1d4ed8;font-size:13px}
+.list-stale{display:flex;justify-content:space-between;gap:10px;margin:10px 12px 0;padding:9px 12px;border-radius:12px;background:#fffbeb;color:#92400e;font-size:12px}
+.list-stale button{border:0;background:none;color:#2563eb}
 .refund-content {
   padding: 16px;
 }

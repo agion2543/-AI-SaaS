@@ -14,7 +14,8 @@
       <van-loading type="spinner" size="40px">加载中...</van-loading>
     </div>
 
-    <template v-else-if="order">
+    <div v-if="order && detailStale" class="detail-stale" role="alert"><span>刷新失败，当前订单信息可能已过期</span><button type="button" @click="loadOrder({ silent: true })">重试</button></div>
+    <template v-if="!loading && order">
       <!-- 订单状态 -->
       <div class="order-status" :class="statusClass">
         <div class="status-icon">
@@ -144,7 +145,11 @@
       </div>
     </template>
 
-    <van-empty v-else description="订单不存在" />
+    <div v-else-if="!loading && loadErrorKind === 'load_failed'" class="detail-error">
+      <van-empty description="订单加载失败，请检查网络后重试" />
+      <van-button type="primary" block @click="loadOrder()">重新加载</van-button>
+    </div>
+    <van-empty v-else-if="!loading" description="订单不存在" />
 
     <!-- 拒单弹窗 -->
     <van-dialog
@@ -229,7 +234,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, inject, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast, showConfirmDialog } from 'vant'
 import {
@@ -259,6 +264,7 @@ import { mobileSubscriptionState } from '@/utils/mobileMerchantSubscription'
 import { merchantMobileActionVisibility, merchantMobileRole } from '@/utils/merchantStaff'
 import { isContactableCustomerPhone } from '@/utils/customerPhone'
 import { canConfirmMerchantPayment, canRejectMerchantOrder, canCompleteMerchantOrder, merchantConfirmPaymentHint, merchantConfirmPaymentDialog } from '@/utils/merchantConfirmPayment'
+import { classifyOrderLoadError, createForegroundRefresher } from '@/utils/merchantRefreshSync'
 
 const route = useRoute()
 const router = useRouter()
@@ -268,6 +274,9 @@ const canWrite = computed(() => actions.value.canWrite)
 
 const loading = ref(true)
 const order = ref(null)
+const loadErrorKind = ref('')
+const detailStale = ref(false)
+const orderAlerts = inject('merchantOrderAlerts', null)
 let orderRequestSeq = 0
 const showRejectDialog = ref(false)
 const rejectReason = ref('')
@@ -360,22 +369,35 @@ function getPayTypeText(payType) {
   return map[payType] || payType || '-'
 }
 
-async function loadOrder() {
+async function loadOrder({ silent = false } = {}) {
   const requestSeq = ++orderRequestSeq
   const requestedId = orderId.value
-  loading.value = true
+  if (!silent || !order.value) loading.value = true
   try {
     const res = await fetchMerchantOrderDetail(requestedId)
-    if (requestSeq !== orderRequestSeq || requestedId !== orderId.value) return
+    if (requestSeq !== orderRequestSeq || requestedId !== orderId.value) return false
     order.value = res.data.order || res.data
+    loadErrorKind.value = ''
+    detailStale.value = false
+    return true
   } catch (e) {
-    if (requestSeq !== orderRequestSeq) return
+    if (requestSeq !== orderRequestSeq || requestedId !== orderId.value) return false
     console.error('加载订单失败:', e)
-    showToast('加载失败')
+    if (order.value) detailStale.value = true
+    else {
+      loadErrorKind.value = classifyOrderLoadError(e)
+      if (!silent) showToast(loadErrorKind.value === 'not_found' ? '订单不存在' : '加载失败，请重试')
+    }
+    return false
   } finally {
     if (requestSeq === orderRequestSeq) loading.value = false
   }
 }
+const detailRefresher = createForegroundRefresher({
+  intervalMs: 15000,
+  task: () => loadOrder({ silent: true }),
+  shouldRun: () => Boolean(order.value) && !showRejectDialog.value && !showRefundDialog.value && !showManualRefundPopup.value && !manualRefundSaving.value && busyOrderIds.value.size === 0
+})
 
 function callCustomer() {
   if (!isContactableCustomerPhone(order.value?.customer_phone)) return
@@ -390,7 +412,7 @@ async function acceptOrder() {
     } catch (e) {
       showFailToast(e.response?.data?.message || '操作失败')
     }
-    await loadOrder()
+    await loadOrder({ silent: true }); orderAlerts?.refresh?.()
   })
 }
 
@@ -405,7 +427,7 @@ async function confirmPayment() {
     } catch (e) {
       showFailToast(e.response?.data?.message || '操作失败')
     }
-    await loadOrder()
+    await loadOrder({ silent: true }); orderAlerts?.refresh?.()
   })
 }
 
@@ -423,10 +445,10 @@ async function beforeRejectClose(action) {
       ok = true
     } catch (e) {
       showFailToast(e.response?.data?.message || '操作失败')
-      await loadOrder()
+      await loadOrder({ silent: true }); orderAlerts?.refresh?.()
     }
   })
-  if (ok) router.back()
+  if (ok) { orderAlerts?.refresh?.(); router.back() }
   return true
 }
 
@@ -438,7 +460,7 @@ async function completeOrder() {
     } catch (e) {
       showFailToast(e.response?.data?.message || '操作失败')
     }
-    await loadOrder()
+    await loadOrder({ silent: true }); orderAlerts?.refresh?.()
   })
 }
 
@@ -503,9 +525,10 @@ async function submitManualRefund() {
     manualRefundIdempotencyKey.value = ''
     manualRefundIdempotencyPayload.value = ''
     showManualRefundPopup.value = false
-    loadOrder()
+    await loadOrder({ silent: true }); orderAlerts?.refresh?.()
   } catch (e) {
     showFailToast(e.response?.data?.message || '线下退款登记失败，请核对金额与原因后重试')
+    await loadOrder({ silent: true }); orderAlerts?.refresh?.()
   } finally {
     manualRefundSaving.value = false
   }
@@ -540,6 +563,7 @@ async function doRefund() {
       showToast('拒绝退款暂不可用，订单状态未改变')
       return
     }
+    orderAlerts?.refresh?.()
     router.back()
   } catch (e) {
     const message = String(e.response?.data?.message || e.message || '')
@@ -549,12 +573,15 @@ async function doRefund() {
       refundIdempotencyPayload.value = ''
     }
     showFailToast(message || '操作失败')
+    await loadOrder({ silent: true }); orderAlerts?.refresh?.()
   }
 }
 
 watch(orderId, (next, prev) => {
   if (!next || next === prev) return
   order.value = null
+  loadErrorKind.value = ''
+  detailStale.value = false
   showRejectDialog.value = false
   showRefundDialog.value = false
   showManualRefundPopup.value = false
@@ -567,7 +594,9 @@ watch(orderId, (next, prev) => {
 
 onMounted(() => {
   loadOrder()
+  detailRefresher.start()
 })
+onBeforeUnmount(() => detailRefresher.stop())
 </script>
 
 <style scoped>
@@ -740,6 +769,9 @@ onMounted(() => {
 .manual-refund-submit {
   min-height: 44px;
 }
+.detail-stale{display:flex;justify-content:space-between;gap:10px;margin:10px 10px 0;padding:9px 12px;border-radius:12px;background:#fffbeb;color:#92400e;font-size:12px}
+.detail-stale button{border:0;background:none;color:#2563eb}
+.detail-error{padding:0 16px 24px}
 .amount-value { color:#334155; font-variant-numeric:tabular-nums; }
 .payment-method-cell :deep(.van-cell__value) { min-width:0; overflow-wrap:anywhere; word-break:break-word; }
 .merchant-order-detail :deep(.van-cell__value) { min-width:0; overflow-wrap:anywhere; }

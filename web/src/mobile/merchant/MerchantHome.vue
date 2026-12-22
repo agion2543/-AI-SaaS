@@ -43,6 +43,7 @@
         <p v-else-if="todayMetricStatus === 'ready'" class="brief-line">订单提醒数据暂不可用，不能确认待处理订单情况。</p>
         <p v-else-if="todayMetricStatus !== 'loading'" class="brief-line">经营数据暂时不足，不生成结论。</p>
         <p v-if="showCaliber" class="brief-line">统计口径：今日自然日、本门店系统记录；系统确认交易按系统记录统计，不代表渠道实际到账。</p>
+        <div v-if="homeDataStale" class="inline-error" role="alert"><span>首页数据刷新失败，当前显示上一次数据，可能已过期</span><button type="button" @click="refreshHome">重试</button></div>
         <button v-if="alertConfirmed && alertTotal > 0" type="button" class="pending-strip" data-testid="merchant-order-alert-banner" @click="openLatestAlert">
           <strong>待处理 {{ alertTotal }} 单</strong>
           <span>{{ alertCategoryText }}</span>
@@ -191,7 +192,7 @@
 </template>
 
 <script setup>
-import { ref, computed, inject, onMounted } from 'vue'
+import { ref, computed, inject, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast, showConfirmDialog } from 'vant'
 import {
@@ -218,6 +219,7 @@ import { isMerchantStaffByToken, merchantMobileActionVisibility, merchantMobileR
 import { merchantMobileHomeEntries } from '@/utils/merchantMobileIA'
 import { canConfirmMerchantPayment, canRejectMerchantOrder, merchantConfirmPaymentDialog } from '@/utils/merchantConfirmPayment'
 import { createKeyedSubmitGuard } from '@/utils/submitGuard'
+import { createDirtyRefreshRunner, createForegroundRefresher, isMerchantAlertConfirmed } from '@/utils/merchantRefreshSync'
 
 const router = useRouter()
 const isStaff = isMerchantStaffByToken(window.localStorage)
@@ -231,6 +233,10 @@ const todaySummary = ref(null)
 const todayMetricStatus = ref('loading')
 const showCaliber = ref(false)
 const todayGuard = createLatestRequestGuard()
+const ordersGuard = createLatestRequestGuard()
+const tableGuard = createLatestRequestGuard()
+const homeDataStale = ref(false)
+let homeLoadedOnce = false
 const overviewGuard = createLatestRequestGuard()
 const overview = ref(null)
 const overviewLoading = ref(false)
@@ -264,7 +270,8 @@ const maintenanceNotice = computed(() => layoutNotices.maintenanceNotice?.value 
 const alertSummary = computed(() => orderAlerts?.summary?.value || { total: 0, payment_confirmation: 0, acceptance: 0, fulfillment: 0 })
 const alertTotal = computed(() => Number(orderAlerts?.total?.value || alertSummary.value.total || 0))
 const alertConnectionError = computed(() => orderAlerts?.connectionError?.value || '')
-const alertConfirmed = computed(() => Boolean(alertSummary.value.generated_at) && !alertConnectionError.value && !orderAlerts?.refreshing?.value && orderAlerts?.rawDataValid?.value && Number.isFinite(Number(alertSummary.value.total)) && Number(alertSummary.value.total) >= 0)
+// refreshing 期间保留上一次成功汇总为已确认，不再每轮轮询闪「暂不可用」。
+const alertConfirmed = computed(() => isMerchantAlertConfirmed({ generatedAt: alertSummary.value.generated_at, connectionError: alertConnectionError.value, rawDataValid: orderAlerts?.rawDataValid?.value, total: alertSummary.value.total }))
 const validRawCount = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0
 const paymentConfirmationText = computed(() => alertConfirmed.value && validRawCount(orderAlerts?.rawCategories?.value?.payment_confirmation) ? orderAlerts.rawCategories.value.payment_confirmation : '—')
 const acceptanceFulfillmentText = computed(() => alertConfirmed.value && validRawCount(orderAlerts?.rawCategories?.value?.acceptance) && validRawCount(orderAlerts?.rawCategories?.value?.fulfillment) ? orderAlerts.rawCategories.value.acceptance + orderAlerts.rawCategories.value.fulfillment : '—')
@@ -367,7 +374,7 @@ async function acceptOrder(id) {
     } catch (e) {
       showFailToast(e.response?.data?.message || '操作失败')
     }
-    await loadOrders(); refreshAlerts()
+    await refreshHome({ includeOverview: true }); refreshAlerts()
   })
 }
 
@@ -379,17 +386,16 @@ async function confirmPayment(order) {
     try {
       await confirmMerchantOrderPayment(order.id)
       showSuccessToast('已按门店核对结果确认收款')
-      await Promise.all([loadOrders(), loadTodaySummary()])
     } catch (e) {
       showFailToast(e.response?.data?.message || '确认收款失败，请刷新订单状态后重试')
-      await loadOrders()
     }
+    await refreshHome({ includeOverview: true })
     refreshAlerts()
   })
 }
 
 async function loadTodaySummary() {
-  if (isStaff) { todayMetricStatus.value = 'ready'; return }
+  if (isStaff) { todayMetricStatus.value = 'ready'; return true }
   if (!todaySummary.value) todayMetricStatus.value = 'loading'
   const token = todayGuard.begin()
   try {
@@ -402,9 +408,11 @@ async function loadTodaySummary() {
     stats.value.todayOrders = validated.orderCount
     stats.value.todayRevenue = validated.tradeCents
     todayMetricStatus.value = 'ready'
+    return true
   } catch {
-    if (!todayGuard.isCurrent(token)) return
+    if (!todayGuard.isCurrent(token)) return true
     todayMetricStatus.value = todaySummary.value ? 'stale' : 'error'
+    return false
   }
 }
 
@@ -473,7 +481,7 @@ async function beforeRejectClose(action) {
     } catch (e) {
       showFailToast(e.response?.data?.message || '操作失败')
     }
-    await loadOrders(); refreshAlerts()
+    await refreshHome({ includeOverview: true }); refreshAlerts()
   })
   return true
 }
@@ -512,23 +520,29 @@ async function loadMerchantInfo() {
 }
 
 async function loadOrders() {
-  orderSummaryStatus.value = 'loading'
+  if (!orders.value.length) orderSummaryStatus.value = 'loading'
+  const token = ordersGuard.begin()
   try {
     const res = await fetchMerchantOrders({ status: '', page: 1, page_size: 20 })
     const orderList = Array.isArray(res?.data?.list)
       ? res.data.list
       : (Array.isArray(res?.data?.items) ? res.data.items : (Array.isArray(res?.data) ? res.data : null))
     if (!orderList) throw new Error('订单接口未返回有效列表')
+    if (!ordersGuard.isCurrent(token)) return true
     orders.value = orderList
     orderSummaryStatus.value = 'ready'
+    return true
   } catch (e) {
+    if (!ordersGuard.isCurrent(token)) return true
     console.error('加载订单失败:', e)
     orderSummaryStatus.value = 'error'
+    return false
   }
 }
 
 async function loadTableOverview() {
-  tableOverviewStatus.value = 'loading'
+  if (tableOverviewStatus.value !== 'ready') tableOverviewStatus.value = 'loading'
+  const token = tableGuard.begin()
   try {
     const storesRes = await fetchMerchantStores({ page: 1, page_size: 100 })
     const stores = (storesRes.data?.list || []).filter((store) => store.status !== 'disabled').slice(0, 20)
@@ -536,10 +550,14 @@ async function loadTableOverview() {
     const boards = await Promise.allSettled(stores.map((store) => fetchMerchantTableBoard(store.id)))
     const tables = boards.flatMap((result) => result.status === 'fulfilled' ? (result.value.data?.tables || []) : [])
     if (stores.length && boards.every((result) => result.status === 'rejected')) throw new Error('table board unavailable')
+    if (!tableGuard.isCurrent(token)) return true
     tableCounts.value = tableBoardCounts(tables)
     tableOverviewStatus.value = 'ready'
+    return true
   } catch {
+    if (!tableGuard.isCurrent(token)) return true
     tableOverviewStatus.value = 'error'
+    return false
   }
 }
 
@@ -555,11 +573,29 @@ async function loadBasicDiagnostics() {
   }
 }
 
+// 统一首页刷新：今日数据+订单+桌台（操作后含概览），失败保留旧数据并标过期。
+const homeRefreshRunner = createDirtyRefreshRunner(async ({ includeOverview = false } = {}) => {
+  const jobs = [loadOrders(), loadTodaySummary(), loadTableOverview()]
+  if (includeOverview && !isStaff) jobs.push(loadOverview().then(() => !overviewError.value))
+  const results = await Promise.all(jobs)
+  homeDataStale.value = homeLoadedOnce && results.some((ok) => ok === false)
+  return results.every((ok) => ok !== false)
+})
+const refreshHome = (options) => homeRefreshRunner.run(options)
+const homeRefresher = createForegroundRefresher({
+  intervalMs: 45000,
+  task: () => refreshHome(),
+  shouldRun: () => homeLoadedOnce && !loading.value && !showRejectDialog.value && busyOrderIds.value.size === 0
+})
+onBeforeUnmount(() => homeRefresher.stop())
+
 onMounted(async () => {
   loading.value = true
   const canLoadBusinessData = await loadMerchantInfo()
   if (canLoadBusinessData) await Promise.all([loadOrders(), loadTodaySummary(), loadOverview(), loadBasicDiagnostics(), loadTableOverview()])
   loading.value = false
+  homeLoadedOnce = canLoadBusinessData
+  if (canLoadBusinessData) homeRefresher.start()
 })
 </script>
 
