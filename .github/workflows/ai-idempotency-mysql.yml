@@ -20,3 +20,11 @@ jobs:
         run: sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends default-mysql-client
       - name: Validate idempotency semantics
         run: bash scripts/validate-ai-idempotency-mysql.sh
+      - uses: actions/setup-go@v5.5.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Go + MySQL application-layer idempotency tests (B-1)
+        env:
+          AI_IDEMPOTENCY_MYSQL_IT_DSN: root:rootpass@tcp(127.0.0.1:3306)/?charset=utf8mb4&parseTime=True&loc=Local
+        run: go test ./internal/service/ -run 'TestMySQLAIIdempotency|TestConcurrentAIStubGate' -count=1 -v -timeout 10m
