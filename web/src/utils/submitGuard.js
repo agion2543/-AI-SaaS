@@ -18,3 +18,26 @@ export const createSubmitGuard = (state) => ({
     }
   }
 })
+
+// Keyed mutex: same key (order id) actions cannot run concurrently,
+// different keys independent. state is a ref-like { value: Set } driving
+// button loading/disabled. Finally always releases, so page switch or
+// exception never leaves a permanent lock. Frontend guard only; it does
+// not replace backend idempotency/permission checks.
+export const createKeyedSubmitGuard = (state) => ({
+  busy(key) {
+    return Boolean(state?.value?.has?.(key))
+  },
+  async run(key, task) {
+    if (key === null || key === undefined || state?.value?.has?.(key)) return false
+    state.value = new Set([...(state.value || []), key])
+    try {
+      await task()
+      return true
+    } finally {
+      const next = new Set(state.value || [])
+      next.delete(key)
+      state.value = next
+    }
+  }
+})

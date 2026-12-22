@@ -90,12 +90,10 @@
             </div>
             <strong class="pending-amount">{{ formatCents(order.total_amount ?? order.amount ?? 0) }}</strong>
             <div class="pending-actions" @click.stop>
-              <van-button v-if="canWrite && canConfirmMerchantPayment(order)" size="mini" type="warning" @click="confirmPayment(order)">{{ order.status === 'accepted' ? '核实到账后确认收款' : '确认收款' }}</van-button>
-              <template v-else-if="canWrite && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid(order) || Number(order.total_amount ?? order.amount ?? 0) === 0)">
-                <button v-if="actions.orders.reject" type="button" class="reject-link" @click="rejectOrder(order.id)">拒单</button>
-                <van-button size="mini" type="primary" @click="acceptOrder(order.id)">接单</van-button>
-              </template>
-              <van-icon v-else name="arrow" />
+              <van-button v-if="canWrite && canConfirmMerchantPayment(order)" size="mini" type="warning" :loading="orderGuard.busy(order.id)" :disabled="orderGuard.busy(order.id)" @click="confirmPayment(order)">确认收款</van-button>
+              <button v-if="actions.orders.reject && canRejectMerchantOrder(order)" type="button" class="reject-link" :disabled="orderGuard.busy(order.id)" @click="rejectOrder(order.id)">拒单</button>
+              <van-button v-if="canWrite && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid(order) || Number(order.total_amount ?? order.amount ?? 0) === 0)" size="mini" type="primary" :loading="orderGuard.busy(order.id)" :disabled="orderGuard.busy(order.id)" @click="acceptOrder(order.id)">接单</van-button>
+              <van-icon v-if="!canWrite || (!canConfirmMerchantPayment(order) && !['submitted', 'received'].includes(order.status))" name="arrow" />
             </div>
           </article>
         </div>
@@ -186,7 +184,7 @@
       </section>
     </main>
 
-    <van-dialog v-model:show="showRejectDialog" title="拒单原因" show-cancel-button @confirm="confirmReject">
+    <van-dialog v-model:show="showRejectDialog" title="拒单原因" show-cancel-button :before-close="beforeRejectClose">
       <van-field v-model="rejectReason" type="textarea" placeholder="请输入拒单原因" rows="3" />
     </van-dialog>
   </div>
@@ -195,7 +193,7 @@
 <script setup>
 import { ref, computed, inject, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { showToast, showSuccessToast, showFailToast } from 'vant'
+import { showToast, showSuccessToast, showFailToast, showConfirmDialog } from 'vant'
 import {
   fetchMerchantBasicDiagnostics,
   recordMerchantAnalyticsEvent,
@@ -218,7 +216,8 @@ import { tableBoardCounts } from '@/utils/tableBoard'
 import { growthHookFromDiagnostics, hookDismissedRecently, dismissGrowthHook } from '@/utils/growthHook'
 import { isMerchantStaffByToken, merchantMobileActionVisibility, merchantMobileRole, merchantStaffSubscriptionSummary } from '@/utils/merchantStaff'
 import { merchantMobileHomeEntries } from '@/utils/merchantMobileIA'
-import { canConfirmMerchantPayment } from '@/utils/merchantConfirmPayment'
+import { canConfirmMerchantPayment, canRejectMerchantOrder, merchantConfirmPaymentDialog } from '@/utils/merchantConfirmPayment'
+import { createKeyedSubmitGuard } from '@/utils/submitGuard'
 
 const router = useRouter()
 const isStaff = isMerchantStaffByToken(window.localStorage)
@@ -282,7 +281,8 @@ const aiSummaryText = computed(() => {
 })
 const refreshAlerts = () => orderAlerts?.refresh?.()
 const openLatestAlert = () => orderAlerts?.openLatest ? orderAlerts.openLatest() : router.push('/m/merchant/orders')
-const confirmingPaymentIds = ref(new Set())
+const busyOrderIds = ref(new Set())
+const orderGuard = createKeyedSubmitGuard(busyOrderIds)
 const stats = ref({
   todayOrders: 0,
   todayRevenue: 0,
@@ -360,30 +360,32 @@ function viewOrder(id) {
 }
 
 async function acceptOrder(id) {
-  try {
-    await acceptMerchantOrder(id)
-    showSuccessToast('已接单')
-    loadOrders()
-  } catch (e) {
-    showFailToast(e.response?.data?.message || '操作失败')
-  }
+  await orderGuard.run(id, async () => {
+    try {
+      await acceptMerchantOrder(id)
+      showSuccessToast('已接单')
+    } catch (e) {
+      showFailToast(e.response?.data?.message || '操作失败')
+    }
+    await loadOrders(); refreshAlerts()
+  })
 }
 
 async function confirmPayment(order) {
-  const id = order?.id
-  if (!id || confirmingPaymentIds.value.has(id)) return
-  confirmingPaymentIds.value = new Set([...confirmingPaymentIds.value, id])
-  try {
-    await confirmMerchantOrderPayment(id)
-    showSuccessToast('已按门店核对结果确认收款')
-    await Promise.all([loadOrders(), loadTodaySummary()])
-  } catch (e) {
-    showFailToast(e.response?.data?.message || '确认收款失败，请刷新订单状态后重试')
-  } finally {
-    const next = new Set(confirmingPaymentIds.value)
-    next.delete(id)
-    confirmingPaymentIds.value = next
-  }
+  await orderGuard.run(order?.id, async () => {
+    try {
+      await showConfirmDialog(merchantConfirmPaymentDialog(order, formatCents(order.total_amount ?? order.amount ?? 0)))
+    } catch { return }
+    try {
+      await confirmMerchantOrderPayment(order.id)
+      showSuccessToast('已按门店核对结果确认收款')
+      await Promise.all([loadOrders(), loadTodaySummary()])
+    } catch (e) {
+      showFailToast(e.response?.data?.message || '确认收款失败，请刷新订单状态后重试')
+      await loadOrders()
+    }
+    refreshAlerts()
+  })
 }
 
 async function loadTodaySummary() {
@@ -458,18 +460,22 @@ function rejectOrder(id) {
   showRejectDialog.value = true
 }
 
-async function confirmReject() {
+async function beforeRejectClose(action) {
+  if (action !== 'confirm') return !orderGuard.busy(currentRejectOrderId.value)
   if (!rejectReason.value.trim()) {
     showToast('请输入拒单原因')
-    return
+    return false
   }
-  try {
-    await closeMerchantOrder(currentRejectOrderId.value, { action: 'reject', reason: rejectReason.value.trim() })
-    showSuccessToast('已拒单')
-    loadOrders()
-  } catch (e) {
-    showFailToast(e.response?.data?.message || '操作失败')
-  }
+  await orderGuard.run(currentRejectOrderId.value, async () => {
+    try {
+      await closeMerchantOrder(currentRejectOrderId.value, { action: 'reject', reason: rejectReason.value.trim() })
+      showSuccessToast('已拒单')
+    } catch (e) {
+      showFailToast(e.response?.data?.message || '操作失败')
+    }
+    await loadOrders(); refreshAlerts()
+  })
+  return true
 }
 
 async function loadMerchantInfo() {

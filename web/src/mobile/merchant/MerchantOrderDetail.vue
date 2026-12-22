@@ -84,7 +84,8 @@
           v-if="actions.orderDetail.confirmPayment && canConfirmMerchantPayment(order)"
           type="warning"
           block
-          :loading="confirmPaymentSaving"
+          :loading="orderGuard.busy(order.id)"
+          :disabled="orderGuard.busy(order.id)"
           @click="confirmPayment"
         >
           核实到账后，确认收款
@@ -93,25 +94,28 @@
           v-if="actions.orderDetail.accept && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid || Number(order.total_amount ?? order.amount ?? 0) === 0)"
           type="primary"
           block
-          :loading="acceptSaving"
+          :loading="orderGuard.busy(order.id)"
+          :disabled="orderGuard.busy(order.id)"
           @click="acceptOrder"
         >
           接单
         </van-button>
         <van-button
-          v-if="actions.orderDetail.reject && ['submitted', 'received', 'payment_confirming'].includes(order.status)"
+          v-if="actions.orderDetail.reject && canRejectMerchantOrder(order)"
           type="danger"
           plain
           block
+          :disabled="orderGuard.busy(order.id)"
           @click="showRejectDialog = true"
         >
           拒单
         </van-button>
         <van-button
-          v-if="actions.orderDetail.complete && ['accepted', 'preparing'].includes(order.status)"
+          v-if="actions.orderDetail.complete && canCompleteMerchantOrder(order)"
           type="success"
           block
-          :loading="completeSaving"
+          :loading="orderGuard.busy(order.id)"
+          :disabled="orderGuard.busy(order.id)"
           @click="completeOrder"
         >
           完成订单
@@ -147,7 +151,7 @@
       v-model:show="showRejectDialog"
       title="拒单原因"
       show-cancel-button
-      @confirm="confirmReject"
+      :before-close="beforeRejectClose"
     >
       <van-field
         v-model="rejectReason"
@@ -249,12 +253,12 @@ import {
 } from '@/utils/manualRefundRecord'
 import { clearRefundIdempotency, getOrCreateRefundIdempotency } from '@/utils/refundIdempotency'
 import { refundErrorClearsIdempotency, refundSubmitOutcome } from '@/utils/refundReview'
-import { createSubmitGuard } from '@/utils/submitGuard'
+import { createKeyedSubmitGuard } from '@/utils/submitGuard'
 import { formatCents } from '@/utils/productPricing'
 import { mobileSubscriptionState } from '@/utils/mobileMerchantSubscription'
 import { merchantMobileActionVisibility, merchantMobileRole } from '@/utils/merchantStaff'
 import { isContactableCustomerPhone } from '@/utils/customerPhone'
-import { canConfirmMerchantPayment, merchantConfirmPaymentHint } from '@/utils/merchantConfirmPayment'
+import { canConfirmMerchantPayment, canRejectMerchantOrder, canCompleteMerchantOrder, merchantConfirmPaymentHint, merchantConfirmPaymentDialog } from '@/utils/merchantConfirmPayment'
 
 const route = useRoute()
 const router = useRouter()
@@ -293,12 +297,8 @@ const manualRefundIdempotencyKey = ref('')
 const manualRefundIdempotencyPayload = ref('')
 // 订单操作防重复提交：与线下退款提交同一模式（进行中标志 + finally 复位），
 // 每操作一个独立 guard，互不阻塞；ref 同时驱动按钮 :loading。
-const confirmPaymentSaving = ref(false)
-const acceptSaving = ref(false)
-const completeSaving = ref(false)
-const confirmPaymentGuard = createSubmitGuard(confirmPaymentSaving)
-const acceptGuard = createSubmitGuard(acceptSaving)
-const completeGuard = createSubmitGuard(completeSaving)
+const busyOrderIds = ref(new Set())
+const orderGuard = createKeyedSubmitGuard(busyOrderIds)
 
 const statusClass = computed(() => {
   const map = {
@@ -383,56 +383,62 @@ function callCustomer() {
 }
 
 async function acceptOrder() {
-  await acceptGuard.run(async () => {
+  await orderGuard.run(order.value?.id, async () => {
     try {
       await acceptMerchantOrder(orderId.value)
       showSuccessToast('已接单')
-      loadOrder()
     } catch (e) {
       showFailToast(e.response?.data?.message || '操作失败')
     }
+    await loadOrder()
   })
 }
 
 async function confirmPayment() {
-  await confirmPaymentGuard.run(async () => {
+  await orderGuard.run(order.value?.id, async () => {
+    try {
+      await showConfirmDialog(merchantConfirmPaymentDialog(order.value, formatCents(order.value?.total_amount ?? order.value?.amount ?? 0)))
+    } catch { return }
     try {
       await confirmMerchantOrderPayment(orderId.value)
       showSuccessToast('已按门店核对结果确认收款')
-      loadOrder()
     } catch (e) {
       showFailToast(e.response?.data?.message || '操作失败')
     }
+    await loadOrder()
   })
 }
 
-function confirmReject() {
+async function beforeRejectClose(action) {
+  if (action !== 'confirm') return !orderGuard.busy(order.value?.id)
   if (!rejectReason.value.trim()) {
     showToast('请输入拒单原因')
-    return
+    return false
   }
-  doReject()
-}
-
-async function doReject() {
-  try {
-    await closeMerchantOrder(orderId.value, { action: 'reject', reason: rejectReason.value.trim() })
-    showSuccessToast('已拒单')
-    router.back()
-  } catch (e) {
-    showFailToast(e.response?.data?.message || '操作失败')
-  }
+  let ok = false
+  await orderGuard.run(order.value?.id, async () => {
+    try {
+      await closeMerchantOrder(orderId.value, { action: 'reject', reason: rejectReason.value.trim() })
+      showSuccessToast('已拒单')
+      ok = true
+    } catch (e) {
+      showFailToast(e.response?.data?.message || '操作失败')
+      await loadOrder()
+    }
+  })
+  if (ok) router.back()
+  return true
 }
 
 async function completeOrder() {
-  await completeGuard.run(async () => {
+  await orderGuard.run(order.value?.id, async () => {
     try {
       await completeMerchantOrder(orderId.value)
       showSuccessToast('订单已完成')
-      loadOrder()
     } catch (e) {
       showFailToast(e.response?.data?.message || '操作失败')
     }
+    await loadOrder()
   })
 }
 
