@@ -43,8 +43,9 @@ test('H5 AI assistant is the third home section and only growth can see it', () 
 })
 
 test('H5 home order summary and to-dos use the merchant-wide order scope', () => {
-  assert.match(merchantHome, /fetchMerchantOrders\(\{\s*status: '',\s*page: 1,\s*page_size: 20\s*\}\)/)
-  assert.ok(merchantHome.includes("['pending', 'failed', 'payment_confirming', 'submitted', 'received', 'accepted', 'preparing'].includes(o.status)"))
+  assert.match(merchantHome, /fetchMerchantOrders\(merchantHomePendingParams\(\)\)/)
+  // H5-2B2-B: pending list is server-filtered to the badge five states.
+  assert.ok(merchantHome.includes('const pendingOrders = computed(() => orders.value)'))
 })
 
 test('H5 product actions are visible and filterable by category and status', () => {

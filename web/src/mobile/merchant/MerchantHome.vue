@@ -84,7 +84,7 @@
         </div>
 
         <div v-if="pendingOrders.length" class="pending-list">
-          <article v-for="order in pendingOrders.slice(0, 3)" :key="order.id" class="pending-row" @click="viewOrder(order.id)">
+          <article v-for="order in pendingOrders" :key="order.id" class="pending-row" @click="viewOrder(order.id)">
             <div class="pending-main">
               <strong>{{ order.table_label || (order.table_no ? `${order.table_no}号桌` : '扫码订单') }}</strong>
               <span>{{ getStatusText(order.status) }} · {{ order.items?.length || 0 }} 件</span>
@@ -220,6 +220,7 @@ import { merchantMobileHomeEntries } from '@/utils/merchantMobileIA'
 import { canConfirmMerchantPayment, canRejectMerchantOrder, merchantConfirmPaymentDialog } from '@/utils/merchantConfirmPayment'
 import { createKeyedSubmitGuard } from '@/utils/submitGuard'
 import { createDirtyRefreshRunner, createForegroundRefresher, isMerchantAlertConfirmed } from '@/utils/merchantRefreshSync'
+import { merchantHomePendingParams } from '@/utils/merchantOrderQuery'
 
 const router = useRouter()
 const isStaff = isMerchantStaffByToken(window.localStorage)
@@ -326,9 +327,10 @@ const isBasicFree = computed(() => !isStaff && mobileSubscriptionActions(subscri
 const canUseGrowth = computed(() => !isStaff && mobileSubscriptionActions(subscriptionState.value).canUseGrowth)
 const homeEntries = computed(() => merchantMobileHomeEntries(subscriptionState.value, isStaff))
 
-const pendingOrders = computed(() => {
-  return orders.value.filter(o => ['pending', 'failed', 'payment_confirming', 'submitted', 'received', 'accepted', 'preparing'].includes(o.status)).slice(0, 5)
-})
+// H5-2B2-B: orders already holds only the server-filtered five pending
+// states (same set as the alert badge); render everything returned, the
+// badge remains the full pending count and 全部订单 is the carry-over entry.
+const pendingOrders = computed(() => orders.value)
 
 const isConfirmedPaid = (order) => Boolean(order?.paid_at) && Number(order.total_amount ?? order.amount ?? 0) > 0
 
@@ -523,7 +525,7 @@ async function loadOrders() {
   if (!orders.value.length) orderSummaryStatus.value = 'loading'
   const token = ordersGuard.begin()
   try {
-    const res = await fetchMerchantOrders({ status: '', page: 1, page_size: 20 })
+    const res = await fetchMerchantOrders(merchantHomePendingParams())
     const orderList = Array.isArray(res?.data?.list)
       ? res.data.list
       : (Array.isArray(res?.data?.items) ? res.data.items : (Array.isArray(res?.data) ? res.data : null))

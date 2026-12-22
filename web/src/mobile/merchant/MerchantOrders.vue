@@ -20,7 +20,7 @@
       <van-tab title="待付款" name="pending_payment" />
       <van-tab title="待处理" name="pending" />
       <van-tab title="进行中" name="paid" />
-      <van-tab title="已完成" name="completed" />
+      <van-tab title="已完成/已关闭" name="completed" />
       <van-tab title="已退款" name="refunded" />
     </van-tabs>
 
@@ -123,6 +123,7 @@ import { merchantMobileActionVisibility, merchantMobileRole } from '@/utils/merc
 import { canConfirmMerchantPayment, canRejectMerchantOrder, canCompleteMerchantOrder, merchantConfirmPaymentHint, merchantConfirmPaymentDialog } from '@/utils/merchantConfirmPayment'
 import { createKeyedSubmitGuard } from '@/utils/submitGuard'
 import { createForegroundRefresher, createPullRefreshController, shouldShowNewOrderBanner } from '@/utils/merchantRefreshSync'
+import { merchantOrderTabParams, MERCHANT_ORDER_TAB_LABELS } from '@/utils/merchantOrderQuery'
 
 const router = useRouter()
 const actions = computed(() => merchantMobileActionVisibility(merchantMobileRole(window.localStorage), mobileSubscriptionState.value))
@@ -162,24 +163,11 @@ const refundReason = ref('')
 const refundIdempotencyKey = ref('')
 const refundIdempotencyPayload = ref('')
 
-const visibleOrders = computed(() => orders.value.filter((order) => {
-  if (activeTab.value === 'pending_payment') return ['pending', 'failed'].includes(order.status)
-  if (activeTab.value === 'pending') return ['submitted', 'received', 'payment_confirming'].includes(order.status)
-  if (activeTab.value === 'paid') return ['accepted', 'preparing'].includes(order.status)
-  if (activeTab.value === 'completed') return ['completed', 'closed'].includes(order.status)
-  if (activeTab.value === 'refunded') return Number(order.refunded_amount || 0) > 0
-  return true
-}))
+// H5-2B2-B: the list is server-filtered per tab; render it as returned.
+const visibleOrders = computed(() => orders.value)
 const emptyOrdersDescription = computed(() => {
   if (orderLoadError.value) return '订单加载失败'
-  const tabLabels = {
-    pending_payment: '待付款',
-    pending: '待处理',
-    paid: '进行中',
-    completed: '已完成',
-    refunded: '已退款'
-  }
-  const selectedTab = tabLabels[activeTab.value]
+  const selectedTab = MERCHANT_ORDER_TAB_LABELS[activeTab.value]
   return selectedTab ? `暂无${selectedTab}订单` : '暂无订单'
 })
 const isConfirmedPaid = (order) => Boolean(order?.paid_at) && Number(order.total_amount ?? order.amount ?? 0) > 0
@@ -250,11 +238,7 @@ async function loadOrders() {
   orderLoadError.value = false
   request.promise = (async () => {
     try {
-      const res = await fetchMerchantOrders({
-        status: '',
-        page: request.page,
-        page_size: pageSize
-      })
+      const res = await fetchMerchantOrders(merchantOrderTabParams(activeTab.value, request.page, pageSize))
       if (!orderRequestCoordinator.isCurrent(request)) return
 
       const data = Array.isArray(res.data?.list) ? res.data.list : (Array.isArray(res.data?.items) ? res.data.items : (Array.isArray(res.data) ? res.data : []))
