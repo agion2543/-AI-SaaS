@@ -246,8 +246,10 @@ func TestMySQLAIIdempotencyB2A1SameKeyConcurrentFullChain(t *testing.T) {
 		if occ := b2Occupation(t, gdb, merchantID); occ != stored.EstimatedCostCents || occ <= 0 {
 			t.Fatalf("round %d: occupation=%d stored_cost=%d, want single positive occupation", round, occ, stored.EstimatedCostCents)
 		}
-		t.Logf("round %d: concurrency=%d overlap_outcomes=%d successes=%d in_progress=%d stub_calls=1 rows=1 status=completed cost=%d PASS",
-			round, concurrency, overlap, successes, inProgress, stored.EstimatedCostCents)
+		// successes includes the winner plus any legal completed replays;
+		// content consistency, stub_calls=1, rows=1 asserted above.
+		t.Logf("round %d: concurrency=%d overlap_outcomes=%d successes=%d completed_replays=%d in_progress=%d stub_calls=1 rows=1 status=completed cost=%d PASS",
+			round, concurrency, overlap, successes, successes-1, inProgress, stored.EstimatedCostCents)
 	}
 }
 
@@ -258,7 +260,7 @@ func TestMySQLAIIdempotencyB2A1SameKeyConcurrentFullChain(t *testing.T) {
 func TestMySQLAIIdempotencyB2A3FirstBudgetRowRace(t *testing.T) {
 	gdb := b2Setup(t)
 	b2SeedBudget(t, gdb, 0, 50000, 60000) // real global default row
-	const concurrency, rounds = 16, 3
+	const concurrency, rounds = 16, 10
 	const hash = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	svc := &MerchantService{db: gdb}
 	for round := 0; round < rounds; round++ {
@@ -274,6 +276,9 @@ func TestMySQLAIIdempotencyB2A3FirstBudgetRowRace(t *testing.T) {
 			err      error
 		}
 		outcomes := make([]outcome, concurrency)
+		deadlockBefore := aiReserveDeadlockRetries.Load()
+		lockWaitBefore := aiReserveLockWaitRetries.Load()
+		duplicateBefore := aiReserveDuplicateRetries.Load()
 		b2RunConcurrent(t, concurrency, func(i int) {
 			row, existing, err := svc.reserveAIRequest(merchantID, userID, "ops_content_script", key, hash, 7)
 			oc := outcome{existing: existing, err: err}
@@ -323,8 +328,11 @@ func TestMySQLAIIdempotencyB2A3FirstBudgetRowRace(t *testing.T) {
 		if occ := b2Occupation(t, gdb, merchantID); occ != 7 {
 			t.Fatalf("round %d: occupation=%d, want 7", round, occ)
 		}
-		t.Logf("round %d: concurrency=%d winners=1 existing=%d budget_rows=1 daily=50000 monthly=60000 rows=1 occupation=7 errors=0 PASS",
-			round, concurrency, concurrency-1)
+		t.Logf("round %d: concurrency=%d winners=1 existing=%d budget_rows=1 daily=50000 monthly=60000 rows=1 occupation=7 errors=0 retries_deadlock1213=%d retries_lockwait1205=%d retries_duplicate=%d PASS",
+			round, concurrency, concurrency-1,
+			aiReserveDeadlockRetries.Load()-deadlockBefore,
+			aiReserveLockWaitRetries.Load()-lockWaitBefore,
+			aiReserveDuplicateRetries.Load()-duplicateBefore)
 	}
 }
 

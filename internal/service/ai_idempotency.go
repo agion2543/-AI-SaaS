@@ -7,8 +7,10 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
+	mysqlDriver "github.com/go-sql-driver/mysql"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -61,7 +63,7 @@ func (s *MerchantService) reserveAIRequest(merchantID, userID uint, scenario, ke
 		return nil, false, errors.New("ai reserve cost unavailable")
 	}
 	reserveCost := reservedCostCents[0]
-	for attempt := 0; attempt < 2; attempt++ {
+	return runAIReserveWithRetry(func() (*model.MerchantAIUsageLog, bool, error) {
 		var reserved *model.MerchantAIUsageLog
 		var existing bool
 		err := s.db.Transaction(func(tx *gorm.DB) error {
@@ -122,15 +124,86 @@ func (s *MerchantService) reserveAIRequest(merchantID, userID uint, scenario, ke
 			reserved = &row
 			return nil
 		})
-		if err == nil {
-			return reserved, existing, nil
+		if err != nil {
+			return nil, false, err
 		}
-		if attempt == 0 && (strings.Contains(strings.ToLower(err.Error()), "duplicate") || strings.Contains(strings.ToLower(err.Error()), "unique")) {
-			continue // budget-row race: rollback done, reopen transaction
-		}
-		return nil, false, err
+		return reserved, existing, nil
+	})
+}
+
+// aiReserveMaxAttempts bounds total reserve attempts (1 initial + retries).
+const aiReserveMaxAttempts = 4
+
+// Retry observability counters (also read by MySQL integration tests).
+var (
+	aiReserveDeadlockRetries  atomic.Int64
+	aiReserveLockWaitRetries  atomic.Int64
+	aiReserveDuplicateRetries atomic.Int64
+)
+
+// aiReserveRetryable reports whether err is a transient reserve conflict:
+// MySQL 1213 deadlock / 1205 lock-wait timeout identified by driver error
+// code via errors.As (never by message text), plus the pre-existing
+// duplicate/unique race (1062 or message, e.g. sqlite in unit tests).
+// Budget, parameter and ordinary database errors are not retryable.
+func aiReserveRetryable(err error) bool {
+	if err == nil {
+		return false
 	}
-	return nil, false, errors.New("ai reservation conflict")
+	var myErr *mysqlDriver.MySQLError
+	if errors.As(err, &myErr) {
+		switch myErr.Number {
+		case 1213:
+			aiReserveDeadlockRetries.Add(1)
+			return true
+		case 1205:
+			aiReserveLockWaitRetries.Add(1)
+			return true
+		case 1062:
+			aiReserveDuplicateRetries.Add(1)
+			return true
+		default:
+			return false
+		}
+	}
+	msg := strings.ToLower(err.Error())
+	if strings.Contains(msg, "duplicate") || strings.Contains(msg, "unique") {
+		aiReserveDuplicateRetries.Add(1)
+		return true
+	}
+	return false
+}
+
+// aiReserveBackoff is capped exponential backoff between attempts.
+func aiReserveBackoff(attempt int) time.Duration {
+	d := 10 * time.Millisecond << attempt // 10, 20, 40ms
+	if d > 50*time.Millisecond {
+		d = 50 * time.Millisecond
+	}
+	return d
+}
+
+var aiReserveSleep = time.Sleep
+
+// runAIReserveWithRetry reruns the whole reserve transaction on transient
+// conflicts. Each attempt opens a fresh transaction; the failed attempt's
+// transaction has already rolled back (gorm Transaction / deadlock victim).
+// Final failure returns the last error explicitly.
+func runAIReserveWithRetry(attemptFn func() (*model.MerchantAIUsageLog, bool, error)) (*model.MerchantAIUsageLog, bool, error) {
+	var err error
+	for attempt := 0; attempt < aiReserveMaxAttempts; attempt++ {
+		var row *model.MerchantAIUsageLog
+		var existing bool
+		row, existing, err = attemptFn()
+		if err == nil {
+			return row, existing, nil
+		}
+		if attempt == aiReserveMaxAttempts-1 || !aiReserveRetryable(err) {
+			return nil, false, err
+		}
+		aiReserveSleep(aiReserveBackoff(attempt))
+	}
+	return nil, false, err
 }
 
 func (s *MerchantService) transitionAIRequest(id uint, status, resultText string) error {
