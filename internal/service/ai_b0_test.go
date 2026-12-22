@@ -485,27 +485,77 @@ func TestB0PatchNonceFailureFailsClosed(t *testing.T) {
 	}
 }
 
-type deleteReservedProvider struct{ db *gorm.DB }
-
-func (p *deleteReservedProvider) Name() string { return "fake" }
-func (p *deleteReservedProvider) Generate(_ context.Context, req AIRequest) (*AIResult, error) {
-	p.db.Where("1=1").Delete(&model.MerchantAIUsageLog{})
-	return &AIResult{Provider: "fake", Model: "m", Content: "ok"}, nil
-}
-
-// Model succeeds but completion recording fails: must not deliver as success.
+// Model succeeds but the completed-state update fails: the reserved row
+// must survive as an uncertain tombstone that blocks same-key replay from
+// calling the model again. Fault injection is a sqlite trigger that aborts
+// only UPDATEs setting status='completed'; the reserved row itself is
+// never deleted, so the uncertain transition can still execute.
 func TestB0RecordFailureAfterModelSuccess(t *testing.T) {
 	db := newAIUsageStoreTestDB(t)
+	if err := db.Exec("CREATE TRIGGER fail_completed_transition BEFORE UPDATE OF status ON merchant_ai_usage_logs WHEN NEW.status = 'completed' BEGIN SELECT RAISE(ABORT, 'injected completed update failure'); END").Error; err != nil {
+		t.Fatal(err)
+	}
 	svc := NewMerchantService(aiTestConfig(), db)
 	merchant := createAIUsageStoreMerchant(t, db, "synthetic-b0-record-fail-after")
-	svc.ai = NewAIServiceWithProvider(&deleteReservedProvider{db: db})
-	result, err := svc.callAIAndRecord(aiTestCtx(merchant.ID), merchant.ID, "referral_poster", AIRequest{UserPrompt: "x"})
+	fake := &fakeAIProvider{result: &AIResult{Provider: "qwen", Model: "qwen3.8-flash", Content: "ok", PromptTokens: 10, CompletionTokens: 5, TotalTokens: 15}}
+	svc.ai = NewAIServiceWithProvider(fake)
+	ctx := aiTestCtx(merchant.ID)
+	req := AIRequest{UserPrompt: "x"}
+
+	result, err := svc.callAIAndRecord(ctx, merchant.ID, "referral_poster", req)
 	if err == nil || result != nil {
-		t.Fatalf("result=%v err=%v, want uncertain error", result, err)
+		t.Fatalf("result=%v err=%v, want uncertain error and no delivered result", result, err)
 	}
+	var callErr *AICallError
+	if !errors.As(err, &callErr) || callErr.Outcome != AIOutcomeUnknown {
+		t.Fatalf("err=%v want AIOutcomeUnknown", err)
+	}
+	if fake.calls != 1 {
+		t.Fatalf("model calls=%d want 1", fake.calls)
+	}
+
+	// The tombstone must really exist in the database with uncertain status
+	// and its reserved cost still occupying budget (not released).
 	var rows []model.MerchantAIUsageLog
-	db.Where("merchant_id=? AND status=?", merchant.ID, "completed").Find(&rows)
-	if len(rows) != 0 {
-		t.Fatalf("completed rows=%d want 0", len(rows))
+	if err := db.Where("merchant_id=? AND request_key=?", merchant.ID, "test-key-12345678").Find(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("same-key rows=%d want exactly 1 tombstone", len(rows))
+	}
+	row := rows[0]
+	if row.Status == nil || *row.Status != "uncertain" {
+		t.Fatalf("status=%v want uncertain (row=%+v)", row.Status, row)
+	}
+	if row.EstimatedCostCents <= 0 {
+		t.Fatalf("estimated_cost_cents=%d want >0 (reserved cost not released)", row.EstimatedCostCents)
+	}
+	t.Logf("tombstone id=%d status=%s estimated_cost_cents=%d success=%v", row.ID, *row.Status, row.EstimatedCostCents, row.Success)
+
+	// Same key + same content replay: still uncertain, no new model call,
+	// no second row.
+	result, err = svc.callAIAndRecord(ctx, merchant.ID, "referral_poster", req)
+	if err == nil || result != nil {
+		t.Fatalf("replay result=%v err=%v, want uncertain error", result, err)
+	}
+	if !errors.As(err, &callErr) || callErr.Outcome != AIOutcomeUnknown {
+		t.Fatalf("replay err=%v want AIOutcomeUnknown", err)
+	}
+	if fake.calls != 1 {
+		t.Fatalf("model calls after replay=%d want 1 (no re-call)", fake.calls)
+	}
+
+	// Same key + different content: still rejected as conflict.
+	result, err = svc.callAIAndRecord(ctx, merchant.ID, "referral_poster", AIRequest{UserPrompt: "different"})
+	if err == nil || result != nil {
+		t.Fatalf("conflict result=%v err=%v, want rejection", result, err)
+	}
+	if fake.calls != 1 {
+		t.Fatalf("model calls after conflict=%d want 1", fake.calls)
+	}
+	var count int64
+	db.Model(&model.MerchantAIUsageLog{}).Where("merchant_id=? AND request_key=?", merchant.ID, "test-key-12345678").Count(&count)
+	if count != 1 {
+		t.Fatalf("same-key rows after replay/conflict=%d want 1", count)
 	}
 }

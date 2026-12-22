@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"log"
 	"strings"
 	"time"
 )
@@ -80,13 +81,13 @@ func (s *MerchantService) callAIAndRecord(ctx context.Context, merchantID uint, 
 			recordErr = errors.New(marker)
 		}
 		if recErr := s.updateReservedAIUsage(reserved.ID, merchantID, scenario, result, recordErr, time.Since(start)); recErr != nil {
-			_ = s.transitionAIRequest(reserved.ID, "uncertain", "")
+			s.markAIRequestUncertain(reserved.ID)
 			return nil, newAICallError(AIOutcomeUnknown, "idempotency_record_failed", 502, recErr)
 		}
 	}
 	if outcome == AIOutcomeSuccess {
 		if tErr := s.transitionAIRequest(reserved.ID, "completed", result.Content); tErr != nil {
-			_ = s.transitionAIRequest(reserved.ID, "uncertain", "")
+			s.markAIRequestUncertain(reserved.ID)
 			return nil, newAICallError(AIOutcomeUnknown, "idempotency_record_failed", 502, tErr)
 		}
 		return result, nil
@@ -97,6 +98,15 @@ func (s *MerchantService) callAIAndRecord(ctx context.Context, merchantID uint, 
 		_ = s.transitionAIRequest(reserved.ID, "uncertain", "")
 	}
 	return nil, err
+}
+
+// markAIRequestUncertain preserves the uncertain tombstone after a
+// completion-recording failure; a failed transition is logged loudly
+// because the reserved row may otherwise block or lose the request.
+func (s *MerchantService) markAIRequestUncertain(id uint) {
+	if err := s.transitionAIRequest(id, "uncertain", ""); err != nil {
+		log.Printf("ERROR ai uncertain tombstone transition failed id=%d err=%v", id, err)
+	}
 }
 
 func resultProvider(r *AIResult) string {

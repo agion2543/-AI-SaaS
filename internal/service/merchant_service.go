@@ -2051,7 +2051,19 @@ func (s *MerchantService) updateReservedAIUsage(reservedID, merchantID uint, sce
 	if reservedID > 0 {
 		delete(values, "UsedAt")
 		delete(values, "CreatedAt")
-		return s.db.Model(&model.MerchantAIUsageLog{}).Where("id = ?", reservedID).Updates(values).Error
+		if estimatedCost == 0 {
+			// Unknown actual cost must not zero out the reserved
+			// occupation; the tombstone keeps holding budget.
+			delete(values, "EstimatedCostCents")
+		}
+		res := s.db.Model(&model.MerchantAIUsageLog{}).Where("id = ?", reservedID).Updates(values)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return errors.New("ai usage record target not found")
+		}
+		return nil
 	}
 	return s.db.Model(&model.MerchantAIUsageLog{}).Create(values).Error
 }
