@@ -51,7 +51,7 @@
         <span>{{ promotionRuleText(promotionState.promotion || promotionState.nextPromotion || promotions[0]) }}<template v-if="promotionState.promotionDiscount > 0"> · 已减 ¥{{ formatPrice(promotionState.promotionDiscount) }}</template><template v-else-if="promotionState.nextGap > 0"> · 还差 ¥{{ formatPrice(promotionState.nextGap) }}</template></span>
       </section>
       <button v-if="storeInfo.coupon_enabled !== false" type="button" class="coupon-entry" @click="showCouponPanel = true">
-        <span><strong>本店优惠券</strong><small>分享领券后，用领取手机号查券并在结算时抵扣</small></span>
+        <span><strong>本店优惠券</strong><small>用领取手机号查券，结算时抵扣</small></span>
         <span>查券 ›</span>
       </button>
 
@@ -69,6 +69,7 @@
 
         <!-- 右侧商品 -->
         <div class="product-list">
+          <div class="product-list-head"><strong>{{ currentCategoryName }}</strong><span>{{ filteredProducts.length }} 件</span></div>
           <div
             v-for="product in filteredProducts"
             :key="product.id"
@@ -88,6 +89,9 @@
                 <template #num>
                   <van-stepper
                     v-model="cart[product.id]"
+                    class="qty-stepper"
+                    button-size="44px"
+                    input-width="36px"
                     :min="0"
                     :default-value="0"
                     @change="(val) => updateCart(product, val)"
@@ -315,6 +319,7 @@ const totalPrice = computed(() => {
   }, 0)
 })
 
+const currentCategoryName = computed(() => categories.value[activeCategory.value]?.name || '全部商品')
 const promotionState = computed(() => promotionBreakdown(promotions.value, totalPrice.value, couponSelection.value?.value || 0))
 const cartItems = computed(() => {
   return products.value
@@ -499,8 +504,8 @@ onUnmounted(() => { if (tablePollTimer) window.clearInterval(tablePollTimer) })
 <style scoped>
 .customer-store {
   min-height: 100vh;
-  background: #f5f7fa;
-  padding-bottom: 56px;
+  background: #f6f8fb;
+  padding-bottom: calc(64px + env(safe-area-inset-bottom));
 }
 
 .loading-container,
@@ -513,17 +518,17 @@ onUnmounted(() => { if (tablePollTimer) window.clearInterval(tablePollTimer) })
   gap: 16px;
 }
 
-.promotion-banner{display:flex;justify-content:space-between;gap:10px;margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#fff7ed;color:#9a3412;font-size:13px}.promotion-banner span{text-align:right}
+.promotion-banner{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 12px 0;padding:8px 12px;border-radius:12px;background:#fff7ed;color:#9a3412;font-size:13px}.promotion-banner span{text-align:right}
 .store-hero {
-  padding: 14px 14px 10px;
+  padding: 12px 16px 8px;
   background: #fff;
 }
 
 .store-hero-name {
   margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.3;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
   color: #172033;
 }
 
@@ -544,36 +549,52 @@ onUnmounted(() => { if (tablePollTimer) window.clearInterval(tablePollTimer) })
 
 .store-content {
   display: flex;
-  margin-top: 6px;
+  margin-top: 8px;
+  align-items: flex-start;
 }
 
 .category-sidebar {
-  width: 76px;
-  background: #f7f8fa;
+  width: 74px;
+  background: transparent;
   flex-shrink: 0;
+  position: sticky;
+  top: 46px;
 }
+.category-sidebar :deep(.van-sidebar-item) { padding: 13px 10px; font-size: 13px; color: #475569; background: transparent; }
+.category-sidebar :deep(.van-sidebar-item--select) { color: #2563eb; font-weight: 700; background: #fff; }
+.category-sidebar :deep(.van-sidebar-item--select::before) { background: #2563eb; }
 
 .product-list {
   flex: 1;
-  padding: 0 10px 10px;
-  overflow-y: auto;
-  height: calc(100vh - 130px);
+  min-width: 0;
+  padding: 0 10px 10px 2px;
 }
+.product-list-head { display: flex; align-items: baseline; gap: 6px; padding: 2px 2px 8px; }
+.product-list-head strong { font-size: 15px; color: #172033; }
+.product-list-head span { font-size: 12px; color: #94a3b8; }
 
 .product-item {
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .van-card {
   border: 1px solid #e5eaf2;
   border-radius: 12px;
   background: #fff;
+  padding: 10px;
 }
-
-.product-list :deep(.van-card__thumb) { width: 72px; height: 72px; }
-.product-list :deep(.van-card__thumb img) { border-radius: 10px; }
-.product-list :deep(.van-card__title) { font-size: 15px; font-weight: 600; color: #172033; }
-.product-list :deep(.van-card__desc) { color: #64748b; }
+.product-list :deep(.van-card__header) { align-items: stretch; }
+.product-list :deep(.van-card__thumb) { width: 84px; height: 84px; margin-right: 10px; border-radius: 12px; background: #eef2f7; overflow: hidden; }
+.product-list :deep(.van-card__thumb img) { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; }
+.product-list :deep(.van-card__title) { font-size: 15px; font-weight: 600; line-height: 1.35; color: #172033; }
+.product-list :deep(.van-card__desc) { margin-top: 3px; font-size: 12px; line-height: 1.45; color: #64748b; }
+.product-list :deep(.van-card__bottom) { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+.product-list :deep(.van-card__price) { color: #1d4ed8; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.qty-stepper :deep(.van-stepper__minus), .qty-stepper :deep(.van-stepper__plus) { border-radius: 12px; background: #eff6ff; color: #2563eb; }
+.qty-stepper :deep(.van-stepper__input) { background: transparent; font-weight: 600; }
+.customer-store :deep(.van-submit-bar) { padding-bottom: env(safe-area-inset-bottom); }
+.customer-store :deep(.van-submit-bar__price) { color: #1d4ed8; font-weight: 700; }
+.customer-store :deep(.van-submit-bar__button) { height: 48px; background: #2563eb; border-color: #2563eb; }
 
 .cart-badge {
   margin-right: 12px;
@@ -584,13 +605,14 @@ onUnmounted(() => { if (tablePollTimer) window.clearInterval(tablePollTimer) })
   bottom: 0;
   left: 0;
   right: 0;
-  height: 48px;
+  min-height: 52px;
+  padding-bottom: env(safe-area-inset-bottom);
   background: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border-top: 1px solid #eee;
+  border-top: 1px solid #e5eaf2;
   z-index: 100;
 }
 
@@ -653,8 +675,8 @@ onUnmounted(() => { if (tablePollTimer) window.clearInterval(tablePollTimer) })
 
 .product-price {
   font-size: 20px;
-  color: #ee0a24;
-  font-weight: 500;
+  color: #1d4ed8;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
@@ -685,14 +707,14 @@ onUnmounted(() => { if (tablePollTimer) window.clearInterval(tablePollTimer) })
   margin-bottom: 16px;
   font-weight: 600;
 }
-.coupon-entry { display:flex; align-items:center; justify-content:space-between; gap:12px; width:calc(100% - 20px); margin:8px 10px 0; padding:10px 12px; border:1px solid #dbeafe; border-radius:12px; background:#eff6ff; color:#2563eb; text-align:left; box-sizing:border-box; }
+.coupon-entry { display:flex; align-items:center; justify-content:space-between; gap:12px; width:calc(100% - 24px); min-height:44px; margin:8px 12px 0; padding:8px 12px; border:1px solid #dbeafe; border-radius:12px; background:#eff6ff; color:#2563eb; text-align:left; box-sizing:border-box; }
 .coupon-entry strong,.coupon-entry small { display:block; }
 .coupon-entry strong { font-size:14px; color:#172033; }
 .coupon-entry small { margin-top:2px; font-size:12px; color:#64748b; }
 .coupon-popup { padding:14px 0 20px; background:#f7f8fa; }
 .coupon-popup-head { display:flex; justify-content:space-between; padding:0 16px; font-size:16px; }
 .coupon-popup-tip { margin:0 16px; font-size:12px; line-height:1.55; color:#7a8494; }
-.customer-footer{padding:16px 16px 84px;text-align:center}
+.customer-footer{padding:12px 16px 76px;text-align:center}
 .customer-legal-line{margin:0;color:#b6c0cf;font-size:11px;line-height:1.6}
 .customer-footer-links{display:flex;justify-content:center;gap:16px;margin:4px 0 2px}
 .customer-footer-links a{color:#94a3b8;font-size:11px;text-decoration:none}

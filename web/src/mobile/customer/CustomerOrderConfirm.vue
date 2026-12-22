@@ -1,5 +1,5 @@
 <template>
-  <div class="customer-order-confirm">
+  <div ref="pageRoot" class="customer-order-confirm">
     <!-- 顶部导航 -->
     <van-nav-bar
       title="确认订单"
@@ -14,23 +14,22 @@
       <van-loading type="spinner" size="40px">加载中...</van-loading>
     </div>
 
+    <van-empty v-else-if="loadError" description="订单信息加载失败" class="confirm-empty">
+      <van-button type="primary" size="small" @click="loadData">重试</van-button>
+    </van-empty>
+
+    <van-empty v-else-if="cartItems.length === 0" description="购物车是空的" class="confirm-empty">
+      <van-button type="primary" size="small" plain @click="router.back()">返回点单</van-button>
+    </van-empty>
+
     <template v-else>
       <van-notice-bar v-if="isTableMode" :type="tableLocked ? 'warning' : 'primary'" :scrollable="false">
         {{ tableLabel || `${tableNo}号桌` }} · {{ tableLocked ? '该桌已有订单待处理，不能重复提交' : tableAddDishes ? '继续加菜 · 本次会生成新的加菜订单' : '共享购物车结算' }}
       </van-notice-bar>
       <van-notice-bar v-if="activeMaintenancePlan" type="warning" :text="maintenanceBlockText(activeMaintenancePlan)" wrapable />
-      <!-- 订单商品 -->
-      <van-cell-group inset title="订单信息">
-        <van-cell title="订单门店">
-          <span>{{ storeInfo.name }}</span>
-        </van-cell>
-        <van-cell title="商品数量">
-          <span>{{ totalCount }} 件</span>
-        </van-cell>
-      </van-cell-group>
-
-      <!-- 商品列表 -->
-      <van-cell-group inset title="商品明细">
+      <!-- 商品列表（门店与件数并入标题行，减少一屏占用） -->
+      <van-cell-group inset class="confirm-group">
+        <template #title><span class="confirm-group-title">{{ storeInfo.name || '门店' }} · {{ totalCount }} 件</span></template>
         <van-cell
           v-for="item in cartItems"
           :key="item.id"
@@ -45,18 +44,27 @@
       <van-notice-bar v-if="hasMOQViolation" type="warning" :text="minimumOrderIssue" wrapable />
 
       <!-- 订单备注 -->
-      <van-cell-group inset title="备注">
+      <van-cell-group inset class="confirm-group remark-group">
         <van-field
           v-model="remark"
-          placeholder="有什么特殊需求？如：少辣、不要葱等"
+          label="备注"
+          placeholder="选填，如：少辣、不要葱"
           maxlength="100"
           show-word-limit
+          @focus="scrollFieldIntoView"
         />
       </van-cell-group>
-      <CustomerCouponPanel v-model:phone="customerPhone" v-model:selected-coupon="selectedCoupon" :store-id="storeId" :order-amount="originalPrice" />
+      <!-- 优惠券为次要项：默认折叠，标题行直接显示已选抵扣；展开后查券逻辑不变 -->
+      <van-collapse v-model="couponExpanded" :lazy-render="false" class="coupon-collapse">
+        <van-collapse-item name="coupon">
+          <template #title><span class="coupon-collapse-title">优惠券<em>选填</em></span></template>
+          <template #value><span v-if="discountBreakdown.couponDiscount > 0" class="discount-price">已抵扣 -¥{{ formatPrice(discountBreakdown.couponDiscount) }}</span><span v-else>查券抵扣</span></template>
+          <CustomerCouponPanel v-model:phone="customerPhone" v-model:selected-coupon="selectedCoupon" :store-id="storeId" :order-amount="originalPrice" />
+        </van-collapse-item>
+      </van-collapse>
 
       <!-- 价格明细 -->
-      <van-cell-group inset title="费用明细">
+      <van-cell-group inset title="费用明细" class="confirm-group">
         <van-cell title="商品总价">
           <span>¥{{ formatPrice(originalPrice) }}</span>
         </van-cell>
@@ -72,7 +80,7 @@
         </van-cell>
       </van-cell-group>
 
-      <p class="payment-boundary-note">提交订单不等于完成付款；本页不会直接扣款。是否需要预付及具体付款方式，以门店说明和后续页面提示为准。</p>
+      <p class="payment-boundary-note">提交订单不等于付款，本页不扣款；是否预付及付款方式以门店说明为准。</p>
 
       <van-notice-bar v-if="isSyntheticPreview" class="dev-notice" left-icon="info-o" :scrollable="false">
         合成演示数据 · 非真实交易
@@ -96,7 +104,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast } from 'vant'
 import { fetchCustomerStore, fetchCustomerStoreProducts, createCustomerStoreOrder, recoverCustomerStoreOrder, fetchCustomerTableSession, checkoutCustomerTableSession, fetchPublicMaintenanceStatus } from '@/api/modules'
@@ -127,6 +135,9 @@ const pendingCheckoutAttempt = ref(null)
 
 // 状态
 const loading = ref(true)
+const loadError = ref(false)
+const couponExpanded = ref([])
+const pageRoot = ref(null)
 const submitting = ref(false)
 const storeInfo = ref({})
 const products = ref([])
@@ -191,6 +202,16 @@ function orderItemLabel(item) {
   return details.filter(Boolean).join(' · ')
 }
 
+function scrollFieldIntoView(event) {
+  // 键盘弹起后把备注框滚到可见区；底部栏由 visualViewport 偏移抬到键盘上方。
+  window.setTimeout(() => event?.target?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300)
+}
+function syncKeyboardOffset() {
+  const vv = window.visualViewport
+  if (!vv || !pageRoot.value) return
+  const offset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop)
+  pageRoot.value.style.setProperty('--kb-offset', `${offset}px`)
+}
 function loadCart() {
   if (isTableMode) return
   cart.value = loadCustomerCart(storeId)
@@ -317,6 +338,7 @@ async function submitOrder() {
 
 async function loadData() {
   loading.value = true
+  loadError.value = false
   try {
     const requests = [fetchCustomerStore(storeId), fetchCustomerStoreProducts(storeId)]
     if (isTableMode) requests.push(fetchCustomerTableSession(tableSessionId, tableCode))
@@ -336,7 +358,8 @@ async function loadData() {
     } else loadCart()
   } catch (e) {
     console.error('加载数据失败:', e)
-    showToast('加载失败')
+    loadError.value = true
+    showToast('加载失败，请重试')
   } finally {
     loading.value = false
   }
@@ -344,6 +367,8 @@ async function loadData() {
 
 
 onMounted(async () => {
+  window.visualViewport?.addEventListener('resize', syncKeyboardOffset)
+  window.visualViewport?.addEventListener('scroll', syncKeyboardOffset)
   if (!storeId || (route.query.table_code && !isTableMode)) {
     showToast('参数错误')
     router.back()
@@ -359,14 +384,32 @@ onMounted(async () => {
     activeMaintenancePlan.value = null
   }
 })
+onUnmounted(() => {
+  window.visualViewport?.removeEventListener('resize', syncKeyboardOffset)
+  window.visualViewport?.removeEventListener('scroll', syncKeyboardOffset)
+})
 </script>
 
 <style scoped>
 .customer-order-confirm {
   min-height: 100vh;
-  background: #f7f8fa;
-  padding-bottom: 80px;
+  background: #f6f8fb;
+  padding-bottom: calc(88px + env(safe-area-inset-bottom));
 }
+.confirm-empty { margin-top: 90px; }
+.confirm-group { margin-top: 10px; }
+.customer-order-confirm :deep(.van-cell-group--inset) { border-radius: 12px; }
+.customer-order-confirm :deep(.van-cell) { padding-top: 10px; padding-bottom: 10px; }
+.confirm-group-title { font-size: 15px; font-weight: 600; color: #172033; }
+.remark-group :deep(.van-field) { scroll-margin-bottom: 120px; }
+.coupon-collapse { margin: 10px 12px 0; border-radius: 12px; overflow: hidden; }
+.coupon-collapse :deep(.van-collapse-item__content) { padding: 0; background: #f6f8fb; }
+.coupon-collapse :deep(.coupon-panel) { margin: 0; border: 0; border-radius: 0; }
+.coupon-collapse-title { font-size: 15px; color: #172033; }
+.coupon-collapse-title em { margin-left: 6px; font-style: normal; font-size: 12px; color: #94a3b8; }
+.customer-order-confirm :deep(.van-submit-bar) { bottom: var(--kb-offset, 0px); padding-bottom: env(safe-area-inset-bottom); }
+.customer-order-confirm :deep(.van-submit-bar__price) { color: #1d4ed8; font-weight: 700; }
+.customer-order-confirm :deep(.van-submit-bar__button) { height: 48px; background: #2563eb; border-color: #2563eb; }
 
 .loading-container {
   display: flex;
@@ -376,7 +419,8 @@ onMounted(async () => {
 }
 
 .item-price {
-  color: #666;
+  color: #172033;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -390,20 +434,20 @@ onMounted(async () => {
 }
 
 .final-price {
-  color: #ee0a24;
-  font-weight: 500;
+  color: #1d4ed8;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  font-size: 16px;
+  font-size: 18px;
 }
 
 .payment-boundary-note {
-  margin: 12px 16px;
-  padding: 12px;
+  margin: 10px 16px 0;
+  padding: 8px 12px;
   border-radius: 12px;
   background: #fff7e8;
   color: #8a5a00;
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: 12px;
+  line-height: 1.55;
 }
 
 .dev-notice {

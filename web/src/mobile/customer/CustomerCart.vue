@@ -18,6 +18,11 @@
       <van-loading type="spinner" size="40px">加载中...</van-loading>
     </div>
 
+    <!-- 加载失败（与空购物车区分，可重试） -->
+    <van-empty v-else-if="loadError" description="购物车加载失败" class="empty-cart">
+      <van-button type="primary" size="small" @click="loadData">重试</van-button>
+    </van-empty>
+
     <!-- 空购物车 -->
     <van-empty v-else-if="cartItems.length === 0" description="购物车是空的" class="empty-cart">
       <template #image>
@@ -28,6 +33,7 @@
 
     <!-- 购物车列表 -->
     <template v-else>
+      <div class="cart-summary"><strong>已选 {{ totalCount }} 件</strong><span>商品金额 ¥{{ formatPrice(originalPrice) }}</span></div>
       <van-card
         v-for="item in cartItems"
         :key="item.id"
@@ -42,13 +48,16 @@
             v-model="item.count"
             class="compact-stepper"
             :min="getMinimumOrderQuantity(item)"
-            button-size="26px"
-            input-width="30px"
+            button-size="44px"
+            input-width="40px"
             @change="(val) => updateCount(item, val)"
           />
         </template>
         <template #footer>
-          <button type="button" class="remove-item" aria-label="删除商品" title="删除" @click="removeItem(item)">×</button>
+          <div class="cart-item-foot">
+            <span class="item-subtotal">小计 ¥{{ formatPrice(getProductUnitPrice(item, item.count) * item.count) }}</span>
+            <button type="button" class="remove-item" aria-label="删除商品" title="删除" @click="removeItem(item)">删除</button>
+          </div>
         </template>
       </van-card>
 
@@ -125,6 +134,7 @@ const pendingCheckoutAttempt = ref(null)
 
 // 状态
 const loading = ref(true)
+const loadError = ref(false)
 const submitting = ref(false)
 const products = ref([])
 const cart = ref({})
@@ -149,6 +159,7 @@ const cartItems = computed(() => {
     .filter(Boolean)
 })
 
+const totalCount = computed(() => cartItems.value.reduce((sum, item) => sum + item.count, 0))
 const originalPrice = computed(() => {
   return cartItems.value.reduce((sum, item) => sum + getProductUnitPrice(item, item.count) * item.count, 0)
 })
@@ -337,6 +348,7 @@ async function submitOrder() {
 
 async function loadData() {
   loading.value = true
+  loadError.value = false
   try {
     const [storeRes, productsRes] = await Promise.all([fetchCustomerStore(storeId), fetchCustomerStoreProducts(storeId)])
     promotions.value = storeRes.data?.promotions || []
@@ -344,7 +356,8 @@ async function loadData() {
     loadCart()
   } catch (e) {
     console.error('加载数据失败:', e)
-    showToast('加载失败')
+    loadError.value = true
+    showToast('加载失败，请重试')
   } finally {
     loading.value = false
   }
@@ -360,9 +373,15 @@ onMounted(async () => {
 <style scoped>
 .customer-cart {
   min-height: 100vh;
-  background: #f7f8fa;
-  padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  background: #f6f8fb;
+  padding-bottom: calc(84px + env(safe-area-inset-bottom));
 }
+.cart-summary { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 16px 0; }
+.cart-summary strong { font-size: 16px; color: #172033; }
+.cart-summary span { font-size: 13px; color: #64748b; font-variant-numeric: tabular-nums; }
+.customer-cart :deep(.van-submit-bar) { padding-bottom: env(safe-area-inset-bottom); }
+.customer-cart :deep(.van-submit-bar__price) { color: #1d4ed8; font-weight: 700; }
+.customer-cart :deep(.van-submit-bar__button) { height: 48px; background: #2563eb; border-color: #2563eb; }
 
 .loading-container {
   display: flex;
@@ -376,15 +395,31 @@ onMounted(async () => {
 }
 
 .cart-item {
-  margin: 12px 12px 0;
+  margin: 10px 12px 0;
+  padding: 10px;
+  border: 1px solid #e5eaf2;
   border-radius: 12px;
+  background: #fff;
 }
+.cart-item :deep(.van-card__thumb) { width: 72px; height: 72px; margin-right: 10px; border-radius: 12px; background: #eef2f7; overflow: hidden; }
+.cart-item :deep(.van-card__thumb img) { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; }
+.cart-item :deep(.van-card__title) { font-size: 15px; font-weight: 600; color: #172033; }
+.cart-item :deep(.van-card__desc) { margin-top: 3px; font-size: 12px; line-height: 1.45; color: #64748b; }
+.cart-item :deep(.van-card__bottom) { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+.cart-item :deep(.van-card__price) { color: #1d4ed8; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.compact-stepper :deep(.van-stepper__minus), .compact-stepper :deep(.van-stepper__plus) { border-radius: 12px; background: #eff6ff; color: #2563eb; }
+.compact-stepper :deep(.van-stepper__input) { background: transparent; font-weight: 600; }
+.cart-item-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
+.item-subtotal { font-size: 13px; font-weight: 600; color: #172033; font-variant-numeric: tabular-nums; }
 
 .remark-group,
 .coupon-group,
 .price-group {
-  margin: 12px 0;
+  margin-top: 10px;
+  margin-bottom: 10px;
 }
+.customer-cart :deep(.van-cell-group--inset) { border-radius: 12px; }
+.customer-cart :deep(.van-cell) { padding-top: 10px; padding-bottom: 10px; }
 
 /* 右列全是金额与数量，等宽数字对齐。 */
 .customer-cart :deep(.van-cell__value) {
@@ -396,8 +431,8 @@ onMounted(async () => {
 }
 
 .final-price {
-  color: #ee0a24;
-  font-weight: 500;
+  color: #1d4ed8;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   font-size: 16px;
 }
@@ -410,7 +445,7 @@ onMounted(async () => {
   background: rgba(0, 0, 0, 0.5);
 }
 
-.remove-item { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #94a3b8; font-size: 18px; }
+.remove-item { min-width: 44px; min-height: 44px; padding: 0 6px; border: 0; border-radius: 12px; background: transparent; color: #94a3b8; font-size: 13px; }
 .coupon-picker {
   padding: 16px;
 }

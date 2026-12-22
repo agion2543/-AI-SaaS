@@ -59,7 +59,7 @@ test('order summary is compact with folded scope and no purple gradient', () => 
   assert.match(finance, /summary-grid/)
 })
 
-test('customer confirm drawer uses compact stepper and safe bottom spacing', () => {
+test('customer confirm drawer uses 44px touch stepper and safe bottom spacing', () => {
   const store = read('../views/customer/CustomerStoreView.vue')
   assert.match(store, /class="compact-stepper"/)
   assert.match(store, /class="remove-item"[^>]*aria-label="删除商品"/)
@@ -68,9 +68,9 @@ test('customer confirm drawer uses compact stepper and safe bottom spacing', () 
   assert.doesNotMatch(store, /checkout-trust">/)
   assert.match(store, /\.drawer-body \{\s*padding-bottom: 88px;/)
   const cart = read('../mobile/customer/CustomerCart.vue')
-  assert.match(cart, /button-size="26px"/)
-  assert.match(cart, /input-width="30px"/)
-  assert.match(cart, /padding-bottom: calc\(76px \+ env\(safe-area-inset-bottom\)\)/)
+  assert.match(cart, /button-size="44px"/)
+  assert.match(cart, /input-width="40px"/)
+  assert.match(cart, /padding-bottom: calc\(84px \+ env\(safe-area-inset-bottom\)\)/)
 })
 
 test('PC admin and merchant shells use drawer navigation on narrow screens', () => {

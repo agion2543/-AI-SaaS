@@ -29,6 +29,13 @@
         <p>{{ statusDesc }}</p>
       </section>
 
+      <!-- 收款证据三级：顾客标记 ≠ 商家确认 ≠ 渠道到账，平台不自动认定到账 -->
+      <section v-if="payableAmount > 0" class="payment-evidence" aria-label="收款确认进度">
+        <div :class="{ done: evidenceStep >= 1 }"><i>1</i><span>顾客标记付款</span></div>
+        <div :class="{ done: evidenceStep >= 2 }"><i>2</i><span>商家人工确认</span></div>
+        <div class="never"><i>3</i><span>渠道到账 · 平台不自动认定</span></div>
+      </section>
+
       <section v-if="canUseMerchantQr" class="payment-panel">
         <div class="payment-head">
           <div>
@@ -115,7 +122,10 @@
       </van-collapse>
     </template>
 
-    <van-empty v-else description="订单不存在">
+    <van-empty v-else-if="loadError" description="订单加载失败">
+      <van-button size="small" type="primary" @click="loadOrderData()">重试</van-button>
+    </van-empty>
+    <van-empty v-else description="订单不存在或链接已失效">
       <van-button size="small" type="primary" plain @click="goBack">返回</van-button>
     </van-empty>
 
@@ -152,6 +162,7 @@ const orderNo = computed(() => route.params.orderNo)
 const isSyntheticPreview = computed(() => import.meta.env.DEV && route.query.synthetic === '1')
 
 const loading = ref(true)
+const loadError = ref(false)
 const order = ref(null)
 const paying = ref(false)
 const cancelling = ref(false)
@@ -166,6 +177,12 @@ let orderRequestSeq = 0
 
 const payableAmount = computed(() => Number(order.value?.total_amount ?? order.value?.amount ?? 0))
 const totalQuantity = computed(() => (order.value?.items || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0))
+// 1=顾客已标记付款待商家核对，2=商家已人工确认收款；渠道到账平台不自动认定，永不点亮第 3 级。
+const evidenceStep = computed(() => {
+  if (order.value?.paid_at) return 2
+  if (order.value?.status === 'payment_confirming') return 1
+  return 0
+})
 const isConfirmedPaid = computed(() => isCustomerOrderPaid(order.value) && payableAmount.value > 0)
 const isUnpaidCheckout = computed(() => isUnpaidCheckoutOrder(order.value))
 const checkoutDeadlineReached = computed(() => isUnpaidCheckout.value && (checkoutExpiredLocally.value || isCheckoutDeadlineReached(order.value)))
@@ -305,6 +322,7 @@ async function loadOrderData({ silent = false } = {}) {
   const requestSeq = ++orderRequestSeq
   const requestedOrderNo = orderNo.value
   if (!order.value) loading.value = true
+  loadError.value = false
   try {
     const accessToken = getCustomerOrderAccessToken(requestedOrderNo)
     if (!accessToken) {
@@ -322,6 +340,7 @@ async function loadOrderData({ silent = false } = {}) {
   } catch (e) {
     if (requestSeq !== orderRequestSeq) return false
     console.error('加载订单失败:', e)
+    if (!order.value && e.response?.status !== 404) loadError.value = true
     if (!silent) showToast(e.response?.status === 404 ? '订单不存在或访问凭证无效' : '加载失败')
     return false
   } finally {
@@ -504,25 +523,31 @@ onUnmounted(() => {
 
 <style scoped>
 .cancel-order-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;padding:10px 12px;border-radius:12px;background:#fff;color:#64748b;font-size:13px}.cancel-hint{margin:10px 2px 0;color:#b45309;font-size:13px}
-.customer-order-status { min-height: 100vh; background: #f5f6f8; padding: 10px 12px calc(76px + env(safe-area-inset-bottom)); color: #1f2937; }
+.customer-order-status { min-height: 100vh; background: #f6f8fb; padding: 10px 12px calc(84px + env(safe-area-inset-bottom)); color: #1f2937; box-sizing: border-box; }
 .loading-container { display: flex; align-items: center; justify-content: center; min-height: 50vh; }
-.compact-status-bar { padding: 12px 14px; border-radius: 12px; color: #fff; background: #2563eb; }
-.compact-status-bar.is-waiting { background: #b45309; }
-.compact-status-bar.is-processing { background: #15803d; }
-.compact-status-bar.is-closed { background: #6b7280; }
+.compact-status-bar { padding: 12px 14px; border: 1px solid #e5eaf2; border-left: 4px solid #2563eb; border-radius: 12px; color: #172033; background: #fff; }
+.compact-status-bar.is-waiting { border-left-color: #d97706; }
+.compact-status-bar.is-processing { border-left-color: #16a34a; }
+.compact-status-bar.is-closed { border-left-color: #9ca3af; }
+.payment-evidence { display: grid; grid-template-columns: 1fr 1fr 1.35fr; gap: 6px; margin-top: 8px; }
+.payment-evidence div { display: flex; align-items: center; gap: 6px; padding: 8px; border-radius: 12px; background: #fff; border: 1px solid #e5eaf2; color: #94a3b8; font-size: 12px; line-height: 1.35; }
+.payment-evidence i { flex: none; width: 18px; height: 18px; border-radius: 50%; background: #e5e7eb; color: #64748b; font-style: normal; font-size: 11px; display: flex; align-items: center; justify-content: center; }
+.payment-evidence div.done { color: #1d4ed8; border-color: #bfdbfe; background: #eff6ff; font-weight: 600; }
+.payment-evidence div.done i { background: #2563eb; color: #fff; }
 .status-main, .status-side, .payment-head, .section-head, .item-row, .fee-row, .detail-row { display: flex; align-items: center; gap: 10px; }
 .status-main { justify-content: space-between; }
 .status-main strong { font-size: 19px; }
-.status-main span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; opacity: .9; }
+.status-main span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: #64748b; }
 .status-side { justify-content: space-between; margin-top: 5px; font-size: 14px; }
 .status-side strong { font-size: 20px; font-variant-numeric: tabular-nums; }
-.status-side :deep(.van-count-down) { color: #fff; font-size: 14px; font-variant-numeric: tabular-nums; }
-.compact-status-bar p { margin: 5px 0 0; font-size: 13px; line-height: 1.45; opacity: .94; }
-.payment-panel, .order-section { margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: #fff; }
+.status-side :deep(.van-count-down) { color: #d97706; font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; }
+.status-side span { color: #64748b; font-size: 13px; }
+.compact-status-bar p { margin: 5px 0 0; font-size: 13px; line-height: 1.45; color: #475569; }
+.payment-panel, .order-section { margin-top: 8px; padding: 12px 14px; border: 1px solid #e5eaf2; border-radius: 12px; background: #fff; }
 .payment-head { justify-content: space-between; }
 .payment-head strong { display: block; font-size: 16px; }
 .payment-head span, .payment-compact span { display: block; margin-top: 2px; color: #6b7280; font-size: 12px; }
-.payment-head b { color: #dc2626; font-size: 20px; font-variant-numeric: tabular-nums; }
+.payment-head b { color: #1d4ed8; font-size: 20px; font-variant-numeric: tabular-nums; }
 .merchant-qr-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
 .merchant-qr-options.single { grid-template-columns: minmax(0, 220px); justify-content: center; }
 .merchant-qr-option { text-align: center; color: #374151; font-size: 13px; }
@@ -541,13 +566,14 @@ onUnmounted(() => {
 .item-row span { margin-top: 2px; color: #6b7280; font-size: 12px; }
 .item-row b, .fee-row { font-variant-numeric: tabular-nums; }
 .fee-row { justify-content: space-between; padding-top: 7px; color: #4b5563; font-size: 13px; }
-.fee-row.discount { color: #dc2626; }
+.fee-row.discount { color: #16a34a; }
 .fee-row.total { margin-top: 5px; padding-top: 9px; border-top: 1px solid #eef0f3; color: #111827; font-size: 15px; }
-.fee-row.total strong { color: #dc2626; font-size: 18px; }
-.partner-feedback-entry { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: #fff; }
+.fee-row.total strong { color: #1d4ed8; font-size: 18px; }
+.partner-feedback-entry { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; padding: 12px 14px; border: 1px solid #e5eaf2; border-radius: 12px; background: #fff; }
+.partner-feedback-entry .van-button { min-height: 44px; min-width: 76px; border-radius: 12px; }
 .partner-feedback-entry strong { display: block; font-size: 15px; }
 .partner-feedback-entry span { display: block; margin-top: 2px; color: #6b7280; font-size: 12px; }
-.detail-collapse { margin-top: 10px; border-radius: 12px; overflow: hidden; }
+.detail-collapse { margin-top: 8px; border: 1px solid #e5eaf2; border-radius: 12px; overflow: hidden; }
 .detail-row { justify-content: space-between; padding: 7px 0; font-size: 13px; }
 .detail-row > span:first-child { color: #6b7280; }
 .detail-value { font-family: monospace; }
@@ -560,4 +586,6 @@ onUnmounted(() => {
 .progress-row small { margin-left: auto; color: #9ca3af; }
 .bottom-actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 10px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: rgba(255,255,255,.97); border-top: 1px solid #e5e7eb; }
 .bottom-actions .van-button:only-child { grid-column: 1 / -1; }
+.bottom-actions .van-button { height: 48px; border-radius: 12px; font-size: 15px; }
+.bottom-actions .van-button--primary { background: #2563eb; border-color: #2563eb; }
 </style>
