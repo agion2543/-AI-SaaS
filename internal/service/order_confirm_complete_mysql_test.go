@@ -50,7 +50,7 @@ func TestMySQLConfirmCompleteConcurrentAndPartialRetry(t *testing.T) {
 		if err := gdb.Create(&order).Error; err != nil {
 			t.Fatal(err)
 		}
-		session := model.TableSession{StoreID: store.ID, TableNo: tableNo, Status: "locked", CheckoutOrderID: &order.ID}
+		session := model.TableSession{StoreID: store.ID, TableNo: tableNo, Status: "checkout_locked", CheckoutOrderID: &order.ID}
 		if err := gdb.Create(&session).Error; err != nil {
 			t.Fatal(err)
 		}
