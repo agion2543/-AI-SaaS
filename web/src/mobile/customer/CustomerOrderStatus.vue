@@ -91,10 +91,7 @@
       </section>
 
       <section v-if="showPartnerFeedbackEntry" class="partner-feedback-entry">
-        <div>
-          <strong>分享本次消费体验</strong>
-          <span>自愿参与，真实反馈即可</span>
-        </div>
+        <strong>分享本次消费体验</strong>
         <van-button size="small" type="primary" plain :disabled="partnerFeedbackNavigating" @click="openPartnerFeedback">去分享</van-button>
       </section>
 
@@ -579,8 +576,7 @@ onUnmounted(() => {
 .fee-row.total strong { color: #1d4ed8; font-size: 18px; }
 .partner-feedback-entry { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; padding: 12px 14px; border: 1px solid #e5eaf2; border-radius: 12px; background: #fff; }
 .partner-feedback-entry .van-button { min-height: 44px; min-width: 76px; border-radius: 12px; }
-.partner-feedback-entry strong { display: block; font-size: 15px; }
-.partner-feedback-entry span { display: block; margin-top: 2px; color: #6b7280; font-size: 12px; }
+.partner-feedback-entry strong { font-size: 16px; color: #172033; }
 .detail-collapse { margin-top: 8px; border: 1px solid #e5eaf2; border-radius: 12px; overflow: hidden; }
 .detail-row { justify-content: space-between; padding: 7px 0; font-size: 13px; }
 .detail-row > span:first-child { color: #6b7280; }
