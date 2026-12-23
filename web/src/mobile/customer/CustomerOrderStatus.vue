@@ -91,10 +91,7 @@
       </section>
 
       <section v-if="showPartnerFeedbackEntry" class="partner-feedback-entry">
-        <div>
-          <strong>分享本次消费体验</strong>
-          <span>自愿参与，真实反馈即可</span>
-        </div>
+        <strong>分享本次消费体验</strong>
         <van-button size="small" type="primary" plain :disabled="partnerFeedbackNavigating" @click="openPartnerFeedback">去分享</van-button>
       </section>
 
@@ -147,7 +144,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast, showConfirmDialog } from 'vant'
-import { cancelCustomerOrder, fetchCustomerOrder, markCustomerOrderPaid, retryCustomerOrderPayment } from '@/api/modules'
+import { cancelCustomerOrder, fetchCustomerOrder, issuePartnerFeedbackTicket, markCustomerOrderPaid, retryCustomerOrderPayment } from '@/api/modules'
 import { captureCustomerOrderAccessToken, getCustomerOrderAccessToken, mobileCustomerOrderAccessPath } from '@/utils/customerOrderAccess'
 import { isCustomerOrderPaid } from '@/utils/mobileCustomerOrder'
 import { customerOrderPollIntervalMs, isCustomerOrderStatusPollable } from '@/utils/customerOrderPolling'
@@ -212,7 +209,7 @@ const showMerchantQrMissing = computed(() => {
 })
 const canInitiatePayment = computed(() => isUnpaidCheckout.value && !checkoutDeadlineReached.value && !isTableOrder.value)
 const canCancelOrder = computed(() => ['pending','failed'].includes(order.value?.status) && !order.value?.paid_at && !checkoutDeadlineReached.value)
-// Z-1: build-time configured partner entry; unset/invalid URL hides it.
+// Build-time configured partner entry; unset/invalid URL hides it (default off).
 const partnerFeedbackUrl = import.meta.env.VITE_PARTNER_FEEDBACK_URL
 const showPartnerFeedbackEntry = computed(() => shouldShowPartnerFeedbackEntry(order.value, partnerFeedbackUrl))
 const partnerFeedbackNavigating = ref(false)
@@ -220,9 +217,17 @@ const partnerFeedbackNavigator = createPartnerFeedbackNavigator({
   url: partnerFeedbackUrl,
   navigate: (url) => { window.location.href = url }
 })
-function openPartnerFeedback() {
+async function openPartnerFeedback() {
   if (partnerFeedbackNavigating.value) return
-  if (partnerFeedbackNavigator.open()) partnerFeedbackNavigating.value = true
+  partnerFeedbackNavigating.value = true
+  try {
+    const res = await issuePartnerFeedbackTicket(order.value.order_no)
+    const ticket = res?.data?.ticket || res?.ticket
+    if (!ticket || !partnerFeedbackNavigator.open(ticket)) throw new Error('ticket missing')
+  } catch {
+    partnerFeedbackNavigating.value = false
+    showFailToast('暂时无法打开分享页，请稍后再试')
+  }
 }
 
 const statusClass = computed(() => {
@@ -571,8 +576,7 @@ onUnmounted(() => {
 .fee-row.total strong { color: #1d4ed8; font-size: 18px; }
 .partner-feedback-entry { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; padding: 12px 14px; border: 1px solid #e5eaf2; border-radius: 12px; background: #fff; }
 .partner-feedback-entry .van-button { min-height: 44px; min-width: 76px; border-radius: 12px; }
-.partner-feedback-entry strong { display: block; font-size: 15px; }
-.partner-feedback-entry span { display: block; margin-top: 2px; color: #6b7280; font-size: 12px; }
+.partner-feedback-entry strong { font-size: 16px; color: #172033; }
 .detail-collapse { margin-top: 8px; border: 1px solid #e5eaf2; border-radius: 12px; overflow: hidden; }
 .detail-row { justify-content: space-between; padding: 7px 0; font-size: 13px; }
 .detail-row > span:first-child { color: #6b7280; }

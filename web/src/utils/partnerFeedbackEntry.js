@@ -1,4 +1,4 @@
-// Z-1 partner feedback entry (pure jump, no order data is shared).
+// Partner feedback entry (Z-1 entry, Z-2a one-time ticket jump).
 //
 // The entry is configured at build time via VITE_PARTNER_FEEDBACK_URL.
 // When the variable is unset or invalid the entry must not render, which
@@ -38,14 +38,24 @@ export function shouldShowPartnerFeedbackEntry(order, rawUrl) {
   return orderPaymentSatisfied(order)
 }
 
+// Z-2a: the jump carries only the one-time ticket issued by the backend.
+// No order number, access token, phone, or order data is appended.
+export function buildPartnerFeedbackUrl(rawUrl, ticket) {
+  const target = resolvePartnerFeedbackUrl(rawUrl)
+  const value = String(ticket ?? '').trim()
+  if (!target || !value) return ''
+  const parsed = new URL(target)
+  parsed.searchParams.set('ticket', value)
+  return parsed.href
+}
+
 // Same-window jump with a short click lock so rapid taps cannot trigger
-// repeated navigation. The configured URL is used exactly as provided:
-// no order number, access token, phone, or any order data is appended.
+// repeated navigation.
 export function createPartnerFeedbackNavigator({ url, navigate, lockMs = 3000 } = {}) {
-  const target = resolvePartnerFeedbackUrl(url)
   let lockedUntil = 0
   return {
-    open(now = Date.now()) {
+    open(ticket, now = Date.now()) {
+      const target = buildPartnerFeedbackUrl(url, ticket)
       if (!target || typeof navigate !== 'function') return false
       if (now < lockedUntil) return false
       lockedUntil = now + lockMs

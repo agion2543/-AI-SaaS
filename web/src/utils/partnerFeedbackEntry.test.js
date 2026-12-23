@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import {
+  buildPartnerFeedbackUrl,
   createPartnerFeedbackNavigator,
   orderPaymentSatisfied,
   resolvePartnerFeedbackUrl,
@@ -44,23 +45,21 @@ test('unconfigured or invalid URL keeps the entry hidden', () => {
   assert.equal(resolvePartnerFeedbackUrl(` ${TEST_URL} `), TEST_URL)
 })
 
-test('rapid clicks navigate once and pass the configured URL unchanged', () => {
+test('jump carries only the one-time ticket, rapid clicks navigate once', () => {
   const navigated = []
   const navigator = createPartnerFeedbackNavigator({ url: TEST_URL, navigate: (url) => navigated.push(url) })
-  assert.equal(navigator.open(1000), true)
-  assert.equal(navigator.open(1100), false)
-  assert.equal(navigator.open(3999), false)
-  assert.deepEqual(navigated, [TEST_URL])
-  // After the lock window (e.g. customer returned to the order page) a new
-  // deliberate tap may navigate again.
-  assert.equal(navigator.open(4000), true)
-  assert.deepEqual(navigated, [TEST_URL, TEST_URL])
+  assert.equal(navigator.open('ticket-abc', 1000), true)
+  assert.equal(navigator.open('ticket-abc', 1100), false)
+  assert.deepEqual(navigated, [`${TEST_URL}?ticket=ticket-abc`])
+  assert.equal(buildPartnerFeedbackUrl(TEST_URL, ''), '')
+  assert.equal(buildPartnerFeedbackUrl('', 'ticket-abc'), '')
+  assert.doesNotMatch(navigated[0], /order|phone|access_token/)
 })
 
 test('navigator without a valid URL never navigates', () => {
   const navigated = []
   const navigator = createPartnerFeedbackNavigator({ url: '', navigate: (url) => navigated.push(url) })
-  assert.equal(navigator.open(1000), false)
+  assert.equal(navigator.open('ticket-abc', 1000), false)
   assert.deepEqual(navigated, [])
 })
 

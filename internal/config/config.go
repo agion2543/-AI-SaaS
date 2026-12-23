@@ -75,6 +75,10 @@ type Config struct {
 	// and a real AppID/secret exist. Empty means login/JSAPI stay disabled.
 	WechatMPAppID     string
 	WechatMPAppSecret string
+	// Partner feedback (Z-2a): partner API key is stored only as its
+	// SHA-256 hex digest. Empty disables the partner redeem endpoint.
+	PartnerFeedbackPartnerID    string
+	PartnerFeedbackAPIKeySHA256 string
 }
 
 func Load() (*Config, error) {
@@ -130,6 +134,8 @@ func Load() (*Config, error) {
 		OpsFailsafeStatusPath:          getEnv("OPS_FAILSAFE_STATUS_PATH", "/var/lib/shangqing-ops/backup-failsafe-status"),
 		WechatMPAppID:                  getEnv("WECHAT_MP_APP_ID", ""),
 		WechatMPAppSecret:              getEnv("WECHAT_MP_APP_SECRET", ""),
+		PartnerFeedbackPartnerID:       strings.TrimSpace(getEnv("PARTNER_FEEDBACK_PARTNER_ID", "")),
+		PartnerFeedbackAPIKeySHA256:    strings.ToLower(strings.TrimSpace(getEnv("PARTNER_FEEDBACK_API_KEY_SHA256", ""))),
 	}
 
 	if err := cfg.Validate(); err != nil {

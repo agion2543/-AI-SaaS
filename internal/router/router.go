@@ -74,6 +74,7 @@ func Register(engine *gin.Engine, db *gorm.DB, cfg *config.Config) {
 	dataQualityCtl := controller.NewDataQualityController(db)
 	wechatMPCtl := controller.NewWechatMPController(cfg)
 	complianceCtl := controller.NewComplianceController(db, merchantService)
+	partnerFeedbackCtl := controller.NewPartnerFeedbackController(service.NewPartnerFeedbackService(db, cfg.PartnerFeedbackPartnerID, cfg.PartnerFeedbackAPIKeySHA256))
 
 	registerHealthRoutes(engine, db)
 	engine.Static("/uploads", "./uploads")
@@ -126,6 +127,8 @@ func Register(engine *gin.Engine, db *gorm.DB, cfg *config.Config) {
 		apiLegacy.POST("/customer/orders/:orderNo/retry", orderCtl.RetryCustomerOrderPayment)
 		apiLegacy.POST("/customer/orders/:orderNo/review", orderCtl.ReviewCustomerOrder)
 		apiLegacy.POST("/customer/orders/:orderNo/share", shareCtl.CreateOrderShare)
+		apiLegacy.POST("/customer/orders/:orderNo/partner-feedback/ticket", partnerFeedbackCtl.IssueTicket)
+		apiLegacy.POST("/partner/feedback/order", partnerFeedbackCtl.RedeemOrder)
 		apiLegacy.POST("/share/:code/scan", shareCtl.TrackShareScan)
 
 		merchantLegacy := apiLegacy.Group("/merchant")
@@ -392,6 +395,8 @@ func Register(engine *gin.Engine, db *gorm.DB, cfg *config.Config) {
 		v1.POST("/customer/orders/:orderNo/retry", orderCtl.RetryCustomerOrderPayment)
 		v1.POST("/customer/orders/:orderNo/review", orderCtl.ReviewCustomerOrder)
 		v1.POST("/customer/orders/:orderNo/share", shareCtl.CreateOrderShare)
+		v1.POST("/customer/orders/:orderNo/partner-feedback/ticket", partnerFeedbackCtl.IssueTicket)
+		v1.POST("/partner/feedback/order", partnerFeedbackCtl.RedeemOrder)
 		v1.POST("/share/:code/scan", shareCtl.TrackShareScan)
 		v1.GET("/group-buy/r/:code", groupBuyCtl.Redirect)
 		if cfg.DevPasswordResetEnabled && strings.EqualFold(strings.TrimSpace(cfg.AppEnv), "development") {
