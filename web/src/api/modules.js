@@ -27,6 +27,7 @@ export const markCustomerOrderPaid = (orderNo) => http.post(`/customer/orders/${
 export const cancelCustomerOrder = (orderNo) => http.post(`/customer/orders/${orderNo}/cancel`)
 export const retryCustomerOrderPayment = (orderNo, payload) => http.post(`/customer/orders/${orderNo}/retry`, payload)
 export const createCustomerOrderShare = (orderNo) => http.post(`/customer/orders/${orderNo}/share`)
+export const issuePartnerFeedbackTicket = (orderNo) => http.post(`/customer/orders/${orderNo}/partner-feedback/ticket`)
 export const trackShareScan = (code) => http.post(`/share/${code}/scan`)
 export const fetchUserProfile = () => http.get('/user/profile')
 export const sendBindEmailCode = (payload) => http.post('/user/email/send-code', payload)

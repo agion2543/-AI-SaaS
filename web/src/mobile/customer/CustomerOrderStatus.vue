@@ -147,7 +147,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast, showConfirmDialog } from 'vant'
-import { cancelCustomerOrder, fetchCustomerOrder, markCustomerOrderPaid, retryCustomerOrderPayment } from '@/api/modules'
+import { cancelCustomerOrder, fetchCustomerOrder, issuePartnerFeedbackTicket, markCustomerOrderPaid, retryCustomerOrderPayment } from '@/api/modules'
 import { captureCustomerOrderAccessToken, getCustomerOrderAccessToken, mobileCustomerOrderAccessPath } from '@/utils/customerOrderAccess'
 import { isCustomerOrderPaid } from '@/utils/mobileCustomerOrder'
 import { customerOrderPollIntervalMs, isCustomerOrderStatusPollable } from '@/utils/customerOrderPolling'
@@ -212,7 +212,7 @@ const showMerchantQrMissing = computed(() => {
 })
 const canInitiatePayment = computed(() => isUnpaidCheckout.value && !checkoutDeadlineReached.value && !isTableOrder.value)
 const canCancelOrder = computed(() => ['pending','failed'].includes(order.value?.status) && !order.value?.paid_at && !checkoutDeadlineReached.value)
-// Z-1: build-time configured partner entry; unset/invalid URL hides it.
+// Build-time configured partner entry; unset/invalid URL hides it (default off).
 const partnerFeedbackUrl = import.meta.env.VITE_PARTNER_FEEDBACK_URL
 const showPartnerFeedbackEntry = computed(() => shouldShowPartnerFeedbackEntry(order.value, partnerFeedbackUrl))
 const partnerFeedbackNavigating = ref(false)
@@ -220,9 +220,17 @@ const partnerFeedbackNavigator = createPartnerFeedbackNavigator({
   url: partnerFeedbackUrl,
   navigate: (url) => { window.location.href = url }
 })
-function openPartnerFeedback() {
+async function openPartnerFeedback() {
   if (partnerFeedbackNavigating.value) return
-  if (partnerFeedbackNavigator.open()) partnerFeedbackNavigating.value = true
+  partnerFeedbackNavigating.value = true
+  try {
+    const res = await issuePartnerFeedbackTicket(order.value.order_no)
+    const ticket = res?.data?.ticket || res?.ticket
+    if (!ticket || !partnerFeedbackNavigator.open(ticket)) throw new Error('ticket missing')
+  } catch {
+    partnerFeedbackNavigating.value = false
+    showFailToast('暂时无法打开分享页，请稍后再试')
+  }
 }
 
 const statusClass = computed(() => {
