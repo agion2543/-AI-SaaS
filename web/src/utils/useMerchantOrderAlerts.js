@@ -11,6 +11,7 @@ import {
   readMerchantOrderAlertSoundPreference,
   writeMerchantOrderAlertSoundPreference
 } from './merchantOrderAlerts'
+import { createDirtyRefreshRunner } from './merchantRefreshSync'
 
 const emptySummary = () => normalizeMerchantOrderAlertSummary({})
 
@@ -28,7 +29,6 @@ export const useMerchantOrderAlerts = ({ enabled, expired, suppressSound } = {})
   let seenKeys = new Set()
   let seenOrderIds = new Set()
   let pollTimer = null
-  let requestInFlight = null
   let audioContext = null
   let stopped = false
 
@@ -90,17 +90,13 @@ export const useMerchantOrderAlerts = ({ enabled, expired, suppressSound } = {})
     }, merchantOrderAlertRetryDelay(failed, document.hidden))
   }
 
-  const refresh = async () => {
-    if (!isEnabled()) {
-      reset()
-      schedule()
-      return summary.value
-    }
-    if (requestInFlight) return requestInFlight
+  // Dirty re-run: a refresh requested during an in-flight poll (e.g. right
+  // after an order operation) must not reuse the pre-operation result;
+  // the runner补发 one more round after the current one settles.
+  const refreshRunner = createDirtyRefreshRunner(async () => {
     let refreshFailed = false
     refreshing.value = true
-    requestInFlight = (async () => {
-      try {
+    try {
         const response = await fetchMerchantOrderAlertSummary()
         const raw = response.data?.summary || response.data || {}
         const validCount = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0
@@ -136,12 +132,18 @@ export const useMerchantOrderAlerts = ({ enabled, expired, suppressSound } = {})
           : '订单提醒暂时无法读取，当前不能确认是否有新订单。请检查网络，系统会自动重试。'
       } finally {
         refreshing.value = false
-        requestInFlight = null
         schedule(refreshFailed)
       }
       return summary.value
-    })()
-    return requestInFlight
+  })
+
+  const refresh = async () => {
+    if (!isEnabled()) {
+      reset()
+      schedule()
+      return summary.value
+    }
+    return refreshRunner.run()
   }
 
   const handleSoundPreferenceChange = (event) => {

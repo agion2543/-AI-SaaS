@@ -1345,8 +1345,56 @@ func (s *OrderService) ConfirmMerchantSubscriptionPayment(orderID uint, remark s
 	return &result, nil
 }
 
+// MerchantOrderListQuery is the validated H5-2B2-B list query: legacy
+// single status, multi-status set, and refunded-only flag. Status and
+// Statuses are mutually exclusive; the controller rejects requests that
+// supply both before reaching here.
+type MerchantOrderListQuery struct {
+	Status       string
+	Statuses     []string
+	RefundedOnly bool
+}
+
+// merchantOrderStatusWhitelist is the closed set of store-order statuses
+// accepted by the statuses parameter. Legacy/unknown values (e.g. paid)
+// are rejected rather than silently queried.
+var merchantOrderStatusWhitelist = map[string]bool{
+	"pending": true, "failed": true, "payment_confirming": true,
+	"submitted": true, "received": true, "accepted": true,
+	"preparing": true, "completed": true, "closed": true,
+}
+
+// ParseMerchantOrderStatuses validates the raw statuses query value:
+// comma-separated, surrounding spaces trimmed, empty elements and
+// non-whitelist values rejected, duplicates removed preserving order.
+func ParseMerchantOrderStatuses(raw string) ([]string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, errors.New("statuses 参数不能为空")
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		value := strings.TrimSpace(part)
+		if value == "" {
+			return nil, errors.New("statuses 参数格式错误：存在空状态")
+		}
+		if !merchantOrderStatusWhitelist[value] {
+			return nil, errors.New("statuses 参数包含不支持的订单状态: " + value)
+		}
+		if !seen[value] {
+			seen[value] = true
+			out = append(out, value)
+		}
+	}
+	return out, nil
+}
+
 func (s *OrderService) MerchantOrders(merchantID uint, status string, storeID *uint, keyword string, page, pageSize int, allowPhoneSearch bool) ([]model.Order, int64, error) {
-	orders, total, err := s.orders.ListByMerchant(merchantID, status, storeID, keyword, (page-1)*pageSize, pageSize, allowPhoneSearch)
+	return s.MerchantOrdersFiltered(merchantID, MerchantOrderListQuery{Status: status}, storeID, keyword, page, pageSize, allowPhoneSearch)
+}
+
+func (s *OrderService) MerchantOrdersFiltered(merchantID uint, query MerchantOrderListQuery, storeID *uint, keyword string, page, pageSize int, allowPhoneSearch bool) ([]model.Order, int64, error) {
+	orders, total, err := s.orders.ListByMerchantFiltered(merchantID, query.Status, repository.MerchantOrderListFilter{Statuses: query.Statuses, RefundedOnly: query.RefundedOnly}, storeID, keyword, (page-1)*pageSize, pageSize, allowPhoneSearch)
 	if err != nil {
 		return nil, 0, err
 	}

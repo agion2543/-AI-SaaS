@@ -46,13 +46,32 @@ func (r *OrderRepository) ListAll() ([]model.Order, error) {
 	return orders, err
 }
 
+// MerchantOrderListFilter carries the H5-2B2-B server-side list filters:
+// multi-status IN (...) and refunded_amount > 0. Statuses must already be
+// whitelist-validated by the service layer; values are always bound as
+// query parameters, never concatenated into SQL.
+type MerchantOrderListFilter struct {
+	Statuses     []string
+	RefundedOnly bool
+}
+
 func (r *OrderRepository) ListByMerchant(merchantID uint, status string, storeID *uint, keyword string, offset, limit int, allowPhoneSearch bool) ([]model.Order, int64, error) {
+	return r.ListByMerchantFiltered(merchantID, status, MerchantOrderListFilter{}, storeID, keyword, offset, limit, allowPhoneSearch)
+}
+
+func (r *OrderRepository) ListByMerchantFiltered(merchantID uint, status string, filter MerchantOrderListFilter, storeID *uint, keyword string, offset, limit int, allowPhoneSearch bool) ([]model.Order, int64, error) {
 	var orders []model.Order
 	var total int64
 
 	query := r.db.Model(&model.Order{}).Where("merchant_id = ? AND order_type = ?", merchantID, "store_order")
 	if status != "" {
 		query = query.Where("status = ?", status)
+	}
+	if len(filter.Statuses) > 0 {
+		query = query.Where("status IN ?", filter.Statuses)
+	}
+	if filter.RefundedOnly {
+		query = query.Where("refunded_amount > ?", 0)
 	}
 	if storeID != nil {
 		query = query.Where("store_id = ?", *storeID)

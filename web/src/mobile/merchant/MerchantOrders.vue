@@ -20,11 +20,14 @@
       <van-tab title="待付款" name="pending_payment" />
       <van-tab title="待处理" name="pending" />
       <van-tab title="进行中" name="paid" />
-      <van-tab title="已完成" name="completed" />
+      <van-tab title="已完成/已关闭" name="completed" />
       <van-tab title="已退款" name="refunded" />
     </van-tabs>
 
+    <button v-if="showNewOrderBanner" type="button" class="new-order-banner" data-testid="new-order-banner" @click="onBannerRefresh">有新订单，点击刷新</button>
+    <div v-if="listStale" class="list-stale" role="alert"><span>刷新失败，当前列表可能已过期</span><button type="button" @click="onPullRefresh">重试</button></div>
     <!-- 订单列表 -->
+    <van-pull-refresh v-model="pullRefreshing" @refresh="onPullRefresh">
     <van-list
       v-model:loading="loading"
       v-model:error="orderLoadError"
@@ -54,23 +57,24 @@
         </div>
         <div v-if="Number(order.refunded_amount || 0) > 0" class="order-refund">已退款 {{ formatCents(order.refunded_amount) }}</div>
         <div class="order-actions" @click.stop>
-          <van-button v-if="actions.orders.confirmPayment && canConfirmMerchantPayment(order)" size="small" type="warning" :loading="confirmingPaymentIds.has(order.id)" :disabled="confirmingPaymentIds.has(order.id)" @click="confirmPayment(order)">确认收款</van-button>
-          <van-button v-if="actions.orders.accept && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid(order) || payable(order) === 0)" size="small" type="primary" @click="acceptOrder(order.id)">接单</van-button>
-          <van-button v-if="actions.orders.reject && ['submitted', 'received', 'payment_confirming'].includes(order.status)" size="small" type="danger" plain @click="showRejectDialog(order.id)">拒单</van-button>
-          <van-button v-if="actions.orders.complete && ['accepted', 'preparing'].includes(order.status)" size="small" type="success" @click="completeOrder(order.id)">完成</van-button>
+          <van-button v-if="actions.orders.confirmPayment && canConfirmMerchantPayment(order)" size="small" type="warning" :loading="orderGuard.busy(order.id)" :disabled="orderGuard.busy(order.id)" @click="confirmPayment(order)">确认收款</van-button>
+          <van-button v-if="actions.orders.accept && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid(order) || payable(order) === 0)" size="small" type="primary" :loading="orderGuard.busy(order.id)" :disabled="orderGuard.busy(order.id)" @click="acceptOrder(order.id)">接单</van-button>
+          <van-button v-if="actions.orders.reject && canRejectMerchantOrder(order)" size="small" type="danger" plain :disabled="orderGuard.busy(order.id)" @click="showRejectDialog(order.id)">拒单</van-button>
+          <van-button v-if="actions.orders.complete && canCompleteMerchantOrder(order)" size="small" type="success" :loading="orderGuard.busy(order.id)" :disabled="orderGuard.busy(order.id)" @click="completeOrder(order.id)">完成</van-button>
           <van-button v-if="actions.orders.refund && canRefund(order)" size="small" type="warning" @click="handleRefund(order)">处理退款</van-button>
           <van-button size="small" plain @click="viewOrderDetail(order.id)">详情</van-button>
         </div>
         <p v-if="actions.orders.confirmPayment && canConfirmMerchantPayment(order)" class="confirm-payment-hint">{{ merchantConfirmPaymentHint(order) }}</p>
       </article>
     </van-list>
+    </van-pull-refresh>
 
     <!-- 拒单弹窗 -->
     <van-dialog
       v-model:show="rejectDialogVisible"
       title="拒单原因"
       show-cancel-button
-      @confirm="confirmReject"
+      :before-close="beforeRejectClose"
     >
       <van-field
         v-model="rejectReason"
@@ -99,9 +103,9 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { ref, computed, inject, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { showToast, showSuccessToast, showFailToast } from 'vant'
+import { showToast, showSuccessToast, showFailToast, showConfirmDialog } from 'vant'
 import {
   fetchMerchantOrders,
   acceptMerchantOrder,
@@ -116,7 +120,10 @@ import { refundErrorClearsIdempotency, refundSubmitOutcome } from '@/utils/refun
 import { mobileSubscriptionState } from '@/utils/mobileMerchantSubscription'
 import { createMerchantOrderRequestCoordinator } from '@/utils/merchantOrderRequestCoordinator'
 import { merchantMobileActionVisibility, merchantMobileRole } from '@/utils/merchantStaff'
-import { canConfirmMerchantPayment, merchantConfirmPaymentHint } from '@/utils/merchantConfirmPayment'
+import { canConfirmMerchantPayment, canRejectMerchantOrder, canCompleteMerchantOrder, merchantConfirmPaymentHint, merchantConfirmPaymentDialog } from '@/utils/merchantConfirmPayment'
+import { createKeyedSubmitGuard } from '@/utils/submitGuard'
+import { createForegroundRefresher, createPullRefreshController, shouldShowNewOrderBanner } from '@/utils/merchantRefreshSync'
+import { merchantOrderTabParams, MERCHANT_ORDER_TAB_LABELS } from '@/utils/merchantOrderQuery'
 
 const router = useRouter()
 const actions = computed(() => merchantMobileActionVisibility(merchantMobileRole(window.localStorage), mobileSubscriptionState.value))
@@ -125,7 +132,8 @@ const canWrite = computed(() => actions.value.canWrite)
 const canViewFinance = computed(() => actions.value.isAdmin && ['active', 'expired'].includes(mobileSubscriptionState.value))
 
 const loading = ref(false)
-const confirmingPaymentIds = ref(new Set())
+const busyOrderIds = ref(new Set())
+const orderGuard = createKeyedSubmitGuard(busyOrderIds)
 const orderLoadError = ref(false)
 const finished = ref(false)
 const orders = ref([])
@@ -133,6 +141,16 @@ const activeTab = ref('all')
 const page = ref(1)
 const pageSize = 10
 const orderRequestCoordinator = createMerchantOrderRequestCoordinator()
+const orderAlerts = inject('merchantOrderAlerts', null)
+const pullRefreshing = ref(false)
+const listStale = ref(false)
+const alertBaselineTotal = ref(null)
+const showNewOrderBanner = computed(() => shouldShowNewOrderBanner({
+  baselineTotal: alertBaselineTotal.value,
+  total: Number(orderAlerts?.total?.value || 0),
+  latestId: orderAlerts?.latestAlert?.value?.id ?? null,
+  knownIds: orders.value.map((o) => o.id)
+}))
 
 const rejectDialogVisible = ref(false)
 const currentRejectOrderId = ref(null)
@@ -145,24 +163,11 @@ const refundReason = ref('')
 const refundIdempotencyKey = ref('')
 const refundIdempotencyPayload = ref('')
 
-const visibleOrders = computed(() => orders.value.filter((order) => {
-  if (activeTab.value === 'pending_payment') return ['pending', 'failed'].includes(order.status)
-  if (activeTab.value === 'pending') return ['submitted', 'received', 'payment_confirming'].includes(order.status)
-  if (activeTab.value === 'paid') return ['accepted', 'preparing'].includes(order.status)
-  if (activeTab.value === 'completed') return ['completed', 'closed'].includes(order.status)
-  if (activeTab.value === 'refunded') return Number(order.refunded_amount || 0) > 0
-  return true
-}))
+// H5-2B2-B: the list is server-filtered per tab; render it as returned.
+const visibleOrders = computed(() => orders.value)
 const emptyOrdersDescription = computed(() => {
   if (orderLoadError.value) return '订单加载失败'
-  const tabLabels = {
-    pending_payment: '待付款',
-    pending: '待处理',
-    paid: '进行中',
-    completed: '已完成',
-    refunded: '已退款'
-  }
-  const selectedTab = tabLabels[activeTab.value]
+  const selectedTab = MERCHANT_ORDER_TAB_LABELS[activeTab.value]
   return selectedTab ? `暂无${selectedTab}订单` : '暂无订单'
 })
 const isConfirmedPaid = (order) => Boolean(order?.paid_at) && Number(order.total_amount ?? order.amount ?? 0) > 0
@@ -233,17 +238,15 @@ async function loadOrders() {
   orderLoadError.value = false
   request.promise = (async () => {
     try {
-      const res = await fetchMerchantOrders({
-        status: '',
-        page: request.page,
-        page_size: pageSize
-      })
+      const res = await fetchMerchantOrders(merchantOrderTabParams(activeTab.value, request.page, pageSize))
       if (!orderRequestCoordinator.isCurrent(request)) return
 
       const data = Array.isArray(res.data?.list) ? res.data.list : (Array.isArray(res.data?.items) ? res.data.items : (Array.isArray(res.data) ? res.data : []))
 
       if (request.page === 1) {
         orders.value = data
+        listStale.value = false
+        alertBaselineTotal.value = Number(orderAlerts?.total?.value || 0)
       } else {
         orders.value.push(...data)
       }
@@ -257,7 +260,8 @@ async function loadOrders() {
     } catch (e) {
       if (orderRequestCoordinator.isCurrent(request)) {
         console.error('加载订单失败:', e)
-        orderLoadError.value = true
+        if (orders.value.length) listStale.value = true
+        else orderLoadError.value = true
         showToast('加载失败')
       }
     } finally {
@@ -274,30 +278,32 @@ function viewOrderDetail(id) {
 }
 
 async function acceptOrder(id) {
-  try {
-    await acceptMerchantOrder(id)
-    showSuccessToast('已接单')
-    refreshOrders()
-  } catch (e) {
-    showFailToast(e.response?.data?.message || '操作失败')
-  }
+  await orderGuard.run(id, async () => {
+    try {
+      await acceptMerchantOrder(id)
+      showSuccessToast('已接单')
+      await refreshOrders(); orderAlerts?.refresh?.()
+    } catch (e) {
+      showFailToast(e.response?.data?.message || '操作失败')
+      await refreshOrders(); orderAlerts?.refresh?.()
+    }
+  })
 }
 
 async function confirmPayment(order) {
-  const id = order?.id
-  if (!id || confirmingPaymentIds.value.has(id)) return
-  confirmingPaymentIds.value = new Set([...confirmingPaymentIds.value, id])
-  try {
-    await confirmMerchantOrderPayment(id)
-    showSuccessToast('已按门店核对结果确认收款')
-    await refreshOrders()
-  } catch (e) {
-    showFailToast(e.response?.data?.message || '确认收款失败，请刷新订单状态后重试')
-  } finally {
-    const next = new Set(confirmingPaymentIds.value)
-    next.delete(id)
-    confirmingPaymentIds.value = next
-  }
+  await orderGuard.run(order?.id, async () => {
+    try {
+      await showConfirmDialog(merchantConfirmPaymentDialog(order, formatCents(payable(order))))
+    } catch { return }
+    try {
+      await confirmMerchantOrderPayment(order.id)
+      showSuccessToast('已按门店核对结果确认收款')
+      await refreshOrders(); orderAlerts?.refresh?.()
+    } catch (e) {
+      showFailToast(e.response?.data?.message || '确认收款失败，请刷新订单状态后重试')
+      await refreshOrders(); orderAlerts?.refresh?.()
+    }
+  })
 }
 
 function showRejectDialog(id) {
@@ -306,28 +312,37 @@ function showRejectDialog(id) {
   rejectDialogVisible.value = true
 }
 
-async function confirmReject() {
+async function beforeRejectClose(action) {
+  if (action !== 'confirm') return !orderGuard.busy(currentRejectOrderId.value)
   if (!rejectReason.value.trim()) {
     showToast('请输入拒单原因')
-    return
+    return false
   }
-  try {
-    await closeMerchantOrder(currentRejectOrderId.value, { action: 'reject', reason: rejectReason.value.trim() })
-    showSuccessToast('已拒单')
-    refreshOrders()
-  } catch (e) {
-    showFailToast(e.response?.data?.message || '操作失败')
-  }
+  let ok = false
+  await orderGuard.run(currentRejectOrderId.value, async () => {
+    try {
+      await closeMerchantOrder(currentRejectOrderId.value, { action: 'reject', reason: rejectReason.value.trim() })
+      showSuccessToast('已拒单')
+      ok = true
+    } catch (e) {
+      showFailToast(e.response?.data?.message || '操作失败')
+    }
+    await refreshOrders(); orderAlerts?.refresh?.()
+  })
+  return true
 }
 
 async function completeOrder(id) {
-  try {
-    await completeMerchantOrder(id)
-    showSuccessToast('订单已完成')
-    refreshOrders()
-  } catch (e) {
-    showFailToast(e.response?.data?.message || '操作失败')
-  }
+  await orderGuard.run(id, async () => {
+    try {
+      await completeMerchantOrder(id)
+      showSuccessToast('订单已完成')
+      await refreshOrders(); orderAlerts?.refresh?.()
+    } catch (e) {
+      showFailToast(e.response?.data?.message || '操作失败')
+      await refreshOrders(); orderAlerts?.refresh?.()
+    }
+  })
 }
 
 function handleRefund(order) {
@@ -365,7 +380,7 @@ async function confirmRefund() {
       showToast('拒绝退款暂不可用，订单状态未改变')
       return
     }
-    refreshOrders()
+    await refreshOrders(); orderAlerts?.refresh?.()
   } catch (e) {
     const message = String(e.response?.data?.message || e.message || '')
     if (refundErrorClearsIdempotency(message)) {
@@ -374,29 +389,47 @@ async function confirmRefund() {
       refundIdempotencyPayload.value = ''
     }
     showFailToast(message || '操作失败')
+    await refreshOrders(); orderAlerts?.refresh?.()
   }
 }
 
-function refreshOrders() {
+function refreshOrders({ clear = false } = {}) {
   orderRequestCoordinator.invalidate()
   page.value = 1
   finished.value = false
-  orders.value = []
+  if (clear) orders.value = []
   loading.value = false
   orderLoadError.value = false
-  loadOrders()
+  return loadOrders()
 }
+const pullController = createPullRefreshController(async () => {
+  await refreshOrders()
+  return !listStale.value && !orderLoadError.value
+})
+async function onPullRefresh() {
+  pullRefreshing.value = true
+  try { await pullController.pull() } finally { pullRefreshing.value = false }
+}
+async function onBannerRefresh() {
+  await onPullRefresh()
+  orderAlerts?.refresh?.()
+}
+const listRefresher = createForegroundRefresher({
+  task: () => { if (!rejectDialogVisible.value && !refundDialogVisible.value && busyOrderIds.value.size === 0) refreshOrders() }
+})
 
 // 监听 Tab 切换
 watch(activeTab, () => {
-  refreshOrders()
+  refreshOrders({ clear: true })
 })
 
 onMounted(() => {
   loadOrders()
+  listRefresher.start()
 })
 
 onBeforeUnmount(() => {
+  listRefresher.stop()
   orderRequestCoordinator.invalidate()
 })
 </script>
@@ -421,6 +454,9 @@ onBeforeUnmount(() => {
 .order-actions { display: flex; justify-content: flex-end; gap: 7px; flex-wrap: wrap; margin-top: 9px; }
 .order-actions :deep(.van-button) { min-width: 58px; height: 32px; min-height: 32px; padding: 0 11px; border-radius: 9px; }
 .confirm-payment-hint { margin: 7px 0 0; font-size: 12px; line-height: 1.5; color: #92400e; }
+.new-order-banner{display:block;width:calc(100% - 24px);margin:10px 12px 0;padding:10px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff;color:#1d4ed8;font-size:13px}
+.list-stale{display:flex;justify-content:space-between;gap:10px;margin:10px 12px 0;padding:9px 12px;border-radius:12px;background:#fffbeb;color:#92400e;font-size:12px}
+.list-stale button{border:0;background:none;color:#2563eb}
 .refund-content {
   padding: 16px;
 }

@@ -124,6 +124,7 @@ const {
   refreshing: orderAlertRefreshing,
   rawDataValid: orderAlertRawDataValid,
   rawCategories: orderAlertRawCategories,
+  lastSuccessAt: orderAlertLastSuccessAt,
   refresh: refreshOrderAlerts,
 } = useMerchantOrderAlerts({
   enabled: orderAlertsEnabled,
@@ -139,6 +140,7 @@ provide('merchantOrderAlerts', {
   refreshing: orderAlertRefreshing,
   rawDataValid: orderAlertRawDataValid,
   rawCategories: orderAlertRawCategories,
+  lastSuccessAt: orderAlertLastSuccessAt,
   refresh: refreshOrderAlerts,
   openLatest: () => openLatestOrderAlert()
 })

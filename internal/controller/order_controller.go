@@ -382,7 +382,34 @@ func (ctl *OrderController) MerchantOrders(c *gin.Context) {
 		storeID = &value
 	}
 
-	list, total, err := ctl.service.MerchantOrders(merchantID, status, storeID, keyword, page, pageSize, c.GetString("role") == "merchant_admin")
+	// H5-2B2-B: statuses (multi-value) and refunded=1 server-side filters.
+	// status and statuses together are a parameter error, never silently
+	// resolved by ignoring one of them.
+	query := service.MerchantOrderListQuery{Status: status}
+	if rawStatuses, present := c.GetQuery("statuses"); present {
+		if status != "" {
+			utils.Error(c, http.StatusBadRequest, "status 与 statuses 不能同时提供")
+			return
+		}
+		statuses, err := service.ParseMerchantOrderStatuses(rawStatuses)
+		if err != nil {
+			utils.Error(c, http.StatusBadRequest, err.Error())
+			return
+		}
+		query.Statuses = statuses
+	}
+	if rawRefunded, present := c.GetQuery("refunded"); present {
+		switch strings.TrimSpace(rawRefunded) {
+		case "1":
+			query.RefundedOnly = true
+		case "0":
+		default:
+			utils.Error(c, http.StatusBadRequest, "refunded 参数只接受 0 或 1")
+			return
+		}
+	}
+
+	list, total, err := ctl.service.MerchantOrdersFiltered(merchantID, query, storeID, keyword, page, pageSize, c.GetString("role") == "merchant_admin")
 	if err != nil {
 		utils.Error(c, http.StatusBadRequest, err.Error())
 		return

@@ -21,7 +21,7 @@ test('H5 order empty state names the selected status filter', () => {
 
 test('H5 order list uses a request page snapshot and blocks stale responses', () => {
   assert.ok(merchantOrdersPage.includes('orderRequestCoordinator.begin(page.value)'))
-  assert.ok(merchantOrdersPage.includes('page: request.page'))
+  assert.ok(merchantOrdersPage.includes('merchantOrderTabParams(activeTab.value, request.page, pageSize)'))
   assert.ok(merchantOrdersPage.includes('if (request.page === 1)'))
   assert.ok(merchantOrdersPage.includes('if (!orderRequestCoordinator.isCurrent(request)) return'))
   assert.ok(merchantOrdersPage.includes('orderRequestCoordinator.invalidate()'))

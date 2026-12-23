@@ -23,8 +23,8 @@ test('H5 AI assistant is the third home section and only growth can see it', () 
   assert.match(mobileLayout, /to="\/m\/merchant\/operations" icon="shop-o">\s*经营\s*<\/van-tabbar-item>/)
   assert.match(mobileLayout, /to="\/m\/merchant\/orders" icon="todo-list-o"[^>]*>\s*任务\s*<\/van-tabbar-item>/)
   assert.doesNotMatch(mobileLayout, /to="\/m\/merchant\/ai"/)
-  assert.ok(merchantHome.indexOf('data-home-section="orders"') < merchantHome.indexOf('data-home-section="tables"'))
-  assert.ok(merchantHome.indexOf('data-home-section="tables"') < merchantHome.indexOf('data-home-section="ai"'))
+  assert.ok(merchantHome.indexOf('data-home-section="orders"') < merchantHome.indexOf('data-home-section="ai"'))
+  assert.ok(merchantHome.indexOf('data-home-section="ai"') < merchantHome.indexOf('data-home-section="tables"'))
   assert.match(merchantHome, /v-if="canUseGrowth" class="home-card" data-home-section="ai"/)
   assert.ok(merchantHome.includes('AI运营助手'))
   assert.ok(merchantHome.includes("router.push('/m/merchant/ai')"))
@@ -43,8 +43,9 @@ test('H5 AI assistant is the third home section and only growth can see it', () 
 })
 
 test('H5 home order summary and to-dos use the merchant-wide order scope', () => {
-  assert.match(merchantHome, /fetchMerchantOrders\(\{\s*status: '',\s*page: 1,\s*page_size: 20\s*\}\)/)
-  assert.ok(merchantHome.includes("['pending', 'failed', 'payment_confirming', 'submitted', 'received', 'accepted', 'preparing'].includes(o.status)"))
+  assert.match(merchantHome, /fetchMerchantOrders\(merchantHomePendingParams\(\)\)/)
+  // H5-2B2-B: pending list is server-filtered to the badge five states.
+  assert.ok(merchantHome.includes('const pendingOrders = computed(() => orders.value)'))
 })
 
 test('H5 product actions are visible and filterable by category and status', () => {

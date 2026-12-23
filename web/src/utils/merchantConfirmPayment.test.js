@@ -15,9 +15,9 @@ test('payment_confirming keeps existing entry', () => {
   assert.equal(canConfirmMerchantPayment(unpaid('payment_confirming')), true)
 })
 
-test('submitted and preparing do not gain an entry in this batch', () => {
-  assert.equal(canConfirmMerchantPayment(unpaid('submitted')), false)
-  assert.equal(canConfirmMerchantPayment(unpaid('preparing')), false)
+test('submitted and preparing gain confirm entry in H5-2A', () => {
+  assert.equal(canConfirmMerchantPayment(unpaid('submitted')), true)
+  assert.equal(canConfirmMerchantPayment(unpaid('preparing')), true)
 })
 
 test('other statuses never expose the entry', () => {
@@ -37,11 +37,11 @@ test('already-paid or non-positive amount orders expose no entry', () => {
 })
 
 test('hint wording distinguishes accepted from payment_confirming', () => {
-  assert.match(merchantConfirmPaymentHint(unpaid('accepted')), /已接单、待收款/)
+  assert.match(merchantConfirmPaymentHint(unpaid('accepted')), /待收款/)
   assert.match(merchantConfirmPaymentHint(unpaid('accepted')), /核实实际到账/)
   assert.match(merchantConfirmPaymentHint(unpaid('payment_confirming')), /顾客已标记付款/)
   assert.match(merchantConfirmPaymentHint(unpaid('payment_confirming')), /不等于实际到账/)
-  assert.equal(merchantConfirmPaymentHint(unpaid('submitted')), '')
+  assert.match(merchantConfirmPaymentHint(unpaid('submitted')), /待收款/)
 })
 
 test('staff and admin share confirm-payment permission, unknown states expose none', () => {
