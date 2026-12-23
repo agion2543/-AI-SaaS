@@ -35,7 +35,7 @@ func newPartnerFeedbackTest(t *testing.T) (*PartnerFeedbackService, *gorm.DB, st
 	paid := time.Now().Add(-time.Hour)
 	order := model.Order{
 		OrderNo: "PF-ORDER-1", OrderType: "store_order", MerchantID: &merchant.ID, StoreID: &store.ID,
-		CustomerPhone: "13800000002", TotalAmount: 3500, Status: "completed", PaidAt: &paid,
+		CustomerPhone: "13800000002", Amount: 4000, DiscountAmount: 500, TotalAmount: 3500, Status: "completed", PaidAt: &paid,
 		CustomerAccessTokenHash: hashCustomerOrderAccessToken("customer-token"),
 		TransactionNo:           "TXN-SECRET",
 	}
@@ -68,11 +68,15 @@ func TestPartnerFeedbackIssueAndRedeemWhitelist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.StoreName != "青禾小馆" || len(out.Items) != 2 || out.Items[0].Name != "牛肉面" || out.Items[0].Quantity != 2 || !out.FeedbackEligible {
+	if out.StoreName != "青禾小馆" || out.Status != "completed" || out.OrderedAt.IsZero() || len(out.Items) != 2 ||
+		out.Items[0].Name != "牛肉面" || out.Items[0].Quantity != 2 || out.Items[0].UnitPriceCents != 1500 || out.Items[0].SubtotalCents != 3000 ||
+		out.Items[1].UnitPriceCents != 500 || out.Items[1].SubtotalCents != 500 ||
+		out.AmountCents != 4000 || out.DiscountAmountCents != 500 || out.TotalAmountCents != 3500 || out.PaidAmountCents != 3500 ||
+		out.Diners != nil || out.DinersAvailable || !out.FeedbackEligible {
 		t.Fatalf("out %+v", out)
 	}
 	raw, _ := json.Marshal(out)
-	for _, banned := range []string{"13800000002", "TXN-SECRET", "customer-token", "merchant_id", "store_id", "total_amount", "phone"} {
+	for _, banned := range []string{"13800000002", "TXN-SECRET", "customer-token", "merchant_id", "store_id", "order_id", "product_id", "phone", "customer", "transaction"} {
 		if strings.Contains(string(raw), banned) {
 			t.Fatalf("whitelist leak %s in %s", banned, raw)
 		}

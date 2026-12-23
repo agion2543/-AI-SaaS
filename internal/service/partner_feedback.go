@@ -19,8 +19,8 @@ import (
 // Z-2a partner feedback: share-experience entry ticket + partner order
 // read. Welfare/benefit issuance and feedback callbacks are paused and
 // intentionally not implemented here. The ticket only authorizes reading
-// one completed order's minimal dish data; it never carries rating or
-// positive-review conditions.
+// one completed order's whitelisted order data; it never carries rating
+// or positive-review conditions.
 const (
 	PartnerFeedbackScope       = "feedback_order_read"
 	PartnerFeedbackTicketTTL   = 10 * time.Minute
@@ -96,19 +96,33 @@ func (s *PartnerFeedbackService) IssueTicket(orderNo, accessToken string) (*Part
 }
 
 type PartnerFeedbackOrderItem struct {
-	Name     string `json:"name"`
-	Quantity int    `json:"quantity"`
+	Name           string `json:"name"`
+	Quantity       int    `json:"quantity"`
+	UnitPriceCents int64  `json:"unit_price_cents"`
+	SubtotalCents  int64  `json:"subtotal_cents"`
 }
 
-// PartnerFeedbackOrder is the whitelist response: no phone, payment
-// credential, internal token, customer identity, amount, or internal IDs.
+// PartnerFeedbackOrder is the whitelist response for the whole order:
+// store, status, times, item prices/subtotals and order amounts (all
+// amounts in cents). It never includes phone, payment credential,
+// internal token, customer identity, or internal IDs. Diners is always
+// null with DinersAvailable=false because the order model has no
+// diner-count field; it is never fabricated.
 type PartnerFeedbackOrder struct {
-	OrderRef         string                     `json:"order_ref"`
-	StoreName        string                     `json:"store_name"`
-	CompletedAt      time.Time                  `json:"completed_at"`
-	Items            []PartnerFeedbackOrderItem `json:"items"`
-	ItemsAvailable   bool                       `json:"items_available"`
-	FeedbackEligible bool                       `json:"feedback_eligible"`
+	OrderRef            string                     `json:"order_ref"`
+	StoreName           string                     `json:"store_name"`
+	Status              string                     `json:"status"`
+	OrderedAt           time.Time                  `json:"ordered_at"`
+	CompletedAt         time.Time                  `json:"completed_at"`
+	Items               []PartnerFeedbackOrderItem `json:"items"`
+	ItemsAvailable      bool                       `json:"items_available"`
+	AmountCents         int64                      `json:"amount_cents"`
+	DiscountAmountCents int64                      `json:"discount_amount_cents"`
+	TotalAmountCents    int64                      `json:"total_amount_cents"`
+	PaidAmountCents     int64                      `json:"paid_amount_cents"`
+	Diners              *int                       `json:"diners"`
+	DinersAvailable     bool                       `json:"diners_available"`
+	FeedbackEligible    bool                       `json:"feedback_eligible"`
 }
 
 // RedeemTicket consumes the ticket exactly once (conditional update, so
@@ -156,15 +170,32 @@ func (s *PartnerFeedbackService) RedeemTicket(apiKey, ticket string) (*PartnerFe
 		return nil, err
 	}
 	out := &PartnerFeedbackOrder{
-		OrderRef:         partnerFeedbackOrderRef(hash, order.OrderNo),
-		StoreName:        storeName,
-		CompletedAt:      order.UpdatedAt,
-		Items:            make([]PartnerFeedbackOrderItem, 0, len(items)),
-		ItemsAvailable:   len(items) > 0,
+		OrderRef:            partnerFeedbackOrderRef(hash, order.OrderNo),
+		StoreName:           storeName,
+		Status:              order.Status,
+		OrderedAt:           order.CreatedAt,
+		CompletedAt:         order.UpdatedAt,
+		Items:               make([]PartnerFeedbackOrderItem, 0, len(items)),
+		ItemsAvailable:      len(items) > 0,
+		AmountCents:         order.Amount,
+		DiscountAmountCents: order.DiscountAmount,
+		TotalAmountCents:    order.TotalAmount,
+		// Redemption only succeeds for completed, payment-satisfied
+		// orders, so the system-confirmed paid amount equals the
+		// payable total. This is a system record, not a claim of
+		// channel arrival.
+		PaidAmountCents:  order.TotalAmount,
+		Diners:           nil,
+		DinersAvailable:  false,
 		FeedbackEligible: true,
 	}
 	for _, item := range items {
-		out.Items = append(out.Items, PartnerFeedbackOrderItem{Name: item.ProductNameSnapshot, Quantity: item.Quantity})
+		out.Items = append(out.Items, PartnerFeedbackOrderItem{
+			Name:           item.ProductNameSnapshot,
+			Quantity:       item.Quantity,
+			UnitPriceCents: item.UnitPrice,
+			SubtotalCents:  item.Amount,
+		})
 	}
 	log.Printf("partner_feedback redeem ok partner=%s ticket_hash_prefix=%s order_id=%d items=%d", s.partnerID, hash[:8], order.ID, len(items))
 	return out, nil
