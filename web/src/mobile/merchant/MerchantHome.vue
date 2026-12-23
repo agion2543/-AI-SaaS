@@ -9,7 +9,7 @@
           <p v-if="isStaff" class="staff-subscription">{{ staffSubscription.expiryText || '订阅状态只读' }}</p>
         </div>
       </div>
-      <van-button v-if="!isStaff" size="small" plain type="primary" @click="router.push('/m/merchant/subscription')">
+      <van-button v-if="!isStaff && !isBasicFree" size="small" plain type="primary" @click="router.push('/m/merchant/subscription')">
         {{ isBasicFree ? '升级增长版' : '订阅 / 续费' }}
       </van-button>
     </header>
@@ -22,27 +22,17 @@
     <div v-if="loading" class="loading-container"><van-loading type="spinner" size="36px">加载中...</van-loading></div>
 
     <main v-else class="home-sections">
-      <section v-if="canUseGrowth" class="home-card">
-        <div class="card-head"><h2>经营助手</h2></div>
-        <p>早上好，今天门店怎么样？我可以帮你分析经营、找出沉睡顾客、准备营销活动。</p>
-        <div class="assistant-quick">
-          <van-button size="small" plain type="primary" @click="router.push('/m/merchant/ai')">分析经营情况</van-button>
-          <van-button size="small" plain type="primary" @click="router.push('/m/merchant/customers')">找出沉睡顾客</van-button>
-          <van-button size="small" plain type="primary" @click="router.push('/m/merchant/coupons')">准备营销活动</van-button>
-        </div>
-        <button type="button" class="assistant-input" @click="router.push('/m/merchant/ai')">进入 AI 营销助手…</button>
-      </section>
       <section class="home-card" data-home-section="orders" aria-labelledby="home-orders-title">
         <div class="card-head">
-          <h2 id="home-orders-title">今日经营简报</h2>
+          <h2 id="home-orders-title">今日经营简报</h2><span class="scope-tag">全部门店</span>
           <button type="button" class="text-link" aria-label="统计口径说明" @click="showCaliber = !showCaliber">ⓘ</button>
           <button type="button" class="text-link" @click="router.push('/m/merchant/orders')">全部订单</button>
         </div>
 
-        <p v-if="todayMetricStatus === 'ready' && alertConfirmed" class="brief-line">{{ alertTotal > 0 ? `今日已有经营记录，${alertTotal} 单待处理，先处理待办再看建议。` : '今日经营记录已更新，当前没有待处理订单。' }}</p>
+        <p v-if="todayMetricStatus === 'ready' && alertConfirmed" class="brief-line">{{ briefPendingText(alertTotal) }}</p>
         <p v-else-if="todayMetricStatus === 'ready'" class="brief-line">订单提醒数据暂不可用，不能确认待处理订单情况。</p>
         <p v-else-if="todayMetricStatus !== 'loading'" class="brief-line">经营数据暂时不足，不生成结论。</p>
-        <p v-if="showCaliber" class="brief-line">统计口径：今日自然日、本门店系统记录；系统确认交易按系统记录统计，不代表渠道实际到账。</p>
+        <p v-if="showCaliber" class="brief-line">统计口径：今日自然日、全部门店系统记录；系统确认交易按系统记录统计，不代表渠道实际到账。</p>
         <div v-if="homeDataStale" class="inline-error" role="alert"><span>首页数据刷新失败，当前显示上一次数据，可能已过期</span><button type="button" @click="refreshHome">重试</button></div>
         <button v-if="alertConfirmed && alertTotal > 0" type="button" class="pending-strip" data-testid="merchant-order-alert-banner" @click="openLatestAlert">
           <strong>待处理 {{ alertTotal }} 单</strong>
@@ -58,7 +48,7 @@
 
         <div class="metric-grid" :aria-busy="todayMetricStatus === 'loading'">
           <div><strong>{{ todayDisplay.ordersText }}</strong><span>今日订单</span></div>
-          <div v-if="!isStaff"><strong v-if="todayDisplay.revenueCents !== null">{{ formatCents(stats.todayRevenue) }}</strong><strong v-else>—</strong><span>今日系统确认交易</span></div><div v-else><strong>{{ alertConfirmed ? alertTotal : '—' }}</strong><span>待处理</span></div>
+          <div v-if="!isStaff"><strong v-if="todayDisplay.revenueCents !== null">{{ formatCents(stats.todayRevenue) }}</strong><strong v-else>—</strong><span>今日系统确认交易</span></div><div v-else><strong>{{ alertConfirmed ? '已同步' : '暂不可用' }}</strong><span>订单提醒</span></div>
           <div><strong>{{ paymentConfirmationText }}</strong><span>待核对</span></div>
           <div><strong>{{ acceptanceFulfillmentText }}</strong><span>待接/制作</span></div>
         </div>
@@ -100,6 +90,16 @@
         </div>
       </section>
 
+      <section v-if="canUseGrowth" class="home-card" data-home-section="ai">
+        <div class="card-head"><h2>AI运营助手</h2></div>
+        <p>{{ greeting }}，今天门店怎么样？我可以帮你分析经营、找出沉睡顾客、准备营销活动。</p>
+        <div class="assistant-quick">
+          <van-button size="small" plain type="primary" @click="router.push('/m/merchant/ai')">分析经营情况</van-button>
+          <van-button size="small" plain type="primary" @click="router.push('/m/merchant/customers')">找出沉睡顾客</van-button>
+          <van-button size="small" plain type="primary" @click="router.push('/m/merchant/coupons')">准备营销活动</van-button>
+        </div>
+        <button type="button" class="assistant-input" @click="router.push('/m/merchant/ai')">进入 AI 营销助手…</button>
+      </section>
       <section v-if="!isStaff" class="home-card" data-home-section="overview" aria-labelledby="home-overview-title">
         <div class="card-head">
           <h2 id="home-overview-title">经营概览</h2>
@@ -120,11 +120,16 @@
           <span>至</span>
           <input v-model="overviewEnd" type="date" aria-label="结束日期" @change="loadOverview" />
         </div>
+        <p v-if="storeScope?.dropdownIncomplete" class="card-note">门店较多，下拉可选范围不完整：{{ storeTruncationText(storeScope) }}</p>
+        <p v-if="overviewLoading" class="card-note" role="status">正在读取{{ overviewTargetScope }}…<template v-if="overviewAppliedScope">下方仍为{{ overviewAppliedScope }}数据</template></p>
+        <p v-else-if="overviewAppliedScope && overview && overviewDataVisible" class="card-note">数据范围：{{ overviewAppliedScope }}</p>
         <div v-if="overviewError" class="inline-error" role="alert"><span>{{ overviewError }}</span><button type="button" @click="loadOverview">重试</button></div>
         <template v-if="overview && overviewDataVisible">
-          <div class="overview-grid">
-            <div><span>订单金额</span><strong>{{ formatCents(overview.summary.trade_cents) }}</strong><small>系统确认交易 L1</small></div>
-            <div><span>有效订单数</span><strong>{{ overview.summary.order_count }} 单</strong><small>客单价 {{ overview.summary.order_count ? formatCents(overview.summary.avg_order_cents) : '暂无' }}</small></div>
+          <div class="overview-grid" :class="{ 'overview-stale': overviewLoading }">
+            <div v-if="!overviewIsTodayAll"><span>订单金额</span><strong>{{ formatCents(overview.summary.trade_cents) }}</strong><small>系统确认交易 L1</small></div>
+            <div v-if="!overviewIsTodayAll"><span>有效订单数</span><strong>{{ overview.summary.order_count }} 单</strong><small>客单价 {{ overview.summary.order_count ? formatCents(overview.summary.avg_order_cents) : '暂无' }}</small></div>
+            <div v-if="overviewIsTodayAll"><span>客单价</span><strong>{{ overview.summary.order_count ? formatCents(overview.summary.avg_order_cents) : '暂无' }}</strong><small>今日订单与交易见上方简报</small></div>
+            <div v-if="overviewIsTodayAll"><span>退款笔数</span><strong>{{ overview.summary.refund_count }} 笔</strong><small>系统记录</small></div>
             <div><span>系统记录退款</span><strong>{{ formatCents(overview.summary.refund_cents) }}</strong><small>{{ overview.summary.refund_count }} 笔</small></div>
             <div><span>系统记录净额</span><strong>{{ formatCents(overview.summary.net_cents) }}</strong><small>非渠道到账</small></div>
           </div>
@@ -156,33 +161,31 @@
 
       <section class="home-card" data-home-section="tables" aria-labelledby="home-tables-title">
         <div class="card-head">
-          <h2 id="home-tables-title">桌台</h2>
+          <h2 id="home-tables-title">桌台</h2><span class="scope-tag">全部门店</span>
           <button type="button" class="text-link" @click="router.push('/m/merchant/table-board')">桌台看板</button>
         </div>
         <div v-if="tableOverviewStatus === 'loading'" class="quiet-strip">正在读取桌台状态...</div>
         <div v-else-if="tableOverviewStatus === 'error'" class="inline-error" role="alert">
           <span>桌台状态加载失败</span><button type="button" @click="loadTableOverview">重试</button>
         </div>
-        <button v-else type="button" class="table-overview" @click="router.push('/m/merchant/table-board')">
+        <template v-else>
+        <div v-if="tableOverviewStatus === 'partial'" class="inline-error" role="alert">
+          <span>{{ tablePartialText(tableScopeCounts) }}，当前数字不完整</span><button type="button" @click="loadTableOverview">重试</button>
+        </div>
+        <div v-if="tableStale" class="inline-error" role="alert">
+          <span>桌台刷新失败，显示上一次统计，可能已过期</span><button type="button" @click="loadTableOverview">重试</button>
+        </div>
+        <p v-if="storeScope?.incomplete" class="card-note">{{ storeTruncationText(storeScope) }}</p>
+        <button type="button" class="table-overview" @click="router.push('/m/merchant/table-board')">
           <span><strong>{{ tableCounts.all || 0 }}</strong><small>全部桌台</small></span>
           <span><strong>{{ tableCounts.available || 0 }}</strong><small>空闲</small></span>
           <span><strong>{{ occupiedTableCount }}</strong><small>使用中</small></span>
           <span :class="{ attention: tableCounts.attention }"><strong>{{ tableCounts.attention || 0 }}</strong><small>待处理</small></span>
         </button>
+        </template>
         <p v-if="tableOverviewStatus === 'ready' && !tableCounts.all" class="card-note">尚未配置桌台，可在门店管理中添加桌台和桌码。</p>
       </section>
 
-      <section v-if="canUseGrowth" class="home-card" data-home-section="ai" aria-labelledby="home-ai-title">
-        <div class="card-head">
-          <h2 id="home-ai-title">AI运营助手</h2>
-          <button type="button" class="text-link" @click="router.push('/m/merchant/ai')">进入助手</button>
-        </div>
-        <button type="button" class="ai-row" @click="router.push('/m/merchant/ai')">
-          <span class="ai-icon"><van-icon name="chat-o" /></span>
-          <span class="ai-copy"><strong>经营洞察与建议</strong><small>{{ aiSummaryText }}</small></span>
-          <van-icon name="arrow" />
-        </button>
-      </section>
     </main>
 
     <van-dialog v-model:show="showRejectDialog" title="拒单原因" show-cancel-button :before-close="beforeRejectClose">
@@ -221,6 +224,7 @@ import { canConfirmMerchantPayment, canRejectMerchantOrder, merchantConfirmPayme
 import { createKeyedSubmitGuard } from '@/utils/submitGuard'
 import { createDirtyRefreshRunner, createForegroundRefresher, isMerchantAlertConfirmed } from '@/utils/merchantRefreshSync'
 import { merchantHomePendingParams } from '@/utils/merchantOrderQuery'
+import { briefPendingText, decideTableOverview, greetingForHour, overviewScopeLabel, storeScopeCompleteness, storeTruncationText, tablePartialText, TABLE_STORE_CAP } from '@/utils/merchantHomeCredibility'
 
 const router = useRouter()
 const isStaff = isMerchantStaffByToken(window.localStorage)
@@ -265,6 +269,15 @@ const openGrowthHook = () => { recordMerchantAnalyticsEvent('hook_click', growth
 const closeGrowthHook = () => { dismissGrowthHook(window.localStorage, growthHook.value.source); recordMerchantAnalyticsEvent('hook_dismiss', growthHook.value.source); hookDismissed.value = true }
 const tableCounts = ref({ all: 0, available: 0, attention: 0 })
 const tableOverviewStatus = ref('loading')
+const tableStale = ref(false)
+const storeScope = ref(null)
+const tableScopeCounts = ref({ succeeded: 0, failed: 0, participating: 0 })
+let hasTableData = false
+const greeting = computed(() => greetingForHour(new Date().getHours()))
+const overviewAppliedScope = ref('')
+const overviewAppliedIsTodayAll = ref(false)
+const overviewIsTodayAll = computed(() => overviewAppliedIsTodayAll.value)
+const overviewTargetScope = computed(() => overviewScopeLabel({ storeId: overviewStoreId.value || 0, storeName: overviewStores.value.find((st) => st.id === overviewStoreId.value)?.name || '', period: overviewPeriod.value, startDate: overviewStart.value, endDate: overviewEnd.value }))
 const orderAlerts = inject('merchantOrderAlerts', null)
 const layoutNotices = inject('merchantLayoutNotices', {})
 const maintenanceNotice = computed(() => layoutNotices.maintenanceNotice?.value || null)
@@ -443,11 +456,13 @@ async function loadOverview() {
     const data = res?.data || null
     if (!data || !overviewScopeMatches(data.summary, request)) throw new Error('经营概览响应范围无法确认')
     overview.value = data
+    overviewAppliedScope.value = overviewScopeLabel({ storeId: request.storeId, storeName: overviewStores.value.find((st) => st.id === request.storeId)?.name || '', period: request.period, startDate: request.startDate, endDate: request.endDate })
+    overviewAppliedIsTodayAll.value = request.period === 'today' && !request.storeId
     overviewError.value = ''
     overviewDataVisible.value = true
   } catch {
     if (!overviewGuard.isCurrent(token)) return
-    overviewError.value = overview.value ? '经营概览刷新失败，显示上一次数据。' : '经营概览加载失败，请重试。'
+    overviewError.value = overview.value ? `经营概览刷新失败，下方为上一次成功数据（${overviewAppliedScope.value || '范围未知'}），不是当前筛选范围。` : '经营概览加载失败，请重试。'
     overviewDataVisible.value = Boolean(overview.value)
   } finally {
     if (overviewGuard.isCurrent(token)) overviewLoading.value = false
@@ -543,22 +558,44 @@ async function loadOrders() {
 }
 
 async function loadTableOverview() {
-  if (tableOverviewStatus.value !== 'ready') tableOverviewStatus.value = 'loading'
+  if (!hasTableData) tableOverviewStatus.value = 'loading'
   const token = tableGuard.begin()
   try {
     const storesRes = await fetchMerchantStores({ page: 1, page_size: 100 })
-    const stores = (storesRes.data?.list || []).filter((store) => store.status !== 'disabled').slice(0, 20)
-    overviewStores.value = stores
+    const loaded = storesRes.data?.list || []
+    const enabledStores = loaded.filter((store) => store.status !== 'disabled')
+    const stores = enabledStores.slice(0, TABLE_STORE_CAP)
+    const scope = storeScopeCompleteness({ total: storesRes.data?.total, loaded: loaded.length, enabled: enabledStores.length, participating: stores.length })
+    if (tableGuard.isCurrent(token)) { overviewStores.value = stores; storeScope.value = scope }
     const boards = await Promise.allSettled(stores.map((store) => fetchMerchantTableBoard(store.id)))
-    const tables = boards.flatMap((result) => result.status === 'fulfilled' ? (result.value.data?.tables || []) : [])
-    if (stores.length && boards.every((result) => result.status === 'rejected')) throw new Error('table board unavailable')
     if (!tableGuard.isCurrent(token)) return true
+    const succeeded = boards.filter((result) => result.status === 'fulfilled').length
+    const failed = boards.length - succeeded
+    tableScopeCounts.value = { succeeded, failed, participating: stores.length }
+    const decision = decideTableOverview({ participating: stores.length, succeeded, failed, scopeIncomplete: scope.incomplete, hasPrevious: hasTableData })
+    if (decision.keepPrevious) {
+      tableOverviewStatus.value = decision.status
+      tableStale.value = true
+      return false
+    }
+    if (decision.status === 'error') {
+      tableOverviewStatus.value = 'error'
+      return false
+    }
+    const tables = boards.flatMap((result) => result.status === 'fulfilled' ? (result.value.data?.tables || []) : [])
     tableCounts.value = tableBoardCounts(tables)
-    tableOverviewStatus.value = 'ready'
-    return true
+    hasTableData = true
+    tableStale.value = false
+    tableOverviewStatus.value = decision.status
+    return decision.complete
   } catch {
     if (!tableGuard.isCurrent(token)) return true
-    tableOverviewStatus.value = 'error'
+    if (hasTableData) {
+      tableStale.value = true
+      if (tableOverviewStatus.value === 'ready') tableOverviewStatus.value = 'partial'
+    } else {
+      tableOverviewStatus.value = 'error'
+    }
     return false
   }
 }
@@ -673,4 +710,6 @@ onMounted(async () => {
 .overview-reminders strong{display:block;font-size:14px;color:#0f172a}.overview-reminders small{color:#64748b}
 .assistant-quick{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.assistant-input{width:100%;text-align:left;padding:12px;border:1px solid #dbe4f0;border-radius:999px;background:#fff;color:#64748b}
 .brief-line{margin:8px 0;color:#475569;font-size:13px;line-height:1.6}
+.scope-tag{flex:none;padding:2px 8px;border-radius:999px;background:#f1f5f9;color:#64748b;font-size:11px}
+.overview-stale{opacity:.45}
 </style>

@@ -42,7 +42,7 @@ test('staff subscription summary is read-only plan status and expiry', () => {
   const home = readFileSync(new URL('../mobile/merchant/MerchantHome.vue', import.meta.url), 'utf8')
   const mine = readFileSync(new URL('../mobile/merchant/MerchantMine.vue', import.meta.url), 'utf8')
   assert.match(home, /staffSubscription\.value\.planText/)
-  assert.match(home, /v-if="!isStaff" size="small" plain type="primary" @click="router\.push\('\/m\/merchant\/subscription'\)"/)
+  assert.match(home, /v-if="!isStaff && !isBasicFree" size="small" plain type="primary" @click="router\.push\('\/m\/merchant\/subscription'\)"/)
   assert.match(mine, /merchantStaffSubscriptionSummary\(merchant\.value\)\.summaryText/)
   assert.match(mine, /v-if="!isStaff" size="small" plain type="primary" @click="router\.push\('\/m\/merchant\/subscription'\)"/)
 })

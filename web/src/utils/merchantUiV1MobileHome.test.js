@@ -5,8 +5,8 @@ import { readFile } from 'node:fs/promises'
 const home = await readFile(new URL('../mobile/merchant/MerchantHome.vue', import.meta.url), 'utf8')
 const settings = await readFile(new URL('../mobile/merchant/MerchantSettings.vue', import.meta.url), 'utf8')
 
-test('UI V1 mobile home keeps header then orders tables AI sections', () => {
-  const order = ['merchant-header', 'data-home-section="orders"', 'data-home-section="tables"', 'data-home-section="ai"']
+test('UI V1 mobile home keeps header then orders AI tables sections', () => {
+  const order = ['merchant-header', 'data-home-section="orders"', 'data-home-section="ai"', 'data-home-section="tables"']
   const positions = order.map((marker) => home.indexOf(marker))
   assert.ok(positions.every((pos) => pos >= 0))
   assert.deepEqual([...positions].sort((a, b) => a - b), positions)
