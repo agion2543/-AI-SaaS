@@ -1626,18 +1626,61 @@ func (s *OrderService) CompleteMerchantOrder(merchantID, orderID uint) error {
 	})
 }
 
+// ErrConfirmCompletePartial: payment confirmation committed but the
+// subsequent accept/complete step failed. The money record is real and
+// must not be rolled back or re-confirmed; caller must tell the merchant
+// payment is confirmed and the order is not yet completed.
+var ErrConfirmCompletePartial = errors.New("已确认收款，订单尚未完成")
+
 // ConfirmPaymentAndCompleteMerchantOrder is the dine-in one-click path:
-// merchant attests payment verified AND dishes delivered. Only orders
-// awaiting payment confirmation (or accepted/preparing unpaid) qualify;
-// pending/completed/closed are rejected by the confirm step. Steps reuse
-// existing locked transactions and audit; repeat calls fail at complete.
+// merchant attests payment verified AND dishes delivered. Eligibility is
+// decided only from database facts: channel='table' (written by table-QR
+// checkout) plus a table_order_details row whose session belongs to the
+// order's store. No client-supplied table_no is read. Status whitelist:
+// payment_confirming/submitted/accepted/preparing, unpaid, positive
+// amount, no refund facts. Steps reuse existing locked transactions and
+// audit; a failure after confirmation returns ErrConfirmCompletePartial.
 func (s *OrderService) ConfirmPaymentAndCompleteMerchantOrder(merchantID, orderID uint, audit ...AuditEvent) error {
-	order, err := s.ConfirmMerchantOrderPayment(merchantID, orderID, audit...)
-	if err != nil { return err }
-	if order.Status == "received" {
-		if err := s.AcceptMerchantOrder(merchantID, orderID); err != nil { return err }
+	var order model.Order
+	if err := s.db.Where("merchant_id = ? AND id = ?", merchantID, orderID).First(&order).Error; err != nil {
+		return errors.New("order not found")
 	}
-	return s.CompleteMerchantOrder(merchantID, orderID)
+	if order.OrderType != "store_order" {
+		return errors.New("order not found")
+	}
+	if order.Channel != model.OrderChannelTable || order.StoreID == nil {
+		return errors.New("仅堂食桌台订单可使用确认收款并完成，其他订单请按原流程处理")
+	}
+	var detail model.TableOrderDetail
+	if err := s.db.Joins("JOIN table_sessions ON table_sessions.id = table_order_details.session_id").
+		Where("table_order_details.order_id = ? AND table_sessions.store_id = ?", order.ID, *order.StoreID).
+		First(&detail).Error; err != nil {
+		return errors.New("仅堂食桌台订单可使用确认收款并完成，其他订单请按原流程处理")
+	}
+	switch order.Status {
+	case "payment_confirming", "submitted", "accepted", "preparing":
+	default:
+		return errors.New("当前订单状态不能使用确认收款并完成，请刷新后按原流程处理")
+	}
+	if order.PaidAt != nil || order.TotalAmount <= 0 {
+		return errors.New("该订单无需确认收款，不能使用确认收款并完成")
+	}
+	if order.RefundedAmount != 0 || (order.RefundStatus != "" && order.RefundStatus != "none") {
+		return errors.New("该订单存在退款记录，不能使用确认收款并完成")
+	}
+	confirmed, err := s.ConfirmMerchantOrderPayment(merchantID, orderID, audit...)
+	if err != nil {
+		return err
+	}
+	if confirmed.Status == "received" {
+		if err := s.AcceptMerchantOrder(merchantID, orderID); err != nil {
+			return fmt.Errorf("%w：%v", ErrConfirmCompletePartial, err)
+		}
+	}
+	if err := s.CompleteMerchantOrder(merchantID, orderID); err != nil {
+		return fmt.Errorf("%w：%v", ErrConfirmCompletePartial, err)
+	}
+	return nil
 }
 
 // CloseMerchantOrder closes a merchant order, or rejects it (拒单) when
