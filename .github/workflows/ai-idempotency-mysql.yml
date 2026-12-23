@@ -27,4 +27,4 @@ jobs:
       - name: Go + MySQL application-layer tests (AI idempotency B-1/B-2, merchant order list filter H5-2B2-B)
         env:
           AI_IDEMPOTENCY_MYSQL_IT_DSN: root:rootpass@tcp(127.0.0.1:3306)/?charset=utf8mb4&parseTime=True&loc=Local
-        run: go test ./internal/service/ -run 'TestMySQLAIIdempotency|TestConcurrentAIStubGate|TestMySQLMerchantOrderListFilter' -count=1 -v -timeout 10m
+        run: go test ./internal/service/ -run 'TestMySQLAIIdempotency|TestConcurrentAIStubGate|TestMySQLMerchantOrderListFilter|TestMySQLPartnerFeedbackTicketLifecycle' -count=1 -v -timeout 10m
