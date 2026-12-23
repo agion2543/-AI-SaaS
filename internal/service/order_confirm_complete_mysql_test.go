@@ -44,6 +44,11 @@ func TestMySQLConfirmCompleteConcurrentAndPartialRetry(t *testing.T) {
 	if err := gdb.Create(&store).Error; err != nil {
 		t.Fatal(err)
 	}
+	for _, n := range []int{3, 4} {
+		if err := gdb.Create(&model.StoreTable{StoreID: store.ID, TableNo: n, TableCode: "cc-mysql-table-" + itoa(uint(n))}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
 	seed := func(no string, tableNo int) model.Order {
 		order := model.Order{OrderNo: no, OrderType: "store_order", MerchantID: &merchant.ID, StoreID: &store.ID,
 			Status: "payment_confirming", Channel: "table", Amount: 3500, TotalAmount: 3500, Items: "[]"}
