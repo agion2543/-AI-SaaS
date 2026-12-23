@@ -58,6 +58,7 @@
         <div v-if="Number(order.refunded_amount || 0) > 0" class="order-refund">已退款 {{ formatCents(order.refunded_amount) }}</div>
         <div class="order-actions" @click.stop>
           <van-button v-if="actions.orders.confirmPayment && canConfirmMerchantPayment(order)" size="small" type="warning" :loading="orderGuard.busy(order.id)" :disabled="orderGuard.busy(order.id)" @click="confirmPayment(order)">确认收款</van-button>
+          <van-button v-if="actions.orders.confirmPayment && canConfirmMerchantPayment(order)" size="small" type="success" :loading="orderGuard.busy(order.id)" :disabled="orderGuard.busy(order.id)" @click="confirmPaymentAndComplete(order)">确认收款并完成</van-button>
           <van-button v-if="actions.orders.accept && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid(order) || payable(order) === 0)" size="small" type="primary" :loading="orderGuard.busy(order.id)" :disabled="orderGuard.busy(order.id)" @click="acceptOrder(order.id)">接单</van-button>
           <van-button v-if="actions.orders.reject && canRejectMerchantOrder(order)" size="small" type="danger" plain :disabled="orderGuard.busy(order.id)" @click="showRejectDialog(order.id)">拒单</van-button>
           <van-button v-if="actions.orders.complete && canCompleteMerchantOrder(order)" size="small" type="success" :loading="orderGuard.busy(order.id)" :disabled="orderGuard.busy(order.id)" @click="completeOrder(order.id)">完成</van-button>
@@ -110,6 +111,7 @@ import {
   fetchMerchantOrders,
   acceptMerchantOrder,
   confirmMerchantOrderPayment,
+  confirmPaymentAndCompleteMerchantOrder,
   completeMerchantOrder,
   closeMerchantOrder,
   refundMerchantOrder
@@ -306,6 +308,14 @@ async function confirmPayment(order) {
   })
 }
 
+async function confirmPaymentAndComplete(order) {
+  await orderGuard.run(order?.id, async () => {
+    try { await showConfirmDialog({ title: '确认收款并完成', message: `金额 ${formatCents(payable(order))}。请确认已核实收款且菜品已交付，订单将直接完成。` }) } catch { return }
+    try { await confirmPaymentAndCompleteMerchantOrder(order.id); showSuccessToast('已确认收款，订单完成') }
+    catch (e) { showFailToast(e.response?.data?.message || '操作失败，请刷新后重试') }
+    await refreshOrders(); orderAlerts?.refresh?.()
+  })
+}
 function showRejectDialog(id) {
   currentRejectOrderId.value = id
   rejectReason.value = ''

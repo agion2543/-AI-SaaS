@@ -87,7 +87,7 @@
         </div>
         <div class="fee-row"><span>商品金额</span><span>¥{{ formatPrice(order.subtotal_amount ?? order.amount ?? payableAmount) }}</span></div>
         <div v-if="Number(order.discount_amount || 0) > 0" class="fee-row discount"><span>优惠抵扣</span><span>-¥{{ formatPrice(order.discount_amount) }}</span></div>
-        <div class="fee-row total"><span>{{ isConfirmedPaid ? '已确认收款' : '应付金额' }}</span><strong>¥{{ formatPrice(payableAmount) }}</strong></div>
+        <div class="fee-row total"><span>{{ isConfirmedPaid ? '实付金额' : '应付金额' }}</span><strong>¥{{ formatPrice(payableAmount) }}</strong></div>
       </section>
 
       <section v-if="showPartnerFeedbackEntry" class="partner-feedback-entry">

@@ -90,8 +90,8 @@
                   <van-stepper
                     v-model="cart[product.id]"
                     class="qty-stepper"
-                    button-size="44px"
-                    input-width="36px"
+                    button-size="32px"
+                    input-width="28px"
                     :min="0"
                     :default-value="0"
                     @change="(val) => updateCart(product, val)"
@@ -590,6 +590,7 @@ onUnmounted(() => { if (tablePollTimer) window.clearInterval(tablePollTimer) })
 .product-list :deep(.van-card__desc) { margin-top: 3px; font-size: 12px; line-height: 1.45; color: #64748b; }
 .product-list :deep(.van-card__bottom) { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
 .product-list :deep(.van-card__price) { color: #1d4ed8; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.qty-stepper { flex:none; white-space:nowrap; }
 .qty-stepper :deep(.van-stepper__minus), .qty-stepper :deep(.van-stepper__plus) { border-radius: 12px; background: #eff6ff; color: #2563eb; }
 .qty-stepper :deep(.van-stepper__input) { background: transparent; font-weight: 600; }
 .customer-store :deep(.van-submit-bar) { padding-bottom: env(safe-area-inset-bottom); }

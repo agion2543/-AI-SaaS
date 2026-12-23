@@ -512,6 +512,16 @@ func (ctl *OrderController) RejectMerchantOrderPaymentMark(c *gin.Context) {
 	utils.Success(c, gin.H{"order": serializeMerchantOrderSummary(order), "rejected": true})
 }
 
+func (ctl *OrderController) ConfirmPaymentAndCompleteMerchantOrder(c *gin.Context) {
+	merchantID, ok := currentMerchantOrderMerchantID(c)
+	if !ok { utils.Error(c, http.StatusForbidden, "merchant context missing"); return }
+	orderID := uint(atoi(c.Param("id")))
+	if err := ctl.service.ConfirmPaymentAndCompleteMerchantOrder(merchantID, orderID, service.AuditEvent{Actor: service.AuditActorFromContext(c), Input: service.AuditRecordInput{Action: "merchant_order_payment_confirm_complete", TargetType: "order"}}); err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error()); return
+	}
+	utils.Success(c, gin.H{"confirmed": true, "completed": true})
+}
+
 func (ctl *OrderController) CompleteMerchantOrder(c *gin.Context) {
 	merchantID, ok := currentMerchantOrderMerchantID(c)
 	if !ok {

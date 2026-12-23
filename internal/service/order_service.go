@@ -1626,6 +1626,20 @@ func (s *OrderService) CompleteMerchantOrder(merchantID, orderID uint) error {
 	})
 }
 
+// ConfirmPaymentAndCompleteMerchantOrder is the dine-in one-click path:
+// merchant attests payment verified AND dishes delivered. Only orders
+// awaiting payment confirmation (or accepted/preparing unpaid) qualify;
+// pending/completed/closed are rejected by the confirm step. Steps reuse
+// existing locked transactions and audit; repeat calls fail at complete.
+func (s *OrderService) ConfirmPaymentAndCompleteMerchantOrder(merchantID, orderID uint, audit ...AuditEvent) error {
+	order, err := s.ConfirmMerchantOrderPayment(merchantID, orderID, audit...)
+	if err != nil { return err }
+	if order.Status == "received" {
+		if err := s.AcceptMerchantOrder(merchantID, orderID); err != nil { return err }
+	}
+	return s.CompleteMerchantOrder(merchantID, orderID)
+}
+
 // CloseMerchantOrder closes a merchant order, or rejects it (拒单) when
 // req.Action == "reject" with a required reason. Rejecting a refund is not
 // a close: there is no such action here and it must never be mapped onto
