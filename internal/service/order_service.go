@@ -1653,24 +1653,36 @@ func (s *OrderService) ConfirmPaymentAndCompleteMerchantOrder(merchantID, orderI
 	}
 	var detail model.TableOrderDetail
 	if err := s.db.Joins("JOIN table_sessions ON table_sessions.id = table_order_details.session_id").
-		Where("table_order_details.order_id = ? AND table_sessions.store_id = ?", order.ID, *order.StoreID).
+		Where("table_order_details.order_id = ? AND table_sessions.store_id = ? AND table_order_details.table_no = table_sessions.table_no", order.ID, *order.StoreID).
 		First(&detail).Error; err != nil {
 		return errors.New("仅堂食桌台订单可使用确认收款并完成，其他订单请按原流程处理")
 	}
+	// PaidAt set in received/accepted/preparing is the partial-success
+	// resume path: payment already committed, retry only accept/complete
+	// and never writes a second PaymentRecord.
+	resume := order.PaidAt != nil
 	switch order.Status {
 	case "payment_confirming", "submitted", "accepted", "preparing":
+	case "received":
+		if !resume {
+			return errors.New("当前订单状态不能使用确认收款并完成，请刷新后按原流程处理")
+		}
 	default:
 		return errors.New("当前订单状态不能使用确认收款并完成，请刷新后按原流程处理")
 	}
-	if order.PaidAt != nil || order.TotalAmount <= 0 {
+	if order.TotalAmount <= 0 {
 		return errors.New("该订单无需确认收款，不能使用确认收款并完成")
 	}
 	if order.RefundedAmount != 0 || (order.RefundStatus != "" && order.RefundStatus != "none") {
 		return errors.New("该订单存在退款记录，不能使用确认收款并完成")
 	}
-	confirmed, err := s.ConfirmMerchantOrderPayment(merchantID, orderID, audit...)
-	if err != nil {
-		return err
+	confirmed := &order
+	if !resume {
+		var err error
+		confirmed, err = s.ConfirmMerchantOrderPayment(merchantID, orderID, audit...)
+		if err != nil {
+			return err
+		}
 	}
 	if confirmed.Status == "received" {
 		if err := s.AcceptMerchantOrder(merchantID, orderID); err != nil {

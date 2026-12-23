@@ -54,11 +54,14 @@ func TestConfirmCompleteDineInSuccessAndRepeat(t *testing.T) {
 }
 
 func TestConfirmCompleteRejectsNonDineIn(t *testing.T) {
-	for _, tc := range []struct{ no, channel string; detail bool }{
+	for _, tc := range []struct {
+		no, channel string
+		detail      bool
+	}{
 		{"CC-QR", "store_qr", false},
 		{"CC-SHARE", "share", false},
 		{"CC-TABLE-NODETAIL", "table", false}, // forged channel without detail
-		{"CC-QR-DETAIL", "store_qr", true},     // detail alone insufficient
+		{"CC-QR-DETAIL", "store_qr", true},    // detail alone insufficient
 	} {
 		db, merchant, order := setupConfirmComplete(t, tc.no, "payment_confirming", tc.channel, tc.detail)
 		if err := NewOrderService(db).ConfirmPaymentAndCompleteMerchantOrder(merchant.ID, order.ID); err == nil {
@@ -95,7 +98,10 @@ func TestConfirmCompleteConcurrent(t *testing.T) {
 	errs := make([]error, 4)
 	for i := range errs {
 		wg.Add(1)
-		go func(i int) { defer wg.Done(); errs[i] = svc.ConfirmPaymentAndCompleteMerchantOrder(merchant.ID, order.ID) }(i)
+		go func(i int) {
+			defer wg.Done()
+			errs[i] = svc.ConfirmPaymentAndCompleteMerchantOrder(merchant.ID, order.ID)
+		}(i)
 	}
 	wg.Wait()
 	success := 0
@@ -133,4 +139,61 @@ func TestConfirmCompletePartialSuccess(t *testing.T) {
 	if records != 1 {
 		t.Fatalf("records=%d want 1", records)
 	}
+}
+
+func TestConfirmCompleteDetailMustBindCurrentOrder(t *testing.T) {
+	assertRejectedUnchanged := func(t *testing.T, db *gorm.DB, merchantID, orderID uint) {
+		t.Helper()
+		before := reloadOrder(t, db, orderID)
+		if err := NewOrderService(db).ConfirmPaymentAndCompleteMerchantOrder(merchantID, orderID); err == nil {
+			t.Fatal("incomplete table association should be rejected")
+		}
+		after := reloadOrder(t, db, orderID)
+		var records int64
+		db.Model(&model.PaymentRecord{}).Where("order_id = ?", orderID).Count(&records)
+		if after.Status != before.Status || after.PaidAt != nil || records != 0 {
+			t.Fatalf("rejected order mutated status=%s paid=%v records=%d", after.Status, after.PaidAt, records)
+		}
+	}
+
+	// Another order in the same store has a detail; current order has none.
+	db, merchant, order := setupConfirmComplete(t, "CC-OTHER-DETAIL", "payment_confirming", "table", false)
+	other := model.Order{OrderNo: "CC-OTHER-DETAIL-2", OrderType: "store_order", MerchantID: &merchant.ID, StoreID: order.StoreID, Status: "payment_confirming", Amount: 1200, TotalAmount: 1200, Items: "[]", Channel: "table"}
+	if err := db.Create(&other).Error; err != nil {
+		t.Fatal(err)
+	}
+	session := model.TableSession{StoreID: *order.StoreID, TableNo: 3, Status: "locked"}
+	if err := db.Create(&session).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.TableOrderDetail{OrderID: other.ID, SessionID: session.ID, TableNo: 3}).Error; err != nil {
+		t.Fatal(err)
+	}
+	assertRejectedUnchanged(t, db, merchant.ID, order.ID)
+
+	// Current order detail points to another store's session.
+	db, merchant, order = setupConfirmComplete(t, "CC-OTHER-STORE", "payment_confirming", "table", false)
+	otherStore := model.Store{MerchantID: merchant.ID, Name: "other", Status: "active", IsOpen: true}
+	if err := db.Create(&otherStore).Error; err != nil {
+		t.Fatal(err)
+	}
+	session = model.TableSession{StoreID: otherStore.ID, TableNo: 3, Status: "locked"}
+	if err := db.Create(&session).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.TableOrderDetail{OrderID: order.ID, SessionID: session.ID, TableNo: 3}).Error; err != nil {
+		t.Fatal(err)
+	}
+	assertRejectedUnchanged(t, db, merchant.ID, order.ID)
+
+	// Detail/session table numbers disagree: forged/incomplete association.
+	db, merchant, order = setupConfirmComplete(t, "CC-TABLE-MISMATCH", "payment_confirming", "table", false)
+	session = model.TableSession{StoreID: *order.StoreID, TableNo: 4, Status: "locked"}
+	if err := db.Create(&session).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.TableOrderDetail{OrderID: order.ID, SessionID: session.ID, TableNo: 3}).Error; err != nil {
+		t.Fatal(err)
+	}
+	assertRejectedUnchanged(t, db, merchant.ID, order.ID)
 }
