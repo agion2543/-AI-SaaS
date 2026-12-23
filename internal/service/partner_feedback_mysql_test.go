@@ -68,7 +68,11 @@ func TestMySQLPartnerFeedbackTicketLifecycle(t *testing.T) {
 	if err := gdb.Create(&order).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := gdb.Create(&model.OrderItem{OrderID: order.ID, ProductID: 1, ProductNameSnapshot: "牛肉面", Quantity: 2, UnitPrice: 1500, Amount: 3000}).Error; err != nil {
+	product := model.StoreProduct{StoreID: store.ID, Name: "牛肉面", Price: 1500, Status: "active"}
+	if err := gdb.Create(&product).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := gdb.Create(&model.OrderItem{OrderID: order.ID, ProductID: product.ID, ProductNameSnapshot: "牛肉面", Quantity: 2, UnitPrice: 1500, Amount: 3000}).Error; err != nil {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256([]byte("partner-key"))
