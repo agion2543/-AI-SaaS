@@ -57,3 +57,7 @@ export const merchantConfirmPaymentDialog = (order, formattedAmount) => {
   ]
   return { title: '确认收款', message: lines.join('\n'), confirmButtonText: '已核实，确认收款', cancelButtonText: '取消' }
 }
+
+// Display-only dine-in hint: backend re-validates channel + table detail.
+export const canConfirmPaymentAndComplete = (order) =>
+  canConfirmMerchantPayment(order) && order.channel === 'table' && Number(order.table_no) > 0

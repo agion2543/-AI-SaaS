@@ -35,11 +35,11 @@
       <van-tabbar-item to="/m/merchant/home" icon="chat-o">
         助手
       </van-tabbar-item>
-      <van-tabbar-item to="/m/merchant/orders" icon="todo-list-o" :badge="orderAlertBadgeText || undefined">
-        任务
-      </van-tabbar-item>
       <van-tabbar-item to="/m/merchant/operations" icon="shop-o">
         经营
+      </van-tabbar-item>
+      <van-tabbar-item to="/m/merchant/orders" icon="todo-list-o" :badge="orderAlertBadgeText || undefined">
+        任务
       </van-tabbar-item>
       <van-tabbar-item to="/m/merchant/mine" icon="manager-o" :badge="notificationBadge || undefined">
         我的
