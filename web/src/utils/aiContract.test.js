@@ -19,7 +19,7 @@ const errWithCode = (code, message = 'provider raw text with 用量 额度') => 
 })
 
 test('all seven backend error codes map to stable merchant copy', () => {
-  assert.equal(AI_ERROR_CODES.length, 7)
+  assert.equal(AI_ERROR_CODES.length, 16)
   for (const code of AI_ERROR_CODES) {
     const described = describeAIError(errWithCode(code))
     assert.equal(described.code, code)

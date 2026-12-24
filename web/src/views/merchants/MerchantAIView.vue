@@ -234,12 +234,12 @@ import {
   createMerchantPromotion,
   generateMerchantAIMarketingCopy,
   generateMerchantPromotionDraft,
-  newAIRequestKey,
 } from '../../api/modules'
 import { animateCountUp } from '../../utils/countUp'
 import PageHeader from '../../components/design/PageHeader.vue'
 import DiagnosisDisclaimer from '../../components/design/DiagnosisDisclaimer.vue'
 import AiFirstNotice from '../../components/AiFirstNotice.vue'
+import { runAIRequest } from '../../utils/aiRequestKey'
 import { AI_FIELD_LIMITS, aiQuotaCanGenerate, aiQuotaExhausted, createAIInFlightGuard, describeAIError, describeTemplateDraftError } from '../../utils/aiContract'
 
 const router = useRouter()
@@ -557,7 +557,7 @@ async function createPromotionFromAI() {
   }
 }
 
-async function generateMarketingCopy(scenario) {
+async function generateMarketingCopy(scenario, mode = 'begin') {
   lastAIAction.value = 'marketing'
   if (scenario) copyForm.scenario = scenario
   if (!canUseAI.value) {
@@ -570,7 +570,8 @@ async function generateMarketingCopy(scenario) {
   const requestScenario = copyForm.scenario
   copyLoading.value = true
   try {
-    const res = await generateMerchantAIMarketingCopy({ ...copyForm, scenario: requestScenario }, newAIRequestKey())
+    const payload = { ...copyForm, scenario: requestScenario }
+    const res = await runAIRequest('merchant-ai-marketing', payload, (key) => generateMerchantAIMarketingCopy(payload, key), { mode, retryIfUnknown: true })
     if (seq !== aiRequestSeq) return
     aiResult.value = res.data?.result || res.data || {}
     aiResultMeta.scenario = requestScenario
@@ -589,7 +590,7 @@ async function generateMarketingCopy(scenario) {
   }
 }
 
-async function generateVideoScript() {
+async function generateVideoScript(mode = 'begin') {
   lastAIAction.value = 'video'
   if (!canUseAI.value) {
     showQuotaError()
@@ -601,12 +602,13 @@ async function generateVideoScript() {
   if (!seq) return
   videoLoading.value = true
   try {
-    const res = await generateMerchantAIMarketingCopy({
+    const payload = {
       scenario: 'short_video_script',
       customer_tag: copyForm.customer_tag,
       product_name: videoForm.topic || copyForm.product_name,
       goal
-    }, newAIRequestKey())
+    }
+    const res = await runAIRequest('merchant-ai-video', payload, (key) => generateMerchantAIMarketingCopy(payload, key), { mode, retryIfUnknown: true })
     if (seq !== aiRequestSeq) return
     videoResult.value = res.data?.result || res.data || {}
     videoResultMeta.scenario = 'short_video_script'
@@ -628,8 +630,8 @@ async function generateVideoScript() {
 async function retryLastAI() {
   if (!aiError.retryable || aiBusy.value) return
   aiError.visible = false
-  if (lastAIAction.value === 'video') await generateVideoScript()
-  else await generateMarketingCopy()
+  if (lastAIAction.value === 'video') await generateVideoScript('retry')
+  else await generateMarketingCopy(null, 'retry')
 }
 
 function showQuotaError() {
