@@ -20,10 +20,12 @@ export const getMerchantPcActivePath = (path) => {
 
 export const getMerchantMobileActiveTab = (path) => {
   const pathname = normalizePath(path)
+  if (isWithinRoute(pathname, '/m/merchant/ai/chat')) return 0
   if (
     isWithinRoute(pathname, '/m/merchant/orders') ||
+    isWithinRoute(pathname, '/m/merchant/tasks') ||
     isWithinRoute(pathname, '/m/merchant/notifications')
-  ) return 1
+  ) return 2
   if (
     isWithinRoute(pathname, '/m/merchant/operations') ||
     isWithinRoute(pathname, '/m/merchant/products') ||
@@ -34,7 +36,7 @@ export const getMerchantMobileActiveTab = (path) => {
     isWithinRoute(pathname, '/m/merchant/finance') ||
     isWithinRoute(pathname, '/m/merchant/ai') ||
     isWithinRoute(pathname, '/m/merchant/stores')
-  ) return 2
+  ) return 1
   if (
     isWithinRoute(pathname, '/m/merchant/mine') ||
     isWithinRoute(pathname, '/m/merchant/settings') ||

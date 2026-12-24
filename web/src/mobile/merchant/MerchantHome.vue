@@ -1,6 +1,15 @@
 <template>
   <div class="merchant-home">
-    <header class="merchant-header">
+    <header class="merchant-header assistant-hero">
+      <div class="hero-glow" aria-hidden="true"></div>
+      <div class="hero-top">
+        <div class="hero-greeting">
+          <p>{{ greeting }}，今天门店怎么样？</p>
+          <span v-if="canUseGrowth">我为你整理了今日经营简报<template v-if="alertConfirmed">和 {{ alertTotal }} 项待处理</template></span>
+          <span v-else>今日经营与待处理事项都在这里</span>
+        </div>
+        <div class="hero-robot" aria-hidden="true"><i></i><b></b></div>
+      </div>
       <div class="merchant-identity">
         <van-image round width="44" height="44" :src="merchantInfo.avatar || defaultAvatar" />
         <div class="merchant-copy">
@@ -22,9 +31,9 @@
     <div v-if="loading" class="loading-container"><van-loading type="spinner" size="36px">加载中...</van-loading></div>
 
     <main v-else class="home-sections">
-      <section class="home-card" data-home-section="orders" aria-labelledby="home-orders-title">
-        <div class="card-head">
-          <h2 id="home-orders-title">今日经营简报</h2><span class="scope-tag">全部门店</span>
+      <section class="home-card brief-card" data-home-section="orders" aria-labelledby="home-orders-title">
+        <div class="card-head brief-head">
+          <h2 id="home-orders-title">📊 今日经营简报</h2><span class="brief-date">{{ todayLabel }}</span><span class="scope-tag">全部门店</span>
           <button type="button" class="text-link" aria-label="统计口径说明" @click="showCaliber = !showCaliber">ⓘ</button>
           <button type="button" class="text-link" @click="router.push('/m/merchant/orders')">全部订单</button>
         </div>
@@ -91,14 +100,44 @@
       </section>
 
       <section v-if="canUseGrowth" class="home-card" data-home-section="ai">
-        <div class="card-head"><h2>AI运营助手</h2></div>
-        <p>{{ greeting }}，今天门店怎么样？我可以帮你分析经营、找出沉睡顾客、准备营销活动。</p>
-        <div class="assistant-quick">
-          <van-button size="small" plain type="primary" @click="router.push('/m/merchant/ai')">分析经营情况</van-button>
-          <van-button size="small" plain type="primary" @click="router.push('/m/merchant/customers')">找出沉睡顾客</van-button>
-          <van-button size="small" plain type="primary" @click="router.push('/m/merchant/coupons')">准备营销活动</van-button>
+        <div class="goal-card">
+          <div class="goal-head"><strong>◎ 经营目标 · 本月进度</strong><button type="button" class="text-link" @click="askAssistant('帮我制定本月经营目标')">和 AI 定目标 ›</button></div>
+          <template v-if="monthStatus === 'ready' && monthSummary">
+            <div class="goal-metrics">
+              <span>本月系统记录净额<strong>{{ formatCents(monthSummary.netCents) }}</strong></span>
+              <span>本月有效订单<strong>{{ monthSummary.orderCount }} 单</strong></span>
+            </div>
+            <p>尚未设置可核对的月目标数值，因此不显示完成百分比；定下目标后可按系统记录跟进差距。</p>
+          </template>
+          <p v-else-if="monthStatus === 'error'">本月经营数据暂时无法读取，不生成目标进度。<button type="button" class="text-link" @click="loadMonthSummary">重试</button></p>
+          <p v-else>正在读取本月系统记录…</p>
         </div>
-        <button type="button" class="assistant-input" @click="router.push('/m/merchant/ai')">进入 AI 营销助手…</button>
+        <div class="ai-suggestion">
+          <div class="card-head"><h2>✦ AI运营助手</h2><span class="scope-tag">基于系统记录</span></div>
+          <p>{{ assistantSuggestionText }}</p>
+          <button type="button" class="text-link" @click="askAssistant('今天先处理什么？请说明依据')">查看依据与建议 ›</button>
+        </div>
+        <h3 class="quick-title">你可以这样做</h3>
+        <div class="assistant-quick">
+          <button type="button" @click="askAssistant('分析今天和近7天经营情况，指出最值得先处理的问题')"><van-icon name="bar-chart-o" /><strong>分析经营情况</strong><span>看数据 · 找问题</span></button>
+          <button type="button" @click="router.push('/m/merchant/customers')"><van-icon name="friends-o" /><strong>找出沉睡顾客</strong><span>查看顾客记录</span></button>
+          <button type="button" @click="router.push('/m/merchant/coupons')"><van-icon name="volume-o" /><strong>准备营销活动</strong><span>优惠券与活动</span></button>
+        </div>
+        <div class="recent-tasks">
+          <div class="card-head"><h3>最近任务</h3><button type="button" class="text-link" @click="router.push('/m/merchant/tasks')">全部任务 ›</button></div>
+          <p v-if="recentTasksStatus === 'loading'" class="card-note">正在读取任务…</p>
+          <p v-else-if="recentTasksStatus === 'error'" class="card-note">任务暂时无法读取。<button type="button" class="text-link" @click="loadRecentTasks">重试</button></p>
+          <p v-else-if="!recentTasks.length" class="card-note">暂无任务，可把 AI 建议确认后存为任务。</p>
+          <button v-for="task in recentTasks" :key="task.id" type="button" class="recent-task" @click="router.push('/m/merchant/tasks')">
+            <span><strong>{{ task.title }}</strong><small>{{ aiTaskSourceLabel(task.source) }} · {{ String(task.created_at || '').replace('T', ' ').slice(5, 16) }}</small></span>
+            <em>{{ aiTaskStatusLabel(task.status) }}</em>
+          </button>
+        </div>
+        <form class="assistant-composer" @submit.prevent="submitAssistantQuestion">
+          <span aria-hidden="true">＋</span>
+          <input v-model="assistantQuestion" maxlength="500" placeholder="你可以直接告诉我经营目标…" aria-label="问 AI 经营助手" />
+          <button type="submit" aria-label="发送给 AI 经营助手">↑</button>
+        </form>
       </section>
       <section v-if="!isStaff" class="home-card" data-home-section="overview" aria-labelledby="home-overview-title">
         <div class="card-head">
@@ -209,7 +248,8 @@ import {
   closeMerchantOrder,
   fetchMerchantOverview,
   fetchMerchantStores,
-  fetchMerchantTableBoard
+  fetchMerchantTableBoard,
+  fetchMerchantSuggestionExecutions
 } from '@/api/modules'
 import { mobileMerchantSubscriptionState, mobileSubscriptionActions, mobileSubscriptionState, setMobileMerchantSubscriptionError, setMobileMerchantSubscriptionMerchant } from '@/utils/mobileMerchantSubscription'
 import { formatCents } from '@/utils/productPricing'
@@ -224,6 +264,7 @@ import { canConfirmMerchantPayment, canRejectMerchantOrder, merchantConfirmPayme
 import { createKeyedSubmitGuard } from '@/utils/submitGuard'
 import { createDirtyRefreshRunner, createForegroundRefresher, isMerchantAlertConfirmed } from '@/utils/merchantRefreshSync'
 import { merchantHomePendingParams } from '@/utils/merchantOrderQuery'
+import { aiTaskSourceLabel, aiTaskStatusLabel } from '@/utils/aiTaskCenter'
 import { briefPendingText, decideTableOverview, greetingForHour, overviewScopeLabel, storeScopeCompleteness, storeTruncationText, tablePartialText, TABLE_STORE_CAP } from '@/utils/merchantHomeCredibility'
 
 const router = useRouter()
@@ -274,6 +315,23 @@ const storeScope = ref(null)
 const tableScopeCounts = ref({ succeeded: 0, failed: 0, participating: 0 })
 let hasTableData = false
 const greeting = computed(() => greetingForHour(new Date().getHours()))
+const todayLabel = computed(() => {
+  const d = new Date()
+  return `${d.getMonth() + 1}月${d.getDate()}日 ${'周日周一周二周三周四周五周六'.slice(d.getDay() * 2, d.getDay() * 2 + 2)}`
+})
+const assistantQuestion = ref('')
+const monthSummary = ref(null)
+const monthStatus = ref('loading')
+const recentTasks = ref([])
+const recentTasksStatus = ref('loading')
+const assistantSuggestionText = computed(() => {
+  if (!alertConfirmed.value) return '订单提醒数据暂不可用，先确认待处理情况，再决定今天的优先事项。'
+  if (alertTotal.value > 0) return `当前有 ${alertTotal.value} 项待处理订单（${alertCategoryText.value || '见订单页'}），建议先处理，再看经营建议。`
+  if (todayMetricStatus.value === 'ready' && todaySummary.value) return `今日系统记录 ${todaySummary.value.orderCount} 单、系统确认交易 ${formatCents(todaySummary.value.tradeCents)}，当前没有待处理订单，可复盘商品与顾客。`
+  return '经营数据暂时不足，不生成增长结论；可先查看订单与顾客记录。'
+})
+const askAssistant = (question) => router.push({ path: '/m/merchant/ai/chat', query: { q: question } })
+const submitAssistantQuestion = () => askAssistant(assistantQuestion.value.trim() || '今天先处理什么？')
 const overviewAppliedScope = ref('')
 const overviewAppliedIsTodayAll = ref(false)
 const overviewIsTodayAll = computed(() => overviewAppliedIsTodayAll.value)
@@ -600,6 +658,39 @@ async function loadTableOverview() {
   }
 }
 
+async function loadMonthSummary() {
+  if (!canUseGrowth.value) return
+  if (!monthSummary.value) monthStatus.value = 'loading'
+  const now = new Date()
+  const pad = (n) => String(n).padStart(2, '0')
+  const startDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`
+  const endDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  try {
+    const res = await fetchMerchantOverview({ period: 'custom', start_date: startDate, end_date: endDate })
+    const summary = res?.data?.summary
+    if (!overviewScopeMatches(summary, { period: 'custom', storeId: 0, startDate, endDate })
+      || !Number.isInteger(summary.order_count) || summary.order_count < 0
+      || !Number.isInteger(summary.net_cents)) throw new Error('本月指标范围无法确认')
+    monthSummary.value = { orderCount: summary.order_count, netCents: summary.net_cents }
+    monthStatus.value = 'ready'
+  } catch {
+    monthStatus.value = monthSummary.value ? 'ready' : 'error'
+  }
+}
+
+async function loadRecentTasks() {
+  if (!canUseGrowth.value) return
+  if (!recentTasks.value.length) recentTasksStatus.value = 'loading'
+  try {
+    const res = await fetchMerchantSuggestionExecutions({ page_size: 3 })
+    if (!Array.isArray(res?.data?.rows)) throw new Error('任务响应无效')
+    recentTasks.value = res.data.rows.slice(0, 3)
+    recentTasksStatus.value = 'ready'
+  } catch {
+    recentTasksStatus.value = recentTasks.value.length ? 'ready' : 'error'
+  }
+}
+
 async function loadBasicDiagnostics() {
   if (!isBasicFree.value) return
   try {
@@ -631,7 +722,7 @@ onBeforeUnmount(() => homeRefresher.stop())
 onMounted(async () => {
   loading.value = true
   const canLoadBusinessData = await loadMerchantInfo()
-  if (canLoadBusinessData) await Promise.all([loadOrders(), loadTodaySummary(), loadOverview(), loadBasicDiagnostics(), loadTableOverview()])
+  if (canLoadBusinessData) await Promise.all([loadOrders(), loadTodaySummary(), loadOverview(), loadBasicDiagnostics(), loadTableOverview(), loadMonthSummary(), loadRecentTasks()])
   loading.value = false
   homeLoadedOnce = canLoadBusinessData
   if (canLoadBusinessData) homeRefresher.start()
@@ -712,4 +803,52 @@ onMounted(async () => {
 .brief-line{margin:8px 0;color:#475569;font-size:13px;line-height:1.6}
 .scope-tag{flex:none;padding:2px 8px;border-radius:999px;background:#f1f5f9;color:#64748b;font-size:11px}
 .overview-stale{opacity:.45}
+
+/* Assistant home visual layer (reference-led, real data only) */
+.merchant-home{background:linear-gradient(180deg,#dbeafe 0,#eef4ff 280px,#f5f7fa 520px)}
+.assistant-hero{position:relative;overflow:hidden;flex-wrap:wrap;padding:18px 16px 16px;border:0;border-radius:0 0 24px 24px;margin:-10px -10px 0;background:radial-gradient(circle at 88% 8%,#3b82f6 0,transparent 34%),linear-gradient(135deg,#071a4d,#0b2f7d 58%,#1557c8);color:#fff;box-shadow:0 14px 30px rgba(11,47,125,.22)}
+.hero-glow{position:absolute;inset:auto -50px -90px auto;width:220px;height:220px;border:28px solid rgba(147,197,253,.16);border-radius:50%}
+.hero-top{position:relative;z-index:1;display:flex;width:100%;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+.hero-greeting p{margin:4px 0 7px;font-size:21px;font-weight:700;line-height:1.35}
+.hero-greeting span{color:#bfdbfe;font-size:13px;line-height:1.55}
+.hero-robot{position:relative;flex:none;width:74px;height:66px;margin-top:2px;border-radius:38px 38px 28px 28px;background:linear-gradient(160deg,#fff,#c7dcff);box-shadow:0 10px 24px rgba(0,0,0,.2)}
+.hero-robot:before{content:'';position:absolute;left:13px;right:13px;top:14px;height:34px;border-radius:22px;background:#0b245f}
+.hero-robot i,.hero-robot b{position:absolute;top:27px;width:11px;height:6px;border:3px solid #67e8f9;border-bottom:0;border-radius:10px 10px 0 0}
+.hero-robot i{left:22px}.hero-robot b{right:22px}
+.assistant-hero .merchant-identity{position:relative;z-index:1}
+.assistant-hero .merchant-copy h1{color:#fff}
+.assistant-hero .staff-subscription{color:#bfdbfe}
+.assistant-hero>.van-button{position:relative;z-index:1}
+.brief-card{border:0;border-radius:18px;background:linear-gradient(145deg,#0a2a72,#123f96);color:#fff;box-shadow:0 12px 26px rgba(18,63,150,.2)}
+.brief-head h2{font-size:17px}.brief-date{margin-left:auto;color:#bfdbfe;font-size:12px}
+.brief-card .scope-tag{background:rgba(255,255,255,.14);color:#dbeafe}
+.brief-card .text-link{color:#bfdbfe}
+.brief-card .brief-line{color:#dbeafe}
+.brief-card .metric-grid div{background:rgba(255,255,255,.1)}
+.brief-card .metric-grid span{color:#bfdbfe}
+.brief-card .metric-grid strong{font-size:19px}
+.brief-card .quiet-strip{background:rgba(255,255,255,.1);color:#dbeafe}
+.brief-card .pending-list{border-color:rgba(255,255,255,.16)}
+.brief-card .pending-row{border-color:rgba(255,255,255,.14)}
+.brief-card .pending-main span{color:#bfdbfe}
+.home-card{border-radius:18px}
+.goal-card{padding:14px;border-radius:16px;background:linear-gradient(135deg,#eef4ff,#dbeafe);color:#172554}
+.goal-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.goal-metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.goal-metrics span{color:#475569;font-size:12px}.goal-metrics strong{display:block;margin-top:4px;color:#0f2f73;font-size:19px}
+.goal-card p{margin:10px 0 0;color:#475569;font-size:12px;line-height:1.6}
+.ai-suggestion{margin-top:12px;padding:14px;border:1px solid #dbeafe;border-radius:16px;background:#f8fbff}
+.ai-suggestion p{margin:0;color:#334155;font-size:14px;line-height:1.65}
+.quick-title,.recent-tasks h3{margin:16px 0 10px;font-size:15px}
+.assistant-quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
+.assistant-quick button{display:grid;gap:5px;justify-items:center;padding:14px 6px;border:1px solid #e5eaf2;border-radius:16px;background:#fff;color:#172033}
+.assistant-quick .van-icon{color:#2563eb;font-size:25px}
+.assistant-quick strong{font-size:13px}.assistant-quick span{color:#64748b;font-size:11px}
+.recent-task{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border:0;border-bottom:1px solid #eef2f7;background:none;text-align:left;color:inherit}
+.recent-task span{min-width:0}.recent-task strong,.recent-task small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recent-task small{margin-top:3px;color:#94a3b8;font-size:11px}.recent-task em{flex:none;color:#2563eb;font-size:12px;font-style:normal}
+.assistant-composer{display:flex;align-items:center;gap:9px;margin-top:14px;padding:7px 7px 7px 14px;border:1px solid #dbe4f0;border-radius:999px;background:#fff;box-shadow:0 6px 18px rgba(15,23,42,.06)}
+.assistant-composer input{flex:1;min-width:0;border:0;outline:0;font-size:14px;color:#172033}
+.assistant-composer button{flex:none;width:38px;height:38px;border:0;border-radius:50%;background:#123f96;color:#fff;font-size:19px}
+@media(max-width:360px){.hero-robot{width:58px;height:54px}.hero-greeting p{font-size:18px}.assistant-quick strong{font-size:12px}}
 </style>

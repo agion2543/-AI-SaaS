@@ -2,6 +2,10 @@
   <div class="merchant-ai">
     <van-nav-bar title="AI运营助手" left-arrow fixed placeholder @click-left="router.back()" />
     <AiFirstNotice />
+    <div class="entry-actions">
+      <van-button type="primary" @click="router.push('/m/merchant/ai/chat')">AI 对话问答</van-button>
+      <van-button @click="router.push('/m/merchant/tasks')">任务中心</van-button>
+    </div>
     <DiagnosisDisclaimer class="disclaimer-spacing" />
     <section class="intro campaign">
       <div class="campaign-head"><strong>AI运营活动方案</strong><small>方法模板，非真实商家案例</small></div>
@@ -167,6 +171,8 @@ onBeforeUnmount(() => { aiRequestSeq += 1; aiGuard.release(); aiBusy.value = fal
 <style scoped>
 .merchant-ai { min-height: 100vh; background: #f7f8fa; padding: 12px 12px 24px; box-sizing: border-box; }
 .disclaimer-spacing { margin-bottom: 12px; }
+.entry-actions { display: flex; gap: 10px; margin-bottom: 12px; }
+.entry-actions .van-button { flex: 1; }
 .intro, .card { background: #fff; border-radius: 12px; padding: 14px; margin-bottom: 12px; display: grid; gap: 8px; }
 .intro p, .card p { margin: 0; color: #334155; font-size: 13px; line-height: 1.7; }
 .card header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

@@ -19,6 +19,8 @@ const MerchantFinance = () => import('../mobile/merchant/MerchantFinance.vue')
 const MerchantCoupons = () => import('../mobile/merchant/MerchantCoupons.vue')
 const MerchantCustomers = () => import('../mobile/merchant/MerchantCustomers.vue')
 const MerchantAI = () => import('../mobile/merchant/MerchantAI.vue')
+const MerchantAIChat = () => import('../mobile/merchant/MerchantAIChat.vue')
+const MerchantTasks = () => import('../mobile/merchant/MerchantTasks.vue')
 const MerchantGroupBuy = () => import('../mobile/merchant/MerchantGroupBuy.vue')
 const MerchantMine = () => import('../mobile/merchant/MerchantMine.vue')
 const MerchantOperations = () => import('../mobile/merchant/MerchantOperations.vue')
@@ -63,6 +65,8 @@ const routes = [
       { path: 'coupons', component: MerchantCoupons, name: 'MerchantCoupons', meta: { allowExpiredReadOnly: true } },
       { path: 'customers', component: MerchantCustomers, name: 'MerchantCustomers', meta: { allowExpiredReadOnly: true } },
       { path: 'ai', component: MerchantAI, name: 'MerchantAI' },
+      { path: 'ai/chat', component: MerchantAIChat, name: 'MerchantAIChat' },
+      { path: 'tasks', component: MerchantTasks, name: 'MerchantTasks' },
       { path: 'settings', component: MerchantSettings, name: 'MerchantSettings', meta: { allowBasicFree: true, allowExpiredReadOnly: true } },
       { path: 'notifications', component: MerchantNotifications, name: 'MerchantNotifications', meta: { allowBasicFree: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
       { path: 'tickets', component: MerchantTickets, name: 'MerchantTickets', meta: { allowBasicFree: true, allowExpiredReadOnly: true, allowNoSubscription: true } },

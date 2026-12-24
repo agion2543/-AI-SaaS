@@ -112,6 +112,9 @@ func wakeTierFromRecord(row model.AISuggestionExecution) string {
 }
 
 func isWakeRecord(row model.AISuggestionExecution) bool {
+	if row.Source == model.SuggestionSourceAIChatTask || row.Source == model.SuggestionSourceManualTask {
+		return false
+	}
 	return strings.HasPrefix(row.Source, "customer_wake_") || strings.HasPrefix(strings.TrimSpace(row.Title), "唤醒")
 }
 
@@ -158,7 +161,9 @@ func (s *MerchantService) CustomerOpsLoop(merchantID uint) (*CustomerOpsLoop, er
 	}
 
 	var executions []model.AISuggestionExecution
-	if err := s.db.Where("merchant_id = ? AND (visibility = ? OR visibility = '' OR visibility IS NULL)", merchantID, model.SuggestionVisibilityMerchantVisible).Order("updated_at DESC, id DESC").Find(&executions).Error; err != nil {
+	// Task-centre rows (ai_chat/task_manual) are merchant todos, not old
+	// suggestion executions: exclude them from suggestion/wake statistics.
+	if err := s.db.Where("merchant_id = ? AND source NOT IN ? AND (visibility = ? OR visibility = '' OR visibility IS NULL)", merchantID, []string{model.SuggestionSourceAIChatTask, model.SuggestionSourceManualTask}, model.SuggestionVisibilityMerchantVisible).Order("updated_at DESC, id DESC").Find(&executions).Error; err != nil {
 		return nil, err
 	}
 	for _, row := range executions {

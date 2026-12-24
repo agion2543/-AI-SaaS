@@ -61,7 +61,7 @@ test('home wiring: single AI entry, all-stores caliber, partial and scope labels
   assert.ok(home.includes('全部门店系统记录'))
   assert.ok(home.includes("tableOverviewStatus === 'partial'"))
   assert.ok(home.includes('merchant-order-alert-banner'))
-  assert.ok(home.includes("router.push('/m/merchant/ai')"))
+  assert.ok(home.includes("path: '/m/merchant/ai/chat'"))
   assert.ok(home.includes('overviewAppliedScope'))
   // 待处理简报区在 AI 卡之前
   assert.ok(home.indexOf('data-home-section="orders"') < home.indexOf('经营助手') || home.indexOf('data-home-section="orders"') < home.indexOf('AI运营助手'))
