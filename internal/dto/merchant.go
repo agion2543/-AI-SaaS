@@ -132,6 +132,22 @@ type GenerateAIReferralCopyRequest struct {
 	Goal        string `json:"goal" binding:"omitempty,max=500"`
 }
 
+type MerchantAIChatMessage struct {
+	Role    string `json:"role" binding:"required,oneof=user assistant"`
+	Content string `json:"content" binding:"required,max=500"`
+}
+
+type MerchantAIChatRequest struct {
+	Message string                  `json:"message" binding:"required,max=500"`
+	History []MerchantAIChatMessage `json:"history" binding:"omitempty,max=6,dive"`
+}
+
+type CreateMerchantTaskRequest struct {
+	Title   string `json:"title" binding:"required,max=200"`
+	Content string `json:"content" binding:"omitempty,max=2000"`
+	Source  string `json:"source" binding:"omitempty,oneof=ai_chat manual"`
+}
+
 type GenerateAIShareReviewRequest struct {
 	StartDate string `json:"start_date" binding:"omitempty,max=10"`
 	EndDate   string `json:"end_date" binding:"omitempty,max=10"`

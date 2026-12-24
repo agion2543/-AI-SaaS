@@ -1126,6 +1126,43 @@ func (ctl *MerchantController) GenerateAIMarketingCopy(c *gin.Context) {
 	utils.Success(c, gin.H{"result": result, "quota": quota})
 }
 
+func (ctl *MerchantController) MerchantAIChat(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	var req dto.MerchantAIChatRequest
+	if !bindAIJSON(c, &req) {
+		return
+	}
+	result, err := ctl.merchant.MerchantAIChat(c.Request.Context(), merchantID, req)
+	if err != nil {
+		writeAIError(c, err)
+		return
+	}
+	utils.Success(c, result)
+}
+
+func (ctl *MerchantController) CreateMerchantTask(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	var req dto.CreateMerchantTaskRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, http.StatusBadRequest, "任务参数无效，请检查后重试")
+		return
+	}
+	row, created, err := ctl.merchant.CreateMerchantTask(merchantID, req, service.AuditActorFromContext(c))
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"task": row, "created": created})
+}
+
 func (ctl *MerchantController) GenerateAIReferralCopy(c *gin.Context) {
 	merchantID, ok := currentMerchantID(c)
 	if !ok {

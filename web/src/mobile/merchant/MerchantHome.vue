@@ -94,11 +94,11 @@
         <div class="card-head"><h2>AI运营助手</h2></div>
         <p>{{ greeting }}，今天门店怎么样？我可以帮你分析经营、找出沉睡顾客、准备营销活动。</p>
         <div class="assistant-quick">
-          <van-button size="small" plain type="primary" @click="router.push('/m/merchant/ai')">分析经营情况</van-button>
+          <van-button size="small" plain type="primary" @click="router.push('/m/merchant/ai/chat')">分析经营情况</van-button>
           <van-button size="small" plain type="primary" @click="router.push('/m/merchant/customers')">找出沉睡顾客</van-button>
           <van-button size="small" plain type="primary" @click="router.push('/m/merchant/coupons')">准备营销活动</van-button>
         </div>
-        <button type="button" class="assistant-input" @click="router.push('/m/merchant/ai')">进入 AI 营销助手…</button>
+        <button type="button" class="assistant-input" @click="router.push('/m/merchant/ai/chat')">问 AI 经营助手…</button>
       </section>
       <section v-if="!isStaff" class="home-card" data-home-section="overview" aria-labelledby="home-overview-title">
         <div class="card-head">
