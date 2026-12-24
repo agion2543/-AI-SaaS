@@ -463,7 +463,6 @@ createMerchantCampaignTarget,
 createMerchantCampaignPostmortem,
 fetchMerchantSuggestionExecutions,
 updateMerchantSuggestionExecution,
-  newAIRequestKey,
 } from '../../api/modules'
 import { formatCents } from '../../utils/aiCostControl'
 import { formatLocalDate, formatLocalDateTime } from '../../utils/visibleDisplay'
@@ -473,6 +472,7 @@ import DiagnosisDisclaimer from '../../components/design/DiagnosisDisclaimer.vue
 import MerchantMonthlyReviewView from './MerchantMonthlyReviewView.vue'
 import { campaignPlanAudience, campaignPlanMetrics, campaignPlanSteps } from '../../utils/campaignPlanPresentation'
 import { aiAsOfLabel, aiSourceLabel, createAIInFlightGuard, describeAIError } from '../../utils/aiContract'
+import { runAIRequest } from '../../utils/aiRequestKey'
 import {
 opsDeviationText,
 opsDeviationType,
@@ -766,7 +766,8 @@ aiBusy.value = true
 const seq = ++aiRequestSeq
 scriptLoading.value = true
 try {
-const res = await fetchOpsContentScript({ scenario: scriptScenario.value }, newAIRequestKey())
+const payload = { scenario: scriptScenario.value }
+const res = await runAIRequest('ops-content-script', payload, (key) => fetchOpsContentScript(payload, key), { retryIfUnknown: true, onUnknownConfirm: (m) => ElMessage.warning(m) })
 if (seq !== aiRequestSeq) return
 script.value = res?.data || null
 } catch (err) {
@@ -784,7 +785,8 @@ if (explain) { aiBusy.value = true; anomalyExplaining.value = true }
 else anomalyLoading.value = true
 const seq = explain ? ++aiRequestSeq : aiRequestSeq
 try {
-const res = await fetchOpsAnomalyReview(explain ? { explain: 1 } : {}, newAIRequestKey())
+const payload = explain ? { explain: 1 } : {}
+const res = await runAIRequest(explain ? 'ops-anomaly-explain' : 'ops-anomaly-auto', payload, (key) => fetchOpsAnomalyReview(payload, key), { retryIfUnknown: true, onUnknownConfirm: (m) => ElMessage.warning(m) })
 if (explain && seq !== aiRequestSeq) return
 anomalyReview.value = res?.data || null
 anomalyError.value = ''
@@ -832,7 +834,8 @@ aiBusy.value = true
 const seq = ++aiRequestSeq
 campaignLoading.value = true
 try {
-const res = await generateOpsCampaignPlan({ playbook_key: campaignPlaybook.value }, newAIRequestKey())
+const payload = { playbook_key: campaignPlaybook.value }
+const res = await runAIRequest('ops-campaign-plan', payload, (key) => generateOpsCampaignPlan(payload, key), { retryIfUnknown: true, onUnknownConfirm: (m) => ElMessage.warning(m) })
 if (seq !== aiRequestSeq) return
 campaignPlan.value = res?.data || null
 if (campaignPlan.value) campaignPlaybook.value = campaignPlan.value.selected_playbook.key

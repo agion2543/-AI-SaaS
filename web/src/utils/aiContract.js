@@ -11,6 +11,15 @@ export const AI_ERROR_CODES = [
   'ai_rejected',
   'ai_empty_result',
   'ai_outcome_unknown',
+  'ai_model_rate_unknown',
+  'ai_prompt_too_long',
+  'idempotency_uncertain',
+  'idempotency_in_progress',
+  'idempotency_conflict',
+  'idempotency_failed',
+  'idempotency_record_failed',
+  'idempotency_reserve_failed',
+  'idempotency_rejected',
 ]
 
 // Field limits mirror the backend DTO/service rune limits. topic and
@@ -74,6 +83,60 @@ const AI_ERROR_PRESENTATION = {
     suggestion: '可调整输入后重新生成；失败请求不扣本周额度。',
     retryable: true,
   },
+  ai_model_rate_unknown: {
+    title: 'AI 暂时不可用',
+    message: 'AI 服务配置暂时无法确认，本次没有生成内容。',
+    suggestion: '可稍后再试。',
+    retryable: true,
+  },
+  ai_prompt_too_long: {
+    title: '输入过长',
+    message: '本次输入超过长度限制，没有生成内容。',
+    suggestion: '请缩短填写内容后重试。',
+    retryable: true,
+  },
+  idempotency_uncertain: {
+    title: '生成结果暂时无法确认',
+    message: '上次生成结果暂时无法确认，系统不会重复发起以免重复计费。',
+    suggestion: '请点击重试确认结果；确认前不要重复生成。',
+    retryable: true,
+  },
+  idempotency_in_progress: {
+    title: '生成处理中',
+    message: '上次生成仍在处理中。',
+    suggestion: '请稍后点击重试确认结果，不要重复生成。',
+    retryable: true,
+  },
+  idempotency_conflict: {
+    title: '生成记录异常',
+    message: '本次请求与上次生成记录不一致，已暂停发起。',
+    suggestion: '请先确认上次结果；如仍异常请联系平台。',
+    retryable: true,
+  },
+  idempotency_failed: {
+    title: '本次未生成',
+    message: '上次请求未成功发送到 AI 服务，没有生成内容。',
+    suggestion: '可重新发起生成。',
+    retryable: true,
+  },
+  idempotency_record_failed: {
+    title: '生成结果暂时无法确认',
+    message: '生成结果记录异常，暂时无法确认。',
+    suggestion: '请点击重试确认结果，不要重复生成。',
+    retryable: true,
+  },
+  idempotency_reserve_failed: {
+    title: '生成结果暂时无法确认',
+    message: '本次生成暂时无法确认是否已受理。',
+    suggestion: '请点击重试确认结果，不要重复生成。',
+    retryable: true,
+  },
+  idempotency_rejected: {
+    title: '本次请求被拒绝',
+    message: '本次请求参数不被接受，没有生成内容。',
+    suggestion: '可重新发起生成。',
+    retryable: true,
+  },
   ai_outcome_unknown: {
     title: '生成结果暂时无法确认',
     message: '本次生成结果暂时无法确认：周额度不会按失败请求扣减，但平台可能已经发起模型调用并产生实际成本。',
@@ -85,7 +148,7 @@ const AI_ERROR_PRESENTATION = {
 export function describeAIError(error, fallbackMessage = 'AI 生成失败，请稍后再试') {
   const code = extractAIErrorCode(error)
   const presentation = AI_ERROR_PRESENTATION[code]
-  if (presentation) return { code, unknown: code === 'ai_outcome_unknown', ...presentation }
+  if (presentation) return { code, unknown: code === 'ai_outcome_unknown' || code.startsWith('idempotency_') && code !== 'idempotency_failed' && code !== 'idempotency_rejected', ...presentation }
   return {
     code: '',
     unknown: false,
