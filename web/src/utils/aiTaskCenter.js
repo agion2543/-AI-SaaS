@@ -44,7 +44,7 @@ export const aiTaskActions = (status) => {
 
 export const aiTaskSourceLabel = (source) => {
   if (source === 'ai_chat') return 'AI 对话建议'
-  if (source === 'manual') return '手动添加'
+  if (source === 'task_manual') return '手动添加'
   return '经营建议'
 }
 

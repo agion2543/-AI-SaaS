@@ -16,5 +16,5 @@ test('task title from answer strips markdown and caps length', () => {
   assert.equal(aiTaskTitleFromAnswer(''), '跟进 AI 建议')
   assert.ok(aiTaskTitleFromAnswer('长'.repeat(100)).length <= 61)
   assert.equal(aiTaskSourceLabel('ai_chat'), 'AI 对话建议')
-  assert.equal(aiTaskSourceLabel('manual'), '手动添加')
+  assert.equal(aiTaskSourceLabel('task_manual'), '手动添加')
 })

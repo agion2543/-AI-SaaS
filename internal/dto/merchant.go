@@ -145,7 +145,7 @@ type MerchantAIChatRequest struct {
 type CreateMerchantTaskRequest struct {
 	Title   string `json:"title" binding:"required,max=200"`
 	Content string `json:"content" binding:"omitempty,max=2000"`
-	Source  string `json:"source" binding:"omitempty,oneof=ai_chat manual"`
+	Source  string `json:"source" binding:"omitempty,oneof=ai_chat task_manual"`
 }
 
 type GenerateAIShareReviewRequest struct {

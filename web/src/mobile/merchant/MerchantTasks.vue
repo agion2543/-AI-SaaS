@@ -121,7 +121,7 @@ async function createTask() {
     return
   }
   try {
-    const res = await createMerchantTask({ title, content: form.value.content.trim(), source: 'manual' })
+    const res = await createMerchantTask({ title, content: form.value.content.trim(), source: 'task_manual' })
     showToast(res?.data?.created === false ? '已有同名待处理任务' : '任务已创建')
     form.value = { title: '', content: '' }
     filter.value = ''

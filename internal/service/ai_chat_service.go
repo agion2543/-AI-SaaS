@@ -161,9 +161,9 @@ func (s *MerchantService) CreateMerchantTask(merchantID uint, req dto.CreateMerc
 	content := strings.TrimSpace(req.Content)
 	source := strings.TrimSpace(req.Source)
 	if source == "" {
-		source = "manual"
+		source = model.SuggestionSourceManualTask
 	}
-	if source != "ai_chat" && source != "manual" {
+	if source != model.SuggestionSourceAIChatTask && source != model.SuggestionSourceManualTask {
 		return nil, false, errors.New("任务来源无效")
 	}
 	if title == "" || len([]rune(title)) > 200 {
@@ -173,8 +173,10 @@ func (s *MerchantService) CreateMerchantTask(merchantID uint, req dto.CreateMerc
 		return nil, false, errors.New("任务内容不超过2000字")
 	}
 	var existing model.AISuggestionExecution
-	err := s.db.Where("merchant_id = ? AND source = ? AND title = ? AND status = ? AND (visibility = ? OR visibility = '' OR visibility IS NULL)",
-		merchantID, source, title, model.SuggestionExecutionPending, model.SuggestionVisibilityMerchantVisible).
+	// Dedupe only an identical pending task (same content too), so two
+	// intentionally separate tasks that share a title are not merged.
+	err := s.db.Where("merchant_id = ? AND source = ? AND title = ? AND content_snapshot = ? AND status = ? AND (visibility = ? OR visibility = '' OR visibility IS NULL)",
+		merchantID, source, title, content, model.SuggestionExecutionPending, model.SuggestionVisibilityMerchantVisible).
 		Order("id DESC").First(&existing).Error
 	if err == nil {
 		existing.InternalNote = ""

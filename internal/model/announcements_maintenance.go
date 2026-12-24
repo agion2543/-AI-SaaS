@@ -66,8 +66,13 @@ const (
 	SuggestionGeneratedBySystem = "system"
 	// SuggestionGeneratedByAI AI 生成。
 	SuggestionGeneratedByAI = "ai"
-	// SuggestionGeneratedByManual 人工录入。
+	// SuggestionGeneratedByManual 人工录入（旧建议来源，与任务中心手动任务区分）。
 	SuggestionGeneratedByManual = "manual"
+	// SuggestionSourceAIChatTask 商家确认后由 AI 对话建议保存的任务。
+	SuggestionSourceAIChatTask = "ai_chat"
+	// SuggestionSourceManualTask 商家在任务中心手动创建的任务；不用旧
+	// "manual"，避免与平台人工录入的旧建议混淆。
+	SuggestionSourceManualTask = "task_manual"
 )
 
 // Announcement 是一条可发布的平台公告。PublishAt 为空时以 PublishedAt 为
