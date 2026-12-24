@@ -33,7 +33,7 @@
       </div>
       <div class="ai-error-actions">
         <el-button v-if="quotaExhausted" type="primary" @click="router.push('/merchant/subscription')">升级/续费套餐</el-button>
-        <el-button v-else-if="aiError.retryable" type="primary" :disabled="!canUseAI || aiBusy" :loading="copyLoading || videoLoading" @click="retryLastAI">重新生成</el-button>
+        <el-button v-else-if="aiError.retryable" type="primary" :disabled="!canUseAI || aiBusy" :loading="copyLoading || videoLoading" @click="retryLastAI">{{ aiError.unknown ? '使用原编号确认结果' : '重新生成' }}</el-button>
         <el-button plain @click="load">刷新用量</el-button>
         <el-button text @click="aiError.visible = false">知道了</el-button>
       </div>
@@ -571,7 +571,7 @@ async function generateMarketingCopy(scenario, mode = 'begin') {
   copyLoading.value = true
   try {
     const payload = { ...copyForm, scenario: requestScenario }
-    const res = await runAIRequest('merchant-ai-marketing', payload, (key) => generateMerchantAIMarketingCopy(payload, key), { mode, retryIfUnknown: true })
+    const res = await runAIRequest('merchant-ai-marketing', payload, (key) => generateMerchantAIMarketingCopy(payload, key), { mode, retryIfUnknown: true, onUnknownConfirm: (m) => ElMessage.warning(m) })
     if (seq !== aiRequestSeq) return
     aiResult.value = res.data?.result || res.data || {}
     aiResultMeta.scenario = requestScenario
@@ -608,7 +608,7 @@ async function generateVideoScript(mode = 'begin') {
       product_name: videoForm.topic || copyForm.product_name,
       goal
     }
-    const res = await runAIRequest('merchant-ai-video', payload, (key) => generateMerchantAIMarketingCopy(payload, key), { mode, retryIfUnknown: true })
+    const res = await runAIRequest('merchant-ai-video', payload, (key) => generateMerchantAIMarketingCopy(payload, key), { mode, retryIfUnknown: true, onUnknownConfirm: (m) => ElMessage.warning(m) })
     if (seq !== aiRequestSeq) return
     videoResult.value = res.data?.result || res.data || {}
     videoResultMeta.scenario = 'short_video_script'

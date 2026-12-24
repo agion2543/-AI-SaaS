@@ -767,7 +767,7 @@ const seq = ++aiRequestSeq
 scriptLoading.value = true
 try {
 const payload = { scenario: scriptScenario.value }
-const res = await runAIRequest('ops-content-script', payload, (key) => fetchOpsContentScript(payload, key), { retryIfUnknown: true })
+const res = await runAIRequest('ops-content-script', payload, (key) => fetchOpsContentScript(payload, key), { retryIfUnknown: true, onUnknownConfirm: (m) => ElMessage.warning(m) })
 if (seq !== aiRequestSeq) return
 script.value = res?.data || null
 } catch (err) {
@@ -786,7 +786,7 @@ else anomalyLoading.value = true
 const seq = explain ? ++aiRequestSeq : aiRequestSeq
 try {
 const payload = explain ? { explain: 1 } : {}
-const res = await runAIRequest(explain ? 'ops-anomaly-explain' : 'ops-anomaly-auto', payload, (key) => fetchOpsAnomalyReview(payload, key), { retryIfUnknown: true })
+const res = await runAIRequest(explain ? 'ops-anomaly-explain' : 'ops-anomaly-auto', payload, (key) => fetchOpsAnomalyReview(payload, key), { retryIfUnknown: true, onUnknownConfirm: (m) => ElMessage.warning(m) })
 if (explain && seq !== aiRequestSeq) return
 anomalyReview.value = res?.data || null
 anomalyError.value = ''
@@ -835,7 +835,7 @@ const seq = ++aiRequestSeq
 campaignLoading.value = true
 try {
 const payload = { playbook_key: campaignPlaybook.value }
-const res = await runAIRequest('ops-campaign-plan', payload, (key) => generateOpsCampaignPlan(payload, key), { retryIfUnknown: true })
+const res = await runAIRequest('ops-campaign-plan', payload, (key) => generateOpsCampaignPlan(payload, key), { retryIfUnknown: true, onUnknownConfirm: (m) => ElMessage.warning(m) })
 if (seq !== aiRequestSeq) return
 campaignPlan.value = res?.data || null
 if (campaignPlan.value) campaignPlaybook.value = campaignPlan.value.selected_playbook.key

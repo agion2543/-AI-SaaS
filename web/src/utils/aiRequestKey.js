@@ -18,6 +18,8 @@ export const AI_REQUEST_CLEANUP_CODES = new Set([
   'ai_prompt_too_long',
 ])
 
+export const AI_REQUEST_UNKNOWN_NOTICE = '上次请求结果尚未确认；再次点击将使用原请求编号确认结果，不会创建新请求。'
+
 export class AIRequestKeyError extends Error {
   constructor(code, message) {
     super(message)
@@ -127,7 +129,7 @@ export function pendingAIRequestSlots(entry, opts = {}) {
 // opts.retryIfUnknown: explicit user click on an entry whose main
 // button doubles as confirm-result; replays same key instead of
 // blocking forever. Never generates a new key over an unknown slot.
-export async function runAIRequest(entry, params, fn, opts = {}) {
+async function runAIRequestLocked(entry, params, fn, opts = {}) {
   const storage = opts.storage || defaultStorage()
   if (!storage) {
     throw new AIRequestKeyError('ai_request_storage_unavailable', '浏览器存储不可用，无法安全发起 AI 请求')
@@ -151,6 +153,7 @@ export async function runAIRequest(entry, params, fn, opts = {}) {
   } else {
     key = (opts.uuid || (() => globalThis.crypto.randomUUID()))()
   }
+  if (existing && (mode === 'retry' || opts.retryIfUnknown)) opts.onUnknownConfirm?.(AI_REQUEST_UNKNOWN_NOTICE)
   // Persist pending BEFORE sending; write failure blocks the request.
   slots[id] = { key, fingerprint, state: 'pending', updatedAt: Date.now() }
   writeSlots(storage, slots)
@@ -171,4 +174,16 @@ export async function runAIRequest(entry, params, fn, opts = {}) {
     }
     throw error
   }
+}
+
+// Cross-tab atomicity: Web Locks exclusive lock per entry held for the
+// whole slot decision + send + outcome update. localStorage write+
+// readback is NOT a lock. No Web Locks (old browser / non-secure
+// context) => fail closed, never unlocked begin.
+export async function runAIRequest(entry, params, fn, opts = {}) {
+  const locks = 'locks' in opts ? opts.locks : globalThis.navigator?.locks
+  if (!locks || typeof locks.request !== 'function') {
+    throw new AIRequestKeyError('ai_request_lock_unavailable', '当前浏览器无法安全防重复发起 AI 请求，已暂停生成，请换用最新版浏览器或 HTTPS 访问')
+  }
+  return locks.request(`ai-request:${entry}`, { mode: 'exclusive' }, () => runAIRequestLocked(entry, params, fn, opts))
 }
