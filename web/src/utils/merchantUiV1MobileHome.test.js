@@ -13,8 +13,9 @@ test('UI V1 mobile home keeps header then orders AI tables sections', () => {
   assert.ok(home.includes('v-if="canUseGrowth"'))
 })
 
-test('UI V1 mobile home uses 12px flat cards and sound stays in settings', () => {
-  assert.doesNotMatch(home, /box-shadow|linear-gradient|border-radius: 16px/)
+test('assistant home uses deep-blue visual cards and sound stays in settings', () => {
+  assert.match(home, /assistant-hero/)
+  assert.match(home, /linear-gradient/)
   assert.ok(home.includes('border-radius: 12px'))
   assert.doesNotMatch(home, /订单提示音/)
   assert.ok(settings.includes('订单提示音'))

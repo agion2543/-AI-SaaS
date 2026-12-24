@@ -49,7 +49,7 @@
 
 <script setup>
 import { nextTick, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { chatMerchantAI, createMerchantTask } from '@/api/modules'
 import AiFirstNotice from '@/components/AiFirstNotice.vue'
@@ -58,9 +58,10 @@ import { runAIRequest } from '@/utils/aiRequestKey'
 import { aiTaskTitleFromAnswer } from '@/utils/aiTaskCenter'
 
 const router = useRouter()
+const route = useRoute()
 const quickQuestions = ['今天先处理什么？', '近7天经营怎么样？', '有哪些异常要关注？']
 const messages = ref([])
-const draft = ref('')
+const draft = ref(typeof route.query.q === 'string' ? route.query.q.slice(0, 500) : '')
 const sending = ref(false)
 const errorText = ref('')
 const lastPayload = ref(null)
