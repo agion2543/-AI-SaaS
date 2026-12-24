@@ -180,10 +180,22 @@ async function runAIRequestLocked(entry, params, fn, opts = {}) {
 // whole slot decision + send + outcome update. localStorage write+
 // readback is NOT a lock. No Web Locks (old browser / non-secure
 // context) => fail closed, never unlocked begin.
+//
+// ifAvailable (not queueing) is essential: a queued second tab would
+// acquire the lock after the first request succeeded and cleared its
+// slot, then mint a new key and send the same operation again. With
+// ifAvailable the concurrent duplicate is rejected without calling fn;
+// a later deliberate click, after the lock is released, proceeds
+// normally (including same params with a fresh key).
 export async function runAIRequest(entry, params, fn, opts = {}) {
   const locks = 'locks' in opts ? opts.locks : globalThis.navigator?.locks
   if (!locks || typeof locks.request !== 'function') {
     throw new AIRequestKeyError('ai_request_lock_unavailable', '当前浏览器无法安全防重复发起 AI 请求，已暂停生成，请换用最新版浏览器或 HTTPS 访问')
   }
-  return locks.request(`ai-request:${entry}`, { mode: 'exclusive' }, () => runAIRequestLocked(entry, params, fn, opts))
+  return locks.request(`ai-request:${entry}`, { mode: 'exclusive', ifAvailable: true }, (lock) => {
+    if (!lock) {
+      throw new AIRequestKeyError('ai_request_duplicate_in_progress', '同一 AI 请求正在生成，已阻止重复发起，请等待当前结果')
+    }
+    return runAIRequestLocked(entry, params, fn, opts)
+  })
 }

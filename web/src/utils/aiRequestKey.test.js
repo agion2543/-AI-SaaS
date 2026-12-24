@@ -11,13 +11,28 @@ function fakeStorage() {
     removeItem: (k) => map.delete(k),
   }
 }
+// Mimics Web Locks: exclusive per name; ifAvailable invokes cb(null)
+// immediately when held instead of queueing.
 function fakeLocks() {
-  const tails = new Map()
+  const held = new Set()
+  const queues = new Map()
   return { request(name, opts, cb) {
-    const prev = tails.get(name) || Promise.resolve()
-    let release; const cur = new Promise(r => release = r)
-    tails.set(name, prev.then(() => cur))
-    return prev.then(async () => { try { return await cb() } finally { release() } })
+    if (held.has(name)) {
+      if (opts?.ifAvailable) return Promise.resolve().then(() => cb(null))
+      return new Promise((resolve, reject) => {
+        const q = queues.get(name) || []
+        q.push({ cb, resolve, reject })
+        queues.set(name, q)
+      })
+    }
+    held.add(name)
+    return (async () => {
+      try { return await cb({ name, mode: 'exclusive' }) } finally {
+        held.delete(name)
+        const next = (queues.get(name) || []).shift()
+        if (next) this.request(name, {}, next.cb).then(next.resolve, next.reject)
+      }
+    })()
   } }
 }
 const locks = fakeLocks()
@@ -143,26 +158,65 @@ test('seven entries isolated', async () => {
   assert.equal(Object.keys(slotsOf(storage)).length, 7)
 })
 
-test('two contexts same entry same fingerprint: serialized, one key sent once at a time', async () => {
-  const storage = fakeStorage(); const shared = fakeLocks(); const sent = []; let active = 0, maxActive = 0
-  const fn = async (k) => { sent.push(k); active++; maxActive = Math.max(maxActive, active); await new Promise(r => setTimeout(r, 20)); active--; return 'ok' }
-  const [a, b] = await Promise.all([
-    runAIRequest('e1', { a: 1 }, fn, { storage, uuid, locks: shared }),
+test('A: two contexts same entry+fingerprint simultaneously, first succeeds: fn called exactly once', async () => {
+  const storage = fakeStorage(); const shared = fakeLocks(); const sent = []
+  const fn = async (k) => { sent.push(k); await new Promise(r => setTimeout(r, 20)); return 'ok' }
+  const results = await Promise.allSettled([
+    runAIRequest('e1', { a: 1 }, fn, { storage, uuid, locks: shared, retryIfUnknown: true }),
     runAIRequest('e1', { a: 1 }, fn, { storage, uuid, locks: shared, retryIfUnknown: true }),
   ])
-  assert.equal(a, 'ok'); assert.equal(b, 'ok'); assert.equal(maxActive, 1)
-  // second waited, slot was cleared by first, so it is a fresh sequential begin
-  assert.notEqual(sent[0], sent[1]); assert.deepEqual(slotsOf(storage), {})
+  assert.equal(sent.length, 1)
+  assert.equal(results.filter(r => r.status === 'fulfilled' && r.value === 'ok').length, 1)
+  const rejected = results.filter(r => r.status === 'rejected')
+  assert.equal(rejected.length, 1)
+  assert.equal(rejected[0].reason.code, 'ai_request_duplicate_in_progress')
+  assert.deepEqual(slotsOf(storage), {})
 })
 
-test('two contexts same entry different fingerprint: serialized, unknown retained', async () => {
-  const storage = fakeStorage(); const shared = fakeLocks(); let active = 0, maxActive = 0
-  const slow = async () => { active++; maxActive = Math.max(maxActive, active); await new Promise(r => setTimeout(r, 20)); active--; throw new Error('net') }
-  const fast = async () => { active++; maxActive = Math.max(maxActive, active); active--; return 'ok' }
-  const p1 = runAIRequest('e1', { a: 1 }, slow, { storage, uuid, locks: shared }).catch(e => e)
-  const p2 = runAIRequest('e1', { a: 2 }, fast, { storage, uuid, locks: shared })
-  assert.equal(await p2, 'ok'); await p1; assert.equal(maxActive, 1)
+test('B: two contexts same entry+fingerprint simultaneously, first unknown: fn once, unknown slot retained', async () => {
+  const storage = fakeStorage(); const shared = fakeLocks(); const sent = []
+  const fn = async (k) => { sent.push(k); await new Promise(r => setTimeout(r, 20)); throw new Error('net') }
+  const results = await Promise.allSettled([
+    runAIRequest('e1', { a: 1 }, fn, { storage, uuid, locks: shared, retryIfUnknown: true }),
+    runAIRequest('e1', { a: 1 }, fn, { storage, uuid, locks: shared, retryIfUnknown: true }),
+  ])
+  assert.equal(sent.length, 1)
+  assert.equal(results.filter(r => r.status === 'rejected' && r.reason.code === 'ai_request_duplicate_in_progress').length, 1)
+  const slots = Object.values(slotsOf(storage))
+  assert.equal(slots.length, 1)
+  assert.equal(slots[0].state, 'unknown')
+  assert.equal(slots[0].key, sent[0])
+})
+
+test('C: different fingerprint while in progress rejected without send; after unknown, original rule applies', async () => {
+  const storage = fakeStorage(); const shared = fakeLocks(); let calls = 0
+  const slow = async () => { calls++; await new Promise(r => setTimeout(r, 20)); throw new Error('net') }
+  const other = async () => { calls++; return 'ok' }
+  const results = await Promise.allSettled([
+    runAIRequest('e1', { a: 1 }, slow, { storage, uuid, locks: shared }),
+    runAIRequest('e1', { a: 2 }, other, { storage, uuid, locks: shared }),
+  ])
+  assert.equal(calls, 1)
+  assert.equal(results.filter(r => r.status === 'rejected' && r.reason.code === 'ai_request_duplicate_in_progress').length, 1)
+  // Original unknown rule: same fingerprint begin stays blocked, the
+  // unknown slot is retained, a different fingerprint may proceed.
+  await assert.rejects(runAIRequest('e1', { a: 1 }, other, { storage, uuid, locks: shared }),
+    (e) => e.code === 'ai_request_result_unknown')
+  assert.equal(calls, 1)
+  assert.equal(await runAIRequest('e1', { a: 2 }, other, { storage, uuid, locks: shared }), 'ok')
+  assert.equal(calls, 2)
   assert.equal(pendingAIRequestSlots('e1', { storage }).length, 1)
+  assert.equal(pendingAIRequestSlots('e1', { storage })[0].state, 'unknown')
+})
+
+test('D: later deliberate click after completion sends again with fresh key', async () => {
+  const storage = fakeStorage(); const shared = fakeLocks(); const sent = []
+  const fn = async (k) => { sent.push(k); return 'ok' }
+  assert.equal(await runAIRequest('e1', { a: 1 }, fn, { storage, uuid, locks: shared, retryIfUnknown: true }), 'ok')
+  assert.equal(await runAIRequest('e1', { a: 1 }, fn, { storage, uuid, locks: shared, retryIfUnknown: true }), 'ok')
+  assert.equal(sent.length, 2)
+  assert.notEqual(sent[0], sent[1])
+  assert.deepEqual(slotsOf(storage), {})
 })
 
 test('no Web Locks fails closed, fn never called', async () => {
