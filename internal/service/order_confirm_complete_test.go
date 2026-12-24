@@ -93,6 +93,13 @@ func TestConfirmCompleteRejectsStatesAndRefundAndCrossMerchant(t *testing.T) {
 
 func TestConfirmCompleteConcurrent(t *testing.T) {
 	db, merchant, order := setupConfirmComplete(t, "CC-CONC", "payment_confirming", "table", true)
+	// SQLite has no row locks; a single connection serialises the
+	// underlying writers the way InnoDB row locks would, while the four
+	// goroutines still enter the service concurrently. Real MySQL
+	// concurrency is covered by order_confirm_complete_mysql_test.go.
+	if sqlDB, err := db.DB(); err == nil {
+		sqlDB.SetMaxOpenConns(1)
+	}
 	svc := NewOrderService(db)
 	var wg sync.WaitGroup
 	errs := make([]error, 4)
