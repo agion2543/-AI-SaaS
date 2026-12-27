@@ -12,14 +12,19 @@ export const AI_TASK_STATUS_LABELS = {
   rejected: '已拒绝',
 }
 
-export const AI_TASK_FILTERS = [
-  { key: '', label: '全部' },
-  { key: 'pending', label: '待处理' },
-  { key: 'adopted', label: '已采纳' },
-  { key: 'in_progress', label: '进行中' },
-  { key: 'completed', label: '已完成' },
-  { key: 'ignored', label: '已忽略' },
+// Batch I: the task centre shows exactly three tabs. Backend statuses are
+// untouched; adopted/in_progress group under 进行中 and the terminal
+// states (completed/executed/ignored/rejected) under 已完成.
+export const AI_TASK_TABS = [
+  { key: 'pending', label: '待处理', statuses: ['pending'] },
+  { key: 'processing', label: '进行中', statuses: ['adopted', 'in_progress'] },
+  { key: 'done', label: '已完成', statuses: ['completed', 'executed', 'ignored', 'rejected'] },
 ]
+
+export const aiTaskTabKey = (status) =>
+  AI_TASK_TABS.find((tab) => tab.statuses.includes(status))?.key || 'pending'
+
+export const aiTaskInTab = (task, tabKey) => aiTaskTabKey(task?.status) === tabKey
 
 export const aiTaskStatusLabel = (status) => AI_TASK_STATUS_LABELS[status] || '待处理'
 
