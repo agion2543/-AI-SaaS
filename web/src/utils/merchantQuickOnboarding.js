@@ -84,3 +84,19 @@ export const merchantQuickOnboardingActionLabel = (item, { canWrite = true } = {
   }
   return item.action_label || (item.completed ? '查看配置' : '去配置')
 }
+
+// 首页零配置引导：商品或桌台任一未完成才显示；响应无效时返回 null 不误报。
+export const merchantHomeOnboardingGuide = (payload) => {
+  const summary = payload?.summary || payload || {}
+  const items = Array.isArray(summary.items) ? summary.items : null
+  if (!items) return null
+  const byKey = new Map(items.map((item) => [item.key, item]))
+  const missing = ['products', 'tables'].filter((key) => byKey.has(key) && !byKey.get(key).completed)
+  if (!missing.length) return null
+  const labels = { products: '商品', tables: '桌台' }
+  return {
+    missing,
+    text: `还差${missing.map((key) => labels[key]).join('和')}配置，配好后顾客就能扫码点单。`,
+    path: '/m/merchant/quick-onboarding'
+  }
+}

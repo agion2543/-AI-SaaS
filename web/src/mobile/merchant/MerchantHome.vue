@@ -31,6 +31,13 @@
     <div v-if="loading" class="loading-container"><van-loading type="spinner" size="36px">加载中...</van-loading></div>
 
     <main v-else class="home-sections">
+      <section v-if="onboardingGuide" class="home-card onboarding-guide" data-testid="home-onboarding-guide">
+        <div>
+          <strong>先完成门店开通</strong>
+          <p>{{ onboardingGuide.text }}</p>
+        </div>
+        <van-button size="small" type="primary" @click="router.push(onboardingGuide.path)">去快速开通</van-button>
+      </section>
       <section class="home-card brief-card" data-home-section="orders" aria-labelledby="home-orders-title">
         <div class="card-head brief-head">
           <h2 id="home-orders-title">📊 今日经营简报</h2><span class="brief-date">{{ todayLabel }}</span><span class="scope-tag">全部门店</span>
@@ -138,7 +145,7 @@
           <button type="submit" aria-label="发送给 AI 经营助手">↑</button>
         </form>
       </section>
-      <section v-if="!isStaff" class="home-card" data-home-section="overview" aria-labelledby="home-overview-title">
+      <section v-if="!isStaff && !canUseGrowth" class="home-card" data-home-section="overview" aria-labelledby="home-overview-title">
         <div class="card-head">
           <h2 id="home-overview-title">经营概览</h2>
           <button type="button" class="text-link" :disabled="overviewLoading" @click="loadOverview">刷新</button>
@@ -188,7 +195,7 @@
         <div v-else-if="!overviewError" class="quiet-strip">正在读取经营概览...</div>
       </section>
 
-      <section class="home-card" data-home-section="entries" aria-labelledby="home-entries-title">
+      <section v-if="!canUseGrowth" class="home-card" data-home-section="entries" aria-labelledby="home-entries-title">
         <div class="card-head"><h2 id="home-entries-title">常用功能</h2></div>
         <div class="entry-grid">
           <button v-for="item in homeEntries" :key="item.key" type="button" class="entry-item" @click="router.push(item.to)">
@@ -198,6 +205,14 @@
       </section>
 
       <section class="home-card" data-home-section="tables" aria-labelledby="home-tables-title">
+        <button v-if="canUseGrowth" type="button" class="table-compact" @click="router.push('/m/merchant/table-board')">
+          <strong id="home-tables-title">桌台</strong>
+          <span v-if="tableOverviewStatus === 'loading'">正在读取…</span>
+          <span v-else-if="tableOverviewStatus === 'error'">状态加载失败，点击查看</span>
+          <span v-else>全部 {{ tableCounts.all || 0 }} · 空闲 {{ tableCounts.available || 0 }} · 使用中 {{ occupiedTableCount }}<template v-if="tableCounts.attention"> · 待处理 {{ tableCounts.attention }}</template></span>
+          <van-icon name="arrow" />
+        </button>
+        <template v-else>
         <div class="card-head">
           <h2 id="home-tables-title">桌台</h2><span class="scope-tag">全部门店</span>
           <button type="button" class="text-link" @click="router.push('/m/merchant/table-board')">桌台看板</button>
@@ -222,6 +237,7 @@
         </button>
         </template>
         <p v-if="tableOverviewStatus === 'ready' && !tableCounts.all" class="card-note">尚未配置桌台，可在门店管理中添加桌台和桌码。</p>
+        </template>
       </section>
 
     </main>
@@ -248,7 +264,8 @@ import {
   fetchMerchantOverview,
   fetchMerchantStores,
   fetchMerchantTableBoard,
-  fetchMerchantSuggestionExecutions
+  fetchMerchantSuggestionExecutions,
+  fetchMerchantQuickOnboarding
 } from '@/api/modules'
 import { mobileMerchantSubscriptionState, mobileSubscriptionActions, mobileSubscriptionState, setMobileMerchantSubscriptionError, setMobileMerchantSubscriptionMerchant } from '@/utils/mobileMerchantSubscription'
 import { formatCents } from '@/utils/productPricing'
@@ -264,6 +281,7 @@ import { createKeyedSubmitGuard } from '@/utils/submitGuard'
 import { createDirtyRefreshRunner, createForegroundRefresher, isMerchantAlertConfirmed } from '@/utils/merchantRefreshSync'
 import { merchantHomePendingParams } from '@/utils/merchantOrderQuery'
 import { aiTaskSourceLabel, aiTaskStatusLabel } from '@/utils/aiTaskCenter'
+import { merchantHomeOnboardingGuide } from '@/utils/merchantQuickOnboarding'
 import { briefPendingText, decideTableOverview, greetingForHour, overviewScopeLabel, storeScopeCompleteness, storeTruncationText, tablePartialText, TABLE_STORE_CAP } from '@/utils/merchantHomeCredibility'
 
 const router = useRouter()
@@ -321,6 +339,7 @@ const todayLabel = computed(() => {
 const assistantQuestion = ref('')
 const monthSummary = ref(null)
 const monthStatus = ref('loading')
+const onboardingGuide = ref(null)
 const recentTasks = ref([])
 const recentTasksStatus = ref('loading')
 const assistantSuggestionText = computed(() => {
@@ -489,7 +508,7 @@ async function loadTodaySummary() {
 }
 
 async function loadOverview() {
-  if (isStaff) return
+  if (isStaff || canUseGrowth.value) return
   if (overviewPeriod.value === 'custom' && (!overviewStart.value || !overviewEnd.value)) {
     overviewGuard.begin()
     overviewLoading.value = false
@@ -690,6 +709,16 @@ async function loadRecentTasks() {
   }
 }
 
+async function loadOnboardingGuide() {
+  if (isStaff) return
+  try {
+    const res = await fetchMerchantQuickOnboarding()
+    onboardingGuide.value = merchantHomeOnboardingGuide(res?.data)
+  } catch {
+    onboardingGuide.value = null
+  }
+}
+
 async function loadBasicDiagnostics() {
   if (!isBasicFree.value) return
   try {
@@ -721,7 +750,7 @@ onBeforeUnmount(() => homeRefresher.stop())
 onMounted(async () => {
   loading.value = true
   const canLoadBusinessData = await loadMerchantInfo()
-  if (canLoadBusinessData) await Promise.all([loadOrders(), loadTodaySummary(), loadOverview(), loadBasicDiagnostics(), loadTableOverview(), loadMonthSummary(), loadRecentTasks()])
+  if (canLoadBusinessData) await Promise.all([loadOrders(), loadTodaySummary(), loadOverview(), loadBasicDiagnostics(), loadTableOverview(), loadMonthSummary(), loadRecentTasks(), loadOnboardingGuide()])
   loading.value = false
   homeLoadedOnce = canLoadBusinessData
   if (canLoadBusinessData) homeRefresher.start()
@@ -802,6 +831,14 @@ onMounted(async () => {
 .brief-line{margin:8px 0;color:#475569;font-size:13px;line-height:1.6}
 .scope-tag{flex:none;padding:2px 8px;border-radius:999px;background:#f1f5f9;color:#64748b;font-size:11px}
 .overview-stale{opacity:.45}
+.onboarding-guide{display:flex;align-items:center;justify-content:space-between;gap:12px;border-color:#bfdbfe;background:#eff6ff}
+.onboarding-guide strong{font-size:15px;color:#1e3a8a}
+.onboarding-guide p{margin:4px 0 0;color:#475569;font-size:13px;line-height:1.5}
+.onboarding-guide .van-button{flex:none}
+.table-compact{display:flex;align-items:center;gap:10px;width:100%;padding:2px 0;border:0;background:none;color:inherit;text-align:left}
+.table-compact strong{flex:none;font-size:15px}
+.table-compact span{flex:1;min-width:0;overflow:hidden;color:#64748b;font-size:13px;text-overflow:ellipsis;white-space:nowrap}
+.table-compact .van-icon{flex:none;color:#94a3b8}
 
 /* Assistant home visual layer (reference-led, real data only) */
 .merchant-home{background:linear-gradient(180deg,#dbeafe 0,#eef4ff 280px,#f5f7fa 520px)}

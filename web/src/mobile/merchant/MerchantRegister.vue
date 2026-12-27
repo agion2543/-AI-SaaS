@@ -92,16 +92,6 @@
           />
         </van-cell-group>
 
-        <!-- 开发模式提示 -->
-        <div v-if="isDev" class="dev-notice">
-          <van-notice-bar
-            left-icon="info-o"
-            background="#ecf5ff"
-            color="#1989fa"
-          >
-            验证码将发送到您的手机，请注意查收
-          </van-notice-bar>
-        </div>
 
         <label class="terms-row">
           <input v-model="agreedTerms" type="checkbox" />
@@ -148,8 +138,6 @@ import { smsSentMessage } from '@/utils/smsDelivery'
 import { LEGAL_DOCS_VERSION } from '@/utils/legalDocs'
 
 const router = useRouter()
-
-const isDev = import.meta.env.DEV ?? true
 
 const form = ref({
   phone: '',
@@ -299,9 +287,6 @@ async function onSubmit() {
   padding: 24px 16px 0;
 }
 
-.dev-notice {
-  margin: 12px 16px;
-}
 
 .terms-row{display:flex;gap:8px;align-items:flex-start;margin:16px 16px 0;color:#475569;font-size:12px;line-height:1.6}.terms-row input{margin-top:2px}.terms-row a{color:#2563eb;text-decoration:none}
 .agreement {

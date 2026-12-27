@@ -1,7 +1,8 @@
+// 批次B：增长版老板首页收敛为简报+AI区+桌台紧凑条，经营概览与常用功能
+// 不再堆叠（经营页已有入口）；非增长版保持原四段。
 export const merchantMobileHomeSections = (state) => {
-  const sections = ['orders', 'overview', 'entries', 'tables']
-  if (state === 'active') sections.push('ai')
-  return sections
+  if (state === 'active') return ['orders', 'ai', 'tables']
+  return ['orders', 'overview', 'entries', 'tables']
 }
 
 // 首页常用功能聚合入口：只放已有功能，按套餐与店员权限过滤。
