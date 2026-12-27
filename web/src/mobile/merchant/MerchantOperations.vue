@@ -1,10 +1,18 @@
 <template>
   <main class="operations-page">
-    <h1>经营</h1>
+    <header class="ops-hero">
+      <div>
+        <h1>经营</h1>
+        <p>全盘掌握门店经营，助力持续增长</p>
+      </div>
+      <button type="button" class="hero-bell" aria-label="站内通知" @click="router.push('/m/merchant/notifications')">
+        <van-icon name="bell" size="20" />
+      </button>
+    </header>
 
-    <section v-if="!isStaff" class="ops-card" aria-labelledby="ops-overview-title">
+    <section v-if="!isStaff" class="ops-card" id="ops-overview" aria-labelledby="ops-overview-title">
       <div class="ops-head">
-        <h2 id="ops-overview-title">经营概览</h2>
+        <h2 id="ops-overview-title"><van-icon name="bar-chart-o" /> {{ period === 'today' ? '今日经营概览' : '昨日经营概览' }}</h2>
         <div class="ops-periods" role="group" aria-label="日期">
           <button type="button" :class="{ active: period === 'today' }" @click="setPeriod('today')">今日</button>
           <button type="button" :class="{ active: period === 'yesterday' }" @click="setPeriod('yesterday')">昨日</button>
@@ -14,13 +22,16 @@
       <p class="ops-note">全部门店 · 系统记录，不代表渠道实际到账</p>
       <div v-if="overviewError" class="inline-error" role="alert"><span>{{ overviewError }}</span><button type="button" @click="loadOverview">重试</button></div>
       <template v-if="overview">
-        <div class="ops-grid" :class="{ stale: overviewLoading }">
-          <div><span>系统确认交易</span><strong>{{ formatCents(overview.summary.trade_cents) }}</strong></div>
-          <div><span>有效订单</span><strong>{{ overview.summary.order_count }} 单</strong></div>
-          <div><span>客单价</span><strong>{{ overview.summary.order_count ? formatCents(overview.summary.avg_order_cents) : '暂无' }}</strong></div>
-          <div><span>系统记录退款</span><strong>{{ formatCents(overview.summary.refund_cents) }}</strong><small>{{ overview.summary.refund_count }} 笔</small></div>
-          <div><span>系统记录净额</span><strong>{{ formatCents(overview.summary.net_cents) }}</strong><small>非渠道到账</small></div>
+        <div class="ops-metrics" :class="{ stale: overviewLoading }">
+          <div><span>有效订单（单）</span><strong>{{ overview.summary.order_count }}</strong></div>
+          <div><span>系统确认交易（元）</span><strong>{{ formatCents(overview.summary.trade_cents) }}</strong></div>
+          <div><span>客单价（元）</span><strong>{{ overview.summary.order_count ? formatCents(overview.summary.avg_order_cents) : '暂无' }}</strong></div>
         </div>
+        <div class="ops-secondary" :class="{ stale: overviewLoading }">
+          <span>系统记录退款 {{ formatCents(overview.summary.refund_cents) }} · {{ overview.summary.refund_count }} 笔</span>
+          <span>系统记录净额 {{ formatCents(overview.summary.net_cents) }}（非渠道到账）</span>
+        </div>
+        <p class="ops-tip"><van-icon name="bulb-o" /><span><strong>经营小提示：</strong>{{ opsTip }}</span></p>
         <h3 class="ops-sub">近 7 日走势</h3>
         <div class="ops-trend" aria-label="近七日系统确认交易走势">
           <div v-for="d in trendBars" :key="d.date" class="ops-bar" :title="`${d.date} ${formatCents(d.trade_cents)}`">
@@ -28,14 +39,43 @@
           </div>
         </div>
         <p v-if="!trendHasData" class="ops-note">近 7 日暂无系统确认交易。</p>
-        <ul v-if="overview.reminders?.length" class="ops-reminders">
-          <li v-for="r in overview.reminders" :key="r.key">
-            <span><strong>{{ r.title }} · {{ r.count }}</strong><small>{{ r.detail }}</small></span>
-            <button type="button" class="text-link" @click="goTarget(r.target)">去处理</button>
-          </li>
-        </ul>
       </template>
       <div v-else-if="!overviewError" class="quiet-strip">正在读取经营概览…</div>
+    </section>
+
+    <section v-for="group in groups" :key="group.title" class="operations-group">
+      <div class="group-head"><h2><van-icon name="apps-o" /> {{ group.title === '日常经营' ? '常用功能' : group.title }}</h2></div>
+      <div class="operations-grid">
+        <button v-for="item in group.items" :key="item.to" type="button" @click="router.push(item.to)">
+          <span class="tile-icon" :class="tileTone(item.title)"><van-icon :name="item.icon" size="22" /></span>
+          <span class="tile-title">{{ item.title }}</span>
+          <small>{{ tileDesc(item.title) }}</small>
+        </button>
+      </div>
+    </section>
+
+    <button v-if="!isStaff && !isBasicFree" type="button" class="analysis-card" @click="router.push('/m/merchant/finance')">
+      <span class="analysis-icon"><van-icon name="chart-trending-o" size="24" /></span>
+      <span class="analysis-copy">
+        <strong>经营分析 <em>订单汇总</em></strong>
+        <small>看懂数据，发现增长机会</small>
+        <small>交易趋势 · 金额证据分级 · 退款记录</small>
+      </span>
+      <span class="analysis-cta">进入分析 ›</span>
+    </button>
+
+    <section class="ops-card" aria-labelledby="ops-live-title">
+      <div class="ops-head">
+        <h2 id="ops-live-title"><van-icon name="clock-o" /> 实时动态</h2>
+        <button v-if="!isStaff" type="button" class="text-link" @click="router.push('/m/merchant/notifications')">全部动态 ›</button>
+      </div>
+      <ul v-if="!isStaff && overview?.reminders?.length" class="ops-reminders">
+        <li v-for="r in overview.reminders" :key="r.key">
+          <span><strong>{{ r.title }} · {{ r.count }}</strong><small>{{ r.detail }}</small></span>
+          <button type="button" class="text-link" @click="goTarget(r.target)">去处理</button>
+        </li>
+      </ul>
+      <p v-else class="ops-note live-note">{{ isStaff ? '订单待处理请在订单页查看。' : '当前没有待处理动态，经营记录已同步。' }}</p>
     </section>
 
     <section class="ops-card" aria-labelledby="ops-tables-title">
@@ -52,16 +92,6 @@
         <span :class="{ attention: tableCounts.attention }"><strong>{{ tableCounts.attention || 0 }}</strong><small>待处理</small></span>
       </button>
       <p v-if="tableStatus === 'ready' && !tableCounts.all" class="ops-note">尚未配置桌台，可在门店管理中添加桌台和桌码。</p>
-    </section>
-
-    <section v-for="group in groups" :key="group.title" class="operations-group">
-      <h2>{{ group.title }}</h2>
-      <div class="operations-grid">
-        <button v-for="item in group.items" :key="item.to" type="button" @click="router.push(item.to)">
-          <van-icon :name="item.icon" size="24" />
-          <span>{{ item.title }}</span>
-        </button>
-      </div>
     </section>
   </main>
 </template>
@@ -101,6 +131,18 @@ const groups = computed(() => isStaff ? [
   ] }
 ].map(g => ({ ...g, items: g.items.filter(i => !isBasicFree.value || ['/m/merchant/orders','/m/merchant/products','/m/merchant/table-board'].includes(i.to)) })).filter(g => g.items.length))
 
+// Batch H: tile subtitles/tints mirror the reference layout; wording only
+// describes what each existing page actually does.
+const TILE_META = {
+  '订单': ['接单 · 处理', 'blue'], '商品': ['管理 · 上下架', 'purple'],
+  '桌台': ['查看 · 管理', 'cyan'], '顾客': ['名单 · 记录', 'pink'],
+  '优惠券': ['发放 · 核销', 'orange'], '优惠券核销': ['扫码 · 核销', 'orange'],
+  '团购营销': ['渠道 · 入口', 'green'], '营销工具': ['活动方案 · 复盘', 'indigo'],
+  '财务': ['汇总 · 对账', 'yellow'],
+}
+const tileDesc = (title) => TILE_META[title]?.[0] || ''
+const tileTone = (title) => `tone-${TILE_META[title]?.[1] || 'blue'}`
+
 const period = ref('today')
 const overview = ref(null)
 const overviewLoading = ref(false)
@@ -111,6 +153,16 @@ const trendBars = computed(() => {
   const rows = overview.value?.trend || []
   const max = Math.max(1, ...rows.map(d => Number(d.trade_cents || 0)))
   return rows.map(d => ({ ...d, height: Math.max(4, Math.round(Number(d.trade_cents || 0) / max * 100)) }))
+})
+// Rule-based tip from real overview facts only; no invented growth claims.
+const opsTip = computed(() => {
+  const o = overview.value
+  if (!o) return '正在整理经营记录…'
+  const reminder = (o.reminders || []).find(r => Number(r.count) > 0)
+  if (reminder) return `${reminder.title} ${reminder.count} 项待处理，先处理再看其他数据。`
+  if (!Number(o.summary?.order_count || 0)) return '暂无有效订单记录，可检查桌码与商品是否已配置。'
+  if (Number(o.summary?.refund_count || 0) > 0) return `有 ${o.summary.refund_count} 笔系统记录退款，可在财务页核对。`
+  return '待处理已清零，可查看近 7 日走势安排备货与活动。'
 })
 
 async function loadOverview() {
@@ -162,28 +214,39 @@ onMounted(() => { loadOverview(); loadTables() })
 </script>
 
 <style scoped>
-.operations-page { padding: 14px 12px 68px; background: #f5f7fa; min-height: calc(100vh - 50px); box-sizing: border-box; }
-.operations-page h1 { font-size: 20px; margin: 0 0 12px; }
-.ops-card { padding: 12px; margin-bottom: 12px; border: 1px solid #e5eaf2; border-radius: 16px; background: #fff; }
-.ops-head { display: flex; align-items: center; gap: 10px; }
-.ops-head h2 { margin: 0; font-size: 15px; flex: 1; }
+.operations-page { padding: 0 12px 76px; background: linear-gradient(180deg, #dbeafe 0, #eef4ff 180px, #f5f7fa 320px); min-height: calc(100vh - 50px); box-sizing: border-box; }
+.ops-hero { display: flex; align-items: flex-start; justify-content: space-between; margin: 0 -12px 12px; padding: 16px 16px 22px; background: linear-gradient(135deg, #0b2a6b, #1559c7 70%, #2f7de1); color: #fff; border-radius: 0 0 22px 22px; }
+.ops-hero h1 { margin: 0; font-size: 26px; line-height: 1.2; }
+.ops-hero p { margin: 5px 0 0; font-size: 12px; color: rgba(255,255,255,.82); }
+.hero-bell { flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: rgba(255,255,255,.16); color: #fff; display: grid; place-items: center; }
+.ops-card { padding: 14px; margin-bottom: 12px; border: 1px solid #e5eaf2; border-radius: 18px; background: #fff; box-shadow: 0 6px 18px rgba(15,42,107,.06); }
+#ops-overview { margin-top: -6px; }
+.ops-head { display: flex; align-items: center; gap: 8px; }
+.ops-head h2 { margin: 0; font-size: 16px; flex: 1; display: flex; align-items: center; gap: 6px; color: #0f2a5c; }
 .text-link { flex: none; padding: 4px 0; border: 0; background: none; color: #2563eb; font-size: 13px; }
 .ops-periods { display: flex; border: 1px solid #e5eaf2; border-radius: 10px; overflow: hidden; }
 .ops-periods button { border: 0; background: #fff; padding: 6px 12px; color: #64748b; font-size: 13px; }
 .ops-periods button.active { background: #2563eb; color: #fff; }
 .ops-note { margin: 8px 0 0; color: #94a3b8; font-size: 11px; }
-.ops-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
-.ops-grid.stale { opacity: .45; }
-.ops-grid > div { padding: 10px; border: 1px solid #eef2f7; border-radius: 12px; min-width: 0; }
-.ops-grid span, .ops-grid small { display: block; color: #64748b; font-size: 11px; }
-.ops-grid strong { display: block; margin: 5px 0 3px; font-size: 17px; color: #0f172a; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-note { font-size: 13px; color: #64748b; }
+.ops-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 14px; }
+.ops-metrics.stale, .ops-secondary.stale { opacity: .45; }
+.ops-metrics > div { padding: 0 10px; min-width: 0; }
+.ops-metrics > div:first-child { padding-left: 0; }
+.ops-metrics > div + div { border-left: 1px solid #eef2f7; }
+.ops-metrics span { display: block; color: #64748b; font-size: 12px; }
+.ops-metrics strong { display: block; margin-top: 6px; font-size: 24px; color: #0f2a5c; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ops-secondary { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; color: #64748b; font-size: 12px; }
+.ops-tip { display: flex; gap: 7px; align-items: flex-start; margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: #eef4ff; color: #1e3a8a; font-size: 13px; line-height: 1.55; }
+.ops-tip .van-icon { margin-top: 2px; color: #2563eb; }
 .ops-sub { margin: 14px 0 0; font-size: 13px; color: #334155; }
-.ops-trend { display: flex; align-items: flex-end; gap: 8px; height: 84px; margin-top: 10px; border-bottom: 1px solid #e2e8f0; }
+.ops-trend { display: flex; align-items: flex-end; gap: 8px; height: 76px; margin-top: 10px; border-bottom: 1px solid #e2e8f0; }
 .ops-bar { flex: 1; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; color: #94a3b8; font-size: 10px; min-width: 0; }
 .ops-bar i { display: block; width: min(28px, 80%); background: #93c5fd; border-radius: 4px 4px 0 0; }
 .ops-bar:last-child i { background: #2563eb; }
-.ops-reminders { list-style: none; margin: 8px 0 0; padding: 0; }
+.ops-reminders { list-style: none; margin: 4px 0 0; padding: 0; }
 .ops-reminders li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid #eef2f7; }
+.ops-reminders li:last-child { border-bottom: 0; }
 .ops-reminders strong { display: block; font-size: 14px; color: #0f172a; }
 .ops-reminders small { color: #64748b; }
 .table-overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; width: 100%; padding: 0; margin-top: 10px; border: 0; background: none; color: inherit; }
@@ -195,8 +258,23 @@ onMounted(() => { loadOverview(); loadTables() })
 .quiet-strip { padding: 9px 12px; margin-top: 10px; border-radius: 12px; background: #f8fafc; color: #64748b; font-size: 13px; }
 .inline-error { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 9px 12px; border-radius: 12px; background: #fffbeb; color: #92400e; font-size: 12px; }
 .inline-error button { flex: none; border: 0; background: none; color: #2563eb; }
-.operations-group { margin-bottom: 20px; }
-.operations-group h2 { font-size: 14px; color: #666; margin: 0 0 10px; }
-.operations-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-.operations-grid button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 4px; border: 1px solid #eee; border-radius: 12px; background: #fff; font-size: 13px; }
+.operations-group { margin-bottom: 12px; padding: 14px; border: 1px solid #e5eaf2; border-radius: 18px; background: #fff; box-shadow: 0 6px 18px rgba(15,42,107,.06); }
+.group-head h2 { display: flex; align-items: center; gap: 6px; font-size: 16px; color: #0f2a5c; margin: 0 0 12px; }
+.operations-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.operations-grid button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px 2px; border: 0; border-radius: 14px; background: none; color: #1e293b; }
+.operations-grid button:active { background: #eff6ff; }
+.tile-icon { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; }
+.tile-title { font-size: 13px; font-weight: 600; }
+.operations-grid small { font-size: 10px; color: #94a3b8; white-space: nowrap; }
+.tone-blue { background: #dbeafe; color: #2563eb; } .tone-purple { background: #ede9fe; color: #7c3aed; }
+.tone-cyan { background: #cffafe; color: #0891b2; } .tone-pink { background: #fce7f3; color: #db2777; }
+.tone-orange { background: #ffedd5; color: #ea580c; } .tone-green { background: #dcfce7; color: #16a34a; }
+.tone-indigo { background: linear-gradient(135deg, #3b82f6, #8b5cf6); color: #fff; } .tone-yellow { background: #fef9c3; color: #ca8a04; }
+.analysis-card { display: flex; align-items: center; gap: 12px; width: 100%; margin-bottom: 12px; padding: 16px 14px; border: 0; border-radius: 18px; background: linear-gradient(120deg, #0b2a6b, #1559c7 65%, #2f7de1); color: #fff; text-align: left; box-shadow: 0 8px 20px rgba(21,89,199,.28); }
+.analysis-icon { flex: none; width: 46px; height: 46px; border-radius: 14px; background: rgba(255,255,255,.16); display: grid; place-items: center; }
+.analysis-copy { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.analysis-copy strong { font-size: 17px; }
+.analysis-copy em { font-style: normal; font-size: 10px; padding: 2px 7px; border-radius: 999px; background: rgba(255,255,255,.2); vertical-align: 2px; }
+.analysis-copy small { font-size: 12px; color: rgba(255,255,255,.85); }
+.analysis-cta { flex: none; padding: 8px 13px; border-radius: 999px; background: #fff; color: #1559c7; font-size: 13px; font-weight: 600; }
 </style>
