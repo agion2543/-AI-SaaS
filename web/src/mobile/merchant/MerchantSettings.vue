@@ -39,12 +39,8 @@
 
     <!-- 账号安全 -->
     <div class="section">
-      <van-cell-group inset title="账号安全">
-        <van-cell
-          title="修改密码"
-          is-link
-          @click="showChangePassword = true"
-        />
+      <van-cell-group inset title="账号与安全">
+        <van-cell title="修改密码" label="登录密码与账号保护" icon="lock" is-link @click="showChangePassword = true" />
       </van-cell-group>
     </div>
 
@@ -69,8 +65,9 @@
     </div>
 
     <div class="section">
-      <van-cell-group inset title="通知设置">
-        <van-cell title="浏览器通知" :label="notificationLabel" is-link @click="enableBrowserNotification" />
+      <van-cell-group inset title="通知与偏好">
+        <van-cell title="浏览器通知" icon="bell" :label="notificationLabel" is-link @click="enableBrowserNotification" />
+        <van-cell title="站内通知" label="订单与系统消息" icon="comment-o" is-link @click="router.push('/m/merchant/notifications')" />
         <van-cell title="订单提示音" label="页面打开时，新待处理订单播放提示音；非系统推送">
           <template #value>
             <van-switch v-model="orderAlertSoundEnabled" size="20" aria-label="订单提示音开关" @change="setOrderAlertSoundEnabled" />
@@ -79,14 +76,19 @@
       </van-cell-group>
     </div>
 
-    <!-- 其他设置 -->
     <div class="section">
-      <van-cell-group inset title="其他">
-        <van-cell
-          title="关于我们"
-          is-link
-          @click="showAbout = true"
-        />
+      <van-cell-group inset title="数据与隐私">
+        <van-cell title="隐私政策" label="个人信息收集与使用说明" icon="shield-o" is-link @click="router.push('/m/legal/privacy')" />
+        <van-cell title="商家数据处理与委托协议" label="数据处理范围与责任" icon="records-o" is-link @click="router.push('/m/legal/data-processing')" />
+      </van-cell-group>
+    </div>
+
+    <div class="section">
+      <van-cell-group inset title="协议与帮助">
+        <van-cell title="商家服务协议" label="商擎平台服务使用说明" icon="description-o" is-link @click="router.push('/m/legal/merchant-agreement')" />
+        <van-cell title="订阅服务规则" label="套餐、续费与退款规则" icon="gem-o" is-link @click="router.push('/m/legal/subscription-rules')" />
+        <van-cell title="意见反馈" label="我的工单与平台支持" icon="service-o" is-link @click="router.push('/m/merchant/tickets')" />
+        <van-cell title="关于商擎" label="了解商擎 AI 经营助手" icon="info-o" is-link @click="showAbout = true" />
       </van-cell-group>
     </div>
 
@@ -106,7 +108,7 @@
 
     <!-- 版本信息 -->
     <div class="version-info">
-      <span>本地生活商家 AI 运营 SaaS v1.0.0</span>
+      <span>商擎 AI 经营助手 · 让每一次经营决策更简单</span>
     </div>
 
     <!-- 修改名称弹窗 -->
@@ -183,11 +185,11 @@
             round
             :src="defaultAvatar"
           />
-          <h3>本地生活商家 AI 运营 SaaS</h3>
+          <h3>商擎 AI 经营助手</h3>
           <p>版本 1.0.0</p>
         </div>
         <div class="about-desc">
-          <p>本地生活商家 AI 运营 SaaS 平台，为本地生活商家提供智能化的运营管理解决方案。</p>
+          <p>商擎为本地生活商家提供扫码点单、订单收款与 AI 经营助手。</p>
           <p>我们致力于帮助商家提升运营效率，降低经营成本，实现数字化转型升级。</p>
         </div>
         <div class="about-features">
@@ -389,7 +391,7 @@ onMounted(() => {
 <style scoped>
 .merchant-settings {
   min-height: 100vh;
-  background: #f7f8fa;
+  background: linear-gradient(180deg, #dbeafe 0, #eef4ff 160px, #f5f7fa 300px);
   padding-bottom: 76px;
 }
 
@@ -401,9 +403,8 @@ onMounted(() => {
   margin-top: 12px;
 }
 
-.logout-section {
-  margin: 24px 16px;
-}
+.logout-section { margin: 24px 16px 8px; }
+.logout-section .van-button { border-radius: 14px; height: 48px; font-size: 16px; background: #fff1f2; }
 
 .version-info {
   text-align: center;
