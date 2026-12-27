@@ -466,6 +466,12 @@ func (s *OrderService) MarkCustomerStoreOrderPaid(orderNo, accessToken string) (
 		return nil, errors.New("该订单无需付款")
 	}
 	isPendingMerchantQR := order.PaymentChannel == "merchant_qr" && order.Status == "pending"
+	// Batch L: an existing pending order was created against an
+	// approved receiving code. If the merchant later edits the code
+	// (config back to pending review), the customer who already paid
+	// the old code must still be able to mark payment; merchant
+	// confirmation never depended on the config state either. Only
+	// new orders require a currently approved code.
 	if order.Status != "submitted" && order.Status != "preparing" && !isPendingMerchantQR {
 		switch order.Status {
 		case "closed":
@@ -474,15 +480,6 @@ func (s *OrderService) MarkCustomerStoreOrderPaid(orderNo, accessToken string) (
 			return nil, errors.New("订单已完成，不能再标记付款")
 		default:
 			return nil, errors.New("当前订单状态不能标记付款，请刷新后重试")
-		}
-	}
-	if isPendingMerchantQR {
-		config, err := s.PublicPaymentConfigForOrder(order)
-		if err != nil {
-			return nil, err
-		}
-		if config == nil {
-			return nil, errors.New("商家收款码当前不可用，请联系门店核实")
 		}
 	}
 	var updated model.Order
@@ -1226,7 +1223,48 @@ func (s *OrderService) HandlePaymentCallback(req dto.PaymentCallbackRequest) (*m
 	return &result, nil
 }
 
-func (s *OrderService) ConfirmMerchantSubscriptionPayment(orderID uint, remark string, audit ...AuditEvent) (*model.Order, error) {
+// SubscriptionPaymentEvidence is the operator's verification record
+// required before a manually confirmed subscription may open
+// (batch L). All fields are mandatory; the actual received amount
+// must equal the order's snapshot price, otherwise the difference
+// is settled offline first and confirmation is refused.
+type SubscriptionPaymentEvidence struct {
+	EvidenceNote      string
+	ActualAmountCents int64
+	Channel           string // alipay | wechat | bank | other
+	PaidAt            *time.Time
+	Remark            string
+}
+
+func (e SubscriptionPaymentEvidence) validate() error {
+	if strings.TrimSpace(e.EvidenceNote) == "" {
+		return errors.New("请填写凭证说明（核对了哪笔流水/凭证）")
+	}
+	if len([]rune(strings.TrimSpace(e.EvidenceNote))) > 500 {
+		return errors.New("凭证说明不能超过500个字符")
+	}
+	if e.ActualAmountCents <= 0 {
+		return errors.New("请填写实际到账金额")
+	}
+	switch strings.TrimSpace(e.Channel) {
+	case "alipay", "wechat", "bank", "other":
+	default:
+		return errors.New("请选择实际收款渠道")
+	}
+	if e.PaidAt == nil || e.PaidAt.IsZero() {
+		return errors.New("请填写商家付款时间")
+	}
+	if e.PaidAt.After(time.Now().Add(5 * time.Minute)) {
+		return errors.New("付款时间不能晚于当前时间")
+	}
+	return nil
+}
+
+func (s *OrderService) ConfirmMerchantSubscriptionPayment(orderID uint, evidence SubscriptionPaymentEvidence, audit ...AuditEvent) (*model.Order, error) {
+	if err := evidence.validate(); err != nil {
+		return nil, err
+	}
+	remark := evidence.Remark
 	var result model.Order
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		var order model.Order
@@ -1244,6 +1282,9 @@ func (s *OrderService) ConfirmMerchantSubscriptionPayment(orderID uint, remark s
 		if err != nil {
 			return err
 		}
+		if evidence.ActualAmountCents != terms.PriceCents {
+			return errors.New("实际到账金额与套餐价不一致：差额请先线下处理（补款或退回）后再确认开通，系统不按套餐价虚记收入")
+		}
 
 		var merchant model.Merchant
 		if err := tx.First(&merchant, *order.MerchantID).Error; err != nil {
@@ -1258,20 +1299,31 @@ func (s *OrderService) ConfirmMerchantSubscriptionPayment(orderID uint, remark s
 		expire := base.AddDate(0, 0, terms.DurationDays)
 		transactionNo := fmt.Sprintf("MANUAL-MSUB-%d", order.ID)
 		rawPayload, err := json.Marshal(map[string]interface{}{
-			"source": "admin_manual_confirm",
-			"remark": strings.TrimSpace(remark),
+			"source":              "admin_manual_confirm",
+			"remark":              strings.TrimSpace(remark),
+			"evidence_note":       strings.TrimSpace(evidence.EvidenceNote),
+			"actual_amount_cents": evidence.ActualAmountCents,
+			"channel":             strings.TrimSpace(evidence.Channel),
+			"evidence_paid_at":    evidence.PaidAt,
 		})
 		if err != nil {
 			return err
 		}
 
 		payment := &model.PaymentRecord{
-			OrderID:        order.ID,
-			PaymentChannel: "platform_qr",
-			TransactionNo:  transactionNo,
-			Amount:         terms.PriceCents,
-			Status:         "success",
-			RawPayload:     string(rawPayload),
+			OrderID:           order.ID,
+			PaymentChannel:    strings.TrimSpace(evidence.Channel),
+			TransactionNo:     transactionNo,
+			Amount:            terms.PriceCents,
+			Status:            "success",
+			RawPayload:        string(rawPayload),
+			EvidenceNote:      strings.TrimSpace(evidence.EvidenceNote),
+			ActualAmountCents: evidence.ActualAmountCents,
+			EvidencePaidAt:    evidence.PaidAt,
+		}
+		if len(audit) > 0 {
+			payment.OperatorID = audit[0].Actor.ID
+			payment.OperatorRole = audit[0].Actor.Type
 		}
 		if err := tx.Create(payment).Error; err != nil {
 			return err
@@ -1324,6 +1376,10 @@ func (s *OrderService) ConfirmMerchantSubscriptionPayment(orderID uint, remark s
 			event.Input.Detail["plan"] = terms.Name
 			event.Input.Detail["order_no"] = order.OrderNo
 			event.Input.Detail["payment_mode"] = "platform_qr"
+			event.Input.Detail["evidence_note"] = strings.TrimSpace(evidence.EvidenceNote)
+			event.Input.Detail["actual_amount_cents"] = evidence.ActualAmountCents
+			event.Input.Detail["channel"] = strings.TrimSpace(evidence.Channel)
+			event.Input.Detail["evidence_paid_at"] = evidence.PaidAt
 			event.Input.Detail["reconciliation_after_expiry"] = reconcileExpiredStaticQR
 			event.Input.Detail["expire_at"] = expire
 			event.Input.Detail["result"] = "subscription_opened"

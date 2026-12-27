@@ -41,6 +41,10 @@ export function useSubscriptionRevenue() {
   const manualReviewDraftPreview = ref(null)
   const manualReviewSavedResult = ref(null)
   const savingManualReview = ref(false)
+  // Batch L evidence chain for manual subscription confirmation.
+  const confirmEvidenceVisible = ref(false)
+  const confirmEvidenceOrder = ref(null)
+  const confirmEvidenceForm = ref({ evidence_note: '', actual_amount_yuan: '', channel: 'alipay', paid_at: '' })
   const emptyManualReviewDraftForm = () => ({
     plan_name: '',
     amount_yuan: '',
@@ -149,18 +153,58 @@ export function useSubscriptionRevenue() {
       ElMessage.warning('该订单不符合普通确认条件；请先核验原始条款和收款凭证。')
       return
     }
+    confirmEvidenceOrder.value = row
+    confirmEvidenceForm.value = {
+      evidence_note: '',
+      actual_amount_yuan: (orderAmount(row) / 100).toFixed(2),
+      channel: 'alipay',
+      paid_at: new Date().toISOString()
+    }
+    confirmEvidenceVisible.value = true
+  }
+
+  const submitConfirmEvidence = async () => {
+    const row = confirmEvidenceOrder.value
+    if (!row || confirmingOrderId.value) return
+    const form = confirmEvidenceForm.value
+    if (!form.evidence_note.trim()) {
+      ElMessage.warning('请填写凭证说明（核对了哪笔流水/凭证）')
+      return
+    }
+    const actualAmountCents = parseDraftYuanToCents(form.actual_amount_yuan)
+    if (actualAmountCents === null || actualAmountCents <= 0) {
+      ElMessage.warning('请填写实际到账金额（精确到分）')
+      return
+    }
+    if (actualAmountCents !== orderAmount(row)) {
+      ElMessage.warning('实际到账金额与套餐价不一致：差额请先线下处理（补款或退回）后再确认开通')
+      return
+    }
+    if (!form.channel || !form.paid_at) {
+      ElMessage.warning('请选择实际收款渠道并填写商家付款时间')
+      return
+    }
     const expiredUnpaid = isExpiredUnpaidOrder(row)
-    const confirmationMessage = expiredUnpaid
-      ? `订单 ${row.order_no} 已因超过 10 分钟未确认付款而关闭。请先核对平台静态二维码收款账户的实际流水；只有确认这笔款项已到账后，才继续人工对账并开通“${row.merchant?.name || row.merchant_id || '-'}”的订阅。`
-      : `确认“${row.merchant?.name || row.merchant_id || '-'}”订阅款已到账，并立即开通套餐吗？`
-    await ElMessageBox.confirm(confirmationMessage, expiredUnpaid ? '人工核对过期订阅收款' : '确认订阅收款', {
-      type: 'warning',
-      confirmButtonText: expiredUnpaid ? '已核对到账并开通' : '确认到账并开通',
-      cancelButtonText: '返回核对'
-    })
+    try {
+      await ElMessageBox.confirm(
+        expiredUnpaid
+          ? `订单 ${row.order_no} 已关闭。请确认已核对平台收款账户实际流水，凭证说明与实际到账金额无误后，再人工对账并开通“${row.merchant?.name || row.merchant_id || '-'}”的订阅。`
+          : `确认“${row.merchant?.name || row.merchant_id || '-'}”订阅款已按凭证到账，并立即开通套餐吗？`,
+        expiredUnpaid ? '人工核对过期订阅收款' : '确认订阅收款',
+        { type: 'warning', confirmButtonText: '已核对到账并开通', cancelButtonText: '返回核对' }
+      )
+    } catch {
+      return
+    }
     confirmingOrderId.value = row.id
     try {
-      const res = await confirmMerchantSubscriptionPayment(row.id, { remark: '订阅营收页确认到账' })
+      const res = await confirmMerchantSubscriptionPayment(row.id, {
+        remark: '订阅营收页确认到账',
+        evidence_note: form.evidence_note.trim(),
+        actual_amount_cents: actualAmountCents,
+        channel: form.channel,
+        paid_at: new Date(form.paid_at).toISOString()
+      })
       const order = res.data?.order || {}
       lastConfirmed.value = {
         order_no: order.order_no || row.order_no,
@@ -168,6 +212,7 @@ export function useSubscriptionRevenue() {
         plan_name: planName(order.id ? order : row),
         expire_at: order.subscription_end_at
       }
+      confirmEvidenceVisible.value = false
       ElMessage.success(`已确认到账并开通订阅，到期时间：${formatTime(order.subscription_end_at)}`)
       await load()
     } catch (error) {
@@ -388,7 +433,8 @@ export function useSubscriptionRevenue() {
       expiredUnpaidOrders, pendingSnapshotReviewCount, paidOrders,
       manualReviewedOrders, confirmedIncome, pendingAmount, expiringMerchantIds,
       quickFilters, workflowCards, loadExpiringMerchants, load, matchFilters,
-      resetFilters, confirmSubscription, exportRevenue, orderAmount, merchantById,
+      resetFilters, confirmSubscription, confirmEvidenceVisible, confirmEvidenceOrder,
+      confirmEvidenceForm, submitConfirmEvidence, exportRevenue, orderAmount, merchantById,
       hasValidSubscriptionSnapshot, isExpiredUnpaidOrder, canConfirmSubscription,
       canOpenManualReviewDraft, openManualReviewDraft, clearManualReviewDraft,
       parseDraftYuanToCents, validateDraftAmount, validateDraftDuration,

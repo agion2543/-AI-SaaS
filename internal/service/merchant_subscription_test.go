@@ -11,6 +11,16 @@ import (
 	"go-web-gin-health/internal/model"
 )
 
+// validSubscriptionEvidence builds a complete batch-L evidence
+// record matching the order amount for confirm-path tests.
+func validSubscriptionEvidence(order *model.Order) SubscriptionPaymentEvidence {
+	paidAt := time.Now().Add(-time.Hour)
+	return SubscriptionPaymentEvidence{
+		EvidenceNote: "synthetic verified流水", ActualAmountCents: order.TotalAmount,
+		Channel: "alipay", PaidAt: &paidAt, Remark: "synthetic confirmation",
+	}
+}
+
 func createMerchantSubscriptionTestFixture(t *testing.T, db *gorm.DB) (*model.Merchant, *model.MerchantPlan, *model.Order) {
 	t.Helper()
 
@@ -60,7 +70,7 @@ func TestMerchantSubscriptionOrderSnapshotSurvivesPlanChanges(t *testing.T) {
 	if err := db.Model(&model.MerchantPlan{}).Where("id = ?", plan.ID).Updates(map[string]interface{}{"name": "已改名套餐", "price_cents": 99900, "duration_days": 90}).Error; err != nil {
 		t.Fatalf("modify merchant plan: %v", err)
 	}
-	confirmed, err := NewOrderService(db).ConfirmMerchantSubscriptionPayment(order.ID, "test confirmation")
+	confirmed, err := NewOrderService(db).ConfirmMerchantSubscriptionPayment(order.ID, validSubscriptionEvidence(order))
 	if err != nil {
 		t.Fatalf("confirm subscription order: %v", err)
 	}
@@ -265,7 +275,7 @@ func TestMerchantSubscriptionConfirmationRejectsInvalidOrderAtomically(t *testin
 			merchant, _, order := createMerchantSubscriptionTestFixture(t, db)
 			test.update(t, db, order)
 
-			if _, err := NewOrderService(db).ConfirmMerchantSubscriptionPayment(order.ID, "test confirmation"); err == nil {
+			if _, err := NewOrderService(db).ConfirmMerchantSubscriptionPayment(order.ID, validSubscriptionEvidence(order)); err == nil {
 				t.Fatal("confirmation succeeded for invalid subscription order")
 			}
 			var payments int64
@@ -298,12 +308,12 @@ func TestMerchantSubscriptionDuplicateConfirmationDoesNotDuplicatePaymentOrExten
 	merchant, _, order := createMerchantSubscriptionTestFixture(t, db)
 	service := NewOrderService(db)
 
-	confirmed, err := service.ConfirmMerchantSubscriptionPayment(order.ID, "first confirmation")
+	confirmed, err := service.ConfirmMerchantSubscriptionPayment(order.ID, validSubscriptionEvidence(order))
 	if err != nil {
 		t.Fatalf("first confirmation: %v", err)
 	}
 	firstExpiry := *confirmed.SubscriptionEndAt
-	if _, err := service.ConfirmMerchantSubscriptionPayment(order.ID, "duplicate confirmation"); err == nil {
+	if _, err := service.ConfirmMerchantSubscriptionPayment(order.ID, validSubscriptionEvidence(order)); err == nil {
 		t.Fatal("duplicate confirmation unexpectedly succeeded")
 	}
 

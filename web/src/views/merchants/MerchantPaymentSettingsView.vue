@@ -99,8 +99,22 @@
           :title="modeAdvice.title"
           :description="modeAdvice.description"
         />
-        <el-form-item label="账户名称">
-          <el-input v-model="form.account_name" placeholder="例如：炭火小院烧烤 / 公司主体名称" />
+        <el-form-item label="收款码类型">
+          <el-radio-group v-model="form.account_type">
+            <el-radio-button label="merchant">商户收款码</el-radio-button>
+            <el-radio-button label="personal">个人收款码</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <el-alert
+          v-if="form.account_type === 'personal'"
+          class="qr-alert"
+          type="warning"
+          show-icon
+          :closable="false"
+          title="个人静态收款码用于远程、非面对面经营收款存在被支付机构限制或冻结的风险，也可能不符合其使用规则；建议办理商户收款码（经营码）后使用。继续使用个人码的风险由商家自行承担，平台审核不代表对该收款方式合规性的确认。"
+        />
+        <el-form-item label="收款人姓名">
+          <el-input v-model="form.account_name" placeholder="与收款码一致的收款人/主体名称，例如：炭火小院烧烤 / 公司主体名称" />
         </el-form-item>
         <el-form-item label="收款账号">
           <el-input v-model="form.account_no" placeholder="支付宝账号、微信商户号或银行卡号" />
@@ -198,6 +212,7 @@ const pendingQr = reactive({ alipay: null, wechat: null })
 const form = reactive({
   channel: 'alipay',
   mode: 'direct',
+  account_type: '',
   account_name: '',
   account_no: '',
   alipay_qr_code: '',
@@ -327,6 +342,7 @@ const load = async () => {
     Object.assign(form, {
       channel: config.value.channel || 'alipay',
       mode: config.value.mode || 'direct',
+      account_type: config.value.account_type || '',
       account_name: config.value.account_name || '',
       account_no: config.value.account_no || '',
       alipay_qr_code: config.value.alipay_qr_code || '',
@@ -355,6 +371,10 @@ const save = async () => {
     ElMessage.warning('该收款模式尚未开放，请调整为商家收款码模式后保存。')
     return
   }
+  if (!form.account_type) {
+    ElMessage.warning('请选择收款码类型：商户收款码或个人收款码')
+    return
+  }
   if (accountWarning.value) {
     ElMessage.warning(accountWarning.value)
     return
@@ -374,6 +394,7 @@ const save = async () => {
     Object.assign(form, {
       channel: config.value.channel || form.channel,
       mode: config.value.mode || form.mode,
+      account_type: config.value.account_type || '',
       account_name: config.value.account_name || '',
       account_no: config.value.account_no || '',
       alipay_qr_code: config.value.alipay_qr_code || '',

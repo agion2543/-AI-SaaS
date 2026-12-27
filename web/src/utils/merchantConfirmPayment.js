@@ -61,3 +61,20 @@ export const merchantConfirmPaymentDialog = (order, formattedAmount) => {
 // Display-only dine-in hint: backend re-validates channel + table detail.
 export const canConfirmPaymentAndComplete = (order) =>
   canConfirmMerchantPayment(order) && order.channel === 'table' && Number(order.table_no) > 0
+
+// Batch L: payment-mark rejection (退回核对). Display-only judgement;
+// backend re-validates status/cycle/money facts. Rejection is not a
+// refund: it only returns the order to its pre-mark status so the
+// customer can re-check and pay again.
+export const canRejectPaymentMark = (order) =>
+  order?.status === 'payment_confirming' && !order?.paid_at && amountOf(order) > 0
+
+export const PAYMENT_MARK_REJECT_REASONS = [
+  { code: 'not_received', label: '未查到这笔到账' },
+  { code: 'amount_mismatch', label: '到账金额与订单不一致' },
+  { code: 'wrong_account', label: '付到了其他账户' },
+  { code: 'other', label: '其他原因' }
+]
+
+export const paymentMarkRejectReasonLabel = (code) =>
+  PAYMENT_MARK_REJECT_REASONS.find((item) => item.code === code)?.label || '商家暂未核实到这笔付款'

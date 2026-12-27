@@ -225,7 +225,7 @@ func TestSubscriptionPaymentConfirmationRollsBackWhenAuditInsertFails(t *testing
 	actor := createAuditTestActor(t, db)
 	merchant, _, order := createMerchantSubscriptionTestFixture(t, db)
 	dropFailure := failAuditInserts(t, db)
-	_, err := NewOrderService(db).ConfirmMerchantSubscriptionPayment(order.ID, "synthetic audit test", newAuditTestEvent(actor, "merchant_subscription_payment_confirm", nil))
+	_, err := NewOrderService(db).ConfirmMerchantSubscriptionPayment(order.ID, validSubscriptionEvidence(order), newAuditTestEvent(actor, "merchant_subscription_payment_confirm", nil))
 	if err == nil || !strings.Contains(err.Error(), "persist subscription payment audit") {
 		t.Fatalf("confirmation error=%v, want audit failure", err)
 	}
@@ -246,7 +246,7 @@ func TestSubscriptionPaymentConfirmationRollsBackWhenAuditInsertFails(t *testing
 	}
 
 	dropFailure()
-	if _, err := NewOrderService(db).ConfirmMerchantSubscriptionPayment(order.ID, "synthetic audit success", newAuditTestEvent(actor, "merchant_subscription_payment_confirm", nil)); err != nil {
+	if _, err := NewOrderService(db).ConfirmMerchantSubscriptionPayment(order.ID, validSubscriptionEvidence(order), newAuditTestEvent(actor, "merchant_subscription_payment_confirm", nil)); err != nil {
 		t.Fatalf("successful audited subscription payment confirmation: %v", err)
 	}
 	if countAuditLogs(t, db) != 1 {

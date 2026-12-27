@@ -92,7 +92,7 @@ const accountSummary = computed(() => {
   if (isStaff) return merchantStaffSubscriptionSummary(merchant.value).summaryText
   if (isBasicFree.value) return '基础免费版 · 基础功能已开通'
   if (state.value === 'active') return '增长版服务中'
-  if (state.value === 'expired') return '订阅已到期 · 只读模式'
+  if (state.value === 'expired') return '订阅已到期 · 在途订单可处理'
   if (state.value === 'paused') return '业务已暂停'
   return '账号状态待确认'
 })

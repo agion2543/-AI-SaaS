@@ -59,6 +59,7 @@
         <div class="order-actions" @click.stop>
           <van-button v-if="actions.orders.confirmPayment && canConfirmMerchantPayment(order) && !canConfirmPaymentAndComplete(order)" size="small" type="warning" :loading="orderGuard.busy(order.id)" :disabled="orderGuard.busy(order.id)" @click="confirmPayment(order)">确认收款</van-button>
           <van-button v-if="actions.orders.confirmPayment && canConfirmPaymentAndComplete(order)" size="small" type="success" :loading="orderGuard.busy(order.id)" :disabled="orderGuard.busy(order.id)" @click="confirmPaymentAndComplete(order)">确认收款并完成</van-button>
+          <van-button v-if="actions.orders.rejectPaymentMark && canRejectPaymentMark(order)" size="small" type="danger" plain :disabled="orderGuard.busy(order.id)" @click="openRejectMark(order)">退回核对</van-button>
           <van-button v-if="actions.orders.accept && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid(order) || payable(order) === 0)" size="small" type="primary" :loading="orderGuard.busy(order.id)" :disabled="orderGuard.busy(order.id)" @click="acceptOrder(order.id)">接单</van-button>
           <van-button v-if="actions.orders.reject && canRejectMerchantOrder(order)" size="small" type="danger" plain :disabled="orderGuard.busy(order.id)" @click="showRejectDialog(order.id)">拒单</van-button>
           <van-button v-if="actions.orders.complete && canCompleteMerchantOrder(order)" size="small" type="success" :loading="orderGuard.busy(order.id)" :disabled="orderGuard.busy(order.id)" @click="completeOrder(order.id)">完成</van-button>
@@ -101,6 +102,7 @@
       </div>
     </van-dialog>
   </div>
+  <PaymentMarkRejectDialog v-model:show="rejectMarkVisible" :order-id="rejectMarkOrderId" @done="refreshOrders" />
 </template>
 
 <script setup>
@@ -122,7 +124,8 @@ import { refundErrorClearsIdempotency, refundSubmitOutcome } from '@/utils/refun
 import { mobileSubscriptionState } from '@/utils/mobileMerchantSubscription'
 import { createMerchantOrderRequestCoordinator } from '@/utils/merchantOrderRequestCoordinator'
 import { merchantMobileActionVisibility, merchantMobileRole } from '@/utils/merchantStaff'
-import { canConfirmMerchantPayment, canConfirmPaymentAndComplete, canRejectMerchantOrder, canCompleteMerchantOrder, merchantConfirmPaymentHint, merchantConfirmPaymentDialog } from '@/utils/merchantConfirmPayment'
+import { canConfirmMerchantPayment, canConfirmPaymentAndComplete, canRejectMerchantOrder, canCompleteMerchantOrder, canRejectPaymentMark, merchantConfirmPaymentHint, merchantConfirmPaymentDialog } from '@/utils/merchantConfirmPayment'
+import PaymentMarkRejectDialog from './PaymentMarkRejectDialog.vue'
 import { createKeyedSubmitGuard } from '@/utils/submitGuard'
 import { createForegroundRefresher, createPullRefreshController, shouldShowNewOrderBanner } from '@/utils/merchantRefreshSync'
 import { merchantOrderTabParams, MERCHANT_ORDER_TAB_LABELS } from '@/utils/merchantOrderQuery'
@@ -315,6 +318,12 @@ async function confirmPaymentAndComplete(order) {
     catch (e) { showFailToast(e.response?.data?.message || '操作失败，请刷新后重试') }
     await refreshOrders(); orderAlerts?.refresh?.()
   })
+}
+const rejectMarkVisible = ref(false)
+const rejectMarkOrderId = ref(null)
+function openRejectMark(order) {
+  rejectMarkOrderId.value = order.id
+  rejectMarkVisible.value = true
 }
 function showRejectDialog(id) {
   currentRejectOrderId.value = id

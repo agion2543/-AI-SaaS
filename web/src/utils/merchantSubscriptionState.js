@@ -39,7 +39,7 @@ export const isMerchantRouteAllowedBySubscription = (accessState, meta = {}) => 
 }
 
 export const expiredMerchantReadOnlyNotice =
-  '订阅已到期：历史订单、顾客名单、优惠券、经营系统记录及已开放的门店、商品、促销、团购等数据可只读查看；经营处理和未开放功能需续费后恢复。'
+  '订阅已到期：可只读查看历史数据，并可继续处理在途订单（确认收款、退回核对、接单、完成、退款登记）；不能新增或修改门店/商品/收款配置，AI 助手等增长功能需续费后恢复。'
 
 export const merchantSubscriptionActions = (accessState) => ({
   canReadBusiness: ['active', 'free', 'expired'].includes(accessState),

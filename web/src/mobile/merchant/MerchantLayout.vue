@@ -15,7 +15,7 @@
       <button type="button" aria-label="关闭续费提示" class="renewal-close" @click="closeRenewalHook">×</button>
     </section>
     <section v-if="subscriptionExpired && !renewalHook && !isMerchantHeaderPage && route.path !== '/m/merchant/subscription'" class="expired-readonly-banner" role="status">
-      <span>{{ isStaff ? '订阅已到期，当前为只读模式，请联系老板续费。' : expiredMerchantReadOnlyNotice }}</span>
+      <span>{{ isStaff ? '订阅已到期：可继续处理在途订单，其他功能只读，请联系老板续费。' : expiredMerchantReadOnlyNotice }}</span>
       <van-button v-if="!isStaff" size="small" type="warning" plain @click="router.push('/m/merchant/subscription')">查看续费</van-button>
     </section>
     <section v-if="staffStatusNotice" class="expired-readonly-banner" :class="{ 'staff-status-notice-offset': !isMerchantHeaderPage }" data-testid="staff-status-notice" role="status">

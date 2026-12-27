@@ -173,6 +173,7 @@ type SaveMerchantPaymentConfigRequest struct {
 	Channel      string `json:"channel" binding:"required,oneof=alipay wechat bank"`
 	Mode         string `json:"mode" binding:"omitempty,oneof=direct platform service_provider"`
 	AccountName  string `json:"account_name" binding:"required,max=72"`
+	AccountType  string `json:"account_type" binding:"omitempty,oneof=personal merchant"`
 	AccountNo    string `json:"account_no" binding:"required,max=72"`
 	AlipayQRCode string `json:"alipay_qr_code"`
 	WechatQRCode string `json:"wechat_qr_code"`

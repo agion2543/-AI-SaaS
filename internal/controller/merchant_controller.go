@@ -341,6 +341,20 @@ func (ctl *MerchantController) SubscriptionOrderStatus(c *gin.Context) {
 	utils.Success(c, data)
 }
 
+func (ctl *MerchantController) SubscriptionOrderHistory(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	list, err := ctl.merchant.SubscriptionOrderHistory(merchantID)
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"list": list})
+}
+
 func (ctl *MerchantController) MarkSubscriptionOrderPaid(c *gin.Context) {
 	merchantID, ok := currentMerchantID(c)
 	if !ok {

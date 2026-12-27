@@ -97,7 +97,18 @@
           </van-radio-group>
         </template>
       </van-field>
-      <van-field v-model="paymentForm.account_name" label="账户名称" placeholder="门店或收款主体名称" :disabled="!paymentEditable" />
+      <van-field label="收款码类型">
+        <template #input>
+          <van-radio-group v-model="paymentForm.account_type" direction="horizontal" :disabled="!paymentEditable">
+            <van-radio name="merchant">商户收款码</van-radio>
+            <van-radio name="personal">个人收款码</van-radio>
+          </van-radio-group>
+        </template>
+      </van-field>
+      <van-notice-bar v-if="paymentForm.account_type === 'personal'" color="#92400e" background="#fff7e8" left-icon="warning-o" :scrollable="false" wrapable>
+        个人静态收款码用于远程、非面对面经营收款存在被支付机构限制或冻结的风险，也可能不符合其使用规则；建议办理商户收款码（经营码）后使用。继续使用个人码的风险由商家自行承担，平台审核不代表对该收款方式合规性的确认。
+      </van-notice-bar>
+      <van-field v-model="paymentForm.account_name" label="收款人姓名" placeholder="与收款码一致的收款人/主体名称" :disabled="!paymentEditable" />
       <van-field v-model="paymentForm.account_no" label="收款账号" placeholder="支付宝账号、微信号或银行卡号" :disabled="!paymentEditable" />
       <van-field v-model="paymentForm.alipay_qr_code" label="支付宝收款码" placeholder="上传图片或填写链接" :disabled="!paymentEditable" />
       <div v-if="canWrite" class="upload-row">
@@ -171,7 +182,7 @@ const selectedStoreId = ref(null)
 const tableCountText = ref('')
 const savingTables = ref(false)
 const paymentForm = reactive({
-  channel: 'alipay', mode: 'direct', account_name: '', account_no: '',
+  channel: 'alipay', mode: 'direct', account_type: '', account_name: '', account_no: '',
   alipay_qr_code: '', wechat_qr_code: '', app_id: '', contact_phone: '', remark: ''
 })
 const paymentConfig = ref({})
@@ -234,7 +245,7 @@ const loadPaymentConfig = async () => {
     paymentConfig.value = config
     Object.assign(paymentForm, {
       channel: config.channel || 'alipay', mode: 'direct',
-      account_name: config.account_name || '', account_no: config.account_no || '',
+      account_type: config.account_type || '', account_name: config.account_name || '', account_no: config.account_no || '',
       alipay_qr_code: config.alipay_qr_code || '', wechat_qr_code: config.wechat_qr_code || '',
       app_id: config.app_id || '', contact_phone: config.contact_phone || '', remark: config.remark || ''
     })
@@ -344,8 +355,12 @@ const savePayment = async () => {
     showToast('收款码上传中，请稍候再保存')
     return
   }
+  if (!paymentForm.account_type) {
+    showToast('请选择收款码类型：商户收款码或个人收款码')
+    return
+  }
   if (!paymentForm.account_name.trim() || !paymentForm.account_no.trim()) {
-    showToast('请填写账户名称和收款账号')
+    showToast('请填写收款人姓名和收款账号')
     return
   }
   if (!paymentForm.alipay_qr_code.trim() && !paymentForm.wechat_qr_code.trim() && !pendingQr.alipay && !pendingQr.wechat) {

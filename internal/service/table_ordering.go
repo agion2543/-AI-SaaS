@@ -40,6 +40,10 @@ func (s *TableOrderingService) PublicPaymentConfigForOrder(order *model.Order) (
 	return s.orders.PublicPaymentConfigForOrder(order)
 }
 
+func (s *TableOrderingService) CurrentPaymentMarkRejection(order *model.Order) (*model.OrderPaymentMarkEvent, error) {
+	return s.orders.CurrentPaymentMarkRejection(order)
+}
+
 type TableQRCode struct {
 	TableNo    int    `json:"table_no"`
 	TableLabel string `json:"table_label"`

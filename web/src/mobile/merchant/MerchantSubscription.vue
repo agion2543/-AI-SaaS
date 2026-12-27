@@ -48,8 +48,8 @@
         <section v-if="state === 'expired'" class="state-card expired-note" role="status">
           <van-icon name="info-o" />
           <div>
-            <strong>到期后仅保留只读查看</strong>
-            <p>已有订单、门店、商品与团购数据可按系统允许范围查看；不能处理订单、增改门店或商品，也不能修改团购配置。旧的已审核团购入口按现有规则继续有效。</p>
+            <strong>订阅已到期：在途订单可继续处理</strong>
+            <p>可只读查看历史数据，并可继续处理在途订单（确认收款、退回核对、接单、完成、退款登记）；不能新增或修改门店、商品、收款与团购配置，AI 助手等增长功能需续费后恢复。旧的已审核团购入口按现有规则继续有效。</p>
           </div>
         </section>
 
@@ -100,7 +100,7 @@
                 <span>{{ Number(plan.duration_days || 0) }} 天</span>
               </div>
               <strong class="plan-price">¥{{ formatMoney(plan.price_cents) }}</strong>
-              <van-button type="primary" round block :loading="payingPlanId === plan.id" @click="createOrder(plan)">
+              <van-button type="primary" round block :loading="payingPlanId === plan.id" :disabled="payingPlanId !== null" @click="createOrder(plan)">
                 生成订阅付款单
               </van-button>
             </article>
@@ -134,6 +134,29 @@
         <p class="payment-footnote">付款提醒只表示已提交核对请求，不是到账凭证，也不会自行开通订阅。</p>
       </section>
 
+      <section v-if="subscriptionOrders.length" class="history-card">
+        <div>
+          <span class="eyebrow dark">订阅订单与凭证</span>
+          <h2>订单历史</h2>
+          <p>平台确认到账后，这里会展示核对凭证信息；标记付款不等于平台已确认到账。</p>
+        </div>
+        <article v-for="item in subscriptionOrders" :key="item.order_no" class="history-item">
+          <div class="history-head">
+            <strong>{{ item.plan_name || '增长版' }}</strong>
+            <van-tag :type="item.status === 'paid' ? 'success' : item.status === 'closed' ? 'default' : 'warning'">{{ subscriptionOrderStatusLabel(item) }}</van-tag>
+          </div>
+          <p>订单号 {{ item.order_no }} · ¥{{ formatMoney(item.amount_cents) }} · {{ formatDate(item.created_at) }}</p>
+          <p v-if="item.confirmation">
+            平台已确认：实际到账 ¥{{ formatMoney(item.confirmation.actual_amount_cents) }}，
+            {{ channelLabel(item.confirmation.channel) }}，
+            付款时间 {{ formatDate(item.confirmation.evidence_paid_at) }}，
+            确认时间 {{ formatDate(item.confirmation.confirmed_at) }}
+            <span v-if="item.confirmation.evidence_note">· 凭证说明：{{ item.confirmation.evidence_note }}</span>
+          </p>
+          <p v-else-if="item.marked_paid">已提交付款提醒，等待平台核对到账。</p>
+        </article>
+      </section>
+
       <section v-if="actions.canRenew" class="redeem-card">
         <div>
           <span class="eyebrow dark">卡密兑换</span>
@@ -158,6 +181,7 @@ import {
   createMerchantSubscriptionOrder,
   fetchMerchantSubscription,
   fetchMerchantSubscriptionOrder,
+  fetchMerchantSubscriptionOrders,
   markMerchantSubscriptionOrderPaid,
   redeemMerchantSubscriptionCard,
   recordMerchantAnalyticsEvent,
@@ -185,6 +209,7 @@ const checkingOrder = ref(false)
 const redeeming = ref(false)
 const resubmitting = ref(false)
 const cardCode = ref('')
+const subscriptionOrders = ref([])
 let pollTimer = null
 const actions = computed(() => mobileSubscriptionActions(state.value))
 // M-C-B-PATCH-2B: narrow authorization entry only for pending/paused
@@ -202,7 +227,7 @@ const stateDescription = computed(() => ({
   loading: '正在向服务端读取最新订阅记录。',
   active: '服务端订阅记录显示当前有效。',
   free: '基础经营功能可直接使用，无需等待审核；增长功能升级后开放。',
-  expired: '订阅已到期；工作台只允许读取系统明确开放的旧数据。',
+  expired: '订阅已到期；可处理在途订单并只读查看历史数据，新增配置与 AI 功能需续费后恢复。',
   paused: '平台暂停期间，经营数据读取和业务操作均被锁定。',
   unknown: '无法从服务端确认订阅状态，经营功能将保持关闭。',
   pending: '历史账号需平台处置；新注册商家默认直接开通基础免费版。',
@@ -293,11 +318,11 @@ const qrImageUrl = (value) => {
 }
 
 const createOrder = async (plan) => {
-  if (!actions.value.canRenew) return
+  if (!actions.value.canRenew || payingPlanId.value !== null) return
   payingPlanId.value = plan.id
   try {
-    const response = recordMerchantAnalyticsEvent('subscription_order_created', String(route.query.source || 'direct'))
-    await createMerchantSubscriptionOrder({ plan_id: plan.id, payment_channel: 'platform_qr', pay_mode: 'qr' })
+    recordMerchantAnalyticsEvent('subscription_order_created', String(route.query.source || 'direct'))
+    const response = await createMerchantSubscriptionOrder({ plan_id: plan.id, payment_channel: 'platform_qr', pay_mode: 'qr' })
     const orderNo = response?.data?.order?.order_no
     if (!orderNo) throw new Error('订阅接口未返回付款单号')
     const qrPayloads = [platformPayment.value.platform_alipay_qr_code, platformPayment.value.platform_wechat_qr_code].filter(Boolean)
@@ -326,6 +351,7 @@ const markPaid = async () => {
   try {
     await markMerchantSubscriptionOrderPaid(paymentOrder.value.orderNo)
     paymentOrder.value.markedPaid = true
+    loadHistory()
     showSuccessToast('已提交付款提醒；等待平台核对到账')
     await checkOrderStatus()
   } catch (error) {
@@ -385,7 +411,17 @@ const redeemCard = async () => {
 }
 const enterWorkspace = () => router.push(route.query.redirect || '/m/merchant/home')
 
-onMounted(() => { recordMerchantAnalyticsEvent('subscription_page_view', String(route.query.source || 'direct')); loadStatus() })
+const subscriptionOrderStatusLabel = (item) => ({ paid: '已确认开通', pending: item.marked_paid ? '等待平台确认' : '待付款', closed: '已关闭' }[item.status] || item.status)
+const channelLabel = (channel) => ({ alipay: '支付宝', wechat: '微信', bank: '银行卡', other: '其他渠道', platform_qr: '平台收款码' }[channel] || channel || '—')
+const loadHistory = async () => {
+  try {
+    const response = await fetchMerchantSubscriptionOrders()
+    subscriptionOrders.value = Array.isArray(response?.data?.list) ? response.data.list : []
+  } catch {
+    subscriptionOrders.value = []
+  }
+}
+onMounted(() => { recordMerchantAnalyticsEvent('subscription_page_view', String(route.query.source || 'direct')); loadStatus(); loadHistory() })
 onUnmounted(stopPolling)
 </script>
 
@@ -439,4 +475,9 @@ onUnmounted(stopPolling)
 .redeem-card .van-field { padding: 8px 0; }
 .workspace-button { margin-top: 2px; }
 @media (max-width: 360px) { .qr-grid { grid-template-columns: 1fr; } }
+.history-card { display: grid; gap: 12px; padding: 16px; border-radius: 12px; background: #fff; }
+.history-card h2 { margin: 4px 0; font-size: 17px; }
+.history-card p { margin: 0; color: #646566; font-size: 13px; line-height: 1.6; }
+.history-item { display: grid; gap: 4px; padding: 12px; border: 1px solid #e5e7eb; border-radius: 10px; }
+.history-head { display: flex; align-items: center; justify-content: space-between; }
 </style>

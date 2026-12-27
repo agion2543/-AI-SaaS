@@ -52,7 +52,11 @@ test('staff and admin share confirm-payment permission, unknown states expose no
       assert.equal(actions.orderDetail.confirmPayment, true, `${role}/${state}`)
       assert.equal(actions.canWrite, true, `${role}/${state}`)
     }
-    for (const state of ['expired', 'paused', 'pending', 'unknown', 'error']) {
+    // Batch L: expired keeps in-flight confirm; other locked states none.
+    const expired = merchantMobileActionVisibility(role, 'expired')
+    assert.equal(expired.orders.confirmPayment, true, `${role}/expired`)
+    assert.equal(expired.canWrite, false, `${role}/expired`)
+    for (const state of ['paused', 'pending', 'unknown', 'error']) {
       const actions = merchantMobileActionVisibility(role, state)
       assert.equal(actions.orders.confirmPayment, false, `${role}/${state}`)
       assert.equal(actions.canWrite, false, `${role}/${state}`)

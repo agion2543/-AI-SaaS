@@ -28,10 +28,14 @@ export const merchantMobileActionVisibility = (role = '', subscriptionState = 'u
   const canWrite = known && (subscriptionState === 'active' || subscriptionState === 'free')
   const canUseGrowth = known && subscriptionState === 'active'
   const adminWrite = isAdmin && canWrite
+  // Batch L: expired merchants degrade to read-only plus in-flight
+  // order handling (mirrors backend expiredMerchantInFlightWriteRoutes).
+  const canHandleInFlight = known && (canWrite || subscriptionState === 'expired')
+  const adminInFlight = isAdmin && canHandleInFlight
   return {
-    role, isStaff, isAdmin, canWrite, canUseGrowth,
-    orders: { confirmPayment: canWrite, accept: canWrite, complete: canWrite, reject: adminWrite, refund: adminWrite },
-    orderDetail: { confirmPayment: canWrite, accept: canWrite, complete: canWrite, reject: adminWrite, refund: adminWrite, manualRefundRecord: adminWrite },
+    role, isStaff, isAdmin, canWrite, canUseGrowth, canHandleInFlight,
+    orders: { confirmPayment: canHandleInFlight, accept: canHandleInFlight, complete: canHandleInFlight, reject: adminWrite, refund: adminInFlight, rejectPaymentMark: canHandleInFlight },
+    orderDetail: { confirmPayment: canHandleInFlight, accept: canHandleInFlight, complete: canHandleInFlight, reject: adminWrite, refund: adminInFlight, manualRefundRecord: adminInFlight, rejectPaymentMark: canHandleInFlight },
     coupons: { redeem: canUseGrowth, voidCoupon: isAdmin && canUseGrowth },
     tableBoard: { actions: canWrite }
   }

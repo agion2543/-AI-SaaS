@@ -72,7 +72,7 @@ func TestSubscriptionPaymentConfirmationRouteRequiresPlatformAdmin(t *testing.T)
 	adminToken := syntheticAdminToken(t, db, cfg, admin.ID)
 	path := "/api/v1/admin/orders/" + fmt.Sprint(order.ID) + "/confirm-subscription-payment"
 	request := func(token string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodPost, path, bytes.NewBufferString(`{"remark":"synthetic authorization test"}`))
+		req := httptest.NewRequest(http.MethodPost, path, bytes.NewBufferString(`{"remark":"synthetic authorization test","evidence_note":"synthetic流水核对","actual_amount_cents":19900,"channel":"alipay","paid_at":"2026-12-27T10:00:00+08:00"}`))
 		req.Header.Set("Content-Type", "application/json")
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
