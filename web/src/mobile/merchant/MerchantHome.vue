@@ -120,8 +120,8 @@
         <h3 class="quick-title">你可以这样做</h3>
         <div class="assistant-quick">
           <button type="button" @click="askAssistant('分析今天和近7天经营情况，指出最值得先处理的问题')"><van-icon name="bar-chart-o" /><strong>分析经营情况</strong><span>看数据 · 找问题</span></button>
-          <button type="button" @click="router.push('/m/merchant/customers')"><van-icon name="friends-o" /><strong>找出沉睡顾客</strong><span>查看顾客记录</span></button>
-          <button type="button" @click="router.push('/m/merchant/coupons')"><van-icon name="volume-o" /><strong>准备营销活动</strong><span>优惠券与活动</span></button>
+          <button type="button" @click="router.push('/m/merchant/customers')"><van-icon name="friends-o" /><strong>查看顾客</strong><span>顾客列表与记录</span></button>
+          <button type="button" @click="router.push('/m/merchant/coupons')"><van-icon name="volume-o" /><strong>优惠券</strong><span>优惠券与营销活动</span></button>
         </div>
         <div class="recent-tasks">
           <div class="card-head"><h3>最近任务</h3><button type="button" class="text-link" @click="router.push('/m/merchant/tasks')">全部任务 ›</button></div>
@@ -134,7 +134,6 @@
           </button>
         </div>
         <form class="assistant-composer" @submit.prevent="submitAssistantQuestion">
-          <span aria-hidden="true">＋</span>
           <input v-model="assistantQuestion" maxlength="500" placeholder="你可以直接告诉我经营目标…" aria-label="问 AI 经营助手" />
           <button type="submit" aria-label="发送给 AI 经营助手">↑</button>
         </form>

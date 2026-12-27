@@ -105,9 +105,11 @@ test('M-C-B settings page wiring: shared state gate, no staff request when gated
   // Name edit is read-only unless writable admin, with a function guard.
   assert.match(page, /:is-link="access\.canEditProfile"/)
   assert.match(page, /function saveName\(\) \{\s*if \(!access\.value\.canEditProfile\) return/)
-  // Contact fields use the backend response names, never phone/email.
+  // Contact phone uses the backend response name, never phone/email.
+  // Batch A (2026-12-27): unimplemented entries (email binding, help,
+  // clear cache, avatar upload, phone edit) are hidden, not fake links.
   assert.match(page, /merchantInfo\.contact_phone/)
-  assert.match(page, /merchantInfo\.contact_email/)
+  assert.doesNotMatch(page, /showNotImplemented|绑定邮箱|帮助与反馈|清除缓存/)
   assert.doesNotMatch(page, /merchantInfo\.phone\b|merchantInfo\.email\b/)
   // Password change, notifications and logout remain available.
   assert.match(page, /title="修改密码"/)

@@ -90,22 +90,6 @@
           </van-field>
         </van-cell-group>
 
-        <!-- 开发模式提示 -->
-        <div v-if="isDev" class="dev-notice">
-          <van-notice-bar
-            left-icon="info-o"
-            background="#ecf5ff"
-            color="#1989fa"
-          >
-            <template v-if="loginMode === 'code'">
-              验证码将发送到您的手机，请注意查收
-            </template>
-            <template v-else>
-              💡 开发模式：先注册账号 → 用 手机号+密码 登录即可
-            </template>
-          </van-notice-bar>
-        </div>
-
         <div class="form-submit">
           <van-button
             round
@@ -228,7 +212,6 @@ const route = useRoute()
 const router = useRouter()
 
 const logoUrl = DEFAULT_MERCHANT_LOGO
-const isDev = import.meta.env.DEV ?? true
 const loginLoading = ref(false)
 const loginMode = ref('password')
 const showLoginPassword = ref(false)
@@ -484,9 +467,6 @@ onUnmounted(() => {
   text-decoration: none;
 }
 
-.dev-notice {
-  margin: 12px 16px;
-}
 
 .forgot-popup {
   padding: 20px 16px 32px;

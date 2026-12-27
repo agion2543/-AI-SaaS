@@ -12,11 +12,7 @@
     <!-- 用户信息 -->
     <div class="user-section">
       <van-cell-group inset>
-        <van-cell
-          title="头像"
-          :is-link="access.canEditProfile"
-          @click="access.canEditProfile && changeAvatar()"
-        >
+        <van-cell title="头像">
           <template #value>
             <van-image
               round
@@ -37,8 +33,6 @@
           v-if="access.showAccountInfo"
           title="手机号"
           :value="merchantInfo.contact_phone || '未绑定'"
-          :is-link="access.canEditProfile"
-          @click="access.canEditProfile && showNotImplemented('手机号修改')"
         />
       </van-cell-group>
     </div>
@@ -50,13 +44,6 @@
           title="修改密码"
           is-link
           @click="showChangePassword = true"
-        />
-        <van-cell
-          v-if="access.showAccountInfo"
-          title="绑定邮箱"
-          :is-link="access.canEditProfile"
-          :value="merchantInfo.contact_email || '未绑定'"
-          @click="access.canEditProfile && showNotImplemented('邮箱绑定')"
         />
       </van-cell-group>
     </div>
@@ -99,17 +86,6 @@
           title="关于我们"
           is-link
           @click="showAbout = true"
-        />
-        <van-cell
-          title="帮助与反馈"
-          is-link
-          @click="showNotImplemented('帮助与反馈')"
-        />
-        <van-cell
-          title="清除缓存"
-          is-link
-          :value="cacheSize"
-          @click="showNotImplemented('清除缓存')"
         />
       </van-cell-group>
     </div>
@@ -263,7 +239,6 @@ const resetPassword = ref('')
 const showStaffPassword = ref(false)
 const showResetPassword = ref(false)
 const defaultAvatar = computed(() => merchantAvatarDataUri(merchantInfo.value.name))
-const cacheSize = '未统计'
 const orderAlertSoundEnabled = ref(readMerchantOrderAlertSoundPreference(window.localStorage))
 const setOrderAlertSoundEnabled = (enabled) => writeMerchantOrderAlertSoundPreference(window.localStorage, enabled)
 
@@ -338,14 +313,6 @@ async function confirmResetStaff() {
   } catch (e) {
     showFailToast(e.response?.data?.message || '重置失败')
   }
-}
-
-function changeAvatar() {
-  showNotImplemented('头像上传')
-}
-
-function showNotImplemented(feature) {
-  showToast(`${feature}功能暂未接入，未执行任何操作`)
 }
 
 function saveName() {
