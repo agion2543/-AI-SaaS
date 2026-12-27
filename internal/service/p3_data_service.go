@@ -436,6 +436,22 @@ func (s *AdminService) ListMerchantSuggestionExecutions(merchantID uint, status 
 	return rows, nil
 }
 
+// CountMerchantUnfinishedTasks counts merchant-visible tasks still open
+// (pending/adopted/in_progress) for the bottom-tab badge. Order alerts
+// are a different number and must not be shown as the task badge.
+func (s *AdminService) CountMerchantUnfinishedTasks(merchantID uint) (int64, error) {
+	if s == nil || s.db == nil {
+		return 0, errors.New("suggestion database is unavailable")
+	}
+	var count int64
+	err := s.db.Model(&model.AISuggestionExecution{}).
+		Where("merchant_id = ? AND (visibility = ? OR visibility = '' OR visibility IS NULL) AND status IN ?",
+			merchantID, model.SuggestionVisibilityMerchantVisible,
+			[]string{model.SuggestionExecutionPending, model.SuggestionExecutionAdopted, model.SuggestionExecutionInProgress}).
+		Count(&count).Error
+	return count, err
+}
+
 // SuggestionMerchantVisible reports whether a row may be shown to merchants.
 func SuggestionMerchantVisible(row model.AISuggestionExecution) bool {
 	return row.Visibility == "" || row.Visibility == model.SuggestionVisibilityMerchantVisible
@@ -505,6 +521,18 @@ func (s *AdminService) UpdateAISuggestionExecution(id uint, req dto.UpdateAISugg
 		}
 		if note := strings.TrimSpace(req.EffectNote); note != "" {
 			entry.EffectNote = note
+		}
+		if req.ClearDueAt {
+			entry.DueAt = nil
+		} else if req.DueAt != nil {
+			due := *req.DueAt
+			entry.DueAt = &due
+		}
+		if note := strings.TrimSpace(req.CompletionNote); note != "" {
+			if len([]rune(note)) > 1000 {
+				return errors.New("完成说明不超过1000字")
+			}
+			entry.CompletionNote = note
 		}
 		entry.UpdatedBy = actor.ID
 		if err := tx.Save(&entry).Error; err != nil {

@@ -142,7 +142,7 @@
           <p v-else-if="recentTasksStatus === 'error'" class="card-note">任务暂时无法读取。<button type="button" class="text-link" @click="loadRecentTasks">重试</button></p>
           <p v-else-if="!recentTasks.length" class="card-note">暂无任务，可把 AI 建议确认后存为任务。</p>
           <button v-for="task in recentTasks" :key="task.id" type="button" class="recent-task" @click="router.push('/m/merchant/tasks')">
-            <span><strong>{{ task.title }}</strong><small>{{ aiTaskSourceLabel(task.source) }} · {{ String(task.created_at || '').replace('T', ' ').slice(5, 16) }}</small></span>
+            <span><strong>{{ task.title }}</strong><small>{{ aiTaskSourceLabel(task.source) }} · {{ String(task.created_at || '').replace('T', ' ').slice(5, 16) }}<template v-if="aiTaskDueLabel(task)"> · {{ aiTaskDueLabel(task) }}</template></small><small v-if="task.completion_note" class="task-result">结果：{{ task.completion_note }}</small></span>
             <em>{{ aiTaskStatusLabel(task.status) }}</em>
           </button>
         </div>
@@ -299,7 +299,7 @@ import { canConfirmMerchantPayment, canRejectMerchantOrder, merchantConfirmPayme
 import { createKeyedSubmitGuard } from '@/utils/submitGuard'
 import { createDirtyRefreshRunner, createForegroundRefresher, isMerchantAlertConfirmed } from '@/utils/merchantRefreshSync'
 import { merchantHomePendingParams } from '@/utils/merchantOrderQuery'
-import { aiTaskSourceLabel, aiTaskStatusLabel } from '@/utils/aiTaskCenter'
+import { aiTaskDueLabel, aiTaskSourceLabel, aiTaskStatusLabel } from '@/utils/aiTaskCenter'
 import { merchantHomeOnboardingGuide } from '@/utils/merchantQuickOnboarding'
 import { parseGoalYuanToCents, goalYuanText, validatedMonthlyGoal, goalProgressBarWidth } from '@/utils/merchantGoal'
 import { briefPendingText, decideTableOverview, greetingForHour, overviewScopeLabel, storeScopeCompleteness, storeTruncationText, tablePartialText, TABLE_STORE_CAP } from '@/utils/merchantHomeCredibility'
@@ -948,7 +948,7 @@ onMounted(async () => {
 .assistant-quick .van-icon{color:#2563eb;font-size:25px}
 .assistant-quick strong{font-size:13px}.assistant-quick span{color:#64748b;font-size:11px}
 .recent-task{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border:0;border-bottom:1px solid #eef2f7;background:none;text-align:left;color:inherit}
-.recent-task span{min-width:0}.recent-task strong,.recent-task small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recent-task span{min-width:0}.recent-task .task-result{color:#166534}.recent-task strong,.recent-task small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .recent-task small{margin-top:3px;color:#94a3b8;font-size:11px}.recent-task em{flex:none;color:#2563eb;font-size:12px;font-style:normal}
 .assistant-composer{display:flex;align-items:center;gap:9px;margin-top:14px;padding:7px 7px 7px 14px;border:1px solid #dbe4f0;border-radius:999px;background:#fff;box-shadow:0 6px 18px rgba(15,23,42,.06)}
 .assistant-composer input{flex:1;min-width:0;border:0;outline:0;font-size:14px;color:#172033}

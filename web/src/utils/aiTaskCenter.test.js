@@ -18,3 +18,22 @@ test('task title from answer strips markdown and caps length', () => {
   assert.equal(aiTaskSourceLabel('ai_chat'), 'AI 对话建议')
   assert.equal(aiTaskSourceLabel('task_manual'), '手动添加')
 })
+
+import { aiTaskBadgeText, aiTaskDueLabel, aiTaskIsOverdue } from './aiTaskCenter.js'
+
+test('task due label marks overdue only for open tasks', () => {
+  const now = new Date('2026-12-27T12:00:00+08:00')
+  assert.equal(aiTaskDueLabel({ status: 'pending', due_at: '2026-12-27T10:00:00+08:00' }, now), '已过期 · 截止 12-27 10:00')
+  assert.equal(aiTaskDueLabel({ status: 'completed', due_at: '2026-12-27T10:00:00+08:00' }, now), '截止 12-27 10:00')
+  assert.equal(aiTaskDueLabel({ status: 'pending', due_at: '2026-12-28T10:00:00+08:00' }, now), '截止 12-28 10:00')
+  assert.equal(aiTaskDueLabel({ status: 'pending' }, now), '')
+  assert.equal(aiTaskIsOverdue({ status: 'in_progress', due_at: '2026-12-27T10:00:00+08:00' }, now), true)
+  assert.equal(aiTaskIsOverdue({ status: 'completed', due_at: '2026-12-27T10:00:00+08:00' }, now), false)
+})
+
+test('task badge text is unfinished count, capped', () => {
+  assert.equal(aiTaskBadgeText(0), '')
+  assert.equal(aiTaskBadgeText(3), '3')
+  assert.equal(aiTaskBadgeText(150), '99+')
+  assert.equal(aiTaskBadgeText(undefined), '')
+})

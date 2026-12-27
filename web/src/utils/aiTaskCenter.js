@@ -57,3 +57,30 @@ export const aiTaskTitleFromAnswer = (answer) => {
     .find((item) => item.length >= 4) || '跟进 AI 建议'
   return line.length > 60 ? `${line.slice(0, 60)}…` : line
 }
+
+// Batch D deadline display. Overdue is a display fact only; the backend
+// never auto-changes task status when a deadline passes.
+export const aiTaskIsOpen = (status) => ['pending', 'adopted', 'in_progress'].includes(status)
+
+export const aiTaskDueLabel = (task, now = new Date()) => {
+  if (!task?.due_at) return ''
+  const due = new Date(task.due_at)
+  if (Number.isNaN(due.getTime())) return ''
+  const text = String(task.due_at).replace('T', ' ').slice(5, 16)
+  if (aiTaskIsOpen(task.status) && due.getTime() < now.getTime()) return `已过期 · 截止 ${text}`
+  return `截止 ${text}`
+}
+
+export const aiTaskIsOverdue = (task, now = new Date()) => {
+  if (!task?.due_at || !aiTaskIsOpen(task.status)) return false
+  const due = new Date(task.due_at)
+  return !Number.isNaN(due.getTime()) && due.getTime() < now.getTime()
+}
+
+// Bottom-tab badge for the boss task tab: unfinished task count only.
+// Order alerts belong to the staff order tab, never the task badge.
+export const aiTaskBadgeText = (unfinishedCount) => {
+  const n = Number(unfinishedCount)
+  if (!Number.isFinite(n) || n <= 0) return ''
+  return n > 99 ? '99+' : String(Math.floor(n))
+}

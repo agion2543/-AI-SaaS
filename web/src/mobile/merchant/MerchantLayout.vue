@@ -38,8 +38,8 @@
       <van-tabbar-item to="/m/merchant/operations" icon="shop-o">
         经营
       </van-tabbar-item>
-      <van-tabbar-item :to="isStaff ? '/m/merchant/orders' : '/m/merchant/tasks'" icon="todo-list-o" :badge="orderAlertBadgeText || undefined">
-        任务
+      <van-tabbar-item :to="isStaff ? '/m/merchant/orders' : '/m/merchant/tasks'" icon="todo-list-o" :badge="(isStaff ? orderAlertBadgeText : taskBadgeText) || undefined">
+        {{ isStaff ? '订单' : '任务' }}
       </van-tabbar-item>
       <van-tabbar-item to="/m/merchant/mine" icon="manager-o" :badge="notificationBadge || undefined">
         我的
@@ -51,7 +51,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { fetchMerchantInfo, fetchMerchantMaintenanceNotice, fetchMerchantNotifications, recordMerchantAnalyticsEvent } from '../../api/modules'
+import { fetchMerchantInfo, fetchMerchantMaintenanceNotice, fetchMerchantNotifications, fetchMerchantSuggestionExecutions, recordMerchantAnalyticsEvent } from '../../api/modules'
 import { getMerchantMobileActiveTab } from '../../utils/navigation'
 import { expiredMerchantReadOnlyNotice } from '../../utils/merchantSubscriptionState'
 import { classifyMobileMerchantInfoError, mobileSubscriptionMerchant, mobileSubscriptionState, setMobileMerchantSubscriptionError, setMobileMerchantSubscriptionMerchant } from '../../utils/mobileMerchantSubscription'
@@ -59,6 +59,8 @@ import { shouldPollMerchantOrderAlerts } from '../../utils/merchantOrderAlerts'
 import { useMerchantOrderAlerts } from '../../utils/useMerchantOrderAlerts'
 import { isMerchantStaffByToken, merchantStaffMobileRouteDecision } from '../../utils/merchantStaff'
 import { merchantNotificationBadge, unreadMerchantNotificationCount } from '../../utils/merchantNotifications'
+import { aiTaskBadgeText } from '../../utils/aiTaskCenter'
+import { watch } from 'vue'
 import LegalReconsentGate from '../../components/LegalReconsentGate.vue'
 import { renewalHookFromMerchant, hookDismissedRecently, dismissGrowthHook } from '../../utils/growthHook'
 
@@ -150,6 +152,18 @@ const openLatestOrderAlert = () => {
 }
 const maintenanceNotice = ref(null)
 const notificationUnread = ref(0)
+// Boss task-tab badge = unfinished task count. Order alerts only badge
+// the staff order tab; they must not pose as the task count.
+const taskUnfinished = ref(0)
+const taskBadgeText = computed(() => aiTaskBadgeText(taskUnfinished.value))
+const refreshTaskBadge = async () => {
+  if (isStaff) return
+  try {
+    const res = await fetchMerchantSuggestionExecutions({ page_size: 1 })
+    taskUnfinished.value = Number(res?.data?.unfinished_count || 0)
+  } catch { /* keep last known count */ }
+}
+watch(() => route.path, () => { refreshTaskBadge() })
 const notificationBadge = computed(() => merchantNotificationBadge(notificationUnread.value))
 provide('merchantLayoutNotices', { maintenanceNotice, subscriptionExpired })
 let maintenanceNoticeTimer
@@ -168,6 +182,7 @@ onMounted(() => {
   if (renewalHook.value) recordMerchantAnalyticsEvent('hook_impression', renewalHook.value.source)
   refreshMaintenanceNotice()
   refreshNotifications()
+  refreshTaskBadge()
   maintenanceNoticeTimer = window.setInterval(refreshMaintenanceNotice, 5 * 60 * 1000)
 })
 

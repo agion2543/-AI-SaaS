@@ -1,5 +1,7 @@
 package dto
 
+import "time"
+
 type MerchantRegisterRequest struct {
 	Name             string `json:"name" binding:"required,max=72"`
 	ContactPhone     string `json:"contact_phone" binding:"required,len=11,numeric"`
@@ -143,9 +145,10 @@ type MerchantAIChatRequest struct {
 }
 
 type CreateMerchantTaskRequest struct {
-	Title   string `json:"title" binding:"required,max=200"`
-	Content string `json:"content" binding:"omitempty,max=2000"`
-	Source  string `json:"source" binding:"omitempty,oneof=ai_chat task_manual"`
+	Title   string     `json:"title" binding:"required,max=200"`
+	Content string     `json:"content" binding:"omitempty,max=2000"`
+	Source  string     `json:"source" binding:"omitempty,oneof=ai_chat task_manual"`
+	DueAt   *time.Time `json:"due_at"`
 }
 
 // SetMonthlyGoalRequest sets the current month's operating target.

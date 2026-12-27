@@ -9,7 +9,7 @@ func TestPaymentMarkEventsV28Definition(t *testing.T) {
 	if PaymentMarkEventsV28Version != "schema-v28-payment-mark-events-20261218" {
 		t.Fatalf("v28 version=%q", PaymentMarkEventsV28Version)
 	}
-	if LatestVersion != MerchantMonthlyGoalV31Version {
+	if LatestVersion != TaskDueCompletionV32Version {
 		t.Fatalf("LatestVersion=%q, want %q", LatestVersion, AIRequestIdempotencyV29Version)
 	}
 	if err := validatePaymentMarkEventsV28Definition(); err != nil {

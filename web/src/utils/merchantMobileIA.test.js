@@ -48,7 +48,9 @@ test('global order alert panel and sound switch are not rendered by layout', () 
   const layout = read('../mobile/merchant/MerchantLayout.vue')
   assert.doesNotMatch(layout, /class="order-alert-banner"|class="order-alert-sound"|订单提示音/)
   assert.match(layout, /useMerchantOrderAlerts/)
-  assert.match(layout, /:badge="orderAlertBadgeText/)
+  // Batch D: order-alert badge only on the staff order tab; the boss
+  // task tab badges unfinished tasks instead.
+  assert.match(layout, /:badge="\(isStaff \? orderAlertBadgeText : taskBadgeText\)/)
   const settings = read('../mobile/merchant/MerchantSettings.vue')
   assert.match(settings, /title="订单提示音"/)
   assert.match(settings, /writeMerchantOrderAlertSoundPreference/)

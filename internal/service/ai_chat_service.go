@@ -194,6 +194,7 @@ func (s *MerchantService) CreateMerchantTask(merchantID uint, req dto.CreateMerc
 		Status:          model.SuggestionExecutionPending,
 		Visibility:      model.SuggestionVisibilityMerchantVisible,
 		EvidencePeriod:  now.In(beijingTimeZone).Format("2006-01-02"),
+		DueAt:           req.DueAt,
 		PublishedAt:     &now,
 		PublishedBy:     actor.ID,
 		UpdatedBy:       actor.ID,

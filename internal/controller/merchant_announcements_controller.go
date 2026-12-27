@@ -144,7 +144,12 @@ func (ctl *MerchantController) ListAISuggestionExecutions(c *gin.Context) {
 		utils.Error(c, http.StatusInternalServerError, "建议执行记录暂不可用")
 		return
 	}
-	utils.Success(c, gin.H{"rows": rows, "page": page, "page_size": pageSize})
+	unfinished, err := ctl.admin.CountMerchantUnfinishedTasks(merchantID)
+	if err != nil {
+		utils.Error(c, http.StatusInternalServerError, "建议执行记录暂不可用")
+		return
+	}
+	utils.Success(c, gin.H{"rows": rows, "page": page, "page_size": pageSize, "unfinished_count": unfinished})
 }
 
 func (ctl *MerchantController) UpdateAISuggestionExecution(c *gin.Context) {

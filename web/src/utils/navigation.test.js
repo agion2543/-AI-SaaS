@@ -21,7 +21,9 @@ const pcOpsDashboard = await readFile(new URL('../views/merchants/MerchantOpsDas
 
 test('H5 AI assistant is the third home section and only growth can see it', () => {
   assert.match(mobileLayout, /to="\/m\/merchant\/operations" icon="shop-o">\s*经营\s*<\/van-tabbar-item>/)
-  assert.match(mobileLayout, /:to="isStaff \? '\/m\/merchant\/orders' : '\/m\/merchant\/tasks'" icon="todo-list-o"[^>]*>\s*任务\s*<\/van-tabbar-item>/)
+  // Batch D badge semantics: boss tab is 任务 with unfinished-task badge;
+  // staff tab is 订单 with the order-alert badge. Never cross the two.
+  assert.match(mobileLayout, /:to="isStaff \? '\/m\/merchant\/orders' : '\/m\/merchant\/tasks'" icon="todo-list-o" :badge="\(isStaff \? orderAlertBadgeText : taskBadgeText\) \|\| undefined">\s*\{\{ isStaff \? '订单' : '任务' \}\}\s*<\/van-tabbar-item>/)
   assert.doesNotMatch(mobileLayout, /to="\/m\/merchant\/ai"/)
   assert.ok(merchantHome.indexOf('data-home-section="orders"') < merchantHome.indexOf('data-home-section="ai"'))
   assert.ok(merchantHome.indexOf('data-home-section="ai"') < merchantHome.indexOf('data-home-section="tables"'))
