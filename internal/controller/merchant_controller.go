@@ -1144,6 +1144,66 @@ func (ctl *MerchantController) MerchantAIChat(c *gin.Context) {
 	utils.Success(c, result)
 }
 
+// monthlyGoalOwner enforces owner-only goal access on the backend:
+// staff are rejected here as well as by the staff route whitelist, and
+// merchant_id only ever comes from the login context.
+func monthlyGoalOwner(c *gin.Context) (uint, bool) {
+	if c.GetString("role") != "merchant_admin" {
+		utils.Error(c, http.StatusForbidden, "店员账号无权设置经营目标")
+		return 0, false
+	}
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return 0, false
+	}
+	return merchantID, true
+}
+
+func (ctl *MerchantController) GetMonthlyGoal(c *gin.Context) {
+	merchantID, ok := monthlyGoalOwner(c)
+	if !ok {
+		return
+	}
+	view, err := ctl.merchant.GetMonthlyGoal(merchantID)
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"goal": view})
+}
+
+func (ctl *MerchantController) SetMonthlyGoal(c *gin.Context) {
+	merchantID, ok := monthlyGoalOwner(c)
+	if !ok {
+		return
+	}
+	var req dto.SetMonthlyGoalRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, http.StatusBadRequest, "目标金额无效，请检查后重试")
+		return
+	}
+	view, err := ctl.merchant.SetMonthlyGoal(merchantID, req.TargetAmountCents, service.AuditActorFromContext(c))
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"goal": view})
+}
+
+func (ctl *MerchantController) ClearMonthlyGoal(c *gin.Context) {
+	merchantID, ok := monthlyGoalOwner(c)
+	if !ok {
+		return
+	}
+	view, err := ctl.merchant.ClearMonthlyGoal(merchantID)
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"goal": view})
+}
+
 func (ctl *MerchantController) CreateMerchantTask(c *gin.Context) {
 	merchantID, ok := currentMerchantID(c)
 	if !ok {

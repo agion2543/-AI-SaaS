@@ -13,9 +13,11 @@ test('assistant home uses deep-blue hero and brief with real pending state', () 
 })
 
 test('goal card shows month system records without inventing target progress', () => {
-  assert.match(home, /period: 'custom'/)
-  assert.match(home, /overviewScopeMatches\(summary/)
-  assert.match(home, /尚未设置可核对的月目标数值，因此不显示完成百分比/)
+  assert.match(home, /fetchMerchantMonthlyGoal/)
+  assert.match(home, /validatedMonthlyGoal/)
+  assert.match(home, /尚未设置本月目标，因此不显示完成百分比/)
+  assert.match(home, /不代表渠道实际到账/)
+  assert.doesNotMatch(home, /和 AI 定目标/)
 })
 
 test('quick actions, recent tasks and composer route to existing features', () => {

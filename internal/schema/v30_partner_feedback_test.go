@@ -21,7 +21,7 @@ func TestPartnerFeedbackV30Definition(t *testing.T) {
 			t.Fatalf("v30 statements missing %q", want)
 		}
 	}
-	if LatestVersion != PartnerFeedbackV30Version {
+	if LatestVersion != MerchantMonthlyGoalV31Version {
 		t.Fatalf("LatestVersion = %q", LatestVersion)
 	}
 }

@@ -13,7 +13,7 @@ import (
 // LatestVersion is the newest managed schema version ApplyLatest can
 // install. Keep it in step with the last entry of the steps list in
 // ApplyLatest so operator output never prints a stale version.
-const LatestVersion = PartnerFeedbackV30Version
+const LatestVersion = MerchantMonthlyGoalV31Version
 
 // ApplyLatest installs v1 into a genuinely empty schema, then appends the
 // subscription manual-review v2, administrator auth-version v3, phone OTP
@@ -36,7 +36,8 @@ const LatestVersion = PartnerFeedbackV30Version
 // and platform matrix v26 (manual-entry platform snapshots + content
 // schedule) and suggestion action v27 (visibility/evidence/feedback)
 // and payment mark events v28 (append-only marked/rejected/confirmed
-// events plus order cycle projection) migrations.
+// events plus order cycle projection), partner feedback tickets v30
+// and merchant monthly goals v31 migrations.
 // Existing schemas are accepted only when they are exact
 // managed versions; legacy and unknown databases stay fail-closed.
 func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
@@ -74,6 +75,7 @@ func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
 		{PaymentMarkEventsV28Version, ApplyPaymentMarkEventsV28},
 		{AIRequestIdempotencyV29Version, ApplyAIRequestIdempotencyV29},
 		{PartnerFeedbackV30Version, ApplyPartnerFeedbackV30},
+		{MerchantMonthlyGoalV31Version, ApplyMerchantMonthlyGoalV31},
 	}
 	continueFrom := func(version string, prior Result) (Result, error) {
 		current := -1
@@ -113,6 +115,7 @@ func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
 	// source schema before it can write, so failed probes leave the database
 	// untouched; a successful probe is then advanced through every later step.
 	probes := []migrationStep{
+		{MerchantMonthlyGoalV31Version, ApplyMerchantMonthlyGoalV31},
 		{PartnerFeedbackV30Version, ApplyPartnerFeedbackV30},
 		{PaymentMarkEventsV28Version, ApplyPaymentMarkEventsV28},
 		{AIRequestIdempotencyV29Version, ApplyAIRequestIdempotencyV29},

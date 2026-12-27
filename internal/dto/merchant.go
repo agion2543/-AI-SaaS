@@ -148,6 +148,13 @@ type CreateMerchantTaskRequest struct {
 	Source  string `json:"source" binding:"omitempty,oneof=ai_chat task_manual"`
 }
 
+// SetMonthlyGoalRequest sets the current month's operating target.
+// Amount is in cents to avoid float drift; the month is derived
+// server-side (Beijing) and merchant_id only from login context.
+type SetMonthlyGoalRequest struct {
+	TargetAmountCents int64 `json:"target_amount_cents" binding:"required,gt=0,lte=100000000000"`
+}
+
 type GenerateAIShareReviewRequest struct {
 	StartDate string `json:"start_date" binding:"omitempty,max=10"`
 	EndDate   string `json:"end_date" binding:"omitempty,max=10"`

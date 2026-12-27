@@ -108,15 +108,21 @@
 
       <section v-if="canUseGrowth" class="home-card" data-home-section="ai">
         <div class="goal-card">
-          <div class="goal-head"><strong>◎ 经营目标 · 本月进度</strong><button type="button" class="text-link" @click="askAssistant('帮我制定本月经营目标')">和 AI 定目标 ›</button></div>
-          <template v-if="monthStatus === 'ready' && monthSummary">
+          <div class="goal-head"><strong>◎ 本月营业额目标</strong><button type="button" class="text-link" aria-label="目标口径说明" @click="showGoalCaliber = !showGoalCaliber">ⓘ</button><button type="button" class="text-link" @click="openGoalEditor">{{ monthlyGoal?.has_goal ? '修改目标' : '设置目标' }} ›</button></div>
+          <p v-if="showGoalCaliber">口径：按本月系统记录净额（系统确认交易减系统记录退款）计算完成进度，不代表渠道实际到账，也不是利润。</p>
+          <template v-if="goalStatus === 'ready' && monthlyGoal">
             <div class="goal-metrics">
-              <span>本月系统记录净额<strong>{{ formatCents(monthSummary.netCents) }}</strong></span>
-              <span>本月有效订单<strong>{{ monthSummary.orderCount }} 单</strong></span>
+              <span>本月已完成<strong>{{ formatCents(monthlyGoal.month_net_cents) }}</strong></span>
+              <span v-if="monthlyGoal.has_goal">本月目标<strong>{{ formatCents(monthlyGoal.target_amount_cents) }}</strong></span>
+              <span v-else>本月有效订单<strong>{{ monthlyGoal.month_order_count }} 单</strong></span>
             </div>
-            <p>尚未设置可核对的月目标数值，因此不显示完成百分比；定下目标后可按系统记录跟进差距。</p>
+            <template v-if="monthlyGoal.has_goal">
+              <div class="goal-progress" role="progressbar" :aria-valuenow="monthlyGoal.progress_percent" aria-valuemin="0" aria-valuemax="100"><i :style="{ width: goalProgressBarWidth(monthlyGoal.progress_percent) + '%' }"></i></div>
+              <p>已完成 {{ monthlyGoal.progress_percent }}%<template v-if="monthlyGoal.remaining_cents > 0">，还差 {{ formatCents(monthlyGoal.remaining_cents) }}</template><template v-else>，本月目标已达成</template>（按系统记录）。</p>
+            </template>
+            <p v-else>尚未设置本月目标，因此不显示完成百分比；设置后按系统记录跟进差距。</p>
           </template>
-          <p v-else-if="monthStatus === 'error'">本月经营数据暂时无法读取，不生成目标进度。<button type="button" class="text-link" @click="loadMonthSummary">重试</button></p>
+          <p v-else-if="goalStatus === 'error'">本月目标数据暂时无法读取，不生成目标进度。<button type="button" class="text-link" @click="loadMonthlyGoal">重试</button></p>
           <p v-else>正在读取本月系统记录…</p>
         </div>
         <div class="ai-suggestion">
@@ -242,6 +248,16 @@
 
     </main>
 
+    <van-dialog v-model:show="showGoalDialog" title="设置本月目标" show-cancel-button confirm-button-text="保存目标" :before-close="beforeGoalClose">
+      <div class="goal-editor">
+        <van-field v-model="goalInputYuan" type="number" inputmode="decimal" label="目标金额" placeholder="例如 50000" :disabled="goalSaving">
+          <template #button>元</template>
+        </van-field>
+        <p>按本月系统记录净额计算进度，不代表渠道实际到账。只对本月有效，下月需重新设置。</p>
+        <button v-if="monthlyGoal?.has_goal" type="button" class="goal-clear" :disabled="goalSaving" @click="clearGoal">清除本月目标</button>
+      </div>
+    </van-dialog>
+
     <van-dialog v-model:show="showRejectDialog" title="拒单原因" show-cancel-button :before-close="beforeRejectClose">
       <van-field v-model="rejectReason" type="textarea" placeholder="请输入拒单原因" rows="3" />
     </van-dialog>
@@ -265,7 +281,10 @@ import {
   fetchMerchantStores,
   fetchMerchantTableBoard,
   fetchMerchantSuggestionExecutions,
-  fetchMerchantQuickOnboarding
+  fetchMerchantQuickOnboarding,
+  fetchMerchantMonthlyGoal,
+  setMerchantMonthlyGoal,
+  clearMerchantMonthlyGoal
 } from '@/api/modules'
 import { mobileMerchantSubscriptionState, mobileSubscriptionActions, mobileSubscriptionState, setMobileMerchantSubscriptionError, setMobileMerchantSubscriptionMerchant } from '@/utils/mobileMerchantSubscription'
 import { formatCents } from '@/utils/productPricing'
@@ -282,6 +301,7 @@ import { createDirtyRefreshRunner, createForegroundRefresher, isMerchantAlertCon
 import { merchantHomePendingParams } from '@/utils/merchantOrderQuery'
 import { aiTaskSourceLabel, aiTaskStatusLabel } from '@/utils/aiTaskCenter'
 import { merchantHomeOnboardingGuide } from '@/utils/merchantQuickOnboarding'
+import { parseGoalYuanToCents, goalYuanText, validatedMonthlyGoal, goalProgressBarWidth } from '@/utils/merchantGoal'
 import { briefPendingText, decideTableOverview, greetingForHour, overviewScopeLabel, storeScopeCompleteness, storeTruncationText, tablePartialText, TABLE_STORE_CAP } from '@/utils/merchantHomeCredibility'
 
 const router = useRouter()
@@ -337,8 +357,12 @@ const todayLabel = computed(() => {
   return `${d.getMonth() + 1}月${d.getDate()}日 ${'周日周一周二周三周四周五周六'.slice(d.getDay() * 2, d.getDay() * 2 + 2)}`
 })
 const assistantQuestion = ref('')
-const monthSummary = ref(null)
-const monthStatus = ref('loading')
+const monthlyGoal = ref(null)
+const goalStatus = ref('loading')
+const showGoalCaliber = ref(false)
+const showGoalDialog = ref(false)
+const goalInputYuan = ref('')
+const goalSaving = ref(false)
 const onboardingGuide = ref(null)
 const recentTasks = ref([])
 const recentTasksStatus = ref('loading')
@@ -676,23 +700,64 @@ async function loadTableOverview() {
   }
 }
 
-async function loadMonthSummary() {
+async function loadMonthlyGoal() {
   if (!canUseGrowth.value) return
-  if (!monthSummary.value) monthStatus.value = 'loading'
-  const now = new Date()
-  const pad = (n) => String(n).padStart(2, '0')
-  const startDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`
-  const endDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  if (!monthlyGoal.value) goalStatus.value = 'loading'
   try {
-    const res = await fetchMerchantOverview({ period: 'custom', start_date: startDate, end_date: endDate })
-    const summary = res?.data?.summary
-    if (!overviewScopeMatches(summary, { period: 'custom', storeId: 0, startDate, endDate })
-      || !Number.isInteger(summary.order_count) || summary.order_count < 0
-      || !Number.isInteger(summary.net_cents)) throw new Error('本月指标范围无法确认')
-    monthSummary.value = { orderCount: summary.order_count, netCents: summary.net_cents }
-    monthStatus.value = 'ready'
+    const res = await fetchMerchantMonthlyGoal()
+    const goal = validatedMonthlyGoal(res?.data)
+    if (!goal) throw new Error('本月目标响应无法确认')
+    monthlyGoal.value = goal
+    goalStatus.value = 'ready'
   } catch {
-    monthStatus.value = monthSummary.value ? 'ready' : 'error'
+    goalStatus.value = monthlyGoal.value ? 'ready' : 'error'
+  }
+}
+
+function openGoalEditor() {
+  goalInputYuan.value = monthlyGoal.value?.has_goal ? goalYuanText(monthlyGoal.value.target_amount_cents) : ''
+  showGoalDialog.value = true
+}
+
+async function beforeGoalClose(action) {
+  if (action !== 'confirm') return !goalSaving.value
+  const cents = parseGoalYuanToCents(goalInputYuan.value)
+  if (cents === null) {
+    showToast('请输入大于 0 的目标金额（元，最多两位小数）')
+    return false
+  }
+  goalSaving.value = true
+  try {
+    const res = await setMerchantMonthlyGoal(cents)
+    const goal = validatedMonthlyGoal(res?.data)
+    if (!goal) throw new Error('目标保存结果无法确认')
+    monthlyGoal.value = goal
+    goalStatus.value = 'ready'
+    showSuccessToast('本月目标已保存')
+    return true
+  } catch (e) {
+    showFailToast(e.response?.data?.message || '目标保存失败，请重试')
+    return false
+  } finally {
+    goalSaving.value = false
+  }
+}
+
+async function clearGoal() {
+  if (goalSaving.value) return
+  goalSaving.value = true
+  try {
+    const res = await clearMerchantMonthlyGoal()
+    const goal = validatedMonthlyGoal(res?.data)
+    if (!goal) throw new Error('目标清除结果无法确认')
+    monthlyGoal.value = goal
+    goalStatus.value = 'ready'
+    showGoalDialog.value = false
+    showSuccessToast('本月目标已清除')
+  } catch (e) {
+    showFailToast(e.response?.data?.message || '目标清除失败，请重试')
+  } finally {
+    goalSaving.value = false
   }
 }
 
@@ -750,7 +815,7 @@ onBeforeUnmount(() => homeRefresher.stop())
 onMounted(async () => {
   loading.value = true
   const canLoadBusinessData = await loadMerchantInfo()
-  if (canLoadBusinessData) await Promise.all([loadOrders(), loadTodaySummary(), loadOverview(), loadBasicDiagnostics(), loadTableOverview(), loadMonthSummary(), loadRecentTasks(), loadOnboardingGuide()])
+  if (canLoadBusinessData) await Promise.all([loadOrders(), loadTodaySummary(), loadOverview(), loadBasicDiagnostics(), loadTableOverview(), loadMonthlyGoal(), loadRecentTasks(), loadOnboardingGuide()])
   loading.value = false
   homeLoadedOnce = canLoadBusinessData
   if (canLoadBusinessData) homeRefresher.start()
@@ -873,6 +938,8 @@ onMounted(async () => {
 .goal-metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .goal-metrics span{color:#475569;font-size:12px}.goal-metrics strong{display:block;margin-top:4px;color:#0f2f73;font-size:19px}
 .goal-card p{margin:10px 0 0;color:#475569;font-size:12px;line-height:1.6}
+.goal-progress{height:8px;margin-top:12px;border-radius:999px;background:rgba(18,63,150,.14);overflow:hidden}.goal-progress i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#2563eb,#38bdf8);transition:width .3s}
+.goal-editor{padding:8px 16px 16px}.goal-editor p{margin:10px 4px 0;color:#64748b;font-size:12px;line-height:1.6}.goal-clear{margin-top:14px;padding:6px 0;border:0;background:none;color:#dc2626;font-size:13px}
 .ai-suggestion{margin-top:12px;padding:14px;border:1px solid #dbeafe;border-radius:16px;background:#f8fbff}
 .ai-suggestion p{margin:0;color:#334155;font-size:14px;line-height:1.65}
 .quick-title,.recent-tasks h3{margin:16px 0 10px;font-size:15px}

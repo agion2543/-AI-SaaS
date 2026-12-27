@@ -6,7 +6,7 @@ func TestPlatformMatrixV26Definition(t *testing.T) {
 	if PlatformMatrixV26Version != "schema-v26-platform-matrix-20261209" {
 		t.Fatalf("v26 version=%q", PlatformMatrixV26Version)
 	}
-	if LatestVersion != PartnerFeedbackV30Version {
+	if LatestVersion != MerchantMonthlyGoalV31Version {
 		t.Fatalf("LatestVersion=%q, want %q", LatestVersion, PlatformMatrixV26Version)
 	}
 	if err := validatePlatformMatrixV26Definition(); err != nil {
