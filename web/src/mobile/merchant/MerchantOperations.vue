@@ -24,8 +24,8 @@
       <template v-if="overview">
         <div class="ops-metrics" :class="{ stale: overviewLoading }">
           <div><span>有效订单（单）</span><strong>{{ overview.summary.order_count }}</strong></div>
-          <div><span>系统确认交易（元）</span><strong>{{ formatCents(overview.summary.trade_cents) }}</strong></div>
-          <div><span>客单价（元）</span><strong>{{ overview.summary.order_count ? formatCents(overview.summary.avg_order_cents) : '暂无' }}</strong></div>
+          <div><span>系统确认交易</span><strong>{{ formatCents(overview.summary.trade_cents) }}</strong></div>
+          <div><span>客单价</span><strong>{{ overview.summary.order_count ? formatCents(overview.summary.avg_order_cents) : '暂无' }}</strong></div>
         </div>
         <div class="ops-secondary" :class="{ stale: overviewLoading }">
           <span>系统记录退款 {{ formatCents(overview.summary.refund_cents) }} · {{ overview.summary.refund_count }} 笔</span>
@@ -215,10 +215,10 @@ onMounted(() => { loadOverview(); loadTables() })
 
 <style scoped>
 .operations-page { padding: 0 12px 76px; background: linear-gradient(180deg, #dbeafe 0, #eef4ff 180px, #f5f7fa 320px); min-height: calc(100vh - 50px); box-sizing: border-box; }
-.ops-hero { display: flex; align-items: flex-start; justify-content: space-between; margin: 0 -12px 12px; padding: 16px 16px 22px; background: linear-gradient(135deg, #0b2a6b, #1559c7 70%, #2f7de1); color: #fff; border-radius: 0 0 22px 22px; }
+.ops-hero { position: relative; display: flex; align-items: flex-start; justify-content: space-between; margin: 0 -12px 12px; padding: 16px 16px 22px; background: linear-gradient(135deg, #0b2a6b, #1559c7 70%, #2f7de1); color: #fff; border-radius: 0 0 22px 22px; }
 .ops-hero h1 { margin: 0; font-size: 26px; line-height: 1.2; }
 .ops-hero p { margin: 5px 0 0; font-size: 12px; color: rgba(255,255,255,.82); }
-.hero-bell { flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: rgba(255,255,255,.16); color: #fff; display: grid; place-items: center; }
+.hero-bell { position: absolute; top: 14px; right: 16px; flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: rgba(255,255,255,.16); color: #fff; display: grid; place-items: center; }
 .ops-card { padding: 14px; margin-bottom: 12px; border: 1px solid #e5eaf2; border-radius: 18px; background: #fff; box-shadow: 0 6px 18px rgba(15,42,107,.06); }
 #ops-overview { margin-top: -6px; }
 .ops-head { display: flex; align-items: center; gap: 8px; }
@@ -235,7 +235,7 @@ onMounted(() => { loadOverview(); loadTables() })
 .ops-metrics > div:first-child { padding-left: 0; }
 .ops-metrics > div + div { border-left: 1px solid #eef2f7; }
 .ops-metrics span { display: block; color: #64748b; font-size: 12px; }
-.ops-metrics strong { display: block; margin-top: 6px; font-size: 24px; color: #0f2a5c; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ops-metrics strong { display: block; margin-top: 6px; font-size: 20px; color: #0f2a5c; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ops-secondary { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; color: #64748b; font-size: 12px; }
 .ops-tip { display: flex; gap: 7px; align-items: flex-start; margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: #eef4ff; color: #1e3a8a; font-size: 13px; line-height: 1.55; }
 .ops-tip .van-icon { margin-top: 2px; color: #2563eb; }
