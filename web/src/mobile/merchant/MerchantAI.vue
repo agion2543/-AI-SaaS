@@ -1,14 +1,14 @@
 <template>
   <div class="merchant-ai">
-    <van-nav-bar title="AI运营助手" left-arrow fixed placeholder @click-left="router.back()" />
+    <van-nav-bar title="营销工具" left-arrow fixed placeholder @click-left="router.back()" />
     <AiFirstNotice />
     <div class="entry-actions">
-      <van-button type="primary" @click="router.push('/m/merchant/ai/chat')">AI 对话问答</van-button>
+      <van-button type="primary" @click="router.push('/m/merchant/ai/chat')">问AI经营助手</van-button>
       <van-button @click="router.push('/m/merchant/tasks')">任务中心</van-button>
     </div>
     <DiagnosisDisclaimer class="disclaimer-spacing" />
     <section class="intro campaign">
-      <div class="campaign-head"><strong>AI运营活动方案</strong><small>方法模板，非真实商家案例</small></div>
+      <div class="campaign-head"><strong>活动方案</strong><small>方法模板，非真实商家案例</small></div>
       <div class="playbooks" aria-label="运营打法">
         <button v-for="item in playbooks" :key="item.key" type="button" :class="{ active: selectedPlaybook === item.key }" @click="selectedPlaybook = item.key">{{ item.title }}</button>
       </div>

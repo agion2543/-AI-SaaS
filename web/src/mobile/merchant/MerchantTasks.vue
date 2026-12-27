@@ -21,7 +21,7 @@
       <van-button type="primary" size="small" @click="load">重新加载</van-button>
     </van-empty>
     <van-empty v-else-if="!tasks.length" description="暂无任务，可在 AI 对话里把建议存为任务">
-      <van-button type="primary" size="small" @click="router.push('/m/merchant/ai/chat')">去问 AI 助手</van-button>
+      <van-button type="primary" size="small" @click="router.push('/m/merchant/ai/chat')">去问AI经营助手</van-button>
     </van-empty>
     <template v-else>
       <article v-for="task in tasks" :key="task.id" class="card">

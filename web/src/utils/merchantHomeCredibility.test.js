@@ -56,7 +56,8 @@ test('greeting follows time of day and brief text carries no pending number', ()
 })
 
 test('home wiring: single AI entry, all-stores caliber, partial and scope labels, pending strip kept', () => {
-  assert.equal((home.match(/AI运营助手/g) || []).length, 1)
+  assert.equal((home.match(/AI经营助手/g) || []).length, 1)
+  assert.doesNotMatch(home, /AI运营助手|AI营销助手/)
   assert.ok(!home.includes('本门店系统记录'))
   assert.ok(home.includes('全部门店系统记录'))
   assert.ok(home.includes("tableOverviewStatus === 'partial'"))
@@ -64,5 +65,5 @@ test('home wiring: single AI entry, all-stores caliber, partial and scope labels
   assert.ok(home.includes("path: '/m/merchant/ai/chat'"))
   assert.ok(home.includes('overviewAppliedScope'))
   // 待处理简报区在 AI 卡之前
-  assert.ok(home.indexOf('data-home-section="orders"') < home.indexOf('经营助手') || home.indexOf('data-home-section="orders"') < home.indexOf('AI运营助手'))
+  assert.ok(home.indexOf('data-home-section="orders"') < home.indexOf('经营助手') || home.indexOf('data-home-section="orders"') < home.indexOf('AI经营助手'))
 })

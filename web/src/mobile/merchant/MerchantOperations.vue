@@ -38,7 +38,7 @@ const groups = computed(() => isStaff ? [
   { title: '营销与分析', items: [
     { title: '优惠券', icon: 'coupon-o', to: '/m/merchant/coupons' },
     { title: '团购营销', icon: 'gift-o', to: '/m/merchant/group-buy' },
-    { title: 'AI营销助手', icon: 'chat-o', to: '/m/merchant/ai' },
+    { title: '营销工具', icon: 'volume-o', to: '/m/merchant/ai' },
     { title: '财务', icon: 'balance-o', to: '/m/merchant/finance' }
   ] }
 ].map(g => ({ ...g, items: g.items.filter(i => !isBasicFree.value || ['/m/merchant/orders','/m/merchant/products','/m/merchant/table-board'].includes(i.to)) })).filter(g => g.items.length))

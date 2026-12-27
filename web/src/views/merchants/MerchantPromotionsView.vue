@@ -155,7 +155,7 @@
                 发布
               </el-button>
               <el-button v-else size="small" type="warning" @click="changeStatus(row, 'inactive')">停用</el-button>
-              <el-button size="small" type="primary" plain @click="router.push('/merchant/ai')">AI 复盘</el-button>
+              <el-button size="small" type="primary" plain @click="router.push('/merchant/ai')">营销工具</el-button>
               <el-button size="small" type="danger" plain @click="removePromotion(row)">删除</el-button>
             </div>
           </template>

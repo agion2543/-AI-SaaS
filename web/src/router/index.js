@@ -159,7 +159,7 @@ const routes = [
           { path: 'promotions', component: MerchantPromotionsView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
           { path: 'promotion-calculator', component: MerchantPromotionCalculatorView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
           { path: 'group-buy', component: MerchantGroupBuyView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true } },
-          { path: 'ai', component: MerchantAIView, meta: { requiresMerchantAuth: true, title: 'AI 营销助手' } },
+          { path: 'ai', component: MerchantAIView, meta: { requiresMerchantAuth: true, title: '营销工具' } },
           { path: 'ops-dashboard', component: MerchantOpsDashboardView, meta: { requiresMerchantAuth: true, title: '经营分析' } },
           { path: 'monthly-review', redirect: (to) => ({ path: '/merchant/ops-dashboard', query: { ...to.query, tab: 'monthly' } }), meta: { requiresMerchantAuth: true, title: '月度复盘' } },
           { path: 'customers', component: MerchantCustomersView, meta: { requiresMerchantAuth: true, allowExpiredReadOnly: true, title: '顾客运营' } },

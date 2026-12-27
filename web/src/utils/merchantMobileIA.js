@@ -25,7 +25,7 @@ export const merchantMobileHomeEntries = (state, isStaff = false) => {
     { key: 'finance', title: '财务', icon: 'chart-trending-o', to: '/m/merchant/finance' },
     { key: 'coupons', title: '优惠券', icon: 'coupon-o', to: '/m/merchant/coupons' },
     { key: 'customers', title: '顾客', icon: 'friends-o', to: '/m/merchant/customers' },
-    ...(state === 'active' ? [{ key: 'ai', title: 'AI助手', icon: 'chat-o', to: '/m/merchant/ai' }] : [])
+    ...(state === 'active' ? [{ key: 'ai', title: '营销工具', icon: 'volume-o', to: '/m/merchant/ai' }] : [])
   ] : []
   const settings = state === 'expired'
     ? [{ key: 'subscription', title: '订阅', icon: 'gem-o', to: '/m/merchant/subscription' }]
@@ -46,7 +46,7 @@ export const merchantMobileMineGroups = (state) => {
     { key: 'customers', title: '顾客', icon: 'friends-o', to: '/m/merchant/customers' },
     { key: 'group-buy', title: '团购运营', icon: 'gift-o', to: '/m/merchant/group-buy' },
     { key: 'finance', title: '订单汇总', icon: 'chart-trending-o', to: '/m/merchant/finance' },
-    ...(growth ? [{ key: 'ai', title: 'AI运营助手', icon: 'chat-o', to: '/m/merchant/ai' }] : [])
+    ...(growth ? [{ key: 'ai', title: '营销工具', icon: 'volume-o', to: '/m/merchant/ai' }] : [])
   ] : []
   return [
     { key: 'daily', title: '日常管理', items: daily },

@@ -336,7 +336,7 @@
 </div>
 </el-tab-pane>
 
-<el-tab-pane label="AI运营方案" name="campaign">
+<el-tab-pane label="活动方案" name="campaign">
 <div class="campaign-tools">
 <div class="playbook-chips" aria-label="运营打法">
 <button v-for="item in campaignPlaybookOptions" :key="item.key" type="button" :class="{ active: campaignPlaybook === item.key }" @click="campaignPlaybook = item.key">{{ item.title }}</button>

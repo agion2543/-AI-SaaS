@@ -126,7 +126,7 @@
           <p v-else>正在读取本月系统记录…</p>
         </div>
         <div class="ai-suggestion">
-          <div class="card-head"><h2>✦ AI运营助手</h2><span class="scope-tag">基于系统记录</span></div>
+          <div class="card-head"><h2>✦ AI经营助手</h2><span class="scope-tag">基于系统记录</span></div>
           <p>{{ assistantSuggestionText }}</p>
           <button type="button" class="text-link" @click="askAssistant('今天先处理什么？请说明依据')">查看依据与建议 ›</button>
         </div>

@@ -124,7 +124,7 @@ const ROUTE_CRUMBS = {
   ],
   '/merchant/ai': [
     { label: '经营与营销' },
-    { label: 'AI 营销助手', to: '/merchant/ai' }
+    { label: '营销工具', to: '/merchant/ai' }
   ],
   '/merchant/ops-dashboard': [
     { label: '经营与营销' },
