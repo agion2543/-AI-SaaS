@@ -7,7 +7,7 @@
     </van-empty>
     <van-empty v-else-if="!rows.length" description="暂无通知" />
     <section v-else class="list">
-      <button v-for="row in rows" :key="row.id" type="button" class="notice" :class="{ static: !row.mobile_path }" :disabled="!row.mobile_path" @click="open(row)">
+      <button v-for="row in rows" :key="row.id" type="button" class="notice" :class="{ static: !merchantNotificationMobilePath(row) }" :disabled="!merchantNotificationMobilePath(row)" @click="open(row)">
         <span class="kind">{{ merchantNotificationKindLabel(row.kind) }}</span>
         <strong>{{ row.title }}</strong><small>{{ row.body }}</small>
         <time>{{ formatLocalDateTime(row.created_at, '') }}</time>
@@ -20,10 +20,10 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { fetchMerchantNotifications } from '@/api/modules'
-import { markMerchantNotificationsRead, merchantNotificationKindLabel } from '@/utils/merchantNotifications'
+import { markMerchantNotificationsRead, merchantNotificationKindLabel, merchantNotificationMobilePath } from '@/utils/merchantNotifications'
 import { formatLocalDateTime } from '@/utils/visibleDisplay'
 const router = useRouter(); const rows = ref([]); const loading = ref(false); const loadError = ref(false)
-const open = (row) => row.mobile_path && router.push(row.mobile_path)
+const open = (row) => { const path = merchantNotificationMobilePath(row); if (path) router.push(path) }
 const load = async () => { loading.value = true; loadError.value = false; try { rows.value = (await fetchMerchantNotifications())?.data?.items || []; markMerchantNotificationsRead(rows.value, window.localStorage) } catch { loadError.value = true; showToast('加载通知失败') } finally { loading.value = false } }
 onMounted(load)
 </script>

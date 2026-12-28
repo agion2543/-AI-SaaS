@@ -55,7 +55,7 @@
         </button>
         <div v-else-if="alertConnectionError" class="inline-error" role="alert">
           <span>订单提醒暂时无法读取</span>
-          <button type="button" @click="refreshAlerts">重试</button>
+          <button type="button" :disabled="alertRefreshing" @click="refreshAlerts">{{ alertRefreshing ? '重试中…' : '重试' }}</button>
         </div>
         <div v-else-if="alertConfirmed && !canUseGrowth" class="quiet-strip">当前没有待处理订单</div>
         <div v-else class="quiet-strip">订单提醒数据暂不可用</div>
@@ -389,7 +389,8 @@ const aiSummaryText = computed(() => {
   const a = aiTodaySummarySource({ isStaff, status: todayMetricStatus.value, summary: todaySummary.value })
   return a ? `今日系统确认交易 ${formatCents(a.tradeCents)}（商家确认 ${formatCents(a.merchantConfirmedCents)} · 来源未核实 ${formatCents(a.unverifiedCents)} · 渠道验证未接入），点击查看分析与建议` : '查看经营分析、商品检查与活动建议'
 })
-const refreshAlerts = () => orderAlerts?.refresh?.()
+const alertRefreshing = computed(() => Boolean(orderAlerts?.refreshing?.value))
+const refreshAlerts = () => { if (!alertRefreshing.value) orderAlerts?.refresh?.() }
 const openLatestAlert = () => orderAlerts?.openLatest ? orderAlerts.openLatest() : router.push('/m/merchant/orders')
 const busyOrderIds = ref(new Set())
 const orderGuard = createKeyedSubmitGuard(busyOrderIds)

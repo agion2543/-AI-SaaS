@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { markMerchantNotificationsRead, merchantNotificationBadge, unreadMerchantNotificationCount } from './merchantNotifications.js'
+import { markMerchantNotificationsRead, merchantNotificationBadge, merchantNotificationMobilePath, unreadMerchantNotificationCount } from './merchantNotifications.js'
 
 test('notification unread count uses local read ids', () => {
   const data = new Map([['merchant_profile', JSON.stringify({ id: 7 })]])
@@ -10,4 +10,11 @@ test('notification unread count uses local read ids', () => {
   markMerchantNotificationsRead(items, storage)
   assert.equal(unreadMerchantNotificationCount(items, storage), 0)
   assert.equal(merchantNotificationBadge(120), '99+')
+})
+
+test('notification without mobile_path never navigates', () => {
+  assert.equal(merchantNotificationMobilePath({}), '')
+  assert.equal(merchantNotificationMobilePath({ mobile_path: '' }), '')
+  assert.equal(merchantNotificationMobilePath({ mobile_path: 'https://evil.example' }), '')
+  assert.equal(merchantNotificationMobilePath({ mobile_path: '/m/merchant/orders/1' }), '/m/merchant/orders/1')
 })
