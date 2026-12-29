@@ -135,6 +135,7 @@ func serializeAdminMerchantPaymentConfig(config *model.MerchantPaymentConfig) gi
 		"id": config.ID, "merchant_id": config.MerchantID,
 		"channel": config.Channel, "mode": config.Mode,
 		"account_name":   config.AccountName,
+		"account_type":   config.AccountType,
 		"account_no":     utils.MaskSensitiveValue(config.AccountNo),
 		"alipay_qr_code": config.AlipayQRCode,
 		"wechat_qr_code": config.WechatQRCode,

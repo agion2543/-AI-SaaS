@@ -47,11 +47,12 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, reactive, ref } from 'vue'
+import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { merchantRegister, sendMerchantRegisterSMSCode } from '../../api/modules'
-import { SMS_COOLDOWN_SECONDS, smsCooldownFromError } from '../../utils/smsCooldown'
+import { smsCooldownFromError } from '../../utils/smsCooldown'
+import { useSmsCountdown } from '../../utils/useSmsCountdown'
 import { isValidMerchantPhone, sanitizeMerchantPhone } from '../../utils/phone'
 import { smsSentMessage } from '../../utils/smsDelivery'
 import { LEGAL_DOCS_VERSION } from '../../utils/legalDocs'
@@ -60,8 +61,7 @@ const router = useRouter()
 const submitting = ref(false)
 const agreedTerms = ref(false)
 const sendingCode = ref(false)
-const codeCountdown = ref(0)
-let timer = null
+const { countdown: codeCountdown, start: startCountdown } = useSmsCountdown()
 
 const form = reactive({
   name: '',
@@ -72,17 +72,6 @@ const form = reactive({
 })
 
 const validPhone = () => isValidMerchantPhone(form.contact_phone)
-
-const startCountdown = () => {
-  codeCountdown.value = SMS_COOLDOWN_SECONDS
-  timer = window.setInterval(() => {
-    codeCountdown.value -= 1
-    if (codeCountdown.value <= 0) {
-      window.clearInterval(timer)
-      timer = null
-    }
-  }, 1000)
-}
 
 const sendCode = async () => {
   if (!validPhone()) {
@@ -151,11 +140,6 @@ const submit = async () => {
   }
 }
 
-onBeforeUnmount(() => {
-  if (timer) {
-    window.clearInterval(timer)
-  }
-})
 </script>
 
 <style scoped>

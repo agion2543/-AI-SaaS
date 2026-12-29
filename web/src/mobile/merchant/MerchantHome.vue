@@ -1,5 +1,5 @@
 <template>
-  <div class="merchant-home">
+  <div class="merchant-home" :class="{ 'growth-home': canUseGrowth }">
     <header class="merchant-header assistant-hero">
       <div class="hero-glow" aria-hidden="true"></div>
       <div class="hero-top">
@@ -11,16 +11,14 @@
         <div class="hero-robot" aria-hidden="true"><i></i><b></b></div>
       </div>
       <div class="merchant-identity">
-        <van-image round width="44" height="44" :src="merchantInfo.avatar || defaultAvatar" />
+        <van-image round width="28" height="28" :src="merchantInfo.avatar || defaultAvatar" />
         <div class="merchant-copy">
           <h1>{{ merchantInfo.name || '商家' }}</h1>
           <van-tag :type="subscriptionStatus.type" plain>{{ subscriptionStatus.text }}</van-tag>
           <p v-if="isStaff" class="staff-subscription">{{ staffSubscription.expiryText || '订阅状态只读' }}</p>
         </div>
       </div>
-      <van-button v-if="!isStaff && !isBasicFree" size="small" plain type="primary" @click="router.push('/m/merchant/subscription')">
-        {{ isBasicFree ? '升级增长版' : '订阅 / 续费' }}
-      </van-button>
+      <button v-if="!isStaff && !isBasicFree" type="button" class="subscription-link" @click="router.push('/m/merchant/subscription')">订阅 / 续费 ›</button>
     </header>
 
     <section v-if="maintenanceNotice" class="layout-notice" role="status">
@@ -31,6 +29,13 @@
     <div v-if="loading" class="loading-container"><van-loading type="spinner" size="36px">加载中...</van-loading></div>
 
     <main v-else class="home-sections">
+      <section v-if="onboardingGuide" class="home-card onboarding-guide" data-testid="home-onboarding-guide">
+        <div>
+          <strong>先完成门店开通</strong>
+          <p>{{ onboardingGuide.text }}</p>
+        </div>
+        <van-button size="small" type="primary" @click="router.push(onboardingGuide.path)">去快速开通</van-button>
+      </section>
       <section class="home-card brief-card" data-home-section="orders" aria-labelledby="home-orders-title">
         <div class="card-head brief-head">
           <h2 id="home-orders-title">📊 今日经营简报</h2><span class="brief-date">{{ todayLabel }}</span><span class="scope-tag">全部门店</span>
@@ -38,9 +43,9 @@
           <button type="button" class="text-link" @click="router.push('/m/merchant/orders')">全部订单</button>
         </div>
 
-        <p v-if="todayMetricStatus === 'ready' && alertConfirmed" class="brief-line">{{ briefPendingText(alertTotal) }}</p>
-        <p v-else-if="todayMetricStatus === 'ready'" class="brief-line">订单提醒数据暂不可用，不能确认待处理订单情况。</p>
-        <p v-else-if="todayMetricStatus !== 'loading'" class="brief-line">经营数据暂时不足，不生成结论。</p>
+        <p v-if="!canUseGrowth && todayMetricStatus === 'ready' && alertConfirmed" class="brief-line">{{ briefPendingText(alertTotal) }}</p>
+        <p v-else-if="!canUseGrowth && todayMetricStatus === 'ready'" class="brief-line">订单提醒数据暂不可用，不能确认待处理订单情况。</p>
+        <p v-else-if="!canUseGrowth && todayMetricStatus !== 'loading'" class="brief-line">经营数据暂时不足，不生成结论。</p>
         <p v-if="showCaliber" class="brief-line">统计口径：今日自然日、全部门店系统记录；系统确认交易按系统记录统计，不代表渠道实际到账。</p>
         <div v-if="homeDataStale" class="inline-error" role="alert"><span>首页数据刷新失败，当前显示上一次数据，可能已过期</span><button type="button" @click="refreshHome">重试</button></div>
         <button v-if="alertConfirmed && alertTotal > 0" type="button" class="pending-strip" data-testid="merchant-order-alert-banner" @click="openLatestAlert">
@@ -50,14 +55,14 @@
         </button>
         <div v-else-if="alertConnectionError" class="inline-error" role="alert">
           <span>订单提醒暂时无法读取</span>
-          <button type="button" @click="refreshAlerts">重试</button>
+          <button type="button" :disabled="alertRefreshing" @click="refreshAlerts">{{ alertRefreshing ? '重试中…' : '重试' }}</button>
         </div>
-        <div v-else-if="alertConfirmed" class="quiet-strip">当前没有待处理订单</div>
+        <div v-else-if="alertConfirmed && !canUseGrowth" class="quiet-strip">当前没有待处理订单</div>
         <div v-else class="quiet-strip">订单提醒数据暂不可用</div>
 
         <div class="metric-grid" :aria-busy="todayMetricStatus === 'loading'">
           <div><strong>{{ todayDisplay.ordersText }}</strong><span>今日订单</span></div>
-          <div v-if="!isStaff"><strong v-if="todayDisplay.revenueCents !== null">{{ formatCents(stats.todayRevenue) }}</strong><strong v-else>—</strong><span>今日系统确认交易</span></div><div v-else><strong>{{ alertConfirmed ? '已同步' : '暂不可用' }}</strong><span>订单提醒</span></div>
+          <div v-if="!isStaff"><strong v-if="todayDisplay.revenueCents !== null">{{ formatCents(stats.todayRevenue) }}</strong><strong v-else>—</strong><span>系统确认交易</span></div><div v-else><strong>{{ alertConfirmed ? '已同步' : '暂不可用' }}</strong><span>订单提醒</span></div>
           <div><strong>{{ paymentConfirmationText }}</strong><span>待核对</span></div>
           <div><strong>{{ acceptanceFulfillmentText }}</strong><span>待接/制作</span></div>
         </div>
@@ -82,7 +87,7 @@
           <button type="button" aria-label="关闭升级提示" @click="closeGrowthHook">×</button>
         </div>
 
-        <div v-if="pendingOrders.length" class="pending-list">
+        <div v-if="pendingOrders.length && !canUseGrowth" class="pending-list">
           <article v-for="order in pendingOrders" :key="order.id" class="pending-row" @click="viewOrder(order.id)">
             <div class="pending-main">
               <strong>{{ order.table_label || (order.table_no ? `${order.table_no}号桌` : '扫码订单') }}</strong>
@@ -101,45 +106,50 @@
 
       <section v-if="canUseGrowth" class="home-card" data-home-section="ai">
         <div class="goal-card">
-          <div class="goal-head"><strong>◎ 经营目标 · 本月进度</strong><button type="button" class="text-link" @click="askAssistant('帮我制定本月经营目标')">和 AI 定目标 ›</button></div>
-          <template v-if="monthStatus === 'ready' && monthSummary">
+          <div class="goal-head"><strong>◎ 本月营业额目标</strong><button type="button" class="text-link" aria-label="目标口径说明" @click="showGoalCaliber = !showGoalCaliber">ⓘ</button><button type="button" class="text-link" @click="openGoalEditor">{{ monthlyGoal?.has_goal ? '修改目标' : '设置目标' }} ›</button></div>
+          <p v-if="showGoalCaliber">口径：按本月系统记录净额（系统确认交易减系统记录退款）计算完成进度，不代表渠道实际到账，也不是利润。</p>
+          <template v-if="goalStatus === 'ready' && monthlyGoal">
             <div class="goal-metrics">
-              <span>本月系统记录净额<strong>{{ formatCents(monthSummary.netCents) }}</strong></span>
-              <span>本月有效订单<strong>{{ monthSummary.orderCount }} 单</strong></span>
+              <span>本月已完成<strong>{{ formatCents(monthlyGoal.month_net_cents) }}</strong></span>
+              <span v-if="monthlyGoal.has_goal">本月目标<strong>{{ formatCents(monthlyGoal.target_amount_cents) }}</strong></span>
+              <span v-else>本月有效订单<strong>{{ monthlyGoal.month_order_count }} 单</strong></span>
             </div>
-            <p>尚未设置可核对的月目标数值，因此不显示完成百分比；定下目标后可按系统记录跟进差距。</p>
+            <template v-if="monthlyGoal.has_goal">
+              <div class="goal-progress" role="progressbar" :aria-valuenow="monthlyGoal.progress_percent" aria-valuemin="0" aria-valuemax="100"><i :style="{ width: goalProgressBarWidth(monthlyGoal.progress_percent) + '%' }"></i></div>
+              <p>已完成 {{ monthlyGoal.progress_percent }}%<template v-if="monthlyGoal.remaining_cents > 0">，还差 {{ formatCents(monthlyGoal.remaining_cents) }}</template><template v-else>，本月目标已达成</template>（按系统记录）。</p>
+            </template>
+            <p v-else>尚未设置本月目标，因此不显示完成百分比；设置后按系统记录跟进差距。</p>
           </template>
-          <p v-else-if="monthStatus === 'error'">本月经营数据暂时无法读取，不生成目标进度。<button type="button" class="text-link" @click="loadMonthSummary">重试</button></p>
+          <p v-else-if="goalStatus === 'error'">本月目标数据暂时无法读取，不生成目标进度。<button type="button" class="text-link" @click="loadMonthlyGoal">重试</button></p>
           <p v-else>正在读取本月系统记录…</p>
         </div>
         <div class="ai-suggestion">
-          <div class="card-head"><h2>✦ AI运营助手</h2><span class="scope-tag">基于系统记录</span></div>
+          <div class="card-head"><h2>✦ AI经营助手</h2><span class="scope-tag">基于系统记录</span></div>
           <p>{{ assistantSuggestionText }}</p>
           <button type="button" class="text-link" @click="askAssistant('今天先处理什么？请说明依据')">查看依据与建议 ›</button>
         </div>
         <h3 class="quick-title">你可以这样做</h3>
         <div class="assistant-quick">
           <button type="button" @click="askAssistant('分析今天和近7天经营情况，指出最值得先处理的问题')"><van-icon name="bar-chart-o" /><strong>分析经营情况</strong><span>看数据 · 找问题</span></button>
-          <button type="button" @click="router.push('/m/merchant/customers')"><van-icon name="friends-o" /><strong>找出沉睡顾客</strong><span>查看顾客记录</span></button>
-          <button type="button" @click="router.push('/m/merchant/coupons')"><van-icon name="volume-o" /><strong>准备营销活动</strong><span>优惠券与活动</span></button>
+          <button type="button" @click="router.push('/m/merchant/customers')"><van-icon name="friends-o" /><strong>查看顾客</strong><span>顾客列表与记录</span></button>
+          <button type="button" @click="router.push('/m/merchant/coupons')"><van-icon name="volume-o" /><strong>优惠券</strong><span>优惠券与营销活动</span></button>
         </div>
         <div class="recent-tasks">
           <div class="card-head"><h3>最近任务</h3><button type="button" class="text-link" @click="router.push('/m/merchant/tasks')">全部任务 ›</button></div>
           <p v-if="recentTasksStatus === 'loading'" class="card-note">正在读取任务…</p>
           <p v-else-if="recentTasksStatus === 'error'" class="card-note">任务暂时无法读取。<button type="button" class="text-link" @click="loadRecentTasks">重试</button></p>
           <p v-else-if="!recentTasks.length" class="card-note">暂无任务，可把 AI 建议确认后存为任务。</p>
-          <button v-for="task in recentTasks" :key="task.id" type="button" class="recent-task" @click="router.push('/m/merchant/tasks')">
-            <span><strong>{{ task.title }}</strong><small>{{ aiTaskSourceLabel(task.source) }} · {{ String(task.created_at || '').replace('T', ' ').slice(5, 16) }}</small></span>
+          <button v-for="task in recentTasks.slice(0, 1)" :key="task.id" type="button" class="recent-task" @click="router.push('/m/merchant/tasks')">
+            <span><strong>{{ task.title }}</strong><small>{{ aiTaskSourceLabel(task.source) }} · {{ String(task.created_at || '').replace('T', ' ').slice(5, 16) }}<template v-if="aiTaskDueLabel(task)"> · {{ aiTaskDueLabel(task) }}</template></small><small v-if="task.completion_note" class="task-result">结果：{{ task.completion_note }}</small></span>
             <em>{{ aiTaskStatusLabel(task.status) }}</em>
           </button>
         </div>
         <form class="assistant-composer" @submit.prevent="submitAssistantQuestion">
-          <span aria-hidden="true">＋</span>
           <input v-model="assistantQuestion" maxlength="500" placeholder="你可以直接告诉我经营目标…" aria-label="问 AI 经营助手" />
           <button type="submit" aria-label="发送给 AI 经营助手">↑</button>
         </form>
       </section>
-      <section v-if="!isStaff" class="home-card" data-home-section="overview" aria-labelledby="home-overview-title">
+      <section v-if="!isStaff && !canUseGrowth" class="home-card" data-home-section="overview" aria-labelledby="home-overview-title">
         <div class="card-head">
           <h2 id="home-overview-title">经营概览</h2>
           <button type="button" class="text-link" :disabled="overviewLoading" @click="loadOverview">刷新</button>
@@ -189,7 +199,7 @@
         <div v-else-if="!overviewError" class="quiet-strip">正在读取经营概览...</div>
       </section>
 
-      <section class="home-card" data-home-section="entries" aria-labelledby="home-entries-title">
+      <section v-if="!canUseGrowth" class="home-card" data-home-section="entries" aria-labelledby="home-entries-title">
         <div class="card-head"><h2 id="home-entries-title">常用功能</h2></div>
         <div class="entry-grid">
           <button v-for="item in homeEntries" :key="item.key" type="button" class="entry-item" @click="router.push(item.to)">
@@ -198,7 +208,7 @@
         </div>
       </section>
 
-      <section class="home-card" data-home-section="tables" aria-labelledby="home-tables-title">
+      <section v-if="!canUseGrowth" class="home-card" data-home-section="tables" aria-labelledby="home-tables-title">
         <div class="card-head">
           <h2 id="home-tables-title">桌台</h2><span class="scope-tag">全部门店</span>
           <button type="button" class="text-link" @click="router.push('/m/merchant/table-board')">桌台看板</button>
@@ -227,6 +237,16 @@
 
     </main>
 
+    <van-dialog v-model:show="showGoalDialog" title="设置本月目标" show-cancel-button confirm-button-text="保存目标" :before-close="beforeGoalClose">
+      <div class="goal-editor">
+        <van-field v-model="goalInputYuan" type="number" inputmode="decimal" label="目标金额" placeholder="例如 50000" :disabled="goalSaving">
+          <template #button>元</template>
+        </van-field>
+        <p>按本月系统记录净额计算进度，不代表渠道实际到账。只对本月有效，下月需重新设置。</p>
+        <button v-if="monthlyGoal?.has_goal" type="button" class="goal-clear" :disabled="goalSaving" @click="clearGoal">清除本月目标</button>
+      </div>
+    </van-dialog>
+
     <van-dialog v-model:show="showRejectDialog" title="拒单原因" show-cancel-button :before-close="beforeRejectClose">
       <van-field v-model="rejectReason" type="textarea" placeholder="请输入拒单原因" rows="3" />
     </van-dialog>
@@ -249,7 +269,11 @@ import {
   fetchMerchantOverview,
   fetchMerchantStores,
   fetchMerchantTableBoard,
-  fetchMerchantSuggestionExecutions
+  fetchMerchantSuggestionExecutions,
+  fetchMerchantQuickOnboarding,
+  fetchMerchantMonthlyGoal,
+  setMerchantMonthlyGoal,
+  clearMerchantMonthlyGoal
 } from '@/api/modules'
 import { mobileMerchantSubscriptionState, mobileSubscriptionActions, mobileSubscriptionState, setMobileMerchantSubscriptionError, setMobileMerchantSubscriptionMerchant } from '@/utils/mobileMerchantSubscription'
 import { formatCents } from '@/utils/productPricing'
@@ -264,7 +288,9 @@ import { canConfirmMerchantPayment, canRejectMerchantOrder, merchantConfirmPayme
 import { createKeyedSubmitGuard } from '@/utils/submitGuard'
 import { createDirtyRefreshRunner, createForegroundRefresher, isMerchantAlertConfirmed } from '@/utils/merchantRefreshSync'
 import { merchantHomePendingParams } from '@/utils/merchantOrderQuery'
-import { aiTaskSourceLabel, aiTaskStatusLabel } from '@/utils/aiTaskCenter'
+import { aiTaskDueLabel, aiTaskSourceLabel, aiTaskStatusLabel } from '@/utils/aiTaskCenter'
+import { merchantHomeOnboardingGuide } from '@/utils/merchantQuickOnboarding'
+import { parseGoalYuanToCents, goalYuanText, validatedMonthlyGoal, goalProgressBarWidth } from '@/utils/merchantGoal'
 import { briefPendingText, decideTableOverview, greetingForHour, overviewScopeLabel, storeScopeCompleteness, storeTruncationText, tablePartialText, TABLE_STORE_CAP } from '@/utils/merchantHomeCredibility'
 
 const router = useRouter()
@@ -320,8 +346,13 @@ const todayLabel = computed(() => {
   return `${d.getMonth() + 1}月${d.getDate()}日 ${'周日周一周二周三周四周五周六'.slice(d.getDay() * 2, d.getDay() * 2 + 2)}`
 })
 const assistantQuestion = ref('')
-const monthSummary = ref(null)
-const monthStatus = ref('loading')
+const monthlyGoal = ref(null)
+const goalStatus = ref('loading')
+const showGoalCaliber = ref(false)
+const showGoalDialog = ref(false)
+const goalInputYuan = ref('')
+const goalSaving = ref(false)
+const onboardingGuide = ref(null)
 const recentTasks = ref([])
 const recentTasksStatus = ref('loading')
 const assistantSuggestionText = computed(() => {
@@ -358,7 +389,8 @@ const aiSummaryText = computed(() => {
   const a = aiTodaySummarySource({ isStaff, status: todayMetricStatus.value, summary: todaySummary.value })
   return a ? `今日系统确认交易 ${formatCents(a.tradeCents)}（商家确认 ${formatCents(a.merchantConfirmedCents)} · 来源未核实 ${formatCents(a.unverifiedCents)} · 渠道验证未接入），点击查看分析与建议` : '查看经营分析、商品检查与活动建议'
 })
-const refreshAlerts = () => orderAlerts?.refresh?.()
+const alertRefreshing = computed(() => Boolean(orderAlerts?.refreshing?.value))
+const refreshAlerts = () => { if (!alertRefreshing.value) orderAlerts?.refresh?.() }
 const openLatestAlert = () => orderAlerts?.openLatest ? orderAlerts.openLatest() : router.push('/m/merchant/orders')
 const busyOrderIds = ref(new Set())
 const orderGuard = createKeyedSubmitGuard(busyOrderIds)
@@ -490,7 +522,7 @@ async function loadTodaySummary() {
 }
 
 async function loadOverview() {
-  if (isStaff) return
+  if (isStaff || canUseGrowth.value) return
   if (overviewPeriod.value === 'custom' && (!overviewStart.value || !overviewEnd.value)) {
     overviewGuard.begin()
     overviewLoading.value = false
@@ -532,7 +564,7 @@ function setOverviewPeriod(value) {
 }
 function goOverviewTarget(target) {
   if (target === 'finance') router.push(isBasicFree.value ? '/m/merchant/subscription' : '/m/merchant/finance')
-  else if (target === 'payment') router.push('/m/merchant/quick-onboarding#payment')
+  else if (target === 'payment') router.push('/m/merchant/payment-config')
   else if (target === 'tables') router.push('/m/merchant/table-board')
   else router.push('/m/merchant/orders')
 }
@@ -616,6 +648,7 @@ async function loadOrders() {
 }
 
 async function loadTableOverview() {
+  if (canUseGrowth.value) return true
   if (!hasTableData) tableOverviewStatus.value = 'loading'
   const token = tableGuard.begin()
   try {
@@ -658,23 +691,64 @@ async function loadTableOverview() {
   }
 }
 
-async function loadMonthSummary() {
+async function loadMonthlyGoal() {
   if (!canUseGrowth.value) return
-  if (!monthSummary.value) monthStatus.value = 'loading'
-  const now = new Date()
-  const pad = (n) => String(n).padStart(2, '0')
-  const startDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`
-  const endDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  if (!monthlyGoal.value) goalStatus.value = 'loading'
   try {
-    const res = await fetchMerchantOverview({ period: 'custom', start_date: startDate, end_date: endDate })
-    const summary = res?.data?.summary
-    if (!overviewScopeMatches(summary, { period: 'custom', storeId: 0, startDate, endDate })
-      || !Number.isInteger(summary.order_count) || summary.order_count < 0
-      || !Number.isInteger(summary.net_cents)) throw new Error('本月指标范围无法确认')
-    monthSummary.value = { orderCount: summary.order_count, netCents: summary.net_cents }
-    monthStatus.value = 'ready'
+    const res = await fetchMerchantMonthlyGoal()
+    const goal = validatedMonthlyGoal(res?.data)
+    if (!goal) throw new Error('本月目标响应无法确认')
+    monthlyGoal.value = goal
+    goalStatus.value = 'ready'
   } catch {
-    monthStatus.value = monthSummary.value ? 'ready' : 'error'
+    goalStatus.value = monthlyGoal.value ? 'ready' : 'error'
+  }
+}
+
+function openGoalEditor() {
+  goalInputYuan.value = monthlyGoal.value?.has_goal ? goalYuanText(monthlyGoal.value.target_amount_cents) : ''
+  showGoalDialog.value = true
+}
+
+async function beforeGoalClose(action) {
+  if (action !== 'confirm') return !goalSaving.value
+  const cents = parseGoalYuanToCents(goalInputYuan.value)
+  if (cents === null) {
+    showToast('请输入大于 0 的目标金额（元，最多两位小数）')
+    return false
+  }
+  goalSaving.value = true
+  try {
+    const res = await setMerchantMonthlyGoal(cents)
+    const goal = validatedMonthlyGoal(res?.data)
+    if (!goal) throw new Error('目标保存结果无法确认')
+    monthlyGoal.value = goal
+    goalStatus.value = 'ready'
+    showSuccessToast('本月目标已保存')
+    return true
+  } catch (e) {
+    showFailToast(e.response?.data?.message || '目标保存失败，请重试')
+    return false
+  } finally {
+    goalSaving.value = false
+  }
+}
+
+async function clearGoal() {
+  if (goalSaving.value) return
+  goalSaving.value = true
+  try {
+    const res = await clearMerchantMonthlyGoal()
+    const goal = validatedMonthlyGoal(res?.data)
+    if (!goal) throw new Error('目标清除结果无法确认')
+    monthlyGoal.value = goal
+    goalStatus.value = 'ready'
+    showGoalDialog.value = false
+    showSuccessToast('本月目标已清除')
+  } catch (e) {
+    showFailToast(e.response?.data?.message || '目标清除失败，请重试')
+  } finally {
+    goalSaving.value = false
   }
 }
 
@@ -688,6 +762,16 @@ async function loadRecentTasks() {
     recentTasksStatus.value = 'ready'
   } catch {
     recentTasksStatus.value = recentTasks.value.length ? 'ready' : 'error'
+  }
+}
+
+async function loadOnboardingGuide() {
+  if (isStaff) return
+  try {
+    const res = await fetchMerchantQuickOnboarding()
+    onboardingGuide.value = merchantHomeOnboardingGuide(res?.data)
+  } catch {
+    onboardingGuide.value = null
   }
 }
 
@@ -722,7 +806,7 @@ onBeforeUnmount(() => homeRefresher.stop())
 onMounted(async () => {
   loading.value = true
   const canLoadBusinessData = await loadMerchantInfo()
-  if (canLoadBusinessData) await Promise.all([loadOrders(), loadTodaySummary(), loadOverview(), loadBasicDiagnostics(), loadTableOverview(), loadMonthSummary(), loadRecentTasks()])
+  if (canLoadBusinessData) await Promise.all([loadOrders(), loadTodaySummary(), loadOverview(), loadBasicDiagnostics(), loadTableOverview(), loadMonthlyGoal(), loadRecentTasks(), loadOnboardingGuide()])
   loading.value = false
   homeLoadedOnce = canLoadBusinessData
   if (canLoadBusinessData) homeRefresher.start()
@@ -803,6 +887,10 @@ onMounted(async () => {
 .brief-line{margin:8px 0;color:#475569;font-size:13px;line-height:1.6}
 .scope-tag{flex:none;padding:2px 8px;border-radius:999px;background:#f1f5f9;color:#64748b;font-size:11px}
 .overview-stale{opacity:.45}
+.onboarding-guide{display:flex;align-items:center;justify-content:space-between;gap:12px;border-color:#bfdbfe;background:#eff6ff}
+.onboarding-guide strong{font-size:15px;color:#1e3a8a}
+.onboarding-guide p{margin:4px 0 0;color:#475569;font-size:13px;line-height:1.5}
+.onboarding-guide .van-button{flex:none}
 
 /* Assistant home visual layer (reference-led, real data only) */
 .merchant-home{background:linear-gradient(180deg,#dbeafe 0,#eef4ff 280px,#f5f7fa 520px)}
@@ -837,6 +925,8 @@ onMounted(async () => {
 .goal-metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .goal-metrics span{color:#475569;font-size:12px}.goal-metrics strong{display:block;margin-top:4px;color:#0f2f73;font-size:19px}
 .goal-card p{margin:10px 0 0;color:#475569;font-size:12px;line-height:1.6}
+.goal-progress{height:8px;margin-top:12px;border-radius:999px;background:rgba(18,63,150,.14);overflow:hidden}.goal-progress i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#2563eb,#38bdf8);transition:width .3s}
+.goal-editor{padding:8px 16px 16px}.goal-editor p{margin:10px 4px 0;color:#64748b;font-size:12px;line-height:1.6}.goal-clear{margin-top:14px;padding:6px 0;border:0;background:none;color:#dc2626;font-size:13px}
 .ai-suggestion{margin-top:12px;padding:14px;border:1px solid #dbeafe;border-radius:16px;background:#f8fbff}
 .ai-suggestion p{margin:0;color:#334155;font-size:14px;line-height:1.65}
 .quick-title,.recent-tasks h3{margin:16px 0 10px;font-size:15px}
@@ -845,10 +935,72 @@ onMounted(async () => {
 .assistant-quick .van-icon{color:#2563eb;font-size:25px}
 .assistant-quick strong{font-size:13px}.assistant-quick span{color:#64748b;font-size:11px}
 .recent-task{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border:0;border-bottom:1px solid #eef2f7;background:none;text-align:left;color:inherit}
-.recent-task span{min-width:0}.recent-task strong,.recent-task small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recent-task span{min-width:0}.recent-task .task-result{color:#166534}.recent-task strong,.recent-task small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .recent-task small{margin-top:3px;color:#94a3b8;font-size:11px}.recent-task em{flex:none;color:#2563eb;font-size:12px;font-style:normal}
 .assistant-composer{display:flex;align-items:center;gap:9px;margin-top:14px;padding:7px 7px 7px 14px;border:1px solid #dbe4f0;border-radius:999px;background:#fff;box-shadow:0 6px 18px rgba(15,23,42,.06)}
 .assistant-composer input{flex:1;min-width:0;border:0;outline:0;font-size:14px;color:#172033}
 .assistant-composer button{flex:none;width:38px;height:38px;border:0;border-radius:50%;background:#123f96;color:#fff;font-size:19px}
 @media(max-width:360px){.hero-robot{width:58px;height:54px}.hero-greeting p{font-size:18px}.assistant-quick strong{font-size:12px}}
+
+/* Batch G: growth assistant first screen fits reference layout */
+.subscription-link{position:relative;z-index:1;flex:none;border:0;background:none;color:#bfdbfe;font-size:12px;padding:4px 0}
+.growth-home{padding:8px 10px 132px}
+.growth-home .assistant-hero{padding:12px 14px 10px;margin:-8px -10px 0;border-radius:0 0 20px 20px}
+.growth-home .hero-top{margin-bottom:6px;align-items:center}
+.growth-home .hero-greeting p{margin:0 0 3px;font-size:19px}
+.growth-home .hero-greeting span{font-size:12px}
+.growth-home .hero-robot{width:52px;height:46px}
+.growth-home .hero-robot:before{left:9px;right:9px;top:10px;height:24px}
+.growth-home .hero-robot i{left:16px;top:19px}.growth-home .hero-robot b{right:16px;top:19px}
+.growth-home .merchant-identity{gap:7px}
+.growth-home .merchant-copy{display:flex;align-items:center;gap:7px}
+.growth-home .merchant-copy h1{margin:0;font-size:13px;font-weight:600;color:#dbeafe}
+.growth-home .home-sections{gap:8px;margin-top:8px}
+.growth-home .home-card{padding:10px 12px}
+.growth-home .onboarding-guide{padding:8px 12px}
+.growth-home .onboarding-guide strong{font-size:13px}
+.growth-home .onboarding-guide p{font-size:12px;margin-top:2px}
+.growth-home .card-head{margin-bottom:6px}
+.growth-home .brief-head h2{font-size:15px}
+.growth-home .pending-strip{padding:7px 10px;margin-top:6px}
+.growth-home .metric-grid{margin-top:8px;gap:6px}
+.growth-home .metric-grid div{padding:7px 2px}
+.growth-home .metric-grid strong{font-size:17px}
+.growth-home .goal-card{padding:10px 12px}
+.growth-home .goal-metrics{margin-top:7px}
+.growth-home .goal-metrics strong{font-size:16px;margin-top:2px}
+.growth-home .goal-card p{margin-top:6px}
+.growth-home .goal-progress{margin-top:8px;height:7px}
+.growth-home .ai-suggestion{margin-top:8px;padding:10px 12px}
+.growth-home .ai-suggestion p{font-size:13px;line-height:1.5}
+.growth-home .quick-title,.growth-home .recent-tasks h3{margin:10px 0 7px;font-size:14px}
+.growth-home .assistant-quick button{padding:9px 4px;gap:3px}
+.growth-home .assistant-quick .van-icon{font-size:21px}
+.growth-home .recent-task{padding:7px 0}
+.growth-home .assistant-composer{position:fixed;left:10px;right:10px;bottom:calc(58px + env(safe-area-inset-bottom));z-index:30;margin:0;padding:6px 6px 6px 14px}
+.growth-home .assistant-composer button{width:36px;height:36px}
+
+.growth-home .brief-head{flex-wrap:nowrap;gap:6px}
+.growth-home .brief-head h2{white-space:nowrap}
+.growth-home .brief-date{white-space:nowrap;font-size:11px}
+.growth-home .brief-card .scope-tag{display:none}
+.growth-home .home-sections{gap:7px}
+.growth-home .goal-metrics strong{font-size:15px}
+.growth-home .ai-suggestion .card-head{margin-bottom:4px}
+.growth-home .ai-suggestion h2{font-size:14px}
+.growth-home .assistant-quick button{padding:7px 4px}
+.growth-home .assistant-quick .van-icon{font-size:19px}
+.growth-home .quick-title{margin:8px 0 6px}
+.growth-home .recent-tasks .card-head{margin:8px 0 2px}
+.growth-home .recent-tasks h3{margin:0;font-size:14px}
+.growth-home .recent-task{padding:5px 0}
+.growth-home .assistant-hero{padding:10px 14px 9px}
+.growth-home .hero-greeting p{font-size:18px}
+
+.growth-home .metric-grid div{padding:6px 2px}
+.growth-home .goal-card{padding:9px 12px}
+.growth-home .ai-suggestion{padding:9px 12px}
+.growth-home .home-card{padding:9px 12px}
+.growth-home .hero-robot{width:46px;height:40px}
+.growth-home .merchant-identity .van-image{width:24px!important;height:24px!important}
 </style>

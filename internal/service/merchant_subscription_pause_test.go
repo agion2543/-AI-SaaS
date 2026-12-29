@@ -278,7 +278,7 @@ func TestPausedSubscriptionCannotBeClearedByCardOrRenewalPayment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := NewOrderService(db).ConfirmMerchantSubscriptionPayment(order.ID, "synthetic renewal"); err != nil {
+	if _, err := NewOrderService(db).ConfirmMerchantSubscriptionPayment(order.ID, validSubscriptionEvidence(order)); err != nil {
 		t.Fatal(err)
 	}
 	var stored model.Merchant

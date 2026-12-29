@@ -9,8 +9,14 @@ const nonNegativeInteger = (value) => {
   return Number.isFinite(number) && number > 0 ? Math.floor(number) : 0
 }
 
+// API envelope is {code,message,data:{summary}}; the http interceptor
+// unwraps one level, but accept every nesting so a wrapper change can
+// never silently turn a 200 into 订单提醒读取失败.
+export const extractMerchantOrderAlertSummary = (payload) =>
+  payload?.data?.summary || payload?.summary || payload?.data || payload || {}
+
 export const normalizeMerchantOrderAlertSummary = (payload) => {
-  const summary = payload?.summary || payload || {}
+  const summary = extractMerchantOrderAlertSummary(payload)
   const alerts = Array.isArray(summary.alerts) ? summary.alerts.filter((item) => item?.id && item?.status) : []
   const paymentConfirmation = nonNegativeInteger(summary.payment_confirmation)
   const acceptance = nonNegativeInteger(summary.acceptance)

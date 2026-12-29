@@ -36,6 +36,12 @@
         <div class="never"><i>3</i><span>渠道到账 · 平台不自动认定</span></div>
       </section>
 
+      <section v-if="paymentMarkRejection" class="payment-rejection" role="alert">
+        <strong>商家暂未核实到这笔付款，已退回核对</strong>
+        <p>原因：{{ paymentMarkRejectReasonLabel(paymentMarkRejection.reason_code) }}<span v-if="paymentMarkRejection.reason_note">（{{ paymentMarkRejection.reason_note }}）</span></p>
+        <p>这不是退款，订单仍在等待付款。如果你已经付过，请先核对付款账户、金额和收款人是否正确，不要重复付款，并联系门店核对；如果还没付或付错了，请在下方重新扫码付款后再次标记。</p>
+      </section>
+
       <section v-if="canUseMerchantQr" class="payment-panel">
         <div class="payment-head">
           <div>
@@ -58,6 +64,12 @@
             <small v-if="paymentConfig?.account_name">{{ paymentConfig.account_name }}</small>
           </div>
         </div>
+        <p v-if="paymentConfig?.account_name" class="payee-verify-note">
+          付款前请核对收款人：<strong>{{ paymentConfig.account_name }}</strong>
+          <span v-if="paymentConfig.account_type === 'personal'">（个人收款码）</span>
+          <span v-else-if="paymentConfig.account_type === 'merchant'">（商户收款码）</span>
+          ，与门店不一致时不要付款，先联系门店确认。
+        </p>
         <p class="manual-payment-note">平台不代收，返回本页不代表已付款。付完后点底部按钮，商家核对实际到账后才会确认收款。</p>
       </section>
 
@@ -152,6 +164,7 @@ import { isCheckoutDeadlineReached, isUnpaidCheckoutOrder, remainingCheckoutTime
 import { isMerchantQrPayableOrder, merchantQrPaymentState, shouldPromptMerchantQrPaymentReturn, truncatedOrderNo } from '@/utils/customerOrderPayment'
 import { readTableAccess } from '@/utils/tableCustomer'
 import { createPartnerFeedbackNavigator, shouldShowPartnerFeedbackEntry } from '@/utils/partnerFeedbackEntry'
+import { paymentMarkRejectReasonLabel } from '@/utils/merchantConfirmPayment'
 
 const route = useRoute()
 const router = useRouter()
@@ -173,6 +186,7 @@ let pollAttempts = 0
 let orderRequestSeq = 0
 
 const payableAmount = computed(() => Number(order.value?.total_amount ?? order.value?.amount ?? 0))
+const paymentMarkRejection = computed(() => order.value?.payment_mark_rejection || null)
 const totalQuantity = computed(() => (order.value?.items || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0))
 // 1=顾客已标记付款待商家核对，2=商家已人工确认收款；渠道到账平台不自动认定，永不点亮第 3 级。
 const evidenceStep = computed(() => {
@@ -592,4 +606,8 @@ onUnmounted(() => {
 .bottom-actions .van-button:only-child { grid-column: 1 / -1; }
 .bottom-actions .van-button { height: 48px; border-radius: 12px; font-size: 15px; }
 .bottom-actions .van-button--primary { background: #2563eb; border-color: #2563eb; }
+.payment-rejection { margin: 12px; padding: 14px; border: 1px solid #fecaca; border-radius: 12px; background: #fef2f2; color: #7f1d1d; }
+.payment-rejection strong { display: block; margin-bottom: 6px; font-size: 15px; }
+.payment-rejection p { margin: 0 0 6px; font-size: 13px; line-height: 1.6; }
+.payee-verify-note { margin: 10px 0 0; color: #92400e; font-size: 13px; line-height: 1.6; }
 </style>

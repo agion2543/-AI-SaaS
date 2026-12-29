@@ -40,10 +40,11 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { bindUserEmail, fetchUserProfile, sendBindEmailCode } from '../../api/modules'
 import { useUserAuthStore } from '../../stores/userAuth'
+import { useSmsCountdown } from '../../utils/useSmsCountdown'
 
 const text = {
   profileTitle: '\u4e2a\u4eba\u4fe1\u606f',
@@ -74,12 +75,11 @@ const text = {
 const store = useUserAuthStore()
 const profile = ref({})
 const usageRecords = ref([])
-const countdown = ref(0)
+const { countdown, start: startCountdown } = useSmsCountdown()
 const emailForm = reactive({
   email: '',
   code: ''
 })
-let timer = null
 
 const loadProfile = async () => {
   const res = await fetchUserProfile()
@@ -87,17 +87,6 @@ const loadProfile = async () => {
   usageRecords.value = res.data.usage_records || []
   emailForm.email = res.data.profile.email || ''
   store.setProfile(res.data.profile)
-}
-
-const startCountdown = () => {
-  countdown.value = 60
-  timer = window.setInterval(() => {
-    countdown.value -= 1
-    if (countdown.value <= 0) {
-      window.clearInterval(timer)
-      timer = null
-    }
-  }, 1000)
 }
 
 const sendEmailCode = async () => {
@@ -123,11 +112,6 @@ const submitBindEmail = async () => {
 
 onMounted(loadProfile)
 
-onBeforeUnmount(() => {
-  if (timer) {
-    window.clearInterval(timer)
-  }
-})
 </script>
 
 <style scoped>

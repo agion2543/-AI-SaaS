@@ -1,5 +1,7 @@
 package dto
 
+import "time"
+
 // 公告、维护计划与 P3 数据底座（P2）请求体。时间统一用北京时间
 // "2006-01-02 15:04:05"，为空表示不设置；金额一律为分（CNY）。
 
@@ -63,13 +65,18 @@ type RecordAISuggestionExecutionRequest struct {
 }
 
 type UpdateAISuggestionExecutionRequest struct {
-	Status           string `json:"status" binding:"required,oneof=pending adopted in_progress completed rejected ignored executed"`
-	EffectNote       string `json:"effect_note" binding:"max=1000"`
-	MerchantFeedback string `json:"merchant_feedback" binding:"max=1000"`
-	InternalNote     string `json:"internal_note" binding:"max=1000"`
-	Visibility       string `json:"visibility" binding:"omitempty,oneof=merchant_visible internal_pending_review"`
-	RelatedOrderID   *uint  `json:"related_order_id"`
-	RelatedCouponID  *uint  `json:"related_coupon_id"`
+	Status string `json:"status" binding:"required,oneof=pending adopted in_progress completed rejected ignored executed"`
+	// DueAt sets/replaces the optional deadline; ClearDueAt removes it.
+	// Same-status updates may carry only these fields.
+	DueAt            *time.Time `json:"due_at"`
+	ClearDueAt       bool       `json:"clear_due_at"`
+	CompletionNote   string     `json:"completion_note" binding:"max=1000"`
+	EffectNote       string     `json:"effect_note" binding:"max=1000"`
+	MerchantFeedback string     `json:"merchant_feedback" binding:"max=1000"`
+	InternalNote     string     `json:"internal_note" binding:"max=1000"`
+	Visibility       string     `json:"visibility" binding:"omitempty,oneof=merchant_visible internal_pending_review"`
+	RelatedOrderID   *uint      `json:"related_order_id"`
+	RelatedCouponID  *uint      `json:"related_coupon_id"`
 }
 
 type RecordCustomerWakeConfirmationRequest struct {

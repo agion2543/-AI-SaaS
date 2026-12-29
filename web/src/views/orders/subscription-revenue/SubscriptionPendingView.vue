@@ -242,6 +242,43 @@
     </template>
 
     <el-dialog
+      v-model="confirmEvidenceVisible"
+      title="确认订阅到账（凭证必填）"
+      width="min(560px,calc(100vw-32px))"
+      destroy-on-close
+    >
+      <el-alert type="warning" show-icon :closable="false" title="请先核对平台收款账户实际流水。凭证说明、实际到账金额、收款渠道和商家付款时间都会记录为确认凭证；实际金额与套餐价不一致时不能开通，差额请先线下处理。" />
+      <section v-if="confirmEvidenceOrder" class="manual-draft-order">
+        <div><span>订单号</span><strong>{{ confirmEvidenceOrder.order_no }}</strong></div>
+        <div><span>商家</span><strong>{{ confirmEvidenceOrder.merchant?.name || confirmEvidenceOrder.merchant_id || '-' }}</strong></div>
+        <div><span>套餐金额</span><strong>{{ formatMoney(orderAmount(confirmEvidenceOrder)) }}</strong></div>
+      </section>
+      <el-form label-width="110px" :model="confirmEvidenceForm">
+        <el-form-item label="凭证说明" required>
+          <el-input v-model="confirmEvidenceForm.evidence_note" type="textarea" :rows="2" maxlength="500" show-word-limit placeholder="例如：支付宝流水尾号 1234，收款人名称一致" />
+        </el-form-item>
+        <el-form-item label="实际到账金额" required>
+          <el-input v-model="confirmEvidenceForm.actual_amount_yuan" inputmode="decimal" placeholder="例如 199.00" />
+        </el-form-item>
+        <el-form-item label="收款渠道" required>
+          <el-select v-model="confirmEvidenceForm.channel">
+            <el-option label="支付宝" value="alipay" />
+            <el-option label="微信" value="wechat" />
+            <el-option label="银行卡" value="bank" />
+            <el-option label="其他" value="other" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="商家付款时间" required>
+          <el-date-picker v-model="confirmEvidenceForm.paid_at" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" placeholder="选择付款时间" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="confirmEvidenceVisible = false">取消</el-button>
+        <el-button type="primary" :loading="confirmingOrderId === confirmEvidenceOrder?.id" @click="submitConfirmEvidence">核对无误，确认开通</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
       v-model="manualReviewDraftVisible"
       title="历史订阅单人工复核"
       width="min(720px,calc(100vw-32px))"
@@ -333,7 +370,8 @@ const {
   manualReviewDraftVisible, manualReviewDraftFormRef, manualReviewDraftOrder,
   manualReviewDraftPreview, manualReviewSavedResult, savingManualReview,
   manualReviewDraftForm, manualReviewDraftRules, load, resetFilters,
-  confirmSubscription, exportRevenue, orderAmount, hasValidSubscriptionSnapshot,
+  confirmSubscription, confirmEvidenceVisible, confirmEvidenceOrder, confirmEvidenceForm,
+  submitConfirmEvidence, exportRevenue, orderAmount, hasValidSubscriptionSnapshot,
   canConfirmSubscription, canOpenManualReviewDraft, openManualReviewDraft,
   clearManualReviewDraft, prepareManualReviewDraft, submitManualReview,
   planName, expectedExpireText, subscriptionPaymentMarked, formatMoney,

@@ -106,3 +106,17 @@ test('basic free mobile merchant can operate basic business and upgrade', () => 
     showSupportPath: false
   })
 })
+
+import { readFileSync } from 'node:fs'
+
+test('subscription payment happens on its own page, not an inline card', () => {
+  const page = readFileSync(new URL('../mobile/merchant/MerchantSubscription.vue', import.meta.url), 'utf8')
+  assert.ok(page.includes("path: '/m/merchant/subscription/pay'"))
+  assert.doesNotMatch(page, /payment-card|平台收款码付款/)
+  const pay = readFileSync(new URL('../mobile/merchant/MerchantSubscriptionPay.vue', import.meta.url), 'utf8')
+  for (const label of ['待支付金额', '扫码付款', '我已付款，提交平台核对', '等待平台确认']) {
+    assert.ok(pay.includes(label), label)
+  }
+  const router = readFileSync(new URL('../router/mobile.js', import.meta.url), 'utf8')
+  assert.ok(router.includes("path: 'subscription/pay'"))
+})

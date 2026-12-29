@@ -23,3 +23,7 @@ export const markMerchantNotificationsRead = (items, storage) => {
   return ids
 }
 export const merchantNotificationBadge = (count) => count > 99 ? '99+' : count > 0 ? String(count) : ''
+
+// No mobile_path = informational only; never navigate to undefined.
+export const merchantNotificationMobilePath = (row) =>
+  typeof row?.mobile_path === 'string' && row.mobile_path.startsWith('/m/') ? row.mobile_path : ''

@@ -23,47 +23,48 @@ var basicFreeMerchantRoutes = map[string]struct{}{
 	"PUT /store-tables/:storeId":                   {},
 	"GET /store-tables/:storeId/board":             {},
 	"POST /store-tables/:storeId/:tableNo/actions": {},
-	"PUT /info":                               {},
-	"GET /payment-config":                     {},
-	"PUT /payment-config":                     {},
-	"GET /payment-channels/:channel":          {},
-	"PUT /payment-channels/:channel":          {},
-	"POST /payment-intents":                   {},
-	"POST /payment-intents/:paymentNo/query":  {},
-	"POST /payment-intents/:paymentNo/refund": {},
-	"GET /payment-reconciliation/:channel":    {},
-	"POST /payment-qrcode/upload":             {},
-	"GET /stores":                             {},
-	"POST /stores":                            {},
-	"PUT /stores/:id":                         {},
-	"DELETE /stores/:id":                      {},
-	"GET /stores/:storeId/products":           {},
-	"POST /stores/:storeId/products/import":   {},
-	"POST /products/upload-image":             {},
-	"POST /products":                          {},
-	"PUT /products/:id":                       {},
-	"DELETE /products/:id":                    {},
-	"GET /orders":                             {},
-	"GET /order-alerts/summary":               {},
-	"GET /quick-onboarding":                   {},
-	"GET /basic-diagnostics":                  {},
-	"GET /overview":                           {},
-	"POST /analytics/events":                  {},
-	"GET /turnover":                           {},
-	"GET /refunds":                            {},
-	"GET /orders/:id":                         {},
-	"PUT /orders/:id/accept":                  {},
-	"PUT /orders/:id/confirm-payment":         {},
-	"PUT /orders/:id/reject-payment-mark":     {},
-	"PUT /orders/:id/complete":                {},
-	"PUT /orders/:id/close":                   {},
-	"PUT /orders/:id/note":                    {},
-	"POST /orders/:id/refund":                 {},
-	"POST /orders/:id/refund/manual-record":   {},
-	"GET /staff":                              {},
-	"POST /staff":                             {},
-	"PUT /staff/:id/status":                   {},
-	"PUT /staff/:id/password":                 {},
+	"PUT /info":                                {},
+	"GET /payment-config":                      {},
+	"PUT /payment-config":                      {},
+	"GET /payment-channels/:channel":           {},
+	"PUT /payment-channels/:channel":           {},
+	"POST /payment-intents":                    {},
+	"POST /payment-intents/:paymentNo/query":   {},
+	"POST /payment-intents/:paymentNo/refund":  {},
+	"GET /payment-reconciliation/:channel":     {},
+	"POST /payment-qrcode/upload":              {},
+	"GET /stores":                              {},
+	"POST /stores":                             {},
+	"PUT /stores/:id":                          {},
+	"DELETE /stores/:id":                       {},
+	"GET /stores/:storeId/products":            {},
+	"POST /stores/:storeId/products/import":    {},
+	"POST /products/upload-image":              {},
+	"POST /products":                           {},
+	"PUT /products/:id":                        {},
+	"DELETE /products/:id":                     {},
+	"GET /orders":                              {},
+	"GET /order-alerts/summary":                {},
+	"GET /quick-onboarding":                    {},
+	"GET /basic-diagnostics":                   {},
+	"GET /overview":                            {},
+	"POST /analytics/events":                   {},
+	"GET /turnover":                            {},
+	"GET /refunds":                             {},
+	"GET /orders/:id":                          {},
+	"PUT /orders/:id/accept":                   {},
+	"PUT /orders/:id/confirm-payment":          {},
+	"PUT /orders/:id/confirm-payment-complete": {},
+	"PUT /orders/:id/reject-payment-mark":      {},
+	"PUT /orders/:id/complete":                 {},
+	"PUT /orders/:id/close":                    {},
+	"PUT /orders/:id/note":                     {},
+	"POST /orders/:id/refund":                  {},
+	"POST /orders/:id/refund/manual-record":    {},
+	"GET /staff":                               {},
+	"POST /staff":                              {},
+	"PUT /staff/:id/status":                    {},
+	"PUT /staff/:id/password":                  {},
 }
 
 var expiredMerchantReadOnlyRoutes = map[string]struct{}{
@@ -93,12 +94,27 @@ var expiredMerchantReadOnlyRoutes = map[string]struct{}{
 	"/group-buy-links":             {},
 }
 
+// Batch L: an expired subscription degrades to read-only plus
+// in-flight order handling. Orders already placed must still be
+// confirmable/rejectable/acceptable/completable and refunds
+// recordable; everything else (new config, products, AI, coupons)
+// stays blocked until renewal.
+var expiredMerchantInFlightWriteRoutes = map[string]struct{}{
+	"PUT /orders/:id/accept":                   {},
+	"PUT /orders/:id/confirm-payment":          {},
+	"PUT /orders/:id/confirm-payment-complete": {},
+	"PUT /orders/:id/reject-payment-mark":      {},
+	"PUT /orders/:id/complete":                 {},
+	"POST /orders/:id/refund":                  {},
+	"POST /orders/:id/refund/manual-record":    {},
+}
+
 var merchantStaffRoutes = map[string]struct{}{
 	"GET /info": {}, "GET /maintenance-notice": {}, "GET /announcements": {}, "GET /notifications": {}, "GET /maintenance-status": {},
 	"PUT /password": {}, "GET /stores": {}, "GET /store-tables/:storeId": {},
 	"GET /store-tables/:storeId/board": {}, "POST /store-tables/:storeId/:tableNo/actions": {},
 	"GET /orders": {}, "GET /order-alerts/summary": {}, "GET /orders/:id": {},
-	"PUT /orders/:id/accept": {}, "PUT /orders/:id/confirm-payment": {}, "PUT /orders/:id/reject-payment-mark": {}, "PUT /orders/:id/complete": {},
+	"PUT /orders/:id/accept": {}, "PUT /orders/:id/confirm-payment": {}, "PUT /orders/:id/confirm-payment-complete": {}, "PUT /orders/:id/reject-payment-mark": {}, "PUT /orders/:id/complete": {},
 	"GET /coupons": {}, "PUT /coupons/:id/redeem": {},
 	"GET /group-buy-manual-redemptions": {}, "POST /group-buy-manual-redemptions": {},
 }
@@ -329,6 +345,9 @@ func isBasicFreeMerchantRoute(c *gin.Context) bool {
 }
 
 func isExpiredMerchantReadOnlyRoute(c *gin.Context) bool {
+	if _, allowed := expiredMerchantInFlightWriteRoutes[c.Request.Method+" "+merchantRoutePath(c)]; allowed {
+		return true
+	}
 	if c.Request.Method != http.MethodGet {
 		return false
 	}

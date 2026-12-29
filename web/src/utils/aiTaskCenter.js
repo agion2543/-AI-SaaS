@@ -4,7 +4,7 @@
 // states never reopen.
 export const AI_TASK_STATUS_LABELS = {
   pending: '待处理',
-  adopted: '已采纳',
+  adopted: '已采纳待执行',
   in_progress: '进行中',
   completed: '已完成',
   executed: '已执行',
@@ -12,14 +12,20 @@ export const AI_TASK_STATUS_LABELS = {
   rejected: '已拒绝',
 }
 
-export const AI_TASK_FILTERS = [
-  { key: '', label: '全部' },
-  { key: 'pending', label: '待处理' },
-  { key: 'adopted', label: '已采纳' },
-  { key: 'in_progress', label: '进行中' },
-  { key: 'completed', label: '已完成' },
-  { key: 'ignored', label: '已忽略' },
+// Three tabs by merchant meaning, backend statuses untouched:
+// 待处理 = problem found / suggestion adopted but execution not started
+// (pending, adopted); 进行中 = actually being worked on (in_progress);
+// 已完成 = closed out (completed/executed/ignored/rejected).
+export const AI_TASK_TABS = [
+  { key: 'pending', label: '待处理', statuses: ['pending', 'adopted'] },
+  { key: 'processing', label: '进行中', statuses: ['in_progress'] },
+  { key: 'done', label: '已完成', statuses: ['completed', 'executed', 'ignored', 'rejected'] },
 ]
+
+export const aiTaskTabKey = (status) =>
+  AI_TASK_TABS.find((tab) => tab.statuses.includes(status))?.key || 'pending'
+
+export const aiTaskInTab = (task, tabKey) => aiTaskTabKey(task?.status) === tabKey
 
 export const aiTaskStatusLabel = (status) => AI_TASK_STATUS_LABELS[status] || '待处理'
 
@@ -56,4 +62,31 @@ export const aiTaskTitleFromAnswer = (answer) => {
     .map((item) => item.replace(/^[#>*\-\d.、\s]+/, '').replace(/[*_`]/g, '').trim())
     .find((item) => item.length >= 4) || '跟进 AI 建议'
   return line.length > 60 ? `${line.slice(0, 60)}…` : line
+}
+
+// Batch D deadline display. Overdue is a display fact only; the backend
+// never auto-changes task status when a deadline passes.
+export const aiTaskIsOpen = (status) => ['pending', 'adopted', 'in_progress'].includes(status)
+
+export const aiTaskDueLabel = (task, now = new Date()) => {
+  if (!task?.due_at) return ''
+  const due = new Date(task.due_at)
+  if (Number.isNaN(due.getTime())) return ''
+  const text = String(task.due_at).replace('T', ' ').slice(5, 16)
+  if (aiTaskIsOpen(task.status) && due.getTime() < now.getTime()) return `已过期 · 截止 ${text}`
+  return `截止 ${text}`
+}
+
+export const aiTaskIsOverdue = (task, now = new Date()) => {
+  if (!task?.due_at || !aiTaskIsOpen(task.status)) return false
+  const due = new Date(task.due_at)
+  return !Number.isNaN(due.getTime()) && due.getTime() < now.getTime()
+}
+
+// Bottom-tab badge for the boss task tab: unfinished task count only.
+// Order alerts belong to the staff order tab, never the task badge.
+export const aiTaskBadgeText = (unfinishedCount) => {
+  const n = Number(unfinishedCount)
+  if (!Number.isFinite(n) || n <= 0) return ''
+  return n > 99 ? '99+' : String(Math.floor(n))
 }

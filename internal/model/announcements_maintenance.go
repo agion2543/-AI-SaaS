@@ -175,7 +175,13 @@ type AISuggestionExecution struct {
 	PublishedBy      uint       `gorm:"not null;default:0" json:"published_by"`
 	AdoptedAt        *time.Time `json:"adopted_at"`
 	CompletedAt      *time.Time `json:"completed_at"`
-	UpdatedBy        uint       `gorm:"not null;default:0" json:"updated_by"`
+	// DueAt is the optional merchant-set deadline (batch D). Overdue is a
+	// display fact only; nothing auto-changes Status when it passes.
+	DueAt *time.Time `json:"due_at"`
+	// CompletionNote is the merchant-written result recorded when the
+	// task is completed, shown back on the task and the assistant home.
+	CompletionNote string `gorm:"size:1000;not null;default:''" json:"completion_note"`
+	UpdatedBy      uint   `gorm:"not null;default:0" json:"updated_by"`
 }
 
 func (AISuggestionExecution) TableName() string { return "ai_suggestion_executions" }

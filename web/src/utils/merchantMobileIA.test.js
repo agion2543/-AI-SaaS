@@ -8,13 +8,16 @@ import { merchantMobileHomeEntries, merchantMobileHomeSections, merchantMobileMi
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (path) => readFileSync(resolve(here, path), 'utf8')
 
-test('merchant mobile home has summary, overview, entries and tables, AI only for growth', () => {
+test('merchant mobile home: growth converges to brief/AI/tables, others keep overview and entries', () => {
   assert.deepEqual(merchantMobileHomeSections('free'), ['orders', 'overview', 'entries', 'tables'])
-  assert.deepEqual(merchantMobileHomeSections('active'), ['orders', 'overview', 'entries', 'tables', 'ai'])
+  assert.deepEqual(merchantMobileHomeSections('active'), ['orders', 'ai', 'tables'])
   assert.deepEqual(merchantMobileHomeSections('expired'), ['orders', 'overview', 'entries', 'tables'])
   const home = read('../mobile/merchant/MerchantHome.vue')
   assert.equal((home.match(/data-home-section=/g) || []).length, 5)
   assert.match(home, /v-if="canUseGrowth" class="home-card" data-home-section="ai"/)
+  assert.match(home, /v-if="!isStaff && !canUseGrowth" class="home-card" data-home-section="overview"/)
+  assert.match(home, /v-if="!canUseGrowth" class="home-card" data-home-section="entries"/)
+  assert.match(home, /data-testid="home-onboarding-guide"/)
   assert.doesNotMatch(home, /店铺分|顾客评价|食材进货|服务市场|推广撮合/)
   assert.ok(home.indexOf('merchant-header') < home.indexOf('data-home-section="orders"'))
   const freeKeys = merchantMobileHomeEntries('free').map((item) => item.key)
@@ -45,7 +48,9 @@ test('global order alert panel and sound switch are not rendered by layout', () 
   const layout = read('../mobile/merchant/MerchantLayout.vue')
   assert.doesNotMatch(layout, /class="order-alert-banner"|class="order-alert-sound"|订单提示音/)
   assert.match(layout, /useMerchantOrderAlerts/)
-  assert.match(layout, /:badge="orderAlertBadgeText/)
+  // Batch D: order-alert badge only on the staff order tab; the boss
+  // task tab badges unfinished tasks instead.
+  assert.match(layout, /:badge="\(isStaff \? orderAlertBadgeText : taskBadgeText\)/)
   const settings = read('../mobile/merchant/MerchantSettings.vue')
   assert.match(settings, /title="订单提示音"/)
   assert.match(settings, /writeMerchantOrderAlertSoundPreference/)

@@ -1,7 +1,8 @@
+// 批次B：增长版老板首页收敛为简报+AI区+桌台紧凑条，经营概览与常用功能
+// 不再堆叠（经营页已有入口）；非增长版保持原四段。
 export const merchantMobileHomeSections = (state) => {
-  const sections = ['orders', 'overview', 'entries', 'tables']
-  if (state === 'active') sections.push('ai')
-  return sections
+  if (state === 'active') return ['orders', 'ai', 'tables']
+  return ['orders', 'overview', 'entries', 'tables']
 }
 
 // 首页常用功能聚合入口：只放已有功能，按套餐与店员权限过滤。
@@ -24,7 +25,7 @@ export const merchantMobileHomeEntries = (state, isStaff = false) => {
     { key: 'finance', title: '财务', icon: 'chart-trending-o', to: '/m/merchant/finance' },
     { key: 'coupons', title: '优惠券', icon: 'coupon-o', to: '/m/merchant/coupons' },
     { key: 'customers', title: '顾客', icon: 'friends-o', to: '/m/merchant/customers' },
-    ...(state === 'active' ? [{ key: 'ai', title: 'AI助手', icon: 'chat-o', to: '/m/merchant/ai' }] : [])
+    ...(state === 'active' ? [{ key: 'ai', title: '营销工具', icon: 'volume-o', to: '/m/merchant/ai' }] : [])
   ] : []
   const settings = state === 'expired'
     ? [{ key: 'subscription', title: '订阅', icon: 'gem-o', to: '/m/merchant/subscription' }]
@@ -45,7 +46,7 @@ export const merchantMobileMineGroups = (state) => {
     { key: 'customers', title: '顾客', icon: 'friends-o', to: '/m/merchant/customers' },
     { key: 'group-buy', title: '团购运营', icon: 'gift-o', to: '/m/merchant/group-buy' },
     { key: 'finance', title: '订单汇总', icon: 'chart-trending-o', to: '/m/merchant/finance' },
-    ...(growth ? [{ key: 'ai', title: 'AI运营助手', icon: 'chat-o', to: '/m/merchant/ai' }] : [])
+    ...(growth ? [{ key: 'ai', title: '营销工具', icon: 'volume-o', to: '/m/merchant/ai' }] : [])
   ] : []
   return [
     { key: 'daily', title: '日常管理', items: daily },

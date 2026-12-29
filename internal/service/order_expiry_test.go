@@ -275,15 +275,17 @@ func TestExpiredStaticQRSubscriptionRequiresAdminReconciliation(t *testing.T) {
 	}
 
 	service := NewOrderService(db)
-	if count, err := service.ExpireUnpaidCheckoutOrders(now); err != nil || count != 1 {
-		t.Fatalf("expire static QR subscription checkout: count=%d err=%v", count, err)
+	// Batch L: a marked-paid subscription order awaits platform
+	// confirmation and must not be closed by the 10-minute sweep.
+	if count, err := service.ExpireUnpaidCheckoutOrders(now); err != nil || count != 0 {
+		t.Fatalf("marked static QR subscription must not expire: count=%d err=%v", count, err)
 	}
 	var expired model.Order
 	if err := db.First(&expired, order.ID).Error; err != nil {
-		t.Fatalf("reload expired static QR subscription: %v", err)
+		t.Fatalf("reload marked static QR subscription: %v", err)
 	}
-	if expired.Status != "closed" || expired.PaidAt != nil || !orderHasAction(expired.OperationLogs, "checkout_expired") {
-		t.Fatalf("static QR subscription must close as explicitly unpaid: status=%q paid_at=%v logs=%s", expired.Status, expired.PaidAt, expired.OperationLogs)
+	if expired.Status != "pending" || expired.PaidAt != nil {
+		t.Fatalf("marked static QR subscription must stay pending unpaid: status=%q paid_at=%v", expired.Status, expired.PaidAt)
 	}
 	var paymentCount int64
 	if err := db.Model(&model.PaymentRecord{}).Where("order_id = ?", order.ID).Count(&paymentCount).Error; err != nil {
@@ -294,7 +296,7 @@ func TestExpiredStaticQRSubscriptionRequiresAdminReconciliation(t *testing.T) {
 		t.Fatal(err)
 	}
 	if paymentCount != 0 || beforeAdmin.SubscriptionStatus != "inactive" || beforeAdmin.SubscriptionPlanID != nil || beforeAdmin.SubscriptionExpireAt != nil {
-		t.Fatalf("expiry must not verify payment or activate benefits: payments=%d status=%q plan=%v expire=%v", paymentCount, beforeAdmin.SubscriptionStatus, beforeAdmin.SubscriptionPlanID, beforeAdmin.SubscriptionExpireAt)
+		t.Fatalf("marking must not verify payment or activate benefits: payments=%d status=%q plan=%v expire=%v", paymentCount, beforeAdmin.SubscriptionStatus, beforeAdmin.SubscriptionPlanID, beforeAdmin.SubscriptionExpireAt)
 	}
 
 	callback := dto.PaymentCallbackRequest{
@@ -302,37 +304,34 @@ func TestExpiredStaticQRSubscriptionRequiresAdminReconciliation(t *testing.T) {
 		PaymentChannel: "alipay", Amount: order.TotalAmount, Status: "success",
 	}
 	if _, err := service.HandlePaymentCallback(callback); err == nil {
-		t.Fatal("static QR callback must not auto-confirm an expired subscription order")
-	}
-	if _, err := merchantService.MarkSubscriptionOrderPaid(merchant.ID, order.OrderNo); err == nil {
-		t.Fatal("merchant self-report must not confirm a closed static QR order")
+		t.Fatal("static QR callback must not auto-confirm a subscription order")
 	}
 	if err := db.Model(&model.PaymentRecord{}).Where("order_id = ?", order.ID).Count(&paymentCount).Error; err != nil {
 		t.Fatal(err)
 	}
 	if paymentCount != 0 {
-		t.Fatalf("callback or merchant self-report created payment rows before admin reconciliation: %d", paymentCount)
+		t.Fatalf("callback created payment rows before admin reconciliation: %d", paymentCount)
 	}
 	var stillInactive model.Merchant
 	if err := db.First(&stillInactive, merchant.ID).Error; err != nil {
 		t.Fatal(err)
 	}
 	if stillInactive.SubscriptionStatus != "inactive" || stillInactive.SubscriptionPlanID != nil || stillInactive.SubscriptionExpireAt != nil {
-		t.Fatalf("callback or self-report activated subscription before admin reconciliation: %+v", stillInactive)
+		t.Fatalf("callback activated subscription before admin reconciliation: %+v", stillInactive)
 	}
 
-	confirmed, err := service.ConfirmMerchantSubscriptionPayment(order.ID, "已核对平台静态二维码账户实际到账")
+	confirmed, err := service.ConfirmMerchantSubscriptionPayment(order.ID, validSubscriptionEvidence(order))
 	if err != nil {
 		t.Fatalf("admin reconciliation of expired static QR payment: %v", err)
 	}
-	if confirmed.Status != "paid" || confirmed.PaidAt == nil || confirmed.SubscriptionEndAt == nil || !orderHasAction(confirmed.OperationLogs, "subscription_payment_reconciled_after_expiry") {
+	if confirmed.Status != "paid" || confirmed.PaidAt == nil || confirmed.SubscriptionEndAt == nil || !orderHasAction(confirmed.OperationLogs, "subscription_payment_confirmed") {
 		t.Fatalf("admin reconciliation must be explicit and auditable: status=%q paid_at=%v end=%v logs=%s", confirmed.Status, confirmed.PaidAt, confirmed.SubscriptionEndAt, confirmed.OperationLogs)
 	}
 	var reconciledPayment model.PaymentRecord
 	if err := db.Where("order_id = ?", order.ID).First(&reconciledPayment).Error; err != nil {
 		t.Fatalf("load admin-confirmed platform QR payment: %v", err)
 	}
-	if reconciledPayment.Status != "success" || reconciledPayment.PaymentChannel != "platform_qr" {
+	if reconciledPayment.Status != "success" || reconciledPayment.PaymentChannel != "alipay" || reconciledPayment.ActualAmountCents != order.TotalAmount {
 		t.Fatalf("admin reconciliation payment record = %+v", reconciledPayment)
 	}
 	var activeMerchant model.Merchant

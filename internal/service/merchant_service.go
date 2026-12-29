@@ -546,6 +546,47 @@ func (s *MerchantService) SubscriptionOrderStatus(merchantID uint, orderNo strin
 	}, nil
 }
 
+// SubscriptionOrderHistory is the merchant's own subscription order
+// list with the platform confirmation evidence (batch L). Read-only;
+// scoped strictly to the caller's merchant.
+func (s *MerchantService) SubscriptionOrderHistory(merchantID uint) ([]map[string]interface{}, error) {
+	var orders []model.Order
+	if err := s.db.Where("merchant_id = ? AND order_type = ?", merchantID, "merchant_subscription").
+		Order("id desc").Limit(50).Find(&orders).Error; err != nil {
+		return nil, err
+	}
+	list := make([]map[string]interface{}, 0, len(orders))
+	for _, order := range orders {
+		item := map[string]interface{}{
+			"order_no":            order.OrderNo,
+			"plan_name":           "",
+			"amount_cents":        order.TotalAmount,
+			"status":              order.Status,
+			"marked_paid":         orderHasAction(order.OperationLogs, "merchant_subscription_paid_marked"),
+			"created_at":          order.CreatedAt,
+			"paid_at":             order.PaidAt,
+			"subscription_end_at": order.SubscriptionEndAt,
+		}
+		if order.PlanNameSnapshot != nil {
+			item["plan_name"] = *order.PlanNameSnapshot
+		}
+		var payment model.PaymentRecord
+		if err := s.db.Where("order_id = ? AND status = ?", order.ID, "success").
+			Order("id desc").First(&payment).Error; err == nil {
+			item["confirmation"] = map[string]interface{}{
+				"evidence_note":       payment.EvidenceNote,
+				"actual_amount_cents": payment.ActualAmountCents,
+				"channel":             payment.PaymentChannel,
+				"evidence_paid_at":    payment.EvidencePaidAt,
+				"confirmed_at":        payment.CreatedAt,
+				"operator_role":       payment.OperatorRole,
+			}
+		}
+		list = append(list, item)
+	}
+	return list, nil
+}
+
 func (s *MerchantService) MarkSubscriptionOrderPaid(merchantID uint, orderNo string) (*model.Order, error) {
 	order, err := s.orders.FindByOrderNo(orderNo)
 	if err != nil {
@@ -633,6 +674,32 @@ func (s *MerchantService) CreateSubscriptionOrder(userID, merchantID uint, req d
 	var fallbackPackage model.MembershipPackage
 	if err := s.db.Order("id asc").First(&fallbackPackage).Error; err != nil {
 		return nil, errors.New("\u7cfb\u7edf\u4f1a\u5458\u5957\u9910\u672a\u521d\u59cb\u5316")
+	}
+	// Batch L idempotency: a double tap (or retry after a lost
+	// response) must not mint a second payable order. Reuse the
+	// merchant's existing unexpired pending order for the same plan;
+	// an order already marked paid never expires, so it is reused
+	// regardless of age. Expired unmarked orders fall through and a
+	// fresh order is created.
+	var existing model.Order
+	err = s.db.Where("merchant_id = ? AND order_type = ? AND merchant_plan_id = ? AND status IN ?",
+		merchantID, "merchant_subscription", plan.ID, []string{"pending", "payment_confirming"}).
+		Order("id desc").First(&existing).Error
+	if err == nil {
+		marked := orderHasAction(existing.OperationLogs, "merchant_subscription_paid_marked")
+		if marked || existing.Status == "payment_confirming" || time.Since(existing.CreatedAt) < checkoutOrderExpiryDuration {
+			existing.Merchant = merchant
+			existing.MerchantPlan = plan
+			var reusePackage model.MembershipPackage
+			if existing.PackageID != nil {
+				if pkgErr := s.db.First(&reusePackage, *existing.PackageID).Error; pkgErr == nil {
+					existing.Package = &reusePackage
+				}
+			}
+			return &existing, nil
+		}
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
 	}
 	channel := strings.TrimSpace(req.PaymentChannel)
 	if channel == "" {
@@ -759,6 +826,7 @@ func (s *MerchantService) SavePaymentConfig(merchantID uint, req dto.SaveMerchan
 	channel := strings.TrimSpace(req.Channel)
 	mode := strings.TrimSpace(req.Mode)
 	accountName := strings.TrimSpace(req.AccountName)
+	accountType := strings.TrimSpace(req.AccountType)
 	accountNo := strings.TrimSpace(req.AccountNo)
 	alipayQRCode := strings.TrimSpace(req.AlipayQRCode)
 	wechatQRCode := strings.TrimSpace(req.WechatQRCode)
@@ -779,6 +847,9 @@ func (s *MerchantService) SavePaymentConfig(merchantID uint, req dto.SaveMerchan
 	}
 	if accountName == "" || accountNo == "" {
 		return nil, errors.New("请填写收款账户名称和账号")
+	}
+	if accountType != "personal" && accountType != "merchant" {
+		return nil, errors.New("请选择收款码类型：个人收款码或商户收款码")
 	}
 	if contactPhone != "" && !isValidMainlandPhone(contactPhone) {
 		return nil, errors.New("联系电话必须为 11 位数字")
@@ -808,6 +879,7 @@ func (s *MerchantService) SavePaymentConfig(merchantID uint, req dto.SaveMerchan
 	config.Channel = channel
 	config.Mode = mode
 	config.AccountName = accountName
+	config.AccountType = accountType
 	config.AccountNo = accountNo
 	config.AlipayQRCode = alipayQRCode
 	config.WechatQRCode = wechatQRCode

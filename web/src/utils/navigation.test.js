@@ -18,26 +18,33 @@ const merchantAI = await readFile(new URL('../mobile/merchant/MerchantAI.vue', i
 const merchantSettings = await readFile(new URL('../mobile/merchant/MerchantSettings.vue', import.meta.url), 'utf8')
 const merchantProducts = await readFile(new URL('../mobile/merchant/MerchantProducts.vue', import.meta.url), 'utf8')
 const pcOpsDashboard = await readFile(new URL('../views/merchants/MerchantOpsDashboardView.vue', import.meta.url), 'utf8')
+const merchantOperations = await readFile(new URL('../mobile/merchant/MerchantOperations.vue', import.meta.url), 'utf8')
+const merchantMobileIA = await readFile(new URL('./merchantMobileIA.js', import.meta.url), 'utf8')
+const merchantAIChat = await readFile(new URL('../mobile/merchant/MerchantAIChat.vue', import.meta.url), 'utf8')
+const merchantAbout = await readFile(new URL('../mobile/merchant/MerchantAbout.vue', import.meta.url), 'utf8')
 
 test('H5 AI assistant is the third home section and only growth can see it', () => {
   assert.match(mobileLayout, /to="\/m\/merchant\/operations" icon="shop-o">\s*经营\s*<\/van-tabbar-item>/)
-  assert.match(mobileLayout, /:to="isStaff \? '\/m\/merchant\/orders' : '\/m\/merchant\/tasks'" icon="todo-list-o"[^>]*>\s*任务\s*<\/van-tabbar-item>/)
+  // Batch D badge semantics: boss tab is 任务 with unfinished-task badge;
+  // staff tab is 订单 with the order-alert badge. Never cross the two.
+  assert.match(mobileLayout, /:to="isStaff \? '\/m\/merchant\/orders' : '\/m\/merchant\/tasks'" icon="todo-list-o" :badge="\(isStaff \? orderAlertBadgeText : taskBadgeText\) \|\| undefined">\s*\{\{ isStaff \? '订单' : '任务' \}\}\s*<\/van-tabbar-item>/)
   assert.doesNotMatch(mobileLayout, /to="\/m\/merchant\/ai"/)
   assert.ok(merchantHome.indexOf('data-home-section="orders"') < merchantHome.indexOf('data-home-section="ai"'))
   assert.ok(merchantHome.indexOf('data-home-section="ai"') < merchantHome.indexOf('data-home-section="tables"'))
   assert.match(merchantHome, /v-if="canUseGrowth" class="home-card" data-home-section="ai"/)
-  assert.ok(merchantHome.includes('AI运营助手'))
+  assert.ok(merchantHome.includes('AI经营助手'))
+  assert.doesNotMatch(merchantHome, /AI运营助手|AI营销助手/)
   assert.ok(merchantHome.includes("path: '/m/merchant/ai/chat'"))
   assert.doesNotMatch(merchantHome, /日常管理|activity-intro|promotion-secondary/)
-  assert.ok(merchantAI.includes('title="AI运营助手"'))
+  assert.ok(merchantAI.includes('title="营销工具"'))
   assert.ok(merchantAI.includes('fetchOpsAnomalyReview'))
   assert.ok(merchantAI.includes('规则统计'))
   assert.doesNotMatch(merchantAI, /模板兜底|模型解释|Token：|预估成本/)
-  assert.ok(merchantSettings.includes('<li>商擎 AI 运营助手</li>'))
-  assert.ok(merchantAI.includes('AI运营活动方案'))
+  assert.ok(merchantAbout.includes('<li>商擎 AI 经营助手</li>'))
+  assert.ok(merchantAI.includes('<strong>活动方案</strong>'))
   assert.ok(merchantAI.includes('方法模板，非真实商家案例'))
   assert.ok(merchantAI.includes('generateOpsCampaignPlan'))
-  assert.ok(pcOpsDashboard.includes('label="AI运营方案"'))
+  assert.ok(pcOpsDashboard.includes('label="活动方案"'))
   assert.ok(pcOpsDashboard.includes('填入活动表单'))
   assert.ok(pcOpsDashboard.includes('方法模板，非真实商家案例'))
 })
@@ -238,7 +245,7 @@ test('PageHeader titles live in route meta, not in per-page title props', async 
     ["path: 'platform-costs/time-logs', component: PlatformCostTimeLogsView", '时间成本'],
     ["path: 'platform-costs/income', component: PlatformCostIncomeView", '收入台账'],
     ["path: 'platform-costs/mrr', component: PlatformCostMrrView", 'MRR 与保本分析'],
-    ["path: 'ai', component: MerchantAIView", 'AI 营销助手'],
+    ["path: 'ai', component: MerchantAIView", '营销工具'],
     ["path: 'ops-dashboard', component: MerchantOpsDashboardView", '经营分析'],
     ["path: 'share/overview', component: ShareOverviewView", '裂变效果 · 看数'],
     ["path: 'share/settings', component: ShareSettingsView", '裂变效果 · 设置'],
@@ -259,9 +266,9 @@ test('PageHeader titles live in route meta, not in per-page title props', async 
   }
 })
 
-test('P1-A merchant nav: monthly review folds into ops analysis, AI is marketing assistant', () => {
+test('P1-A merchant nav: monthly review folds into ops analysis, old AI page is marketing tools (batch F)', () => {
   assert.doesNotMatch(pcMerchantLayout, /index="\/merchant\/monthly-review"/)
-  assert.equal(merchantPcNavEntries.find((e) => e.id === 'ai').title, 'AI 营销助手')
+  assert.equal(merchantPcNavEntries.find((e) => e.id === 'ai').title, '营销工具')
   assert.equal(merchantPcNavEntries.find((e) => e.id === 'ai').group, '数据与 AI')
   assert.equal(merchantPcNavEntries.find((e) => e.id === 'opsDashboard').group, '数据与 AI')
   assert.ok(pcRoutes.includes("path: 'monthly-review', redirect:"))
@@ -269,4 +276,14 @@ test('P1-A merchant nav: monthly review folds into ops analysis, AI is marketing
   assert.ok(pcOpsDashboard.includes('<el-tab-pane label="月度复盘" name="monthly" lazy>'))
   assert.ok(pcOpsDashboard.includes('<MerchantMonthlyReviewView embedded :store-id='))
   assert.ok(pcOpsDashboard.includes("'daily', 'monthly', 'postmortem'"))
+})
+
+test('batch F: single AI经营助手 semantics, old AI page renamed 营销工具', () => {
+  assert.ok(merchantAIChat.includes('title="AI经营助手"'))
+  assert.ok(merchantHome.includes('✦ AI经营助手'))
+  assert.ok(merchantOperations.includes("{ title: '营销工具', icon: 'volume-o', to: '/m/merchant/ai' }"))
+  assert.doesNotMatch(merchantOperations, /AI营销助手|AI运营助手/)
+  assert.equal((merchantMobileIA.match(/title: '营销工具'/g) || []).length, 2)
+  assert.doesNotMatch(merchantMobileIA, /AI助手|AI运营助手|AI营销助手/)
+  assert.ok(merchantAI.includes('问AI经营助手'))
 })

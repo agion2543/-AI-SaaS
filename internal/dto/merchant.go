@@ -1,5 +1,7 @@
 package dto
 
+import "time"
+
 type MerchantRegisterRequest struct {
 	Name             string `json:"name" binding:"required,max=72"`
 	ContactPhone     string `json:"contact_phone" binding:"required,len=11,numeric"`
@@ -143,9 +145,17 @@ type MerchantAIChatRequest struct {
 }
 
 type CreateMerchantTaskRequest struct {
-	Title   string `json:"title" binding:"required,max=200"`
-	Content string `json:"content" binding:"omitempty,max=2000"`
-	Source  string `json:"source" binding:"omitempty,oneof=ai_chat task_manual"`
+	Title   string     `json:"title" binding:"required,max=200"`
+	Content string     `json:"content" binding:"omitempty,max=2000"`
+	Source  string     `json:"source" binding:"omitempty,oneof=ai_chat task_manual"`
+	DueAt   *time.Time `json:"due_at"`
+}
+
+// SetMonthlyGoalRequest sets the current month's operating target.
+// Amount is in cents to avoid float drift; the month is derived
+// server-side (Beijing) and merchant_id only from login context.
+type SetMonthlyGoalRequest struct {
+	TargetAmountCents int64 `json:"target_amount_cents" binding:"required,gt=0,lte=100000000000"`
 }
 
 type GenerateAIShareReviewRequest struct {
@@ -163,6 +173,7 @@ type SaveMerchantPaymentConfigRequest struct {
 	Channel      string `json:"channel" binding:"required,oneof=alipay wechat bank"`
 	Mode         string `json:"mode" binding:"omitempty,oneof=direct platform service_provider"`
 	AccountName  string `json:"account_name" binding:"required,max=72"`
+	AccountType  string `json:"account_type" binding:"omitempty,oneof=personal merchant"`
 	AccountNo    string `json:"account_no" binding:"required,max=72"`
 	AlipayQRCode string `json:"alipay_qr_code"`
 	WechatQRCode string `json:"wechat_qr_code"`

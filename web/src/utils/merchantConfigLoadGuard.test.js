@@ -149,11 +149,13 @@ test('empty table input is never converted to zero', () => {
 })
 
 test('quick onboarding page wires guards into load, edit, upload and save paths', () => {
-  const page = readFileSync(new URL('../mobile/merchant/MerchantQuickOnboarding.vue', import.meta.url), 'utf8')
-  // Independent payment load: no Promise.all discarding a successful read.
-  assert.doesNotMatch(page, /Promise\.all\(\[\s*fetchMerchantQuickOnboarding/)
-  assert.match(page, /const paymentPromise = loadPaymentConfig\(\)/)
-  assert.match(page, /Promise\.allSettled/)
+  const onboarding = readFileSync(new URL('../mobile/merchant/MerchantQuickOnboarding.vue', import.meta.url), 'utf8')
+  // Payment config lives in the shared panel (also the standalone page);
+  // it loads independently on mount, so no Promise.all can discard it.
+  assert.match(onboarding, /<PaymentConfigPanel @saved="refreshSummary" \/>/)
+  assert.doesNotMatch(onboarding, /Promise\.all\(\[\s*fetchMerchantQuickOnboarding/)
+  assert.match(onboarding, /Promise\.allSettled/)
+  const page = onboarding + readFileSync(new URL('../components/PaymentConfigPanel.vue', import.meta.url), 'utf8')
   // Unknown state is shown as unknown with its own retry, not as unconfigured.
   assert.match(page, /收款配置无法读取，当前状态未知/)
   assert.match(page, /桌台配置读取失败，当前桌数未知/)

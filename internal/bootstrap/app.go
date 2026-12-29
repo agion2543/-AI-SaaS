@@ -132,6 +132,7 @@ func autoMigrate(db *gorm.DB) error {
 		&model.Order{},
 		&model.OrderPaymentMarkEvent{},
 		&model.PartnerFeedbackTicket{},
+		&model.MerchantMonthlyGoal{},
 		&model.OrderItem{},
 		&model.PaymentRecord{},
 		&model.RefundRecord{},

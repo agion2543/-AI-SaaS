@@ -105,7 +105,7 @@ func (ctl *OrderController) CreateCustomerOrder(c *gin.Context) {
 		return
 	}
 	accessToken := order.CustomerAccessToken
-	publicOrder := serializePublicCustomerOrder(order)
+	publicOrder := ctl.publicCustomerOrder(order)
 	if order.TotalAmount == 0 {
 		utils.Success(c, gin.H{"order": publicOrder, "access_token": accessToken, "payment_required": false})
 		return
@@ -155,7 +155,7 @@ func (ctl *OrderController) RecoverCustomerOrder(c *gin.Context) {
 		utils.Error(c, http.StatusNotFound, "order not found")
 		return
 	}
-	utils.Success(c, gin.H{"order": serializePublicCustomerOrder(order), "access_token": req.AccessToken, "recovered": true})
+	utils.Success(c, gin.H{"order": ctl.publicCustomerOrder(order), "access_token": req.AccessToken, "recovered": true})
 }
 
 func (ctl *OrderController) CustomerOrderDetail(c *gin.Context) {
@@ -169,7 +169,7 @@ func (ctl *OrderController) CustomerOrderDetail(c *gin.Context) {
 		utils.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	utils.Success(c, gin.H{"order": serializePublicCustomerOrder(order), "payment_config": serializePublicPaymentConfig(paymentConfig)})
+	utils.Success(c, gin.H{"order": ctl.publicCustomerOrder(order), "payment_config": serializePublicPaymentConfig(paymentConfig)})
 }
 
 func (ctl *OrderController) MarkCustomerOrderPaid(c *gin.Context) {
@@ -179,7 +179,7 @@ func (ctl *OrderController) MarkCustomerOrderPaid(c *gin.Context) {
 		return
 	}
 	paymentConfig, _ := ctl.service.PublicPaymentConfigForOrder(order)
-	utils.Success(c, gin.H{"order": serializePublicCustomerOrder(order), "payment_config": serializePublicPaymentConfig(paymentConfig), "marked": true})
+	utils.Success(c, gin.H{"order": ctl.publicCustomerOrder(order), "payment_config": serializePublicPaymentConfig(paymentConfig), "marked": true})
 }
 
 func (ctl *OrderController) CancelCustomerOrder(c *gin.Context) {
@@ -188,7 +188,7 @@ func (ctl *OrderController) CancelCustomerOrder(c *gin.Context) {
 		utils.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	utils.Success(c, gin.H{"order": serializePublicCustomerOrder(order), "cancelled": true})
+	utils.Success(c, gin.H{"order": ctl.publicCustomerOrder(order), "cancelled": true})
 }
 
 func (ctl *OrderController) AppendCustomerOrderItems(c *gin.Context) {
@@ -204,7 +204,7 @@ func (ctl *OrderController) AppendCustomerOrderItems(c *gin.Context) {
 		return
 	}
 	paymentConfig, _ := ctl.service.PublicPaymentConfigForOrder(order)
-	utils.Success(c, gin.H{"order": serializePublicCustomerOrder(order), "payment_config": serializePublicPaymentConfig(paymentConfig), "appended": true})
+	utils.Success(c, gin.H{"order": ctl.publicCustomerOrder(order), "payment_config": serializePublicPaymentConfig(paymentConfig), "appended": true})
 }
 
 func (ctl *OrderController) RecoverCustomerOrderAppend(c *gin.Context) {
@@ -218,7 +218,7 @@ func (ctl *OrderController) RecoverCustomerOrderAppend(c *gin.Context) {
 		utils.Error(c, http.StatusNotFound, "order not found")
 		return
 	}
-	utils.Success(c, gin.H{"order": serializePublicCustomerOrder(order), "recovered": true})
+	utils.Success(c, gin.H{"order": ctl.publicCustomerOrder(order), "recovered": true})
 }
 
 func (ctl *OrderController) RetryCustomerOrderPayment(c *gin.Context) {
@@ -239,7 +239,7 @@ func (ctl *OrderController) RetryCustomerOrderPayment(c *gin.Context) {
 		return
 	}
 
-	utils.Success(c, gin.H{"order": serializePublicCustomerOrder(order), "payment": payment})
+	utils.Success(c, gin.H{"order": ctl.publicCustomerOrder(order), "payment": payment})
 }
 
 func (ctl *OrderController) ReviewCustomerOrder(c *gin.Context) {
@@ -254,7 +254,7 @@ func (ctl *OrderController) ReviewCustomerOrder(c *gin.Context) {
 		utils.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	utils.Success(c, gin.H{"order": serializePublicCustomerOrder(order), "reviewed": true})
+	utils.Success(c, gin.H{"order": ctl.publicCustomerOrder(order), "reviewed": true})
 }
 
 func (ctl *OrderController) ListMine(c *gin.Context) {
@@ -514,10 +514,14 @@ func (ctl *OrderController) RejectMerchantOrderPaymentMark(c *gin.Context) {
 
 func (ctl *OrderController) ConfirmPaymentAndCompleteMerchantOrder(c *gin.Context) {
 	merchantID, ok := currentMerchantOrderMerchantID(c)
-	if !ok { utils.Error(c, http.StatusForbidden, "merchant context missing"); return }
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
 	orderID := uint(atoi(c.Param("id")))
 	if err := ctl.service.ConfirmPaymentAndCompleteMerchantOrder(merchantID, orderID, service.AuditEvent{Actor: service.AuditActorFromContext(c), Input: service.AuditRecordInput{Action: "merchant_order_payment_confirm_complete", TargetType: "order"}}); err != nil {
-		utils.Error(c, http.StatusBadRequest, err.Error()); return
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
 	}
 	utils.Success(c, gin.H{"confirmed": true, "completed": true})
 }
@@ -770,7 +774,19 @@ func (ctl *OrderController) ConfirmMerchantSubscriptionPayment(c *gin.Context) {
 	var req dto.ConfirmSubscriptionPaymentRequest
 	_ = c.ShouldBindJSON(&req)
 	orderID := uint(atoi(c.Param("id")))
-	order, err := ctl.service.ConfirmMerchantSubscriptionPayment(orderID, req.Remark, service.AuditEvent{
+	var evidencePaidAt *time.Time
+	if raw := strings.TrimSpace(req.PaidAt); raw != "" {
+		parsed, parseErr := time.Parse(time.RFC3339, raw)
+		if parseErr != nil {
+			utils.Error(c, http.StatusBadRequest, "付款时间格式无效")
+			return
+		}
+		evidencePaidAt = &parsed
+	}
+	order, err := ctl.service.ConfirmMerchantSubscriptionPayment(orderID, service.SubscriptionPaymentEvidence{
+		EvidenceNote: req.EvidenceNote, ActualAmountCents: req.ActualAmountCents,
+		Channel: req.Channel, PaidAt: evidencePaidAt, Remark: req.Remark,
+	}, service.AuditEvent{
 		Actor: service.AuditActorFromContext(c),
 		Input: service.AuditRecordInput{Action: "merchant_subscription_payment_confirm", TargetType: "order", Detail: gin.H{"remark": req.Remark}},
 	})
@@ -1374,6 +1390,23 @@ func paymentReviewStatus(order *model.Order) string {
 	return ""
 }
 
+// publicCustomerOrder adds the current payment-mark rejection
+// (batch L) so the customer sees why the merchant returned the
+// order for re-checking and can pay again. Read-only; a malformed
+// chain yields no reason rather than a guessed one.
+func (ctl *OrderController) publicCustomerOrder(order *model.Order) gin.H {
+	payload := serializePublicCustomerOrder(order)
+	if rejection, err := ctl.service.CurrentPaymentMarkRejection(order); err == nil && rejection != nil {
+		payload["payment_mark_rejection"] = gin.H{
+			"reason_code": rejection.ReasonCode,
+			"reason_note": rejection.ReasonNote,
+			"rejected_at": rejection.CreatedAt,
+			"deadline_at": rejection.PaymentDeadlineAt,
+		}
+	}
+	return payload
+}
+
 func serializePublicCustomerOrder(order *model.Order) gin.H {
 	items := make([]gin.H, 0)
 	for _, item := range parseOrderItems(order.Items) {
@@ -1444,6 +1477,7 @@ func serializePublicCustomerOrder(order *model.Order) gin.H {
 		"expired_unpaid":          orderIsExpiredUnpaid(order),
 		"payment_review_required": orderRequiresManualPaymentReview(order),
 		"payment_review_status":   paymentReviewStatus(order),
+		"payment_mark_rejection":  nil,
 		"payment_channel":         order.PaymentChannel,
 		"pay_type":                order.PaymentChannel,
 		"paid_at":                 order.PaidAt,
@@ -1456,11 +1490,14 @@ func serializePublicPaymentConfig(config *model.MerchantPaymentConfig) gin.H {
 	if config == nil {
 		return gin.H{}
 	}
+	// Batch L: account_no is never exposed publicly; the customer
+	// only needs the payee name and whether it is a personal or
+	// merchant receiving code to verify before paying.
 	return gin.H{
 		"mode":           config.Mode,
 		"channel":        config.Channel,
 		"account_name":   config.AccountName,
-		"account_no":     config.AccountNo,
+		"account_type":   config.AccountType,
 		"alipay_qr_code": config.AlipayQRCode,
 		"wechat_qr_code": config.WechatQRCode,
 		"contact_phone":  config.ContactPhone,

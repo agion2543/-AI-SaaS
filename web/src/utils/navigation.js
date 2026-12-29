@@ -75,7 +75,7 @@ export const merchantPcNavEntries = [
   { id: 'promotionCalculator', title: '促销测算', path: '/merchant/promotion-calculator', group: '顾客与营销', order: 16, access: 'growthReadOnly' },
   { id: 'opsDashboard', title: '经营分析', path: '/merchant/ops-dashboard', group: '数据与 AI', order: 17, access: 'growthOnly' },
   { id: 'monthlyReview', title: '月度复盘', path: '/merchant/monthly-review', group: '数据与 AI', order: 18, access: 'growthOnly', hidden: true, highlight: '/merchant/ops-dashboard' },
-  { id: 'ai', title: 'AI 营销助手', path: '/merchant/ai', group: '数据与 AI', order: 19, access: 'growthOnly' },
+  { id: 'ai', title: '营销工具', path: '/merchant/ai', group: '数据与 AI', order: 19, access: 'growthOnly' },
   { id: 'finance', title: '财务对账', path: '/merchant/finance', group: '财务', order: 20, access: 'growthReadOnly' },
   { id: 'announcements', title: '平台公告', path: '/merchant/announcements', group: '服务中心', order: 21, access: 'service' },
   { id: 'tickets', title: '我的工单', path: '/merchant/tickets', group: '服务中心', order: 22, access: 'service' },

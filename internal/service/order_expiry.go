@@ -24,6 +24,14 @@ func CheckoutOrderExpireTime(order *model.Order) *time.Time {
 	if order.Status != "pending" && order.Status != "failed" {
 		return nil
 	}
+	// Batch L: a subscription order the merchant already marked paid
+	// is awaiting platform reconciliation (the payment_confirming
+	// equivalent for platform QR); the 10-minute window must not
+	// close it while confirmation is pending.
+	if order.OrderType == "merchant_subscription" &&
+		orderHasAction(order.OperationLogs, "merchant_subscription_paid_marked") {
+		return nil
+	}
 	if order.PaymentMarkDeadlineAt != nil {
 		expiresAt := *order.PaymentMarkDeadlineAt
 		return &expiresAt
@@ -88,6 +96,9 @@ func (s *OrderService) ExpireUnpaidCheckoutOrders(now time.Time) (int64, error) 
 			return err
 		}
 		for _, order := range orders {
+			if !isUnpaidCheckoutExpired(order, now) {
+				continue
+			}
 			if err := assertOrderUnpaidMoneyClearTx(tx, &order); err != nil {
 				// One blocked order must not roll back the sweep.
 				log.Printf("checkout expiry blocked for order %d: %v", order.ID, err)

@@ -92,6 +92,12 @@ type PaymentRecord struct {
 	// because no human operator confirms those.
 	OperatorID   uint   `json:"operator_id"`
 	OperatorRole string `gorm:"size:30" json:"operator_role"`
+	// Subscription manual-confirm evidence (schema v33): what the
+	// platform operator actually verified before opening a merchant
+	// subscription. Empty/zero on provider callbacks and legacy rows.
+	EvidenceNote      string     `gorm:"size:500;not null;default:''" json:"evidence_note"`
+	ActualAmountCents int64      `gorm:"not null;default:0" json:"actual_amount_cents"`
+	EvidencePaidAt    *time.Time `json:"evidence_paid_at"`
 }
 
 type RefundRecord struct {

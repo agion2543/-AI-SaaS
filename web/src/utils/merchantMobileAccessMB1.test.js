@@ -46,7 +46,7 @@ test('M-B1 action matrix: staff legal actions only, admin unchanged, unknown fai
   assert.deepEqual(merchantMobileActionVisibility('merchant_admin', 'active').coupons, { redeem: true, voidCoupon: true })
   assert.deepEqual(merchantMobileActionVisibility('merchant_staff', 'free').coupons, { redeem: false, voidCoupon: false })
   for (const role of ['merchant_staff', 'merchant_admin', '']) {
-    for (const state of ['expired', 'paused', 'unknown', 'error']) {
+    for (const state of ['paused', 'unknown', 'error']) {
       const a = merchantMobileActionVisibility(role, state)
       assert.equal(a.canWrite, false, `${role}/${state}`)
       assert.equal(a.orders.accept, false, `${role}/${state}`)
@@ -54,6 +54,17 @@ test('M-B1 action matrix: staff legal actions only, admin unchanged, unknown fai
       assert.equal(a.tableBoard.actions, false, `${role}/${state}`)
     }
   }
+  // Batch L: expired keeps in-flight order actions, nothing else.
+  for (const role of ['merchant_staff', 'merchant_admin']) {
+    const a = merchantMobileActionVisibility(role, 'expired')
+    assert.equal(a.canWrite, false, role)
+    assert.equal(a.orders.accept, true, role)
+    assert.equal(a.orders.confirmPayment, true, role)
+    assert.equal(a.orders.rejectPaymentMark, true, role)
+    assert.equal(a.coupons.redeem, false, role)
+    assert.equal(a.tableBoard.actions, false, role)
+  }
+  assert.equal(merchantMobileActionVisibility('', 'expired').orders.accept, false)
 })
 
 test('M-B1 reactive subscription state: refresh, error clears stale, renewal recovers', () => {

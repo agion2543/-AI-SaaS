@@ -4,7 +4,8 @@ import {
   buildMerchantOnboardingWizard,
   buildMerchantQuickOnboardingView,
   merchantQuickOnboardingActionLabel,
-  merchantQuickOnboardingActionPath
+  merchantQuickOnboardingActionPath,
+  merchantHomeOnboardingGuide
 } from './merchantQuickOnboarding.js'
 
 const payload = {
@@ -52,4 +53,18 @@ test('onboarding wizard orders store products tables payment and points to first
   assert.deepEqual(wizard.steps.map((s) => s.state), ['done', 'current', 'done', 'done'])
   assert.equal(wizard.currentStep.key, 'products')
   assert.equal(wizard.activeIndex, 1)
+})
+
+test('home onboarding guide shows only when products or tables incomplete', () => {
+  const guide = merchantHomeOnboardingGuide(payload)
+  assert.deepEqual(guide.missing, ['products'])
+  assert.equal(guide.path, '/m/merchant/quick-onboarding')
+  const ready = structuredClone(payload)
+  ready.summary.items[1].completed = true
+  assert.equal(merchantHomeOnboardingGuide(ready), null)
+  assert.equal(merchantHomeOnboardingGuide(null), null)
+  assert.equal(merchantHomeOnboardingGuide({}), null)
+  const both = structuredClone(payload)
+  both.summary.items[2].completed = false
+  assert.deepEqual(merchantHomeOnboardingGuide(both).missing, ['products', 'tables'])
 })

@@ -4,6 +4,7 @@ import {
   MERCHANT_ORDER_ALERT_HIDDEN_POLL_MS,
   MERCHANT_ORDER_ALERT_FAILURE_RETRY_MS,
   MERCHANT_ORDER_ALERT_VISIBLE_POLL_MS,
+  extractMerchantOrderAlertSummary,
   findNewMerchantOrderSoundAlerts,
   merchantOrderAlertBadgeText,
   merchantOrderAlertPollDelay,
@@ -105,4 +106,14 @@ test('failed polling retries sooner and background return listeners are wired', 
   assert.match(source, /addEventListener\('pageshow'/)
   assert.match(source, /addEventListener\('online'/)
   assert.match(source, /addEventListener\('focus'/)
+})
+
+test('extracts summary from every API envelope nesting (200 must not read as failure)', () => {
+  const summary = { total: 2, payment_confirmation: 1, acceptance: 1, fulfillment: 0, generated_at: '2026-12-28T00:00:00Z', alerts: [] }
+  for (const payload of [{ code: 0, data: { summary } }, { data: { summary } }, { summary }, { data: summary }, summary]) {
+    assert.equal(extractMerchantOrderAlertSummary(payload).total, 2)
+    const normalized = normalizeMerchantOrderAlertSummary(payload)
+    assert.equal(normalized.total, 2)
+    assert.equal(normalized.generated_at, summary.generated_at)
+  }
 })

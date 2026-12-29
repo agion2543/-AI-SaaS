@@ -59,20 +59,24 @@ type MerchantPlan struct {
 
 type MerchantPaymentConfig struct {
 	BaseModel
-	MerchantID   uint     `gorm:"uniqueIndex" json:"merchant_id"`
-	Merchant     Merchant `json:"merchant,omitempty"`
-	Channel      string   `gorm:"size:30;default:alipay" json:"channel"`
-	Mode         string   `gorm:"size:30;default:direct" json:"mode"`
-	AccountName  string   `gorm:"size:120" json:"account_name"`
-	AccountNo    string   `gorm:"size:120" json:"account_no"`
-	AlipayQRCode string   `gorm:"size:1000" json:"alipay_qr_code"`
-	WechatQRCode string   `gorm:"size:1000" json:"wechat_qr_code"`
-	AppID        string   `gorm:"size:120" json:"app_id"`
-	Status       string   `gorm:"size:20;default:disabled;index" json:"status"`
-	AuditStatus  string   `gorm:"size:20;default:pending;index" json:"audit_status"`
-	AuditRemark  string   `gorm:"size:255" json:"audit_remark"`
-	ContactPhone string   `gorm:"size:30" json:"contact_phone"`
-	Remark       string   `gorm:"size:255" json:"remark"`
+	MerchantID  uint     `gorm:"uniqueIndex" json:"merchant_id"`
+	Merchant    Merchant `json:"merchant,omitempty"`
+	Channel     string   `gorm:"size:30;default:alipay" json:"channel"`
+	Mode        string   `gorm:"size:30;default:direct" json:"mode"`
+	AccountName string   `gorm:"size:120" json:"account_name"`
+	// AccountType declares whether the receiving code is a personal
+	// account or a merchant (business) account: personal | merchant.
+	// Empty only on rows saved before schema v33; new saves require it.
+	AccountType  string `gorm:"size:20;not null;default:''" json:"account_type"`
+	AccountNo    string `gorm:"size:120" json:"account_no"`
+	AlipayQRCode string `gorm:"size:1000" json:"alipay_qr_code"`
+	WechatQRCode string `gorm:"size:1000" json:"wechat_qr_code"`
+	AppID        string `gorm:"size:120" json:"app_id"`
+	Status       string `gorm:"size:20;default:disabled;index" json:"status"`
+	AuditStatus  string `gorm:"size:20;default:pending;index" json:"audit_status"`
+	AuditRemark  string `gorm:"size:255" json:"audit_remark"`
+	ContactPhone string `gorm:"size:30" json:"contact_phone"`
+	Remark       string `gorm:"size:255" json:"remark"`
 }
 
 type MerchantSettlement struct {

@@ -36,7 +36,7 @@ func TestMerchantQRCodeStaysPrivateUntilExplicitSaveAndAuditIsPIISafe(t *testing
 		t.Fatal(err)
 	}
 	if err := db.Create(&model.MerchantPaymentConfig{
-		MerchantID: merchantID, Channel: "alipay", Mode: "direct", AccountName: "old synthetic account",
+		MerchantID: merchantID, Channel: "alipay", Mode: "direct", AccountType: "merchant", AccountName: "old synthetic account",
 		AccountNo: "synthetic-old-account-number", AlipayQRCode: oldURL, Status: "enabled", AuditStatus: "approved",
 	}).Error; err != nil {
 		t.Fatalf("create synthetic prior payment config: %v", err)
@@ -124,7 +124,7 @@ func TestMerchantQRCodeStaysPrivateUntilExplicitSaveAndAuditIsPIISafe(t *testing
 func TestMerchantQRCodeConfigFailureRollsBackAndCompensatesFile(t *testing.T) {
 	ctl, db, store, merchantID := newMerchantQRTestController(t)
 	oldURL := "https://merchant.example.invalid/uploads/merchant-payment/config-failure-old.png"
-	if err := db.Create(&model.MerchantPaymentConfig{MerchantID: merchantID, Channel: "alipay", Mode: "direct", AccountName: "synthetic", AccountNo: "old", AlipayQRCode: oldURL}).Error; err != nil {
+	if err := db.Create(&model.MerchantPaymentConfig{MerchantID: merchantID, Channel: "alipay", Mode: "direct", AccountType: "merchant", AccountName: "synthetic", AccountNo: "old", AlipayQRCode: oldURL}).Error; err != nil {
 		t.Fatal(err)
 	}
 	_, uploadID := postMerchantQRCodeUpload(t, ctl, merchantID, "alipay", "synthetic-qr.png", syntheticMerchantQRCode(t, 12, 12))
@@ -145,7 +145,7 @@ func TestMerchantQRCodeConfigFailureRollsBackAndCompensatesFile(t *testing.T) {
 func TestMerchantQRCodeAuditFailureRollsBackConfigAndCompensatesFile(t *testing.T) {
 	ctl, db, store, merchantID := newMerchantQRTestController(t)
 	oldURL := "https://merchant.example.invalid/uploads/merchant-payment/audit-failure-old.png"
-	if err := db.Create(&model.MerchantPaymentConfig{MerchantID: merchantID, Channel: "alipay", Mode: "direct", AccountName: "synthetic", AccountNo: "old", AlipayQRCode: oldURL}).Error; err != nil {
+	if err := db.Create(&model.MerchantPaymentConfig{MerchantID: merchantID, Channel: "alipay", Mode: "direct", AccountType: "merchant", AccountName: "synthetic", AccountNo: "old", AlipayQRCode: oldURL}).Error; err != nil {
 		t.Fatal(err)
 	}
 	_, uploadID := postMerchantQRCodeUpload(t, ctl, merchantID, "alipay", "synthetic-qr.png", syntheticMerchantQRCode(t, 12, 12))
@@ -166,7 +166,7 @@ func TestMerchantQRCodeAuditFailureRollsBackConfigAndCompensatesFile(t *testing.
 func TestMerchantQRCodeFileFailurePreservesPriorConfig(t *testing.T) {
 	ctl, db, store, merchantID := newMerchantQRTestController(t)
 	oldURL := "https://merchant.example.invalid/uploads/merchant-payment/file-failure-old.png"
-	if err := db.Create(&model.MerchantPaymentConfig{MerchantID: merchantID, Channel: "alipay", Mode: "direct", AccountName: "synthetic", AccountNo: "old", AlipayQRCode: oldURL}).Error; err != nil {
+	if err := db.Create(&model.MerchantPaymentConfig{MerchantID: merchantID, Channel: "alipay", Mode: "direct", AccountType: "merchant", AccountName: "synthetic", AccountNo: "old", AlipayQRCode: oldURL}).Error; err != nil {
 		t.Fatal(err)
 	}
 	_, uploadID := postMerchantQRCodeUpload(t, ctl, merchantID, "alipay", "synthetic-qr.png", syntheticMerchantQRCode(t, 12, 12))
@@ -211,7 +211,7 @@ func TestMerchantQRCodeRejectsCrossMerchantChannelAndExpiredUploads(t *testing.T
 	t.Run("expired", func(t *testing.T) {
 		ctl, db, store, merchantID := newMerchantQRTestController(t)
 		oldURL := "https://merchant.example.invalid/synthetic-expired-old"
-		if err := db.Create(&model.MerchantPaymentConfig{MerchantID: merchantID, Channel: "alipay", Mode: "direct", AccountName: "synthetic", AccountNo: "synthetic", AlipayQRCode: oldURL}).Error; err != nil {
+		if err := db.Create(&model.MerchantPaymentConfig{MerchantID: merchantID, Channel: "alipay", Mode: "direct", AccountType: "merchant", AccountName: "synthetic", AccountNo: "synthetic", AlipayQRCode: oldURL}).Error; err != nil {
 			t.Fatal(err)
 		}
 		base := time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
@@ -331,7 +331,7 @@ func postMerchantQRCodeUpload(t *testing.T, ctl *MerchantController, merchantID 
 func saveMerchantQRRequest(alipayURL, alipayUploadID, wechatUploadID string) saveMerchantPaymentConfigWithQRUploads {
 	return saveMerchantPaymentConfigWithQRUploads{
 		SaveMerchantPaymentConfigRequest: dto.SaveMerchantPaymentConfigRequest{
-			Channel: "alipay", Mode: "direct", AccountName: "synthetic-account-name", AccountNo: "synthetic-account-number",
+			Channel: "alipay", Mode: "direct", AccountType: "merchant", AccountName: "synthetic-account-name", AccountNo: "synthetic-account-number",
 			AlipayQRCode: alipayURL, WechatQRCode: "", ContactPhone: "15500002222", Remark: "synthetic-private-remark",
 		},
 		AlipayQRUploadID: alipayUploadID,

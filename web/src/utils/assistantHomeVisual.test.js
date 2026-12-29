@@ -13,9 +13,11 @@ test('assistant home uses deep-blue hero and brief with real pending state', () 
 })
 
 test('goal card shows month system records without inventing target progress', () => {
-  assert.match(home, /period: 'custom'/)
-  assert.match(home, /overviewScopeMatches\(summary/)
-  assert.match(home, /尚未设置可核对的月目标数值，因此不显示完成百分比/)
+  assert.match(home, /fetchMerchantMonthlyGoal/)
+  assert.match(home, /validatedMonthlyGoal/)
+  assert.match(home, /尚未设置本月目标，因此不显示完成百分比/)
+  assert.match(home, /不代表渠道实际到账/)
+  assert.doesNotMatch(home, /和 AI 定目标/)
 })
 
 test('quick actions, recent tasks and composer route to existing features', () => {
@@ -28,4 +30,23 @@ test('quick actions, recent tasks and composer route to existing features', () =
 
 test('AI section remains growth-only', () => {
   assert.match(home, /v-if="canUseGrowth" class="home-card" data-home-section="ai"/)
+})
+
+test('batch G growth home: no tables/overview modules, composer fixed above tabbar', () => {
+  assert.match(home, /growth-home/)
+  assert.match(home, /v-if="!canUseGrowth" class="home-card" data-home-section="tables"/)
+  assert.doesNotMatch(home, /table-compact/)
+  assert.match(home, /\.growth-home \.assistant-composer\{position:fixed/)
+  assert.match(home, /recentTasks\.slice\(0, 1\)/)
+  assert.doesNotMatch(home, /\+12%|预计带来/)
+})
+
+test('batch G operations page carries sales overview and table status', async () => {
+  const ops = readFileSync(new URL('../mobile/merchant/MerchantOperations.vue', import.meta.url), 'utf8')
+  assert.match(ops, /经营概览/)
+  assert.match(ops, /fetchMerchantOverview/)
+  assert.match(ops, /overviewScopeMatches/)
+  assert.match(ops, /桌台状态/)
+  assert.match(ops, /v-if="!isStaff" class="ops-card"/)
+  assert.ok(ops.indexOf('经营概览') < ops.indexOf('日常经营') || ops.indexOf('ops-card') < ops.indexOf('operations-group'))
 })

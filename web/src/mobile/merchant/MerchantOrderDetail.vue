@@ -92,6 +92,16 @@
           核实到账后，确认收款
         </van-button>
         <van-button
+          v-if="actions.orderDetail.rejectPaymentMark && canRejectPaymentMark(order)"
+          type="danger"
+          plain
+          block
+          :disabled="orderGuard.busy(order.id)"
+          @click="showRejectMarkDialog = true"
+        >
+          未核实到账，退回核对
+        </van-button>
+        <van-button
           v-if="actions.orderDetail.accept && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid || Number(order.total_amount ?? order.amount ?? 0) === 0)"
           type="primary"
           block
@@ -231,6 +241,7 @@
       </div>
     </van-popup>
   </div>
+  <PaymentMarkRejectDialog v-model:show="showRejectMarkDialog" :order-id="order?.id" @done="loadOrder({ silent: true }); orderAlerts?.refresh?.()" />
 </template>
 
 <script setup>
@@ -263,7 +274,8 @@ import { formatCents } from '@/utils/productPricing'
 import { mobileSubscriptionState } from '@/utils/mobileMerchantSubscription'
 import { merchantMobileActionVisibility, merchantMobileRole } from '@/utils/merchantStaff'
 import { isContactableCustomerPhone } from '@/utils/customerPhone'
-import { canConfirmMerchantPayment, canRejectMerchantOrder, canCompleteMerchantOrder, merchantConfirmPaymentHint, merchantConfirmPaymentDialog } from '@/utils/merchantConfirmPayment'
+import { canConfirmMerchantPayment, canRejectMerchantOrder, canCompleteMerchantOrder, canRejectPaymentMark, merchantConfirmPaymentHint, merchantConfirmPaymentDialog } from '@/utils/merchantConfirmPayment'
+import PaymentMarkRejectDialog from './PaymentMarkRejectDialog.vue'
 import { classifyOrderLoadError, createForegroundRefresher } from '@/utils/merchantRefreshSync'
 
 const route = useRoute()
@@ -279,6 +291,7 @@ const detailStale = ref(false)
 const orderAlerts = inject('merchantOrderAlerts', null)
 let orderRequestSeq = 0
 const showRejectDialog = ref(false)
+const showRejectMarkDialog = ref(false)
 const rejectReason = ref('')
 const showRefundDialog = ref(false)
 const refundAction = ref('approve')

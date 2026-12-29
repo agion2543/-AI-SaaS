@@ -15,7 +15,7 @@
       <button type="button" aria-label="关闭续费提示" class="renewal-close" @click="closeRenewalHook">×</button>
     </section>
     <section v-if="subscriptionExpired && !renewalHook && !isMerchantHeaderPage && route.path !== '/m/merchant/subscription'" class="expired-readonly-banner" role="status">
-      <span>{{ isStaff ? '订阅已到期，当前为只读模式，请联系老板续费。' : expiredMerchantReadOnlyNotice }}</span>
+      <span>{{ isStaff ? '订阅已到期：可继续处理在途订单，其他功能只读，请联系老板续费。' : expiredMerchantReadOnlyNotice }}</span>
       <van-button v-if="!isStaff" size="small" type="warning" plain @click="router.push('/m/merchant/subscription')">查看续费</van-button>
     </section>
     <section v-if="staffStatusNotice" class="expired-readonly-banner" :class="{ 'staff-status-notice-offset': !isMerchantHeaderPage }" data-testid="staff-status-notice" role="status">
@@ -38,8 +38,8 @@
       <van-tabbar-item to="/m/merchant/operations" icon="shop-o">
         经营
       </van-tabbar-item>
-      <van-tabbar-item :to="isStaff ? '/m/merchant/orders' : '/m/merchant/tasks'" icon="todo-list-o" :badge="orderAlertBadgeText || undefined">
-        任务
+      <van-tabbar-item :to="isStaff ? '/m/merchant/orders' : '/m/merchant/tasks'" icon="todo-list-o" :badge="(isStaff ? orderAlertBadgeText : taskBadgeText) || undefined">
+        {{ isStaff ? '订单' : '任务' }}
       </van-tabbar-item>
       <van-tabbar-item to="/m/merchant/mine" icon="manager-o" :badge="notificationBadge || undefined">
         我的
@@ -51,7 +51,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { fetchMerchantInfo, fetchMerchantMaintenanceNotice, fetchMerchantNotifications, recordMerchantAnalyticsEvent } from '../../api/modules'
+import { fetchMerchantInfo, fetchMerchantMaintenanceNotice, fetchMerchantNotifications, fetchMerchantSuggestionExecutions, recordMerchantAnalyticsEvent } from '../../api/modules'
 import { getMerchantMobileActiveTab } from '../../utils/navigation'
 import { expiredMerchantReadOnlyNotice } from '../../utils/merchantSubscriptionState'
 import { classifyMobileMerchantInfoError, mobileSubscriptionMerchant, mobileSubscriptionState, setMobileMerchantSubscriptionError, setMobileMerchantSubscriptionMerchant } from '../../utils/mobileMerchantSubscription'
@@ -59,6 +59,8 @@ import { shouldPollMerchantOrderAlerts } from '../../utils/merchantOrderAlerts'
 import { useMerchantOrderAlerts } from '../../utils/useMerchantOrderAlerts'
 import { isMerchantStaffByToken, merchantStaffMobileRouteDecision } from '../../utils/merchantStaff'
 import { merchantNotificationBadge, unreadMerchantNotificationCount } from '../../utils/merchantNotifications'
+import { aiTaskBadgeText } from '../../utils/aiTaskCenter'
+import { watch } from 'vue'
 import LegalReconsentGate from '../../components/LegalReconsentGate.vue'
 import { renewalHookFromMerchant, hookDismissedRecently, dismissGrowthHook } from '../../utils/growthHook'
 
@@ -150,6 +152,18 @@ const openLatestOrderAlert = () => {
 }
 const maintenanceNotice = ref(null)
 const notificationUnread = ref(0)
+// Boss task-tab badge = unfinished task count. Order alerts only badge
+// the staff order tab; they must not pose as the task count.
+const taskUnfinished = ref(0)
+const taskBadgeText = computed(() => aiTaskBadgeText(taskUnfinished.value))
+const refreshTaskBadge = async () => {
+  if (isStaff) return
+  try {
+    const res = await fetchMerchantSuggestionExecutions({ page_size: 1 })
+    taskUnfinished.value = Number(res?.data?.unfinished_count || 0)
+  } catch { /* keep last known count */ }
+}
+watch(() => route.path, () => { refreshTaskBadge() })
 const notificationBadge = computed(() => merchantNotificationBadge(notificationUnread.value))
 provide('merchantLayoutNotices', { maintenanceNotice, subscriptionExpired })
 let maintenanceNoticeTimer
@@ -168,6 +182,7 @@ onMounted(() => {
   if (renewalHook.value) recordMerchantAnalyticsEvent('hook_impression', renewalHook.value.source)
   refreshMaintenanceNotice()
   refreshNotifications()
+  refreshTaskBadge()
   maintenanceNoticeTimer = window.setInterval(refreshMaintenanceNotice, 5 * 60 * 1000)
 })
 

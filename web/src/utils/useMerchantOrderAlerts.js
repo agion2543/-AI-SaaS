@@ -7,6 +7,7 @@ import {
   merchantOrderAlertRetryDelay,
   MERCHANT_ORDER_ALERT_SOUND_EVENT,
   merchantOrderAlertSummaryText,
+  extractMerchantOrderAlertSummary,
   normalizeMerchantOrderAlertSummary,
   readMerchantOrderAlertSoundPreference,
   writeMerchantOrderAlertSoundPreference
@@ -75,6 +76,8 @@ export const useMerchantOrderAlerts = ({ enabled, expired, suppressSound } = {})
 
   const reset = () => {
     summary.value = emptySummary()
+    rawDataValid.value = false
+    rawCategories.value = {}
     connectionError.value = ''
     lastSuccessAt.value = ''
     initialized = false
@@ -98,11 +101,11 @@ export const useMerchantOrderAlerts = ({ enabled, expired, suppressSound } = {})
     refreshing.value = true
     try {
         const response = await fetchMerchantOrderAlertSummary()
-        const raw = response.data?.summary || response.data || {}
+        const raw = extractMerchantOrderAlertSummary(response)
         const validCount = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0
         rawCategories.value = { payment_confirmation: raw.payment_confirmation, acceptance: raw.acceptance, fulfillment: raw.fulfillment }
         rawDataValid.value = validCount(raw.total) && ['payment_confirmation','acceptance','fulfillment'].every((k) => raw[k] === undefined || validCount(raw[k]))
-        const nextSummary = normalizeMerchantOrderAlertSummary(response.data)
+        const nextSummary = normalizeMerchantOrderAlertSummary(response)
         const newSoundAlerts = findNewMerchantOrderSoundAlerts(
           seenKeys,
           seenOrderIds,

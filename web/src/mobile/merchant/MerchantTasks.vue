@@ -1,36 +1,53 @@
 <template>
   <div class="merchant-tasks">
-    <van-nav-bar title="任务中心" fixed placeholder>
-      <template #right>
-        <button type="button" class="nav-link" @click="showCreate = true">新建</button>
-      </template>
-    </van-nav-bar>
+    <header class="tasks-hero">
+      <div>
+        <h1>任务</h1>
+        <p>高效管理经营任务，助力门店持续增长</p>
+      </div>
+      <button type="button" class="hero-new" @click="showCreate = true">新建</button>
+    </header>
     <p class="scope-note">这里跟进经营建议与手动事项；订单待处理仍在订单页。AI 建议不会自动执行，采纳后由你确认完成。</p>
     <div class="filters" role="tablist" aria-label="任务状态">
       <button
-        v-for="item in AI_TASK_FILTERS"
-        :key="item.key || 'all'"
+        v-for="item in AI_TASK_TABS"
+        :key="item.key"
         type="button"
-        :class="{ active: filter === item.key }"
-        @click="setFilter(item.key)"
-      >{{ item.label }}</button>
+        role="tab"
+        :aria-selected="tab === item.key"
+        :class="{ active: tab === item.key }"
+        @click="tab = item.key"
+      >{{ item.label }}<span v-if="tabCounts[item.key]" class="tab-count">{{ tabCounts[item.key] }}</span></button>
     </div>
 
-    <van-loading v-if="loading" type="spinner" class="loading">加载中…</van-loading>
+<van-loading v-if="loading" type="spinner" class="loading">加载中…</van-loading>
     <van-empty v-else-if="loadError" description="任务暂时加载失败">
       <van-button type="primary" size="small" @click="load">重新加载</van-button>
     </van-empty>
-    <van-empty v-else-if="!tasks.length" description="暂无任务，可在 AI 对话里把建议存为任务">
-      <van-button type="primary" size="small" @click="router.push('/m/merchant/ai/chat')">去问 AI 助手</van-button>
+    <van-empty v-else-if="!visibleTasks.length && !(tab === 'processing' && monthlyGoal?.has_goal)" :description="emptyDescription">
+      <van-button type="primary" size="small" @click="router.push('/m/merchant/ai/chat')">去问AI经营助手</van-button>
     </van-empty>
     <template v-else>
-      <article v-for="task in tasks" :key="task.id" class="card">
+      <article v-if="tab === 'processing' && monthlyGoal?.has_goal" class="card goal-card">
+        <span class="task-icon tone-blue"><van-icon name="aim" size="22" /></span>
+        <div class="card-main">
+          <header><strong>本月营业额目标</strong><span class="status-pill processing">进行中</span></header>
+          <div class="goal-nums"><span>{{ formatCents(monthlyGoal.target_amount_cents) }}<small>目标</small></span><span class="goal-arrow">→</span><span class="goal-done">{{ formatCents(monthlyGoal.month_net_cents) }}<small>已完成（系统记录）</small></span><span class="goal-pct">{{ monthlyGoal.progress_percent }}%<small>完成进度</small></span></div>
+          <div class="goal-progress" role="progressbar" :aria-valuenow="monthlyGoal.progress_percent" aria-valuemin="0" aria-valuemax="100"><i :style="{ width: goalProgressBarWidth(monthlyGoal.progress_percent) + '%' }"></i></div>
+          <small>{{ monthlyGoal.remaining_cents > 0 ? `还差 ${formatCents(monthlyGoal.remaining_cents)}（按系统记录净额）` : '本月目标已达成（按系统记录）' }}</small>
+        </div>
+      </article>
+      <article v-for="task in visibleTasks" :key="task.id" class="card">
+        <span class="task-icon" :class="taskTone(task)"><van-icon :name="taskIcon(task)" size="22" /></span>
+        <div class="card-main">
         <header>
           <strong>{{ task.title }}</strong>
-          <van-tag :type="tagType(task.status)">{{ aiTaskStatusLabel(task.status) }}</van-tag>
+          <span class="status-pill" :class="aiTaskTabKey(task.status)">{{ aiTaskStatusLabel(task.status) }}</span>
         </header>
         <p v-if="task.content_snapshot">{{ task.content_snapshot }}</p>
         <small>{{ aiTaskSourceLabel(task.source) }} · {{ formatTime(task.created_at) }}</small>
+        <small v-if="aiTaskDueLabel(task)" :class="{ overdue: aiTaskIsOverdue(task) }">{{ aiTaskDueLabel(task) }}</small>
+        <p v-if="task.completion_note" class="completion-note">结果：{{ task.completion_note }}</p>
         <div v-if="aiTaskActions(task.status).length" class="actions">
           <van-button
             v-for="action in aiTaskActions(task.status)"
@@ -38,8 +55,10 @@
             size="small"
             :type="action.type === 'primary' ? 'primary' : 'default'"
             :loading="busyId === task.id"
-            @click="updateStatus(task, action.status)"
+            @click="onAction(task, action.status)"
           >{{ action.label }}</van-button>
+          <van-button v-if="aiTaskIsOpen(task.status)" size="small" plain @click="openDueEditor(task)">{{ task.due_at ? '改截止' : '设截止' }}</van-button>
+        </div>
         </div>
       </article>
     </template>
@@ -47,32 +66,44 @@
     <van-dialog v-model:show="showCreate" title="新建任务" show-cancel-button @confirm="createTask">
       <van-field v-model="form.title" label="标题" maxlength="200" placeholder="如：核对待确认订单" />
       <van-field v-model="form.content" label="说明" type="textarea" rows="3" maxlength="2000" placeholder="要做什么、做到什么算完成" />
+      <van-field v-model="form.due" label="截止" type="datetime-local" placeholder="可选" />
+    </van-dialog>
+
+    <van-dialog v-model:show="showComplete" title="标记完成" show-cancel-button @confirm="confirmComplete">
+      <van-field v-model="completeNote" label="完成说明" type="textarea" rows="3" maxlength="1000" placeholder="结果如何（可选），会显示在任务和助手首页" />
+    </van-dialog>
+
+    <van-dialog v-model:show="showDue" title="设置截止时间" show-cancel-button @confirm="confirmDue">
+      <van-field v-model="dueValue" label="截止" type="datetime-local" />
+      <div class="due-clear"><van-button size="small" plain @click="clearDue">清除截止</van-button></div>
     </van-dialog>
   </div>
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
-import { createMerchantTask, fetchMerchantSuggestionExecutions, updateMerchantSuggestionExecution } from '@/api/modules'
-import { AI_TASK_FILTERS, aiTaskActions, aiTaskSourceLabel, aiTaskStatusLabel } from '@/utils/aiTaskCenter'
+import { createMerchantTask, fetchMerchantMonthlyGoal, fetchMerchantSuggestionExecutions, updateMerchantSuggestionExecution } from '@/api/modules'
+import { AI_TASK_TABS, aiTaskActions, aiTaskDueLabel, aiTaskInTab, aiTaskIsOpen, aiTaskIsOverdue, aiTaskSourceLabel, aiTaskStatusLabel, aiTaskTabKey } from '@/utils/aiTaskCenter'
+import { validatedMonthlyGoal, goalProgressBarWidth } from '@/utils/merchantGoal'
+import { formatCents } from '@/utils/productPricing'
 
 const router = useRouter()
 const tasks = ref([])
-const filter = ref('')
+const tab = ref('pending')
+const monthlyGoal = ref(null)
 const loading = ref(false)
 const loadError = ref(false)
 const busyId = ref(0)
 const showCreate = ref(false)
-const form = ref({ title: '', content: '' })
-
-function tagType(status) {
-  if (status === 'completed' || status === 'executed') return 'success'
-  if (status === 'in_progress' || status === 'adopted') return 'primary'
-  if (status === 'ignored' || status === 'rejected') return 'default'
-  return 'warning'
-}
+const form = ref({ title: '', content: '', due: '' })
+const showComplete = ref(false)
+const completeNote = ref('')
+const completingTask = ref(null)
+const showDue = ref(false)
+const dueValue = ref('')
+const dueTask = ref(null)
 
 function formatTime(value) {
   return value ? String(value).replace('T', ' ').slice(0, 16) : ''
@@ -82,9 +113,7 @@ async function load() {
   loading.value = true
   loadError.value = false
   try {
-    const params = { page_size: 50 }
-    if (filter.value) params.status = filter.value
-    const res = await fetchMerchantSuggestionExecutions(params)
+    const res = await fetchMerchantSuggestionExecutions({ page_size: 50 })
     tasks.value = res?.data?.rows || []
   } catch {
     loadError.value = true
@@ -94,9 +123,82 @@ async function load() {
   }
 }
 
-function setFilter(key) {
-  filter.value = key
-  load()
+const visibleTasks = computed(() => tasks.value.filter((t) => aiTaskInTab(t, tab.value)))
+const tabCounts = computed(() => Object.fromEntries(AI_TASK_TABS.map((t) => [t.key, tasks.value.filter((x) => aiTaskInTab(x, t.key)).length])))
+const emptyDescription = computed(() => ({ pending: '暂无待处理任务，可在 AI 对话里把建议存为任务', processing: '暂无进行中任务，在待处理里点「开始执行」后会出现在这里', done: '暂无已完成任务' }[tab.value]))
+const taskIcon = (task) => task.source === 'ai_chat' ? 'chat-o' : task.source === 'task_manual' ? 'edit' : 'bulb-o'
+const taskTone = (task) => task.source === 'ai_chat' ? 'tone-purple' : task.source === 'task_manual' ? 'tone-orange' : 'tone-blue'
+async function loadGoal() {
+  try {
+    const res = await fetchMerchantMonthlyGoal()
+    monthlyGoal.value = validatedMonthlyGoal(res?.data)
+  } catch { monthlyGoal.value = null }
+}
+
+function onAction(task, status) {
+  if (status === 'completed') {
+    completingTask.value = task
+    completeNote.value = task.completion_note || ''
+    showComplete.value = true
+    return
+  }
+  updateStatus(task, status)
+}
+
+async function confirmComplete() {
+  const task = completingTask.value
+  if (!task || busyId.value) return
+  busyId.value = task.id
+  try {
+    await updateMerchantSuggestionExecution(task.id, { status: 'completed', completion_note: completeNote.value.trim() })
+    showToast('任务已完成')
+    await load()
+  } catch {
+    showToast('更新失败，请刷新后重试')
+  } finally {
+    busyId.value = 0
+    completingTask.value = null
+  }
+}
+
+function openDueEditor(task) {
+  dueTask.value = task
+  dueValue.value = task.due_at ? String(task.due_at).slice(0, 16) : ''
+  showDue.value = true
+}
+
+async function confirmDue() {
+  const task = dueTask.value
+  if (!task || busyId.value) return
+  if (!dueValue.value) { showToast('请选择截止时间，或点清除截止'); showDue.value = true; return }
+  busyId.value = task.id
+  try {
+    await updateMerchantSuggestionExecution(task.id, { status: task.status, due_at: new Date(dueValue.value).toISOString() })
+    showToast('截止时间已保存')
+    await load()
+  } catch {
+    showToast('保存失败，请刷新后重试')
+  } finally {
+    busyId.value = 0
+    dueTask.value = null
+  }
+}
+
+async function clearDue() {
+  const task = dueTask.value
+  if (!task || busyId.value) return
+  busyId.value = task.id
+  try {
+    await updateMerchantSuggestionExecution(task.id, { status: task.status, clear_due_at: true })
+    showToast('截止时间已清除')
+    showDue.value = false
+    await load()
+  } catch {
+    showToast('保存失败，请刷新后重试')
+  } finally {
+    busyId.value = 0
+    dueTask.value = null
+  }
 }
 
 async function updateStatus(task, status) {
@@ -121,32 +223,52 @@ async function createTask() {
     return
   }
   try {
-    const res = await createMerchantTask({ title, content: form.value.content.trim(), source: 'task_manual' })
+    const payload = { title, content: form.value.content.trim(), source: 'task_manual' }
+    if (form.value.due) payload.due_at = new Date(form.value.due).toISOString()
+    const res = await createMerchantTask(payload)
     showToast(res?.data?.created === false ? '已有同名待处理任务' : '任务已创建')
-    form.value = { title: '', content: '' }
-    filter.value = ''
+    form.value = { title: '', content: '', due: '' }
+    tab.value = 'pending'
     await load()
   } catch {
     showToast('创建失败，请稍后再试')
   }
 }
 
-onMounted(load)
+onMounted(() => { load(); loadGoal() })
 </script>
 
 <style scoped>
-.merchant-tasks { min-height: 100vh; background: #f7f8fa; padding: 12px 12px 24px; box-sizing: border-box; }
-.nav-link { border: 0; background: transparent; color: #2563eb; font-size: 14px; }
+.merchant-tasks { min-height: 100vh; background: linear-gradient(180deg, #dbeafe 0, #eef4ff 190px, #f5f7fa 330px); padding: 0 12px 84px; box-sizing: border-box; }
+.tasks-hero { display: flex; align-items: flex-start; justify-content: space-between; margin: 0 -12px 12px; padding: 16px 16px 20px; background: linear-gradient(135deg, #1559c7, #3b82f6 70%, #7dd3fc); color: #fff; border-radius: 0 0 22px 22px; }
+.tasks-hero h1 { margin: 0; font-size: 26px; line-height: 1.2; }
+.tasks-hero p { margin: 5px 0 0; font-size: 12px; color: rgba(255,255,255,.85); }
+.hero-new { flex: none; padding: 8px 16px; border: 0; border-radius: 999px; background: #fff; color: #1559c7; font-size: 14px; font-weight: 600; }
 .scope-note { margin: 0 2px 10px; color: #64748b; font-size: 12px; line-height: 1.6; }
-.filters { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 10px; scrollbar-width: none; }
-.filters::-webkit-scrollbar { display: none; }
-.filters button { flex: 0 0 auto; border: 1px solid #e2e8f0; background: #fff; border-radius: 999px; padding: 7px 12px; color: #334155; font-size: 13px; }
-.filters button.active { border-color: #2563eb; background: #2563eb; color: #fff; }
-.card { background: #fff; border-radius: 12px; padding: 14px; margin-bottom: 10px; display: grid; gap: 7px; }
+.filters { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 999px; background: rgba(255,255,255,.75); box-shadow: 0 4px 14px rgba(15,42,107,.07); }
+.filters button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: transparent; border-radius: 999px; padding: 10px 4px; color: #475569; font-size: 15px; }
+.filters button.active { background: linear-gradient(90deg, #2563eb, #3b82f6); color: #fff; font-weight: 600; box-shadow: 0 4px 12px rgba(37,99,235,.35); }
+.tab-count { min-width: 20px; padding: 1px 5px; border-radius: 999px; background: rgba(37,99,235,.14); color: #2563eb; font-size: 12px; line-height: 1.4; }
+.filters button.active .tab-count { background: #fff; color: #2563eb; }
+.card { display: flex; gap: 12px; background: #fff; border: 1px solid #e5eaf2; border-radius: 18px; padding: 14px; margin-bottom: 10px; box-shadow: 0 6px 18px rgba(15,42,107,.06); }
+.task-icon { flex: none; width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; }
+.tone-blue { background: #dbeafe; color: #2563eb; } .tone-purple { background: #ede9fe; color: #7c3aed; } .tone-orange { background: #ffedd5; color: #ea580c; }
+.card-main { flex: 1; min-width: 0; display: grid; gap: 6px; }
 .card header { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
-.card header strong { font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.card header strong { font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; color: #0f2a5c; }
+.status-pill { flex: none; padding: 3px 9px; border-radius: 999px; font-size: 11px; background: #fff7ed; color: #ea580c; }
+.status-pill.processing { background: #eff6ff; color: #2563eb; }
+.status-pill.done { background: #f0fdf4; color: #16a34a; }
 .card p { margin: 0; color: #475569; font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
 .card small { color: #94a3b8; font-size: 12px; }
-.actions { display: flex; gap: 8px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.card small.overdue { color: #dc2626; font-weight: 600; }
+.completion-note { color: #166534 !important; }
+.goal-nums { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 18px; font-weight: 700; color: #0f2a5c; font-variant-numeric: tabular-nums; }
+.goal-nums small { display: block; font-size: 11px; font-weight: 400; }
+.goal-done { color: #2563eb; } .goal-arrow { color: #94a3b8; font-size: 14px; } .goal-pct { margin-left: auto; }
+.goal-progress { height: 8px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+.goal-progress i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #2563eb, #38bdf8); }
+.due-clear { padding: 10px 16px 14px; }
 .loading { text-align: center; padding: 40px; }
 </style>

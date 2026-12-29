@@ -24,7 +24,7 @@
             @update:model-value="form.phone = sanitizeMerchantPhone($event)"
             :rules="[
               { required: true, message: '请输入手机号' },
-              { pattern: /^1[3-9]\d{9}$/, message: '手机号必须为11位数字' }
+              { pattern: /^1\d{10}$/, message: '手机号必须为11位数字' }
             ]"
           />
           <van-field
@@ -92,16 +92,6 @@
           />
         </van-cell-group>
 
-        <!-- 开发模式提示 -->
-        <div v-if="isDev" class="dev-notice">
-          <van-notice-bar
-            left-icon="info-o"
-            background="#ecf5ff"
-            color="#1989fa"
-          >
-            验证码将发送到您的手机，请注意查收
-          </van-notice-bar>
-        </div>
 
         <label class="terms-row">
           <input v-model="agreedTerms" type="checkbox" />
@@ -142,14 +132,13 @@ import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast } from 'vant'
 import { merchantRegister, sendMerchantRegisterSMSCode } from '@/api/modules'
-import { SMS_COOLDOWN_SECONDS, smsCooldownFromError } from '@/utils/smsCooldown'
+import { smsCooldownFromError } from '@/utils/smsCooldown'
+import { useSmsCountdown } from '@/utils/useSmsCountdown'
 import { isValidMerchantPhone, sanitizeMerchantPhone } from '@/utils/phone'
 import { smsSentMessage } from '@/utils/smsDelivery'
 import { LEGAL_DOCS_VERSION } from '@/utils/legalDocs'
 
 const router = useRouter()
-
-const isDev = import.meta.env.DEV ?? true
 
 const form = ref({
   phone: '',
@@ -161,7 +150,7 @@ const form = ref({
 
 const registerLoading = ref(false)
 const sendingCode = ref(false)
-const codeCountdown = ref(0)
+const { countdown: codeCountdown, start: startCodeCountdown } = useSmsCountdown()
 const agreedTerms = ref(false)
 const showPassword = ref(false)
 const showConfirmPassword = ref(false)
@@ -174,6 +163,7 @@ const codeText = computed(() => {
 })
 
 async function sendCode() {
+  if (sendingCode.value || codeCountdown.value > 0) return
   form.value.phone = sanitizeMerchantPhone(form.value.phone)
   const phone = form.value.phone
   if (!isValidMerchantPhone(phone)) {
@@ -186,15 +176,9 @@ async function sendCode() {
     const smsRes = await sendMerchantRegisterSMSCode({ phone })
     showSuccessToast(smsSentMessage(smsRes))
 
-    codeCountdown.value = SMS_COOLDOWN_SECONDS
-    const timer = setInterval(() => {
-      codeCountdown.value--
-      if (codeCountdown.value <= 0) {
-        clearInterval(timer)
-      }
-    }, 1000)
+    startCodeCountdown()
   } catch (e) {
-    if (smsCooldownFromError(e)) { codeCountdown.value = SMS_COOLDOWN_SECONDS; const t = setInterval(() => { codeCountdown.value--; if (codeCountdown.value <= 0) clearInterval(t) }, 1000) }
+    if (smsCooldownFromError(e)) startCodeCountdown()
     showFailToast(e.response?.data?.message || '发送失败')
   } finally {
     sendingCode.value = false
@@ -299,9 +283,6 @@ async function onSubmit() {
   padding: 24px 16px 0;
 }
 
-.dev-notice {
-  margin: 12px 16px;
-}
 
 .terms-row{display:flex;gap:8px;align-items:flex-start;margin:16px 16px 0;color:#475569;font-size:12px;line-height:1.6}.terms-row input{margin-top:2px}.terms-row a{color:#2563eb;text-decoration:none}
 .agreement {

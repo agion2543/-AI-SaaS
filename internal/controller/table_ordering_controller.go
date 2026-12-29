@@ -172,6 +172,14 @@ func (ctl *TableOrderingController) Checkout(c *gin.Context) {
 	}
 	order.CustomerAccessToken = req.AccessToken
 	publicOrder := serializePublicCustomerOrder(order)
+	if rejection, rejectionErr := ctl.service.CurrentPaymentMarkRejection(order); rejectionErr == nil && rejection != nil {
+		publicOrder["payment_mark_rejection"] = gin.H{
+			"reason_code": rejection.ReasonCode,
+			"reason_note": rejection.ReasonNote,
+			"rejected_at": rejection.CreatedAt,
+			"deadline_at": rejection.PaymentDeadlineAt,
+		}
+	}
 	paymentMethod := "none"
 	paymentRequired := order.TotalAmount > 0 && order.Status == "pending"
 	paymentConfig := gin.H{}

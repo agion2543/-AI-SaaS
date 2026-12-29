@@ -19,7 +19,7 @@ func TestMerchantPaymentConfigModeMA2(t *testing.T) {
 	}
 	svc := NewMerchantService(nil, db)
 	audit := AuditEvent{Actor: AuditActor{ID: merchant.ID, Type: "merchant_admin"}, Input: AuditRecordInput{Action: "merchant_payment_config_save"}}
-	base := dto.SaveMerchantPaymentConfigRequest{Channel: "alipay", AccountName: "合成门店", AccountNo: "synthetic-account", AlipayQRCode: "https://example.invalid/qr", ContactPhone: "13800000002"}
+	base := dto.SaveMerchantPaymentConfigRequest{Channel: "alipay", AccountType: "merchant", AccountName: "合成门店", AccountNo: "synthetic-account", AlipayQRCode: "https://example.invalid/qr", ContactPhone: "13800000002"}
 
 	direct := base
 	direct.Mode = "direct"

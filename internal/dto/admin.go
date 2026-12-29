@@ -113,6 +113,13 @@ type SaveAIConfigPolicyRequest struct {
 
 type ConfirmSubscriptionPaymentRequest struct {
 	Remark string `json:"remark"`
+	// Evidence chain (batch L): the operator must record what was
+	// verified, the actual received amount, the receiving channel and
+	// when the merchant paid. Validated in the service layer.
+	EvidenceNote      string `json:"evidence_note"`
+	ActualAmountCents int64  `json:"actual_amount_cents"`
+	Channel           string `json:"channel"`
+	PaidAt            string `json:"paid_at"`
 }
 
 type CreateMerchantSettlementRequest struct {

@@ -1,6 +1,6 @@
 <template>
   <div class="ai-page">
-    <PageHeader description="不聊天：看本店数据，给可执行动作，生成活动草稿待你确认发布，再到经营看板回看扫码、领券、下单与核销。不承诺获客，不直接做图或做视频。">
+    <PageHeader description="营销工具：不聊天，问经营问题请用手机端 AI 经营助手；这里看本店数据，给可执行动作，生成活动草稿待你确认发布，再到经营看板回看扫码、领券、下单与核销。不承诺获客，不直接做图或做视频。">
       <template #actions>
         <el-button plain @click="load">刷新分析</el-button>
         <el-button type="primary" :disabled="!canUseAI || aiBusy" :loading="copyLoading" @click="generateMarketingCopy('referral_poster')">生成海报文案</el-button>
