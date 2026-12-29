@@ -44,10 +44,11 @@
       </van-cell-group>
     </div>
 
-    <div v-if="access.canManageStaff || access.showPaymentEntry" class="section">
+    <div v-if="access.canManageStaff || access.showPaymentEntry || access.showAuthorizationPanel" class="section">
       <van-cell-group inset title="门店与收款">
         <van-cell v-if="access.canManageStaff" title="员工账号" label="新建、停用店员与重置密码" icon="friends-o" is-link @click="router.push('/m/merchant/staff')" />
         <van-cell v-if="access.showPaymentEntry" title="商家收款码" label="收款配置与审核状态" icon="balance-o" is-link @click="router.push('/m/merchant/payment-config')" />
+        <van-cell v-if="access.showAuthorizationPanel" title="第三方与营销授权" label="抖音、美团团购链接授权" icon="link-o" is-link @click="router.push('/m/merchant/authorization')" />
       </van-cell-group>
     </div>
 

@@ -7,7 +7,7 @@
       </div>
       <button type="button" class="hero-new" @click="showCreate = true">新建</button>
     </header>
-    <p class="scope-note">待处理：发现问题或已采纳、还没开始执行；进行中：正在处理；已完成：已收官。订单待处理仍在订单页，AI 建议不会自动执行。</p>
+    <p class="scope-note">这里跟进经营建议与手动事项；订单待处理仍在订单页。AI 建议不会自动执行，采纳后由你确认完成。</p>
     <div class="filters" role="tablist" aria-label="任务状态">
       <button
         v-for="item in AI_TASK_TABS"
