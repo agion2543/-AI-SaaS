@@ -57,7 +57,7 @@ test('batch L: reject dialog and customer rejection copy never claim a refund', 
 })
 
 test('batch L: payment config pages declare account type with personal-code risk copy', () => {
-  for (const path of ['../mobile/merchant/MerchantQuickOnboarding.vue', '../views/merchants/MerchantPaymentSettingsView.vue']) {
+  for (const path of ['../components/PaymentConfigPanel.vue', '../views/merchants/MerchantPaymentSettingsView.vue']) {
     const page = read(path)
     assert.match(page, /account_type/, path)
     assert.match(page, /个人收款码/, path)

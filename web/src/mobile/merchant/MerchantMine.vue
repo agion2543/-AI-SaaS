@@ -72,20 +72,23 @@ const groups = computed(() => isStaff ? [
     { key: 'account-settings', title: '账户与设置', desc: '密码、通知与偏好', icon: 'setting-o', tone: 'tone-blue', to: '/m/merchant/settings' }
   ] }
 ] : [
+  // Each entry opens its own page: staff/payment/authorization/about no
+  // longer land on the generic settings page. Payment config (daily use)
+  // takes the tile spot; quick onboarding (first setup only) moves down.
+  // Account & security and feedback live inside Settings (gear, top right).
   { key: 'team', title: '门店与团队', layout: 'tiles', items: [
     { key: 'stores', title: '门店管理', desc: merchant.value.name || '门店与桌码', icon: 'shop-o', tone: 'tone-blue', to: '/m/merchant/stores' },
-    { key: 'staff', title: '员工账号', desc: '新建 · 停用 · 重置密码', icon: 'friends-o', tone: 'tone-cyan', to: '/m/merchant/settings' },
-    { key: 'quick-onboarding', title: '快速开通', desc: '门店 · 商品 · 桌台', icon: 'passed', tone: 'tone-green', to: '/m/merchant/quick-onboarding' }
+    { key: 'staff', title: '员工账号', desc: '新建 · 停用 · 重置密码', icon: 'friends-o', tone: 'tone-cyan', to: '/m/merchant/staff' },
+    { key: 'payment', title: '收款配置', desc: '收款码 · 审核状态', icon: 'balance-o', tone: 'tone-green', to: '/m/merchant/payment-config' }
   ] },
   { key: 'account', title: '账户与服务', layout: 'rows', items: [
     { key: 'subscription', title: '订阅与版本', desc: '当前套餐、有效期、升级服务', icon: 'gem-o', tone: 'tone-yellow', badge: isBasicFree.value ? '基础免费版' : '增长版', to: '/m/merchant/subscription' },
-    { key: 'payment', title: '收款配置', desc: '商家收款码状态与审核', icon: 'balance-o', tone: 'tone-blue', to: '/m/merchant/quick-onboarding#payment' },
-    { key: 'account-settings', title: '账号与安全', desc: '商家名称、手机号、修改密码', icon: 'shield-o', tone: 'tone-purple', to: '/m/merchant/settings' }
+    { key: 'authorization', title: '第三方与营销授权', desc: '抖音 · 美团团购链接授权', icon: 'link-o', tone: 'tone-purple', to: '/m/merchant/authorization' },
+    { key: 'quick-onboarding', title: '快速开通', desc: '初次使用：门店 · 商品 · 桌台', icon: 'passed', tone: 'tone-blue', to: '/m/merchant/quick-onboarding' }
   ] },
   { key: 'other', title: '其他', layout: 'rows', items: [
     { key: 'notifications', title: '站内通知', desc: '订单与系统消息', icon: 'bell', tone: 'tone-orange', to: '/m/merchant/notifications' },
-    { key: 'tickets', title: '意见反馈与帮助', desc: '我的工单与平台支持', icon: 'service-o', tone: 'tone-cyan', to: '/m/merchant/tickets' },
-    { key: 'about', title: '关于商擎', desc: '版本信息与协议', icon: 'info-o', tone: 'tone-blue', to: '/m/merchant/settings' }
+    { key: 'about', title: '关于商擎', desc: '版本信息与协议', icon: 'info-o', tone: 'tone-blue', to: '/m/merchant/about' }
   ] }
 ])
 const accountSummary = computed(() => {

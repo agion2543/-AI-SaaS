@@ -21,6 +21,7 @@ const pcOpsDashboard = await readFile(new URL('../views/merchants/MerchantOpsDas
 const merchantOperations = await readFile(new URL('../mobile/merchant/MerchantOperations.vue', import.meta.url), 'utf8')
 const merchantMobileIA = await readFile(new URL('./merchantMobileIA.js', import.meta.url), 'utf8')
 const merchantAIChat = await readFile(new URL('../mobile/merchant/MerchantAIChat.vue', import.meta.url), 'utf8')
+const merchantAbout = await readFile(new URL('../mobile/merchant/MerchantAbout.vue', import.meta.url), 'utf8')
 
 test('H5 AI assistant is the third home section and only growth can see it', () => {
   assert.match(mobileLayout, /to="\/m\/merchant\/operations" icon="shop-o">\s*经营\s*<\/van-tabbar-item>/)
@@ -39,7 +40,7 @@ test('H5 AI assistant is the third home section and only growth can see it', () 
   assert.ok(merchantAI.includes('fetchOpsAnomalyReview'))
   assert.ok(merchantAI.includes('规则统计'))
   assert.doesNotMatch(merchantAI, /模板兜底|模型解释|Token：|预估成本/)
-  assert.ok(merchantSettings.includes('<li>商擎 AI 经营助手</li>'))
+  assert.ok(merchantAbout.includes('<li>商擎 AI 经营助手</li>'))
   assert.ok(merchantAI.includes('<strong>活动方案</strong>'))
   assert.ok(merchantAI.includes('方法模板，非真实商家案例'))
   assert.ok(merchantAI.includes('generateOpsCampaignPlan'))

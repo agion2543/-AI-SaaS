@@ -111,28 +111,6 @@
         <AuthorizationPanel v-if="showAuthorizationEntry" />
       </template>
 
-      <section v-if="paymentOrder" class="state-card payment-card" aria-live="polite">
-        <div class="payment-heading">
-          <div>
-            <span class="eyebrow dark">付款单 {{ paymentOrder.orderNo }}</span>
-            <h2>平台收款码付款</h2>
-          </div>
-          <van-tag type="warning">{{ paymentOrder.markedPaid ? '等待平台确认' : '待付款/确认' }}</van-tag>
-        </div>
-        <p>付款单已创建。平台核对到账并更新服务端订阅状态前，当前状态不会改变。</p>
-        <div class="qr-grid">
-          <div v-for="item in qrItems" :key="item.key" class="qr-item">
-            <strong>{{ item.label }}</strong>
-            <img v-if="qrImage(item.value)" :src="qrImage(item.value)" :alt="item.label" />
-            <span v-else>平台暂未配置此收款码</span>
-          </div>
-        </div>
-        <van-button v-if="!paymentOrder.markedPaid" type="primary" plain round block :loading="markingPaid" @click="markPaid">
-          我已付款，提交平台核对
-        </van-button>
-        <van-button plain round block :loading="checkingOrder" @click="checkOrderStatus">重新检查付款与订阅状态</van-button>
-        <p class="payment-footnote">付款提醒只表示已提交核对请求，不是到账凭证，也不会自行开通订阅。</p>
-      </section>
 
       <section v-if="subscriptionOrders.length" class="history-card">
         <div>
@@ -154,6 +132,7 @@
             <span v-if="item.confirmation.evidence_note">· 凭证说明：{{ item.confirmation.evidence_note }}</span>
           </p>
           <p v-else-if="item.marked_paid">已提交付款提醒，等待平台核对到账。</p>
+          <van-button v-if="item.status === 'pending'" size="small" type="primary" plain @click="router.push({ path: '/m/merchant/subscription/pay', query: { order_no: item.order_no } })">{{ item.marked_paid ? '查看付款进度' : '去付款' }}</van-button>
         </article>
       </section>
 
@@ -173,16 +152,13 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showFailToast, showSuccessToast } from 'vant'
-import QRCode from 'qrcode'
 import {
   createMerchantSubscriptionOrder,
   fetchMerchantSubscription,
-  fetchMerchantSubscriptionOrder,
   fetchMerchantSubscriptionOrders,
-  markMerchantSubscriptionOrderPaid,
   redeemMerchantSubscriptionCard,
   recordMerchantAnalyticsEvent,
   resubmitMerchantOnboarding
@@ -200,17 +176,12 @@ const loading = ref(true)
 const state = ref('loading')
 const merchant = ref({})
 const plans = ref([])
-const platformPayment = ref({})
 const errorMessage = ref('请稍后重试。')
-const paymentOrder = ref(null)
 const payingPlanId = ref(null)
-const markingPaid = ref(false)
-const checkingOrder = ref(false)
 const redeeming = ref(false)
 const resubmitting = ref(false)
 const cardCode = ref('')
 const subscriptionOrders = ref([])
-let pollTimer = null
 const actions = computed(() => mobileSubscriptionActions(state.value))
 // M-C-B-PATCH-2B: narrow authorization entry only for pending/paused
 // (incl. suspended mapped to paused) admins; role from token claims,
@@ -234,10 +205,6 @@ const stateDescription = computed(() => ({
   error: '订阅服务暂时不可用，经营功能将保持关闭。'
 }[state.value] || '经营功能将保持关闭。'))
 const sourceCopy = computed(() => subscriptionSourceCopy(route.query.source))
-const qrItems = computed(() => [
-  { key: 'alipay', label: '支付宝收款码', value: platformPayment.value.platform_alipay_qr_code || '' },
-  { key: 'wechat', label: '微信收款码', value: platformPayment.value.platform_wechat_qr_code || '' }
-])
 
 const saveMerchantSnapshot = (value) => {
   merchant.value = value || {}
@@ -245,10 +212,6 @@ const saveMerchantSnapshot = (value) => {
   // A pending merchant has no active subscription, so the subscription
   // state alone would read as unknown; keep the onboarding state explicit.
   if (merchant.value.status === 'pending') state.value = 'pending'
-  if (!mobileSubscriptionActions(state.value).canRenew) {
-    paymentOrder.value = null
-    stopPolling()
-  }
   if (state.value === 'unknown') {
     localStorage.removeItem('merchant_current')
     return
@@ -265,7 +228,6 @@ const loadStatus = async () => {
     const payload = response?.data
     const currentMerchant = merchantFromSubscriptionPayload(payload)
     plans.value = Array.isArray(payload?.plans) ? payload.plans : []
-    platformPayment.value = payload?.platform_payment && typeof payload.platform_payment === 'object' ? payload.platform_payment : {}
     if (!currentMerchant) {
       saveMerchantSnapshot(null)
       state.value = 'unknown'
@@ -276,8 +238,6 @@ const loadStatus = async () => {
   } catch (error) {
     merchant.value = {}
     state.value = 'error'
-    paymentOrder.value = null
-    stopPolling()
     errorMessage.value = error.response?.data?.message || '订阅状态读取失败，请稍后重试。'
     localStorage.removeItem('merchant_current')
   } finally {
@@ -308,14 +268,6 @@ const displayPlanName = (plan = {}) => {
 }
 const formatMoney = (cents) => (Number(cents || 0) / 100).toFixed(2)
 const formatDate = (value) => value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '未设置'
-const buildQR = (value) => QRCode.toDataURL(String(value), { width: 220, margin: 2, errorCorrectionLevel: 'M' })
-const qrImageUrl = (value) => {
-  if (!value) return ''
-  const text = String(value).trim()
-  if (text.startsWith('data:image/')) return text
-  if (/\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(text)) return text
-  return ''
-}
 
 const createOrder = async (plan) => {
   if (!actions.value.canRenew || payingPlanId.value !== null) return
@@ -325,71 +277,14 @@ const createOrder = async (plan) => {
     const response = await createMerchantSubscriptionOrder({ plan_id: plan.id, payment_channel: 'platform_qr', pay_mode: 'qr' })
     const orderNo = response?.data?.order?.order_no
     if (!orderNo) throw new Error('订阅接口未返回付款单号')
-    const qrPayloads = [platformPayment.value.platform_alipay_qr_code, platformPayment.value.platform_wechat_qr_code].filter(Boolean)
-    const qrData = {}
-    for (const value of qrPayloads) {
-      if (!qrImageUrl(value)) qrData[value] = await buildQR(value)
-    }
-    paymentOrder.value = {
-      orderNo,
-      planName: displayPlanName(plan),
-      markedPaid: false,
-      qrData
-    }
-    startPolling()
+    // Payment happens on its own page (like customer checkout), not as a
+    // card expanding below the plan list.
+    await router.push({ path: '/m/merchant/subscription/pay', query: { order_no: orderNo } })
   } catch (error) {
     showFailToast(error.response?.data?.message || error.message || '创建订阅付款单失败')
   } finally {
     payingPlanId.value = null
   }
-}
-
-const qrImage = (value) => paymentOrder.value?.qrData?.[value] || qrImageUrl(value)
-const markPaid = async () => {
-  if (!paymentOrder.value?.orderNo) return
-  markingPaid.value = true
-  try {
-    await markMerchantSubscriptionOrderPaid(paymentOrder.value.orderNo)
-    paymentOrder.value.markedPaid = true
-    loadHistory()
-    showSuccessToast('已提交付款提醒；等待平台核对到账')
-    await checkOrderStatus()
-  } catch (error) {
-    showFailToast(error.response?.data?.message || '提交付款提醒失败')
-  } finally {
-    markingPaid.value = false
-  }
-}
-
-const checkOrderStatus = async () => {
-  if (!paymentOrder.value?.orderNo || checkingOrder.value) return
-  checkingOrder.value = true
-  try {
-    const response = await fetchMerchantSubscriptionOrder(paymentOrder.value.orderNo)
-    const order = response?.data || {}
-    if (order.marked_paid) paymentOrder.value.markedPaid = true
-    if (order.paid && order.valid) {
-      await loadStatus()
-      if (state.value === 'active') {
-        stopPolling()
-        showSuccessToast('服务端已确认订阅有效')
-      } else {
-        showFailToast('付款状态已更新，但订阅状态尚未变更；请稍后重新检查')
-      }
-    }
-  } catch {
-    // Keep the payment status pending; the merchant can retry without assuming success.
-  } finally {
-    checkingOrder.value = false
-  }
-}
-const startPolling = () => {
-  stopPolling()
-  pollTimer = window.setInterval(checkOrderStatus, 5000)
-}
-const stopPolling = () => {
-  if (pollTimer) window.clearInterval(pollTimer)
-  pollTimer = null
 }
 
 const redeemCard = async () => {
@@ -422,7 +317,6 @@ const loadHistory = async () => {
   }
 }
 onMounted(() => { recordMerchantAnalyticsEvent('subscription_page_view', String(route.query.source || 'direct')); loadStatus(); loadHistory() })
-onUnmounted(stopPolling)
 </script>
 
 <style scoped>
@@ -463,18 +357,9 @@ onUnmounted(stopPolling)
 .plan-card span { display: block; margin-top: 4px; color: #829399; font-size: 11px; }
 .plan-price { color: #1d4ed8; font-size: 21px; }
 .plan-card .van-button { grid-column: 1 / -1; }
-.payment-card { border-color: #bfdbfe; }
-.payment-heading { display: flex; justify-content: space-between; gap: 10px; }
-.payment-heading h2 { margin: 5px 0 0; font-size: 18px; }
-.qr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.qr-item { display: grid; justify-items: center; gap: 8px; min-height: 150px; padding: 12px 8px; border: 1px solid #e2e8f0; border-radius: 12px; color: #475569; font-size: 12px; text-align: center; }
-.qr-item img { width: 118px; height: 118px; object-fit: contain; }
-.qr-item span { align-self: center; color: #95a3a7; line-height: 1.5; }
-.payment-footnote { color: #8b6a37 !important; }
 .redeem-card { display: grid; gap: 10px; }
 .redeem-card .van-field { padding: 8px 0; }
 .workspace-button { margin-top: 2px; }
-@media (max-width: 360px) { .qr-grid { grid-template-columns: 1fr; } }
 .history-card { display: grid; gap: 12px; padding: 16px; border-radius: 12px; background: #fff; }
 .history-card h2 { margin: 4px 0; font-size: 17px; }
 .history-card p { margin: 0; color: #646566; font-size: 13px; line-height: 1.6; }

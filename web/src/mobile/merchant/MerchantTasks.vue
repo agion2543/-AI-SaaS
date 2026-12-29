@@ -7,7 +7,7 @@
       </div>
       <button type="button" class="hero-new" @click="showCreate = true">新建</button>
     </header>
-    <p class="scope-note">这里跟进经营建议与手动事项；订单待处理仍在订单页。AI 建议不会自动执行，采纳后由你确认完成。</p>
+    <p class="scope-note">待处理：发现问题或已采纳、还没开始执行；进行中：正在处理；已完成：已收官。订单待处理仍在订单页，AI 建议不会自动执行。</p>
     <div class="filters" role="tablist" aria-label="任务状态">
       <button
         v-for="item in AI_TASK_TABS"
@@ -125,7 +125,7 @@ async function load() {
 
 const visibleTasks = computed(() => tasks.value.filter((t) => aiTaskInTab(t, tab.value)))
 const tabCounts = computed(() => Object.fromEntries(AI_TASK_TABS.map((t) => [t.key, tasks.value.filter((x) => aiTaskInTab(x, t.key)).length])))
-const emptyDescription = computed(() => ({ pending: '暂无待处理任务，可在 AI 对话里把建议存为任务', processing: '暂无进行中任务，采纳一条建议后会出现在这里', done: '暂无已完成任务' }[tab.value]))
+const emptyDescription = computed(() => ({ pending: '暂无待处理任务，可在 AI 对话里把建议存为任务', processing: '暂无进行中任务，在待处理里点「开始执行」后会出现在这里', done: '暂无已完成任务' }[tab.value]))
 const taskIcon = (task) => task.source === 'ai_chat' ? 'chat-o' : task.source === 'task_manual' ? 'edit' : 'bulb-o'
 const taskTone = (task) => task.source === 'ai_chat' ? 'tone-purple' : task.source === 'task_manual' ? 'tone-orange' : 'tone-blue'
 async function loadGoal() {

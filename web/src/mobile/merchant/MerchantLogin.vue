@@ -194,7 +194,7 @@
 </template>
 
 <script setup>
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showConfirmDialog, showSuccessToast, showFailToast, showToast } from 'vant'
 import {
@@ -203,7 +203,8 @@ import {
   sendMerchantLoginCode,
   sendMerchantPasswordResetCode
 } from '@/api/modules'
-import { SMS_COOLDOWN_SECONDS, smsCooldownFromError } from '@/utils/smsCooldown'
+import { smsCooldownFromError } from '@/utils/smsCooldown'
+import { useSmsCountdown } from '@/utils/useSmsCountdown'
 import { DEFAULT_MERCHANT_LOGO } from '@/utils/merchantIdentity'
 import { smsSentMessage } from '@/utils/smsDelivery'
 import { isValidMerchantPhone, sanitizeMerchantPhone } from '@/utils/phone'
@@ -228,9 +229,8 @@ const form = ref({
   code: ''
 })
 
-const loginCountdown = ref(0)
+const { countdown: loginCountdown, start: startLoginCountdown } = useSmsCountdown()
 const sendingLoginCode = ref(false)
-let loginTimer = null
 const loginCodeText = computed(() => {
   if (loginCountdown.value > 0) {
     return `${loginCountdown.value}s 后重发`
@@ -240,9 +240,8 @@ const loginCodeText = computed(() => {
 
 const forgotVisible = ref(false)
 const resetLoading = ref(false)
-const resetCountdown = ref(0)
+const { countdown: resetCountdown, start: startResetCountdown } = useSmsCountdown()
 const sendingResetCode = ref(false)
-let resetTimer = null
 const resetForm = ref({
   phone: '',
   sms_code: '',
@@ -255,17 +254,6 @@ const resetCodeText = computed(() => {
   }
   return '发送验证码'
 })
-
-function startCountdown(target, setTimer) {
-  target.value = SMS_COOLDOWN_SECONDS
-  const timer = setInterval(() => {
-    target.value--
-    if (target.value <= 0) {
-      clearInterval(timer)
-    }
-  }, 1000)
-  setTimer(timer)
-}
 
 async function guideToRegister() {
   try {
@@ -293,9 +281,9 @@ async function sendLoginCode() {
   try {
     const smsRes = await sendMerchantLoginCode({ phone })
     showSuccessToast(smsSentMessage(smsRes))
-    startCountdown(loginCountdown, (timer) => { loginTimer = timer })
+    startLoginCountdown()
   } catch (e) {
-    if (smsCooldownFromError(e)) startCountdown(loginCountdown, (timer) => { loginTimer = timer })
+    if (smsCooldownFromError(e)) startLoginCountdown()
     const errMsg = e.response?.data?.message || '发送失败'
     if (errMsg === NOT_MERCHANT_MESSAGE) {
       await guideToRegister()
@@ -365,9 +353,9 @@ async function sendResetCode() {
   try {
     const smsRes = await sendMerchantPasswordResetCode({ phone })
     showSuccessToast(smsSentMessage(smsRes))
-    startCountdown(resetCountdown, (timer) => { resetTimer = timer })
+    startResetCountdown()
   } catch (e) {
-    if (smsCooldownFromError(e)) startCountdown(resetCountdown, (timer) => { resetTimer = timer })
+    if (smsCooldownFromError(e)) startResetCountdown()
     showFailToast(e.response?.data?.message || '发送失败')
   } finally {
     sendingResetCode.value = false
@@ -395,10 +383,6 @@ async function onResetPassword() {
   }
 }
 
-onUnmounted(() => {
-  if (loginTimer) clearInterval(loginTimer)
-  if (resetTimer) clearInterval(resetTimer)
-})
 </script>
 
 <style scoped>

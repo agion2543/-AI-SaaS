@@ -29,11 +29,12 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, reactive, ref } from 'vue'
+import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { resetPasswordByPhone, sendPasswordResetCode } from '../../api/modules'
-import { SMS_COOLDOWN_SECONDS, smsCooldownFromError } from '../../utils/smsCooldown'
+import { smsCooldownFromError } from '../../utils/smsCooldown'
+import { useSmsCountdown } from '../../utils/useSmsCountdown'
 
 const text = {
   eyebrow: '\u627e\u56de\u5bc6\u7801',
@@ -59,19 +60,7 @@ const form = reactive({
   confirm_password: ''
 })
 
-const countdown = ref(0)
-let timer = null
-
-const startCountdown = () => {
-  countdown.value = SMS_COOLDOWN_SECONDS
-  timer = window.setInterval(() => {
-    countdown.value -= 1
-    if (countdown.value <= 0) {
-      window.clearInterval(timer)
-      timer = null
-    }
-  }, 1000)
-}
+const { countdown, start: startCountdown } = useSmsCountdown()
 
 const sendCode = async () => {
   try {
@@ -103,11 +92,6 @@ const submit = async () => {
   }
 }
 
-onBeforeUnmount(() => {
-  if (timer) {
-    window.clearInterval(timer)
-  }
-})
 </script>
 
 <style scoped>

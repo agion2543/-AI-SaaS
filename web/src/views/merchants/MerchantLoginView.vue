@@ -61,7 +61,7 @@
 </template>
 
 <script setup>
-import { onUnmounted, reactive, ref } from 'vue'
+import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -70,7 +70,8 @@ import {
   sendMerchantLoginCode,
   sendMerchantPasswordResetCode
 } from '../../api/modules'
-import { SMS_COOLDOWN_SECONDS, smsCooldownFromError } from '../../utils/smsCooldown'
+import { smsCooldownFromError } from '../../utils/smsCooldown'
+import { useSmsCountdown } from '../../utils/useSmsCountdown'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { isValidMerchantPhone, sanitizeMerchantPhone } from '../../utils/phone'
 import { smsSentMessage } from '../../utils/smsDelivery'
@@ -84,8 +85,8 @@ const route = useRoute()
 const authStore = useMerchantAuthStore()
 
 const forgotVisible = ref(false)
-const countdown = ref(0)
-const loginCountdown = ref(0)
+const { countdown, start: startResetCountdown } = useSmsCountdown()
+const { countdown: loginCountdown, start: startLoginCountdown } = useSmsCountdown()
 const loginSubmitting = ref(false)
 const sendingLoginCode = ref(false)
 const sendingResetCode = ref(false)
@@ -95,7 +96,6 @@ const loginModeOptions = [
   { label: '密码登录', value: 'password' },
   { label: '验证码登录', value: 'code' }
 ]
-const timers = {}
 
 const loginForm = reactive({
   phone: '',
@@ -151,18 +151,6 @@ const submitLogin = async () => {
   }
 }
 
-const startCountdown = (key, target) => {
-  target.value = SMS_COOLDOWN_SECONDS
-  window.clearInterval(timers[key])
-  timers[key] = window.setInterval(() => {
-    target.value -= 1
-    if (target.value <= 0) {
-      window.clearInterval(timers[key])
-      timers[key] = null
-    }
-  }, 1000)
-}
-
 const sendLoginCode = async () => {
   if (sendingLoginCode.value || loginCountdown.value > 0) return
   loginForm.phone = sanitizeMerchantPhone(loginForm.phone)
@@ -174,9 +162,9 @@ const sendLoginCode = async () => {
   try {
     const smsRes = await sendMerchantLoginCode({ phone: loginForm.phone })
     ElMessage.success(smsSentMessage(smsRes))
-    startCountdown('login', loginCountdown)
+    startLoginCountdown()
   } catch (error) {
-    if (smsCooldownFromError(error)) startCountdown('login', loginCountdown)
+    if (smsCooldownFromError(error)) startLoginCountdown()
     const message = error.response?.data?.message || '验证码发送失败'
     if (message === NOT_MERCHANT_MESSAGE) {
       await guideToRegister()
@@ -199,9 +187,9 @@ const sendResetCode = async () => {
   try {
     const smsRes = await sendMerchantPasswordResetCode({ phone: resetForm.phone })
     ElMessage.success(smsSentMessage(smsRes))
-    startCountdown('reset', countdown)
+    startResetCountdown()
   } catch (error) {
-    if (smsCooldownFromError(error)) startCountdown('reset', countdown)
+    if (smsCooldownFromError(error)) startResetCountdown()
     ElMessage.error(error.response?.data?.message || '验证码发送失败')
   } finally {
     sendingResetCode.value = false
@@ -228,11 +216,6 @@ const submitResetPassword = async () => {
   }
 }
 
-onUnmounted(() => {
-  Object.values(timers).forEach((timer) => {
-    if (timer) window.clearInterval(timer)
-  })
-})
 </script>
 
 <style scoped>

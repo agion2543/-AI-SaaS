@@ -70,11 +70,12 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { loginUser, loginUserByPhone, registerUser, sendLoginSMSCode, sendRegisterSMSCode } from '../../api/modules'
-import { SMS_COOLDOWN_SECONDS, smsCooldownFromError } from '../../utils/smsCooldown'
+import { smsCooldownFromError } from '../../utils/smsCooldown'
+import { useSmsCountdown } from '../../utils/useSmsCountdown'
 import { useUserAuthStore } from '../../stores/userAuth'
 
 const text = {
@@ -110,10 +111,8 @@ const text = {
 const router = useRouter()
 const store = useUserAuthStore()
 const loginMode = ref('password')
-const loginCountdown = ref(0)
-const registerCountdown = ref(0)
-let loginTimer = null
-let registerTimer = null
+const { countdown: loginCountdown, start: startLoginCountdown } = useSmsCountdown()
+const { countdown: registerCountdown, start: startRegisterCountdown } = useSmsCountdown()
 
 const loginModeOptions = computed(() => [
   { label: text.passwordMode, value: 'password' },
@@ -137,18 +136,6 @@ const registerForm = reactive({
   password: ''
 })
 
-const startCountdown = (target, saveTimer) => {
-  target.value = SMS_COOLDOWN_SECONDS
-  const timer = window.setInterval(() => {
-    target.value -= 1
-    if (target.value <= 0) {
-      window.clearInterval(timer)
-      saveTimer(null)
-    }
-  }, 1000)
-  saveTimer(timer)
-}
-
 const onAuthSuccess = (data) => {
   store.setAuth(data)
   router.push('/portal/packages')
@@ -158,11 +145,9 @@ const sendLoginCode = async () => {
   try {
     await sendLoginSMSCode({ account: phoneLoginForm.phone })
     ElMessage.success(text.loginCodeSent)
-    startCountdown(loginCountdown, (timer) => {
-      loginTimer = timer
-    })
+    startLoginCountdown()
   } catch (error) {
-    if (smsCooldownFromError(error)) startCountdown(loginCountdown, (timer) => { loginTimer = timer })
+    if (smsCooldownFromError(error)) startLoginCountdown()
     ElMessage.error(error.response?.data?.message || text.sendLoginCode)
   }
 }
@@ -171,11 +156,9 @@ const sendRegisterCode = async () => {
   try {
     await sendRegisterSMSCode({ phone: registerForm.phone })
     ElMessage.success(text.registerCodeSent)
-    startCountdown(registerCountdown, (timer) => {
-      registerTimer = timer
-    })
+    startRegisterCountdown()
   } catch (error) {
-    if (smsCooldownFromError(error)) startCountdown(registerCountdown, (timer) => { registerTimer = timer })
+    if (smsCooldownFromError(error)) startRegisterCountdown()
     ElMessage.error(error.response?.data?.message || text.sendRegisterCode)
   }
 }
@@ -210,14 +193,6 @@ const submitRegister = async () => {
   }
 }
 
-onBeforeUnmount(() => {
-  if (loginTimer) {
-    window.clearInterval(loginTimer)
-  }
-  if (registerTimer) {
-    window.clearInterval(registerTimer)
-  }
-})
 </script>
 
 <style scoped>

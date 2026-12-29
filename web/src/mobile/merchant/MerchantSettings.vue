@@ -44,30 +44,16 @@
       </van-cell-group>
     </div>
 
-    <!-- 支付设置 -->
-    <div v-if="access.showPaymentEntry" class="section">
-      <van-cell-group inset title="支付设置">
-        <van-cell title="商家收款码" label="查看未配置、待审核、已启用或被拒绝状态" is-link @click="router.push('/m/merchant/quick-onboarding#payment')" />
-      </van-cell-group>
-    </div>
-
-    <div v-if="access.canManageStaff" class="section">
-      <van-cell-group inset title="店员账号">
-        <van-cell title="新建店员" label="店员只能处理订单、桌台与核销" is-link @click="showCreateStaff = true" />
-        <van-cell v-for="staff in staffList" :key="staff.id" :title="staff.display_name" :label="`${staff.phone} · ${staff.status === 'active' ? '启用中' : '已停用'}`">
-          <template #value>
-            <van-button size="mini" plain type="primary" @click="resetStaff(staff)">重置密码</van-button>
-            <van-button size="mini" plain :type="staff.status === 'active' ? 'danger' : 'success'" @click="toggleStaff(staff)">{{ staff.status === 'active' ? '停用' : '启用' }}</van-button>
-          </template>
-        </van-cell>
-        <van-cell v-if="staffLoaded && !staffList.length" title="暂无店员" label="新建后店员用手机号和密码登录" />
+    <div v-if="access.canManageStaff || access.showPaymentEntry" class="section">
+      <van-cell-group inset title="门店与收款">
+        <van-cell v-if="access.canManageStaff" title="员工账号" label="新建、停用店员与重置密码" icon="friends-o" is-link @click="router.push('/m/merchant/staff')" />
+        <van-cell v-if="access.showPaymentEntry" title="商家收款码" label="收款配置与审核状态" icon="balance-o" is-link @click="router.push('/m/merchant/payment-config')" />
       </van-cell-group>
     </div>
 
     <div class="section">
       <van-cell-group inset title="通知与偏好">
         <van-cell title="浏览器通知" icon="bell" :label="notificationLabel" is-link @click="enableBrowserNotification" />
-        <van-cell title="站内通知" label="订单与系统消息" icon="comment-o" is-link @click="router.push('/m/merchant/notifications')" />
         <van-cell title="订单提示音" label="页面打开时，新待处理订单播放提示音；非系统推送">
           <template #value>
             <van-switch v-model="orderAlertSoundEnabled" size="20" aria-label="订单提示音开关" @change="setOrderAlertSoundEnabled" />
@@ -88,11 +74,14 @@
         <van-cell title="商家服务协议" label="商擎平台服务使用说明" icon="description-o" is-link @click="router.push('/m/legal/merchant-agreement')" />
         <van-cell title="订阅服务规则" label="套餐、续费与退款规则" icon="gem-o" is-link @click="router.push('/m/legal/subscription-rules')" />
         <van-cell title="意见反馈" label="我的工单与平台支持" icon="service-o" is-link @click="router.push('/m/merchant/tickets')" />
-        <van-cell title="关于商擎" label="了解商擎 AI 经营助手" icon="info-o" is-link @click="showAbout = true" />
+        <van-cell title="关于商擎" label="版本信息与协议" icon="info-o" is-link @click="router.push('/m/merchant/about')" />
       </van-cell-group>
     </div>
 
-    <div v-if="access.showDataExit" class="section"><DataExitRequestPanel :show-authorization-panel="access.showAuthorizationPanel" /></div>
+    <div v-if="access.showDataExit" class="section data-exit-section">
+      <h2 class="group-title">账号与安全 · 注销与数据</h2>
+      <DataExitRequestPanel :show-authorization-panel="false" />
+    </div>
 
     <!-- 退出登录 -->
     <div class="logout-section">
@@ -164,46 +153,7 @@
       </div>
     </van-dialog>
 
-    <van-dialog v-model:show="showCreateStaff" title="新建店员" show-cancel-button @confirm="createStaff">
-      <div style="padding: 16px;">
-        <van-field v-model="staffForm.display_name" label="姓名" placeholder="店员姓名" />
-        <van-field v-model="staffForm.phone" label="手机号" type="tel" maxlength="11" placeholder="11位手机号" />
-        <van-field v-model="staffForm.password" label="初始密码" :type="showStaffPassword ? 'text' : 'password'" autocomplete="new-password" placeholder="至少6位" :right-icon="showStaffPassword ? 'eye-o' : 'closed-eye'" @click-right-icon="showStaffPassword = !showStaffPassword" />
-      </div>
-    </van-dialog>
-    <van-dialog v-model:show="showResetStaff" title="重置店员密码" show-cancel-button @confirm="confirmResetStaff">
-      <div style="padding: 16px;"><van-field v-model="resetPassword" label="新密码" :type="showResetPassword ? 'text' : 'password'" autocomplete="new-password" placeholder="至少6位" :right-icon="showResetPassword ? 'eye-o' : 'closed-eye'" @click-right-icon="showResetPassword = !showResetPassword" /></div>
-    </van-dialog>
 
-    <!-- 关于我们 -->
-    <van-popup v-model:show="showAbout" position="bottom" style="height: 60%;">
-      <div class="about-content">
-        <div class="about-header">
-          <van-image
-            width="80"
-            height="80"
-            round
-            :src="defaultAvatar"
-          />
-          <h3>商擎 AI 经营助手</h3>
-          <p>版本 1.0.0</p>
-        </div>
-        <div class="about-desc">
-          <p>商擎为本地生活商家提供扫码点单、订单收款与 AI 经营助手。</p>
-          <p>我们致力于帮助商家提升运营效率，降低经营成本，实现数字化转型升级。</p>
-        </div>
-        <div class="about-features">
-          <h4>核心功能</h4>
-          <ul>
-            <li>智能点单系统</li>
-            <li>订单管理</li>
-            <li>营销工具</li>
-            <li>商擎 AI 经营助手</li>
-            <li>数据分析</li>
-          </ul>
-        </div>
-      </div>
-    </van-popup>
   </div>
 </template>
 
@@ -211,7 +161,7 @@
 import { computed, ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast, showDialog } from 'vant'
-import { fetchMerchantInfo, updateMerchantInfo, changeMerchantPassword, fetchMerchantStaff, createMerchantStaff, updateMerchantStaffStatus, resetMerchantStaffPassword } from '@/api/modules'
+import { fetchMerchantInfo, updateMerchantInfo, changeMerchantPassword } from '@/api/modules'
 import { isMerchantStaffByToken } from '@/utils/merchantStaff'
 import { mobileSubscriptionState } from '@/utils/mobileMerchantSubscription'
 import { merchantSettingsAccess } from '@/utils/merchantSettingsAccess'
@@ -231,15 +181,6 @@ const notificationLabel = computed(() => ({ granted: '已开启（页面打开�
 const enableBrowserNotification = async () => { if (typeof Notification === 'undefined') return showToast('当前浏览器不支持通知'); notificationPermission.value = await Notification.requestPermission(); showToast(notificationPermission.value === 'granted' ? '浏览器通知已开启' : '未开启浏览器通知') }
 
 const merchantInfo = ref({})
-const staffList = ref([])
-const staffLoaded = ref(false)
-const showCreateStaff = ref(false)
-const showResetStaff = ref(false)
-const staffForm = ref({ display_name: '', phone: '', password: '' })
-const resetTarget = ref(null)
-const resetPassword = ref('')
-const showStaffPassword = ref(false)
-const showResetPassword = ref(false)
 const defaultAvatar = computed(() => merchantAvatarDataUri(merchantInfo.value.name))
 const orderAlertSoundEnabled = ref(readMerchantOrderAlertSoundPreference(window.localStorage))
 const setOrderAlertSoundEnabled = (enabled) => writeMerchantOrderAlertSoundPreference(window.localStorage, enabled)
@@ -259,9 +200,6 @@ const passwordForm = ref({
   confirmPassword: ''
 })
 
-// 其他
-const showAbout = ref(false)
-
 async function loadMerchantInfo() {
   try {
     const res = await fetchMerchantInfo()
@@ -270,53 +208,6 @@ async function loadMerchantInfo() {
     console.error('加载商家信息失败:', e)
   }
 }
-async function loadStaff() {
-  if (!access.value.canManageStaff) return
-  try {
-    const res = await fetchMerchantStaff()
-    staffList.value = res.data?.staff || []
-  } catch {
-    staffList.value = []
-  } finally {
-    staffLoaded.value = true
-  }
-}
-async function createStaff() {
-  if (!access.value.canManageStaff) return
-  try {
-    await createMerchantStaff(staffForm.value)
-    showSuccessToast('店员已创建')
-    staffForm.value = { display_name: '', phone: '', password: '' }
-    await loadStaff()
-  } catch (e) {
-    showFailToast(e.response?.data?.message || '创建失败')
-  }
-}
-async function toggleStaff(staff) {
-  if (!access.value.canManageStaff) return
-  try {
-    await updateMerchantStaffStatus(staff.id, staff.status === 'active' ? 'disabled' : 'active')
-    showSuccessToast(staff.status === 'active' ? '店员已停用' : '店员已启用')
-    await loadStaff()
-  } catch (e) {
-    showFailToast(e.response?.data?.message || '操作失败')
-  }
-}
-function resetStaff(staff) {
-  resetTarget.value = staff
-  resetPassword.value = ''
-  showResetStaff.value = true
-}
-async function confirmResetStaff() {
-  if (!access.value.canManageStaff) return
-  try {
-    await resetMerchantStaffPassword(resetTarget.value.id, resetPassword.value)
-    showSuccessToast('密码已重置')
-  } catch (e) {
-    showFailToast(e.response?.data?.message || '重置失败')
-  }
-}
-
 function saveName() {
   if (!access.value.canEditProfile) return
   if (!editName.value.trim()) {
@@ -382,10 +273,7 @@ function logout() {
   }).catch(() => {})
 }
 
-onMounted(() => {
-  loadMerchantInfo()
-  loadStaff()
-})
+onMounted(loadMerchantInfo)
 </script>
 
 <style scoped>
@@ -413,46 +301,6 @@ onMounted(() => {
   padding: 16px;
 }
 
-.about-content {
-  padding: 24px;
-}
-
-.about-header {
-  text-align: center;
-  margin-bottom: 24px;
-}
-
-.about-header h3 {
-  margin: 16px 0 8px;
-  font-size: 18px;
-}
-
-.about-header p {
-  color: #999;
-  margin: 0;
-}
-
-.about-desc {
-  margin-bottom: 24px;
-}
-
-.about-desc p {
-  font-size: 14px;
-  line-height: 1.8;
-  color: #666;
-  margin-bottom: 12px;
-}
-
-.about-features h4 {
-  margin-bottom: 12px;
-}
-
-.about-features ul {
-  padding-left: 20px;
-  color: #666;
-}
-
-.about-features li {
-  margin-bottom: 8px;
-}
+.group-title { margin: 0 20px 8px; color: #969799; font-size: 13px; font-weight: 400; }
+.data-exit-section { padding: 0 16px; }
 </style>

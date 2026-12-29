@@ -187,7 +187,7 @@ async function loadOverview() {
 function setPeriod(value) { period.value = value; loadOverview() }
 function goTarget(target) {
   if (target === 'finance') router.push(isBasicFree.value ? '/m/merchant/subscription' : '/m/merchant/finance')
-  else if (target === 'payment') router.push('/m/merchant/quick-onboarding#payment')
+  else if (target === 'payment') router.push('/m/merchant/payment-config')
   else if (target === 'tables') router.push('/m/merchant/table-board')
   else router.push('/m/merchant/orders')
 }

@@ -28,6 +28,11 @@ const MerchantTickets = () => import('../mobile/merchant/MerchantTickets.vue')
 const MerchantNotifications = () => import('../mobile/merchant/MerchantNotifications.vue')
 const MerchantSettings = () => import('../mobile/merchant/MerchantSettings.vue')
 const MerchantSubscription = () => import('../mobile/merchant/MerchantSubscription.vue')
+const MerchantSubscriptionPay = () => import('../mobile/merchant/MerchantSubscriptionPay.vue')
+const MerchantStaff = () => import('../mobile/merchant/MerchantStaff.vue')
+const MerchantPaymentConfig = () => import('../mobile/merchant/MerchantPaymentConfig.vue')
+const MerchantAuthorization = () => import('../mobile/merchant/MerchantAuthorization.vue')
+const MerchantAbout = () => import('../mobile/merchant/MerchantAbout.vue')
 
 // 顾客端页面（无需登录）
 const CustomerStore = () => import('../mobile/customer/CustomerStore.vue')
@@ -71,6 +76,11 @@ const routes = [
       { path: 'notifications', component: MerchantNotifications, name: 'MerchantNotifications', meta: { allowBasicFree: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
       { path: 'tickets', component: MerchantTickets, name: 'MerchantTickets', meta: { allowBasicFree: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
       { path: 'subscription', component: MerchantSubscription, name: 'MerchantSubscription', meta: { allowSubscriptionLanding: true } },
+      { path: 'subscription/pay', component: MerchantSubscriptionPay, name: 'MerchantSubscriptionPay', meta: { allowSubscriptionLanding: true } },
+      { path: 'staff', component: MerchantStaff, name: 'MerchantStaff', meta: { allowBasicFree: true, allowExpiredReadOnly: true } },
+      { path: 'payment-config', component: MerchantPaymentConfig, name: 'MerchantPaymentConfig', meta: { allowBasicFree: true, allowExpiredReadOnly: true } },
+      { path: 'authorization', component: MerchantAuthorization, name: 'MerchantAuthorization', meta: { allowBasicFree: true, allowExpiredReadOnly: true } },
+      { path: 'about', component: MerchantAbout, name: 'MerchantAbout', meta: { allowBasicFree: true, allowExpiredReadOnly: true } },
     ]
   },
   { path: '/m/merchant/login', component: MerchantLogin, name: 'MerchantLogin' },

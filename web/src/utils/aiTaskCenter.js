@@ -4,7 +4,7 @@
 // states never reopen.
 export const AI_TASK_STATUS_LABELS = {
   pending: '待处理',
-  adopted: '已采纳',
+  adopted: '已采纳待执行',
   in_progress: '进行中',
   completed: '已完成',
   executed: '已执行',
@@ -12,12 +12,13 @@ export const AI_TASK_STATUS_LABELS = {
   rejected: '已拒绝',
 }
 
-// Batch I: the task centre shows exactly three tabs. Backend statuses are
-// untouched; adopted/in_progress group under 进行中 and the terminal
-// states (completed/executed/ignored/rejected) under 已完成.
+// Three tabs by merchant meaning, backend statuses untouched:
+// 待处理 = problem found / suggestion adopted but execution not started
+// (pending, adopted); 进行中 = actually being worked on (in_progress);
+// 已完成 = closed out (completed/executed/ignored/rejected).
 export const AI_TASK_TABS = [
-  { key: 'pending', label: '待处理', statuses: ['pending'] },
-  { key: 'processing', label: '进行中', statuses: ['adopted', 'in_progress'] },
+  { key: 'pending', label: '待处理', statuses: ['pending', 'adopted'] },
+  { key: 'processing', label: '进行中', statuses: ['in_progress'] },
   { key: 'done', label: '已完成', statuses: ['completed', 'executed', 'ignored', 'rejected'] },
 ]
 

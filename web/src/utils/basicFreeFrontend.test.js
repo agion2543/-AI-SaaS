@@ -11,7 +11,8 @@ test('all mobile merchant password fields have default-hidden eye toggles', () =
   const files = [
     '../mobile/merchant/MerchantLogin.vue',
     '../mobile/merchant/MerchantRegister.vue',
-    '../mobile/merchant/MerchantSettings.vue'
+    '../mobile/merchant/MerchantSettings.vue',
+    '../mobile/merchant/MerchantStaff.vue'
   ]
   let fields = 0
   for (const file of files) {

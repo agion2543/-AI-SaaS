@@ -96,12 +96,14 @@ test('M-C-B settings page wiring: shared state gate, no staff request when gated
   assert.match(page, /merchantSettingsAccess\(mobileSubscriptionState\.value, isStaff\)/)
   assert.match(page, /isMerchantStaffByToken\(window\.localStorage\)/)
   assert.doesNotMatch(page, /merchantProfileRole|isMerchantStaff\(/)
-  // Staff section, payment entry and data-exit follow the access matrix.
-  assert.match(page, /v-if="access\.canManageStaff" class="section"/)
-  assert.match(page, /v-if="access\.showPaymentEntry" class="section"/)
-  assert.match(page, /v-if="access\.showDataExit" class="section"/)
-  // Expired admin never triggers the staff-management API.
-  assert.match(page, /async function loadStaff\(\) \{\s*if \(!access\.value\.canManageStaff\) return/)
+  // Staff/payment entries link to their own pages, gated by the matrix;
+  // data-exit stays in settings under the account group.
+  assert.match(page, /v-if="access\.canManageStaff" title="员工账号"/)
+  assert.match(page, /v-if="access\.showPaymentEntry" title="商家收款码"/)
+  assert.match(page, /v-if="access\.showDataExit" class="section/)
+  // Expired admin never triggers the staff-management API (staff page).
+  const staffPage = read('../mobile/merchant/MerchantStaff.vue')
+  assert.match(staffPage, /async function loadStaff\(\) \{\s*if \(!access\.value\.canManageStaff\) return/)
   // Name edit is read-only unless writable admin, with a function guard.
   assert.match(page, /:is-link="access\.canEditProfile"/)
   assert.match(page, /function saveName\(\) \{\s*if \(!access\.value\.canEditProfile\) return/)
@@ -125,9 +127,13 @@ test('M-C-B-PATCH-2B expired admin keeps data-exit and authorization revocation'
   // Data-exit request itself is untouched by the gate.
   assert.match(panel, /createMerchantDataExitRequest/)
   assert.match(panel, /提交申请/)
-  // Mobile settings passes the access-matrix value through.
+  // Authorization revocation moved to its own Mine page, still gated by
+  // the same access matrix; settings hides the embedded panel.
   const page = read('../mobile/merchant/MerchantSettings.vue')
-  assert.match(page, /<DataExitRequestPanel :show-authorization-panel="access\.showAuthorizationPanel" \/>/)
+  assert.match(page, /<DataExitRequestPanel :show-authorization-panel="false" \/>/)
+  const authPage = read('../mobile/merchant/MerchantAuthorization.vue')
+  assert.match(authPage, /merchantSettingsAccess\(mobileSubscriptionState\.value, isStaff\)/)
+  assert.match(authPage, /<AuthorizationPanel v-if="access\.showAuthorizationPanel" \/>/)
   // The other call site passes nothing, so the default keeps its panel.
   const profile = read('../views/merchants/MerchantProfileView.vue')
   assert.match(profile, /<DataExitRequestPanel \/>/)

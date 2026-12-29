@@ -40,12 +40,13 @@ test('task badge text is unfinished count, capped', () => {
 
 import { AI_TASK_TABS, aiTaskInTab, aiTaskTabKey } from './aiTaskCenter.js'
 
-test('batch I three tabs map backend statuses without dropping any', () => {
+test('three tabs follow merchant meaning: adopted-not-started is pending', () => {
   assert.deepEqual(AI_TASK_TABS.map((t) => t.label), ['待处理', '进行中', '已完成'])
   assert.equal(aiTaskTabKey('pending'), 'pending')
-  assert.equal(aiTaskTabKey('adopted'), 'processing')
+  assert.equal(aiTaskTabKey('adopted'), 'pending')
   assert.equal(aiTaskTabKey('in_progress'), 'processing')
   for (const s of ['completed', 'executed', 'ignored', 'rejected']) assert.equal(aiTaskTabKey(s), 'done')
   assert.equal(aiTaskInTab({ status: 'ignored' }, 'done'), true)
-  assert.equal(aiTaskInTab({ status: 'adopted' }, 'pending'), false)
+  assert.equal(aiTaskInTab({ status: 'adopted' }, 'pending'), true)
+  assert.equal(aiTaskInTab({ status: 'adopted' }, 'processing'), false)
 })
