@@ -23,8 +23,9 @@ test('goal card shows month system records without inventing target progress', (
 test('quick actions, recent tasks and composer route to existing features', () => {
   assert.match(home, /fetchMerchantSuggestionExecutions\(\{ page_size: 3 \}\)/)
   assert.match(home, /query: \{ q: question \}/)
-  assert.match(home, /\/m\/merchant\/customers/)
-  assert.match(home, /\/m\/merchant\/coupons/)
+  assert.match(home, /制定拉新计划/)
+  assert.match(home, /规划老客回访/)
+  assert.match(home, /homeNextAction/)
   assert.match(chat, /route\.query\.q/)
 })
 

@@ -13,7 +13,7 @@ import (
 // LatestVersion is the newest managed schema version ApplyLatest can
 // install. Keep it in step with the last entry of the steps list in
 // ApplyLatest so operator output never prints a stale version.
-const LatestVersion = PaymentEvidenceV33Version
+const LatestVersion = ExperienceShareV34Version
 
 // ApplyLatest installs v1 into a genuinely empty schema, then appends the
 // subscription manual-review v2, administrator auth-version v3, phone OTP
@@ -38,7 +38,7 @@ const LatestVersion = PaymentEvidenceV33Version
 // and payment mark events v28 (append-only marked/rejected/confirmed
 // events plus order cycle projection), partner feedback tickets v30
 // merchant monthly goals v31, task due/completion v32 and payment
-// account-type/evidence v33 migrations.
+// account-type/evidence v33 and experience-share v34 migrations.
 // Existing schemas are accepted only when they are exact
 // managed versions; legacy and unknown databases stay fail-closed.
 func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
@@ -79,6 +79,7 @@ func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
 		{MerchantMonthlyGoalV31Version, ApplyMerchantMonthlyGoalV31},
 		{TaskDueCompletionV32Version, ApplyTaskDueCompletionV32},
 		{PaymentEvidenceV33Version, ApplyPaymentEvidenceV33},
+		{ExperienceShareV34Version, ApplyExperienceShareV34},
 	}
 	continueFrom := func(version string, prior Result) (Result, error) {
 		current := -1
@@ -118,6 +119,7 @@ func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
 	// source schema before it can write, so failed probes leave the database
 	// untouched; a successful probe is then advanced through every later step.
 	probes := []migrationStep{
+		{ExperienceShareV34Version, ApplyExperienceShareV34},
 		{PaymentEvidenceV33Version, ApplyPaymentEvidenceV33},
 		{TaskDueCompletionV32Version, ApplyTaskDueCompletionV32},
 		{MerchantMonthlyGoalV31Version, ApplyMerchantMonthlyGoalV31},

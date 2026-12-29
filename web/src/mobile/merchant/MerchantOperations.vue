@@ -54,6 +54,21 @@
       </div>
     </section>
 
+    <section v-if="!isStaff && !isBasicFree" class="growth-entry" aria-labelledby="growth-entry-title">
+      <div class="growth-entry-head">
+        <span class="growth-entry-icon"><van-icon name="chart-trending-o" size="23" /></span>
+        <div><h2 id="growth-entry-title">获客与经营增长</h2><p>从已有记录出发，规划拉新、复购与商品优化</p></div>
+      </div>
+      <div class="growth-entry-actions">
+          <button type="button" @click="router.push('/m/merchant/experience-share')">
+            <van-icon name="comment-o" /><span>种草卡配置与统计</span><van-icon name="arrow" />
+          </button>
+        <button v-for="entry in growthEntries" :key="entry.title" type="button" @click="openGrowthQuestion(entry.question)">
+          <van-icon :name="entry.icon" /><span>{{ entry.title }}</span><van-icon name="arrow" />
+        </button>
+      </div>
+    </section>
+
     <button v-if="!isStaff && !isBasicFree" type="button" class="analysis-card" @click="router.push('/m/merchant/finance')">
       <span class="analysis-icon"><van-icon name="chart-trending-o" size="24" /></span>
       <span class="analysis-copy">
@@ -110,6 +125,14 @@ import { createLatestRequestGuard } from '@/utils/latestRequest'
 const router = useRouter()
 const isStaff = isMerchantStaffByToken(window.localStorage)
 const isBasicFree = computed(() => !isStaff && mobileSubscriptionState.value === 'free')
+const growthEntries = [
+  { title: '制定拉新计划', icon: 'volume-o', question: '请结合门店已有数据，帮我制定一个低预算的新客拉新计划，说明依据、预算和效果记录方式。' },
+  { title: '规划老客回访', icon: 'friends-o', question: '请根据已有顾客记录，分析是否适合开展老客回访，并给出可由我确认的回访计划。' },
+  { title: '优化商品组合', icon: 'shop-o', question: '请根据已有商品和订单记录，建议如何优化餐品组合，说明依据及需要我补充的成本信息。' }
+]
+function openGrowthQuestion(question) {
+  router.push({ path: '/m/merchant/ai/chat', query: { q: question } })
+}
 const groups = computed(() => isStaff ? [
   { title: '日常工作', items: [
     { title: '订单', icon: 'orders-o', to: '/m/merchant/orders' },
@@ -215,6 +238,15 @@ onMounted(() => { loadOverview(); loadTables() })
 
 <style scoped>
 .operations-page { padding: 0 12px 76px; background: linear-gradient(180deg, #dbeafe 0, #eef4ff 180px, #f5f7fa 320px); min-height: calc(100vh - 50px); box-sizing: border-box; }
+.growth-entry { margin-bottom:12px; padding:14px; border:1px solid #cfddff; border-radius:18px; background:linear-gradient(125deg,#fff,#e7efff); box-shadow:0 6px 18px rgba(15,42,107,.06); }
+.growth-entry-head { display:flex; align-items:center; gap:10px; }
+.growth-entry-icon { flex:none; display:grid; place-items:center; width:42px; height:42px; border-radius:13px; color:#fff; background:linear-gradient(135deg,#2468ec,#6559df); }
+.growth-entry h2 { margin:0; font-size:17px; color:#123573; }
+.growth-entry p { margin:4px 0 0; color:#526687; font-size:12px; line-height:1.5; }
+.growth-entry-actions { display:grid; gap:6px; margin-top:12px; }
+.growth-entry-actions button { display:flex; align-items:center; gap:8px; min-height:40px; padding:8px 10px; border:1px solid #dce6fb; border-radius:10px; background:#ffffffbd; color:#2455b2; text-align:left; font-size:14px; }
+.growth-entry-actions button span { flex:1; }
+.growth-entry-actions button:active { background:#dce9ff; }
 .ops-hero { position: relative; display: flex; align-items: flex-start; justify-content: space-between; margin: 0 -12px 12px; padding: 16px 16px 22px; background: linear-gradient(135deg, #0b2a6b, #1559c7 70%, #2f7de1); color: #fff; border-radius: 0 0 22px 22px; }
 .ops-hero h1 { margin: 0; font-size: 26px; line-height: 1.2; }
 .ops-hero p { margin: 5px 0 0; font-size: 12px; color: rgba(255,255,255,.82); }

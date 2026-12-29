@@ -3,11 +3,11 @@
     <header class="tasks-hero">
       <div>
         <h1>任务</h1>
-        <p>高效管理经营任务，助力门店持续增长</p>
+        <p>跟进经营计划，记录每次行动的结果</p>
       </div>
       <button type="button" class="hero-new" @click="showCreate = true">新建</button>
     </header>
-    <p class="scope-note">这里跟进经营建议与手动事项；订单待处理仍在订单页。AI 建议不会自动执行，采纳后由你确认完成。</p>
+    <details class="scope-note"><summary>任务如何使用</summary>这里跟进经营建议与手动事项。订单请在订单页处理。采纳建议后，由你执行并确认完成。</details>
     <div class="filters" role="tablist" aria-label="任务状态">
       <button
         v-for="item in AI_TASK_TABS"
@@ -47,7 +47,16 @@
         <p v-if="task.content_snapshot">{{ task.content_snapshot }}</p>
         <small>{{ aiTaskSourceLabel(task.source) }} · {{ formatTime(task.created_at) }}</small>
         <small v-if="aiTaskDueLabel(task)" :class="{ overdue: aiTaskIsOverdue(task) }">{{ aiTaskDueLabel(task) }}</small>
-        <p v-if="task.completion_note" class="completion-note">结果：{{ task.completion_note }}</p>
+        <div v-if="task.completion_note" class="review-result">
+          <strong>执行复盘</strong>
+          <p v-if="parseGrowthTaskReview(task.completion_note).note">{{ parseGrowthTaskReview(task.completion_note).note }}</p>
+          <dl v-if="parseGrowthTaskReview(task.completion_note).metrics.length">
+            <div v-for="(metric, index) in parseGrowthTaskReview(task.completion_note).metrics" :key="index">
+              <dt>{{ metric.label }}</dt><dd>{{ metric.value }}</dd>
+            </div>
+          </dl>
+          <small>商家记录的数据，关联金额不代表活动带来的新增收入。</small>
+        </div>
         <div v-if="aiTaskActions(task.status).length" class="actions">
           <van-button
             v-for="action in aiTaskActions(task.status)"
@@ -64,13 +73,28 @@
     </template>
 
     <van-dialog v-model:show="showCreate" title="新建任务" show-cancel-button @confirm="createTask">
+      <div class="task-templates">
+        <span>选择经营任务模板（可修改）</span>
+        <div>
+          <button v-for="template in taskTemplates" :key="template.key" type="button" @click="applyTemplate(template)">{{ template.label }}</button>
+        </div>
+      </div>
       <van-field v-model="form.title" label="标题" maxlength="200" placeholder="如：核对待确认订单" />
       <van-field v-model="form.content" label="说明" type="textarea" rows="3" maxlength="2000" placeholder="要做什么、做到什么算完成" />
       <van-field v-model="form.due" label="截止" type="datetime-local" placeholder="可选" />
     </van-dialog>
 
     <van-dialog v-model:show="showComplete" title="标记完成" show-cancel-button @confirm="confirmComplete">
-      <van-field v-model="completeNote" label="完成说明" type="textarea" rows="3" maxlength="1000" placeholder="结果如何（可选），会显示在任务和助手首页" />
+    <van-field v-model="completeNote" label="完成说明" type="textarea" rows="4" maxlength="1000" placeholder="可记录执行情况、活动投入、关联订单和顾客反馈；暂无数据可先写待补充" />
+      <details class="review-fields">
+        <summary>填写活动数据（选填）</summary>
+        <p>按实际记录填写。没有数据请留空，金额不代表活动带来的新增收入。</p>
+        <van-field v-model="reviewFields.cost" label="活动投入" type="number" placeholder="元" />
+        <van-field v-model="reviewFields.revenue" label="关联金额" type="number" placeholder="元" />
+        <van-field v-model="reviewFields.orders" label="关联订单" type="digit" placeholder="单数" />
+        <van-field v-model="reviewFields.newCustomers" label="来源新客" type="digit" placeholder="人数" />
+        <van-field v-model="reviewFields.source" label="数据来源" maxlength="100" placeholder="如：门店活动记录" />
+      </details>
     </van-dialog>
 
     <van-dialog v-model:show="showDue" title="设置截止时间" show-cancel-button @confirm="confirmDue">
@@ -83,11 +107,13 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { showToast } from 'vant'
+import { showConfirmDialog, showToast } from 'vant'
 import { createMerchantTask, fetchMerchantMonthlyGoal, fetchMerchantSuggestionExecutions, updateMerchantSuggestionExecution } from '@/api/modules'
 import { AI_TASK_TABS, aiTaskActions, aiTaskDueLabel, aiTaskInTab, aiTaskIsOpen, aiTaskIsOverdue, aiTaskSourceLabel, aiTaskStatusLabel, aiTaskTabKey } from '@/utils/aiTaskCenter'
 import { validatedMonthlyGoal, goalProgressBarWidth } from '@/utils/merchantGoal'
 import { formatCents } from '@/utils/productPricing'
+import { buildGrowthTaskReview, parseGrowthTaskReview, editGrowthTaskReview } from '@/utils/growthTaskReview'
+import { GROWTH_PLANS, growthPlanContent } from '@/utils/growthPlans'
 
 const router = useRouter()
 const tasks = ref([])
@@ -98,8 +124,34 @@ const loadError = ref(false)
 const busyId = ref(0)
 const showCreate = ref(false)
 const form = ref({ title: '', content: '', due: '' })
+const taskTemplates = [
+  {
+    key: 'acquisition', label: '新客拉新', title: '制定新客拉新计划',
+    content: '目标客群：\n推广渠道：\n活动商品与优惠：\n预算上限：\n执行时间：\n复盘记录：入口、咨询、关联订单与实际投入'
+  },
+  {
+    key: 'retention', label: '老客回访', title: '规划老客回访',
+    content: '回访对象与依据：\n可用的联系渠道：\n回访内容：\n执行时间：\n复盘记录：回访人数、回应和关联复购订单'
+  },
+  {
+    key: 'products', label: '餐品优化', title: '优化餐品组合',
+    content: '参考商品与销量：\n拟调整的组合：\n成本与建议售价：\n试行时间：\n复盘记录：组合销量、关联金额与顾客反馈'
+  }
+]
+async function applyTemplate(template) {
+  if (form.value.title.trim() || form.value.content.trim()) {
+    try {
+      await showConfirmDialog({ title: '替换当前内容？', message: '模板将替换已填写的标题和说明，截止时间保留。' })
+    } catch { return }
+  }
+  form.value.title = template.title
+  const plan = GROWTH_PLANS.find((item) => item.key === template.key)
+  form.value.content = plan ? growthPlanContent(plan) : template.content
+}
 const showComplete = ref(false)
 const completeNote = ref('')
+const emptyReviewFields = () => ({ cost: '', revenue: '', orders: '', newCustomers: '', source: '' })
+const reviewFields = ref(emptyReviewFields())
 const completingTask = ref(null)
 const showDue = ref(false)
 const dueValue = ref('')
@@ -138,7 +190,9 @@ async function loadGoal() {
 function onAction(task, status) {
   if (status === 'completed') {
     completingTask.value = task
-    completeNote.value = task.completion_note || ''
+    const review = editGrowthTaskReview(task.completion_note)
+    completeNote.value = review.note
+    reviewFields.value = review.fields
     showComplete.value = true
     return
   }
@@ -148,16 +202,23 @@ function onAction(task, status) {
 async function confirmComplete() {
   const task = completingTask.value
   if (!task || busyId.value) return
+  const review = buildGrowthTaskReview(completeNote.value, reviewFields.value)
+  if (review.error) {
+    showToast(review.error)
+    showComplete.value = true
+    return
+  }
   busyId.value = task.id
   try {
-    await updateMerchantSuggestionExecution(task.id, { status: 'completed', completion_note: completeNote.value.trim() })
+    await updateMerchantSuggestionExecution(task.id, { status: 'completed', completion_note: review.text })
     showToast('任务已完成')
+    completingTask.value = null
     await load()
   } catch {
     showToast('更新失败，请刷新后重试')
+    showComplete.value = true
   } finally {
     busyId.value = 0
-    completingTask.value = null
   }
 }
 
@@ -232,6 +293,7 @@ async function createTask() {
     await load()
   } catch {
     showToast('创建失败，请稍后再试')
+    showCreate.value = true
   }
 }
 
@@ -240,11 +302,12 @@ onMounted(() => { load(); loadGoal() })
 
 <style scoped>
 .merchant-tasks { min-height: 100vh; background: linear-gradient(180deg, #dbeafe 0, #eef4ff 190px, #f5f7fa 330px); padding: 0 12px 84px; box-sizing: border-box; }
-.tasks-hero { display: flex; align-items: flex-start; justify-content: space-between; margin: 0 -12px 12px; padding: 16px 16px 20px; background: linear-gradient(135deg, #1559c7, #3b82f6 70%, #7dd3fc); color: #fff; border-radius: 0 0 22px 22px; }
+.tasks-hero { display: flex; align-items: flex-start; justify-content: space-between; margin: 0 -12px 12px; padding: 18px 16px 22px; background: radial-gradient(ellipse at 95% -30%,#397ef4 0,transparent 48%),linear-gradient(135deg,#0b2a6b,#1559c7 70%,#2f7de1); color: #fff; border-radius: 0 0 24px 24px; }
 .tasks-hero h1 { margin: 0; font-size: 26px; line-height: 1.2; }
 .tasks-hero p { margin: 5px 0 0; font-size: 12px; color: rgba(255,255,255,.85); }
 .hero-new { flex: none; padding: 8px 16px; border: 0; border-radius: 999px; background: #fff; color: #1559c7; font-size: 14px; font-weight: 600; }
 .scope-note { margin: 0 2px 10px; color: #64748b; font-size: 12px; line-height: 1.6; }
+.scope-note summary { color:#315ca8; cursor:pointer; width:fit-content; }
 .filters { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 999px; background: rgba(255,255,255,.75); box-shadow: 0 4px 14px rgba(15,42,107,.07); }
 .filters button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: transparent; border-radius: 999px; padding: 10px 4px; color: #475569; font-size: 15px; }
 .filters button.active { background: linear-gradient(90deg, #2563eb, #3b82f6); color: #fff; font-weight: 600; box-shadow: 0 4px 12px rgba(37,99,235,.35); }
@@ -263,12 +326,24 @@ onMounted(() => { load(); loadGoal() })
 .card small { color: #94a3b8; font-size: 12px; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .card small.overdue { color: #dc2626; font-weight: 600; }
-.completion-note { color: #166534 !important; }
+.review-result { padding:10px; border-radius:10px; background:#f0fdf4; color:#166534; display:grid; gap:5px; }
+.review-result > strong { font-size:13px; }
+.review-result dl { margin:0; display:grid; gap:4px; }
+.review-result dl > div { display:flex; justify-content:space-between; gap:8px; font-size:12px; }
+.review-result dd { margin:0; overflow-wrap:anywhere; text-align:right; }
+.review-result small { color:#47745a; }
 .goal-nums { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 18px; font-weight: 700; color: #0f2a5c; font-variant-numeric: tabular-nums; }
 .goal-nums small { display: block; font-size: 11px; font-weight: 400; }
 .goal-done { color: #2563eb; } .goal-arrow { color: #94a3b8; font-size: 14px; } .goal-pct { margin-left: auto; }
 .goal-progress { height: 8px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
 .goal-progress i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #2563eb, #38bdf8); }
 .due-clear { padding: 10px 16px 14px; }
+.review-fields { margin:8px 14px 14px; border:1px solid #dce6f5; border-radius:12px; overflow:hidden; }
+.review-fields summary { padding:10px 12px; color:#245ac2; font-size:14px; cursor:pointer; background:#f1f6ff; }
+.review-fields p { margin:8px 12px; color:#64748b; font-size:12px; line-height:1.5; }
+.task-templates { padding:10px 14px; }
+.task-templates > span { color:#64748b; font-size:12px; }
+.task-templates > div { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+.task-templates button { border:1px solid #d4e1fb; border-radius:16px; padding:6px 10px; background:#eff5ff; color:#245ac2; font-size:12px; }
 .loading { text-align: center; padding: 40px; }
 </style>

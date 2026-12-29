@@ -124,20 +124,28 @@
           <p v-else>正在读取本月系统记录…</p>
         </div>
         <div class="ai-suggestion">
-          <div class="card-head"><h2>✦ AI经营助手</h2><span class="scope-tag">基于系统记录</span></div>
-          <p>{{ assistantSuggestionText }}</p>
-          <button type="button" class="text-link" @click="askAssistant('今天先处理什么？请说明依据')">查看依据与建议 ›</button>
+          <div class="card-head"><h2>✦ AI经营助手</h2><span class="scope-tag">今日行动 · 系统记录</span></div>
+          <p v-if="homeActionLoading" role="status">正在读取今日事项…</p>
+          <template v-else>
+            <strong class="next-action-title">{{ nextAction.label }}</strong>
+            <p>{{ nextAction.reason }}</p>
+            <div class="next-action-buttons">
+              <button type="button" class="next-action-primary" @click="openNextAction">{{ nextAction.action }} ›</button>
+              <button v-if="nextAction.kind !== 'assistant'" type="button" class="text-link" @click="askAssistant('今天先处理什么？请说明依据')">询问 AI 助手</button>
+            </div>
+          </template>
         </div>
         <h3 class="quick-title">你可以这样做</h3>
         <div class="assistant-quick">
           <button type="button" @click="askAssistant('分析今天和近7天经营情况，指出最值得先处理的问题')"><van-icon name="bar-chart-o" /><strong>分析经营情况</strong><span>看数据 · 找问题</span></button>
-          <button type="button" @click="router.push('/m/merchant/customers')"><van-icon name="friends-o" /><strong>查看顾客</strong><span>顾客列表与记录</span></button>
-          <button type="button" @click="router.push('/m/merchant/coupons')"><van-icon name="volume-o" /><strong>优惠券</strong><span>优惠券与营销活动</span></button>
+          <button type="button" @click="askAssistant('请结合已有门店数据，帮我制定一个低预算的新客拉新方案，说明依据、预算和如何记录效果')"><van-icon name="volume-o" /><strong>制定拉新计划</strong><span>新客 · 活动</span></button>
+          <button type="button" @click="askAssistant('请根据已有顾客记录，分析是否适合开展老客回访，并给出可由我确认的回访计划')"><van-icon name="friends-o" /><strong>规划老客回访</strong><span>复购 · 回访</span></button>
         </div>
         <div class="recent-tasks">
           <div class="card-head"><h3>最近任务</h3><button type="button" class="text-link" @click="router.push('/m/merchant/tasks')">全部任务 ›</button></div>
           <p v-if="recentTasksStatus === 'loading'" class="card-note">正在读取任务…</p>
           <p v-else-if="recentTasksStatus === 'error'" class="card-note">任务暂时无法读取。<button type="button" class="text-link" @click="loadRecentTasks">重试</button></p>
+          <p v-else-if="recentTasksStatus === 'stale'" class="card-note">刷新失败，以下为上次任务记录。<button type="button" class="text-link" @click="loadRecentTasks">重试</button></p>
           <p v-else-if="!recentTasks.length" class="card-note">暂无任务，可把 AI 建议确认后存为任务。</p>
           <button v-for="task in recentTasks.slice(0, 1)" :key="task.id" type="button" class="recent-task" @click="router.push('/m/merchant/tasks')">
             <span><strong>{{ task.title }}</strong><small>{{ aiTaskSourceLabel(task.source) }} · {{ String(task.created_at || '').replace('T', ' ').slice(5, 16) }}<template v-if="aiTaskDueLabel(task)"> · {{ aiTaskDueLabel(task) }}</template></small><small v-if="task.completion_note" class="task-result">结果：{{ task.completion_note }}</small></span>
@@ -288,7 +296,8 @@ import { canConfirmMerchantPayment, canRejectMerchantOrder, merchantConfirmPayme
 import { createKeyedSubmitGuard } from '@/utils/submitGuard'
 import { createDirtyRefreshRunner, createForegroundRefresher, isMerchantAlertConfirmed } from '@/utils/merchantRefreshSync'
 import { merchantHomePendingParams } from '@/utils/merchantOrderQuery'
-import { aiTaskDueLabel, aiTaskSourceLabel, aiTaskStatusLabel } from '@/utils/aiTaskCenter'
+import { aiTaskDueLabel, aiTaskSourceLabel, aiTaskStatusLabel, aiTaskIsOpen } from '@/utils/aiTaskCenter'
+import { homeNextAction } from '@/utils/homeNextAction'
 import { merchantHomeOnboardingGuide } from '@/utils/merchantQuickOnboarding'
 import { parseGoalYuanToCents, goalYuanText, validatedMonthlyGoal, goalProgressBarWidth } from '@/utils/merchantGoal'
 import { briefPendingText, decideTableOverview, greetingForHour, overviewScopeLabel, storeScopeCompleteness, storeTruncationText, tablePartialText, TABLE_STORE_CAP } from '@/utils/merchantHomeCredibility'
@@ -355,12 +364,20 @@ const goalSaving = ref(false)
 const onboardingGuide = ref(null)
 const recentTasks = ref([])
 const recentTasksStatus = ref('loading')
-const assistantSuggestionText = computed(() => {
-  if (!alertConfirmed.value) return '订单提醒数据暂不可用，先确认待处理情况，再决定今天的优先事项。'
-  if (alertTotal.value > 0) return `当前有 ${alertTotal.value} 项待处理订单（${alertCategoryText.value || '见订单页'}），建议先处理，再看经营建议。`
-  if (todayMetricStatus.value === 'ready' && todaySummary.value) return `今日系统记录 ${todaySummary.value.orderCount} 单、系统确认交易 ${formatCents(todaySummary.value.tradeCents)}，当前没有待处理订单，可复盘商品与顾客。`
-  return '经营数据暂时不足，不生成增长结论；可先查看订单与顾客记录。'
-})
+const homeActionLoading = computed(() => !alertConfirmed.value && todayMetricStatus.value === 'loading')
+const nextAction = computed(() => homeNextAction({
+  alertsConfirmed: alertConfirmed.value,
+  alertTotal: alertTotal.value,
+  alertText: alertCategoryText.value,
+  taskStatus: recentTasksStatus.value,
+  openTask: recentTasks.value.find(task => aiTaskIsOpen(task.status)),
+  metricsReady: todayMetricStatus.value === 'ready' && !!todaySummary.value && !homeDataStale.value,
+}))
+function openNextAction() {
+  if (nextAction.value.kind === 'orders') return router.push('/m/merchant/orders')
+  if (nextAction.value.kind === 'tasks') return router.push('/m/merchant/tasks')
+  return askAssistant('请根据已有经营记录分析今天值得采取的行动，说明依据和复盘方式')
+}
 const askAssistant = (question) => router.push({ path: '/m/merchant/ai/chat', query: { q: question } })
 const submitAssistantQuestion = () => askAssistant(assistantQuestion.value.trim() || '今天先处理什么？')
 const overviewAppliedScope = ref('')
@@ -761,7 +778,7 @@ async function loadRecentTasks() {
     recentTasks.value = res.data.rows.slice(0, 3)
     recentTasksStatus.value = 'ready'
   } catch {
-    recentTasksStatus.value = recentTasks.value.length ? 'ready' : 'error'
+    recentTasksStatus.value = recentTasks.value.length ? 'stale' : 'error'
   }
 }
 
@@ -1003,4 +1020,14 @@ onMounted(async () => {
 .growth-home .home-card{padding:9px 12px}
 .growth-home .hero-robot{width:46px;height:40px}
 .growth-home .merchant-identity .van-image{width:24px!important;height:24px!important}
+.growth-home .assistant-quick button{min-height:66px;border-color:#dbe6fa;background:linear-gradient(145deg,#fff,#f1f6ff);color:#173568}
+.growth-home .assistant-quick button:active{background:#e1ecff}
+.growth-home .assistant-quick .van-icon{color:#245ee5}
+.growth-home .ai-suggestion{border-color:#cbdcff;background:linear-gradient(125deg,#fff,#eaf1ff)}
+.growth-home .home-card{border-color:#dce6f5;box-shadow:0 5px 16px rgba(15,42,107,.06)}
+.growth-home .assistant-composer{border-color:#c8d9fa;box-shadow:0 6px 22px rgba(15,42,107,.14)}
+.next-action-title{display:block;margin:4px 0;color:#173568;font-size:16px}
+.next-action-buttons{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:9px}
+.next-action-primary{border:0;border-radius:999px;background:#245ee5;color:white;padding:8px 14px;font-size:13px;font-weight:600}
+.next-action-primary:focus-visible{outline:2px solid #245ee5;outline-offset:3px}
 </style>

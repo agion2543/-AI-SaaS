@@ -1,0 +1,33 @@
+import { recordPublicExperienceEvent } from '@/api/modules'
+
+const labels = { douyin: '抖音', meituan: '美团', dianping: '大众点评', red: '小红书' }
+export function experiencePlatforms(platforms = []) {
+  return (Array.isArray(platforms) ? platforms : [])
+    .filter(p => labels[p.key] && /^https?:\/\//i.test(p.url || ''))
+    .map(p => ({ ...p, label: labels[p.key] }))
+}
+
+export function createExperienceActions(getStoreId) {
+  async function record(event) {
+    const id = getStoreId()
+    if (!id) return
+    try {
+      await recordPublicExperienceEvent(id, { type: event.type, platform: event.platformKey || '' })
+    } catch { /* The share flow remains usable when a count cannot be recorded. */ }
+  }
+  function onEvent(event) {
+    if (event.type !== 'platform_clicked') void record(event)
+  }
+  let opening = false
+  async function openPlatform(platform) {
+    if (opening || !experiencePlatforms([platform]).length) return
+    opening = true
+    await Promise.race([
+      record({ type: 'platform_clicked', platformKey: platform.key }),
+      new Promise(resolve => setTimeout(resolve, 1200)),
+    ])
+    window.location.assign(platform.url)
+    setTimeout(() => { opening = false }, 1500)
+  }
+  return { onEvent, openPlatform }
+}

@@ -1,0 +1,53 @@
+<template>
+  <section v-if="config" class="entry">
+    <div><strong>分享本次消费体验</strong><p>自愿整理真实感受，可随时退出。</p></div>
+    <van-button size="small" type="primary" plain @click="visible = true">整理体验</van-button>
+    <van-popup v-model:show="visible" position="bottom" round class="share-popup">
+      <div class="popup-close"><button @click="visible = false">关闭</button></div>
+      <CustomerExperienceShare
+        v-if="visible"
+        :key="storeId"
+        :store-name="config.store_name"
+        source="shangqing"
+        :items="items"
+        :order-details="orderDetails"
+        :platforms="experiencePlatforms(config.platforms)"
+        @event="actions.onEvent"
+        @open-platform="actions.openPlatform"
+        @close="visible = false"
+      />
+    </van-popup>
+  </section>
+</template>
+
+<script setup>
+import { ref, watch } from 'vue'
+import CustomerExperienceShare from '@/components/CustomerExperienceShare.vue'
+import { fetchPublicExperienceShare } from '@/api/modules'
+import { createExperienceActions, experiencePlatforms } from '@/utils/experienceShareClient'
+const props = defineProps({
+  storeId: { type: Number, required: true },
+  items: { type: Array, default: () => [] },
+  orderDetails: { type: Object, default: null },
+})
+const config = ref(null)
+const visible = ref(false)
+let version = 0
+const actions = createExperienceActions(() => props.storeId)
+watch(() => props.storeId, async (id) => {
+  const current = ++version
+  config.value = null
+  visible.value = false
+  if (!id) return
+  try {
+    const res = await fetchPublicExperienceShare(id)
+    if (current === version) config.value = res?.data || null
+  } catch { /* Disabled or unavailable: keep the optional entry hidden. */ }
+}, { immediate: true })
+</script>
+
+<style scoped>
+.entry{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;padding:12px 14px;border:1px solid #e5eaf2;border-radius:12px;background:white;color:#172033}
+.entry p{margin:4px 0 0;color:#64748b;font-size:12px}
+.share-popup{max-height:90vh;overflow:auto}.popup-close{display:flex;justify-content:flex-end;padding:10px 14px 0;background:#f4f7fc}.popup-close button{border:0;background:transparent;color:#2456a8;padding:6px}
+</style>

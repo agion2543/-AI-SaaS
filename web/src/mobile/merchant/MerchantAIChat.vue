@@ -6,7 +6,7 @@
       </template>
     </van-nav-bar>
     <AiFirstNotice />
-    <p class="scope-note">只读问答：数字来自系统记录，AI 只做归纳建议，不会自动改价、发券、发消息或确认收款。建议确认有用后，可存为任务跟进。</p>
+    <p class="scope-note">只读问答：数字来自系统记录，AI 只做归纳建议，不会自动改价、发券、发消息或确认收款。建议确认有用后，可整理为任务跟进。</p>
 
     <div class="quick" aria-label="快捷问题">
       <button v-for="q in quickQuestions" :key="q" type="button" :disabled="sending" @click="send(q)">{{ q }}</button>
@@ -19,8 +19,8 @@
         <p>{{ msg.content }}</p>
         <small v-if="msg.asOf" class="as-of">数据时点 {{ msg.asOf }} · 系统记录</small>
         <div v-if="msg.role === 'assistant'" class="bubble-actions">
-          <van-button size="mini" type="primary" plain :loading="savingIndex === index" @click="saveAsTask(msg, index)">
-            {{ msg.savedTaskId ? '已存为任务' : '存为任务' }}
+          <van-button size="small" type="primary" plain :disabled="!!msg.savedTaskId" @click="openTaskEditor(msg, index)">
+            {{ msg.savedTaskId ? '已存为任务' : '整理为任务' }}
           </van-button>
           <van-button v-if="msg.savedTaskId" size="mini" plain @click="router.push('/m/merchant/tasks')">去任务中心</van-button>
         </div>
@@ -44,6 +44,21 @@
       />
       <van-button type="primary" native-type="submit" :loading="sending" :disabled="!draft.trim()">发送</van-button>
     </form>
+
+    <van-popup v-model:show="showTaskEditor" position="bottom" round :close-on-click-overlay="savingIndex < 0" class="task-editor">
+      <form @submit.prevent="saveEditedTask">
+        <div class="editor-head">
+          <div><strong>整理经营任务</strong><p>核对内容后保存，稍后可在任务中心跟进。</p></div>
+          <button type="button" class="nav-link" :disabled="savingIndex >= 0" @click="showTaskEditor = false">关闭</button>
+        </div>
+        <van-field v-model="taskDraft.title" label="任务标题" maxlength="200" placeholder="填写要做的事" />
+        <van-field v-model="taskDraft.content" label="行动说明" type="textarea" rows="5" maxlength="2000" show-word-limit placeholder="填写执行步骤与复盘方式" />
+        <van-field v-model="taskDraft.due" label="截止时间" type="datetime-local" />
+        <div class="editor-footer">
+          <van-button type="primary" block native-type="submit" :loading="savingIndex >= 0" :disabled="!taskDraft.title.trim()">确认保存任务</van-button>
+        </div>
+      </form>
+    </van-popup>
   </div>
 </template>
 
@@ -59,7 +74,7 @@ import { aiTaskTitleFromAnswer } from '@/utils/aiTaskCenter'
 
 const router = useRouter()
 const route = useRoute()
-const quickQuestions = ['今天先处理什么？', '近7天经营怎么样？', '有哪些异常要关注？']
+const quickQuestions = ['今天先处理什么？', '近7天经营怎么样？', '制定拉新计划', '规划老客回访', '优化商品组合']
 const messages = ref([])
 const draft = ref(typeof route.query.q === 'string' ? route.query.q.slice(0, 500) : '')
 const sending = ref(false)
@@ -67,6 +82,9 @@ const errorText = ref('')
 const lastPayload = ref(null)
 const savingIndex = ref(-1)
 const listRef = ref(null)
+const showTaskEditor = ref(false)
+const editingIndex = ref(-1)
+const taskDraft = ref({ title: '', content: '', due: '' })
 
 async function scrollToBottom() {
   await nextTick()
@@ -119,16 +137,38 @@ async function retryLast() {
   await requestAnswer(lastPayload.value)
 }
 
-async function saveAsTask(msg, index) {
+function openTaskEditor(msg, index) {
   if (msg.savedTaskId || savingIndex.value >= 0) return
+  editingIndex.value = index
+  taskDraft.value = {
+    title: aiTaskTitleFromAnswer(msg.content).slice(0, 200),
+    content: String(msg.content).slice(0, 2000),
+    due: '',
+  }
+  showTaskEditor.value = true
+}
+
+async function saveEditedTask() {
+  const index = editingIndex.value
+  const msg = messages.value[index]
+  const title = taskDraft.value.title.trim()
+  if (!msg || msg.savedTaskId || savingIndex.value >= 0 || !title) return
+  const due = taskDraft.value.due ? new Date(taskDraft.value.due) : null
+  if (due && Number.isNaN(due.getTime())) {
+    showToast('截止时间格式不正确')
+    return
+  }
   savingIndex.value = index
   try {
-    const res = await createMerchantTask({
-      title: aiTaskTitleFromAnswer(msg.content),
-      content: String(msg.content).slice(0, 2000),
+    const payload = {
+      title,
+      content: taskDraft.value.content.trim(),
       source: 'ai_chat',
-    })
+    }
+    if (due) payload.due_at = due.toISOString()
+    const res = await createMerchantTask(payload)
     msg.savedTaskId = res?.data?.task?.id || true
+    showTaskEditor.value = false
     showToast(res?.data?.created === false ? '已有同名待处理任务' : '已存为任务')
   } catch {
     showToast('存为任务失败，请稍后再试')
@@ -157,4 +197,11 @@ async function saveAsTask(msg, index) {
 .error-card p { margin: 0; color: #8a5b13; font-size: 13px; line-height: 1.6; }
 .composer { position: fixed; left: 0; right: 0; bottom: 50px; display: flex; gap: 8px; align-items: flex-end; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: rgba(255,255,255,.96); border-top: 1px solid #e2e8f0; z-index: 10; }
 .composer .van-field { flex: 1; border: 1px solid #e2e8f0; border-radius: 12px; }
+.task-editor { max-height:80vh; padding:16px 14px calc(14px + env(safe-area-inset-bottom)); }
+.editor-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:10px; }
+.editor-head strong { color:#123573; font-size:18px; }
+.editor-head p { margin:4px 0 0; color:#64748b; font-size:12px; line-height:1.5; }
+.editor-footer { margin-top:14px; }
+.bubble.assistant { border:1px solid #dce6f5; box-shadow:0 4px 14px rgba(15,42,107,.05); }
+.bubble-actions { flex-wrap:wrap; margin-top:4px; }
 </style>

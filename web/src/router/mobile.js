@@ -21,6 +21,7 @@ const MerchantCustomers = () => import('../mobile/merchant/MerchantCustomers.vue
 const MerchantAI = () => import('../mobile/merchant/MerchantAI.vue')
 const MerchantAIChat = () => import('../mobile/merchant/MerchantAIChat.vue')
 const MerchantTasks = () => import('../mobile/merchant/MerchantTasks.vue')
+const MerchantExperienceShare = () => import('../mobile/merchant/MerchantExperienceShare.vue')
 const MerchantGroupBuy = () => import('../mobile/merchant/MerchantGroupBuy.vue')
 const MerchantMine = () => import('../mobile/merchant/MerchantMine.vue')
 const MerchantOperations = () => import('../mobile/merchant/MerchantOperations.vue')
@@ -72,6 +73,7 @@ const routes = [
       { path: 'ai', component: MerchantAI, name: 'MerchantAI' },
       { path: 'ai/chat', component: MerchantAIChat, name: 'MerchantAIChat' },
       { path: 'tasks', component: MerchantTasks, name: 'MerchantTasks' },
+      { path: 'experience-share', component: MerchantExperienceShare, name: 'MerchantExperienceShare' },
       { path: 'settings', component: MerchantSettings, name: 'MerchantSettings', meta: { allowBasicFree: true, allowExpiredReadOnly: true } },
       { path: 'notifications', component: MerchantNotifications, name: 'MerchantNotifications', meta: { allowBasicFree: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
       { path: 'tickets', component: MerchantTickets, name: 'MerchantTickets', meta: { allowBasicFree: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
@@ -92,6 +94,13 @@ const routes = [
   { path: '/m/cart/:storeId', component: CustomerCart, name: 'CustomerCart' },
   { path: '/m/order/confirm', component: CustomerOrderConfirm, name: 'CustomerOrderConfirm' },
   { path: '/m/order/:orderNo', component: CustomerOrderStatus, name: 'CustomerOrderStatus' },
+  { path: '/m/experience/:storeId', component: () => import('../mobile/customer/ExperienceSharePage.vue'), name: 'CustomerExperienceShare' },
+  { path: '/m/experience-order/:code', component: () => import('../mobile/customer/ExperienceOrderPage.vue'), name: 'ExternalExperienceOrder' },
+  ...(import.meta.env.DEV ? [{
+    path: '/m/dev/experience-share',
+    component: () => import('../mobile/customer/ExperienceSharePreview.vue'),
+    name: 'ExperienceSharePreview',
+  }] : []),
 ]
 
 normalizeLegacyMobileHashUrl()

@@ -21,7 +21,7 @@ func TestMerchantMonthlyGoalV31Definition(t *testing.T) {
 			t.Fatalf("v31 statements missing %q", want)
 		}
 	}
-	if LatestVersion != PaymentEvidenceV33Version {
+	if LatestVersion != ExperienceShareV34Version {
 		t.Fatalf("LatestVersion = %q", LatestVersion)
 	}
 }

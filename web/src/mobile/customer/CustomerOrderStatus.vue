@@ -102,6 +102,13 @@
         <div class="fee-row total"><span>{{ isConfirmedPaid ? '实付金额' : '应付金额' }}</span><strong>¥{{ formatPrice(payableAmount) }}</strong></div>
       </section>
 
+      <OrderExperienceShare
+        v-if="showLocalExperience && experienceItems.length"
+        :key="order.order_no"
+        :store-id="Number(order.store_id)"
+        :items="experienceItems"
+        :order-details="experienceOrderDetails"
+      />
       <section v-if="showPartnerFeedbackEntry" class="partner-feedback-entry">
         <strong>分享本次消费体验</strong>
         <van-button size="small" type="primary" plain :disabled="partnerFeedbackNavigating" @click="openPartnerFeedback">去分享</van-button>
@@ -165,6 +172,8 @@ import { isMerchantQrPayableOrder, merchantQrPaymentState, shouldPromptMerchantQ
 import { readTableAccess } from '@/utils/tableCustomer'
 import { createPartnerFeedbackNavigator, shouldShowPartnerFeedbackEntry } from '@/utils/partnerFeedbackEntry'
 import { paymentMarkRejectReasonLabel } from '@/utils/merchantConfirmPayment'
+import OrderExperienceShare from '@/components/OrderExperienceShare.vue'
+import { orderPaymentSatisfied } from '@/utils/partnerFeedbackEntry'
 
 const route = useRoute()
 const router = useRouter()
@@ -195,6 +204,18 @@ const evidenceStep = computed(() => {
   return 0
 })
 const isConfirmedPaid = computed(() => isCustomerOrderPaid(order.value) && payableAmount.value > 0)
+const showLocalExperience = computed(() => order.value?.status === 'completed' && orderPaymentSatisfied(order.value) && Number(order.value?.store_id) > 0)
+const experienceItems = computed(() => (order.value?.items || [])
+  .filter(item => item.product_name)
+  .map(item => ({
+    name: item.product_name, quantity: Number(item.quantity) || 1,
+    unitPriceCents: item.unit_price ?? item.price,
+    amountCents: item.amount,
+  })))
+const experienceOrderDetails = computed(() => ({
+  orderedAt: order.value?.created_at,
+  totalCents: order.value?.total_amount ?? order.value?.amount,
+}))
 const isUnpaidCheckout = computed(() => isUnpaidCheckoutOrder(order.value))
 const checkoutDeadlineReached = computed(() => isUnpaidCheckout.value && (checkoutExpiredLocally.value || isCheckoutDeadlineReached(order.value)))
 const isTableOrder = computed(() => Number(order.value?.table_no || 0) > 0)
