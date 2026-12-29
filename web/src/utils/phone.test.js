@@ -9,9 +9,12 @@ test('merchant phone input keeps at most 11 digits', () => {
   assert.equal(sanitizeMerchantPhone(null), '')
 })
 
-test('merchant phone validation requires an 11-digit mainland mobile number', () => {
+test('merchant phone validation accepts any 11-digit number starting with 1', () => {
   assert.equal(isValidMerchantPhone('13800000000'), true)
-  assert.equal(isValidMerchantPhone('12800000000'), false)
+  // 非号段测试号（如店员测试账号）与后端 isValidMainlandPhone 口径一致，允许登录
+  assert.equal(isValidMerchantPhone('12345678999'), true)
+  assert.equal(isValidMerchantPhone('12800000000'), true)
+  assert.equal(isValidMerchantPhone('23800000000'), false)
   assert.equal(isValidMerchantPhone('1380000000'), false)
   assert.equal(isValidMerchantPhone('138000000000'), false)
 })
