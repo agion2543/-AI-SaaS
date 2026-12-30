@@ -25,6 +25,7 @@ import { ref, watch } from 'vue'
 import CustomerExperienceShare from '@/components/CustomerExperienceShare.vue'
 import { fetchPublicExperienceShare } from '@/api/modules'
 import { createExperienceActions, experiencePlatforms } from '@/utils/experienceShareClient'
+const emit = defineEmits(['availability'])
 const props = defineProps({
   storeId: { type: Number, required: true },
   items: { type: Array, default: () => [] },
@@ -38,11 +39,18 @@ watch(() => props.storeId, async (id) => {
   const current = ++version
   config.value = null
   visible.value = false
-  if (!id) return
+  emit('availability', null)
+  if (!id) { emit('availability', false); return }
   try {
     const res = await fetchPublicExperienceShare(id)
-    if (current === version) config.value = res?.data || null
-  } catch { /* Disabled or unavailable: keep the optional entry hidden. */ }
+    if (current === version) {
+      config.value = res?.data || null
+      emit('availability', Boolean(config.value))
+    }
+  } catch {
+    // Disabled or unavailable: keep the optional entry hidden.
+    if (current === version) emit('availability', false)
+  }
 }, { immediate: true })
 </script>
 

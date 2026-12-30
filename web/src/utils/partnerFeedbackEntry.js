@@ -64,3 +64,14 @@ export function createPartnerFeedbackNavigator({ url, navigate, lockMs = 3000 } 
     }
   }
 }
+
+// Self-built experience share takes precedence: when the store has it
+// enabled (localAvailable === true) the partner card is hidden so the
+// customer never sees two same-name cards. While availability is still
+// unknown (null) and the local entry may appear, keep the partner card
+// hidden to avoid a flash; once known disabled (false) it shows again.
+export function shouldShowPartnerEntryWithLocal(partnerEligible, localMayShow, localAvailable) {
+  if (!partnerEligible) return false
+  if (!localMayShow) return true
+  return localAvailable === false
+}

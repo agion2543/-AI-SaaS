@@ -7,6 +7,7 @@ import { homeNextAction } from '../src/utils/homeNextAction.js'
 import { makeExperienceDraft } from '../src/utils/experienceDraft.js'
 import { formatOrderMoney, formatOrderTime, externalExperienceItems } from '../src/utils/experienceOrderDisplay.js'
 import { previousExperiencePeriod, experienceEventCount, experienceCountChange } from '../src/utils/experienceShareReview.js'
+import { extractPlatformUrl } from '../src/utils/experiencePlatformUrl.js'
 
 test('review fields round-trip without treating missing values as zero', () => {
   const result = buildGrowthTaskReview('已完成活动', { cost: '12.50', revenue: '', orders: '0', newCustomers: '', source: '人工记录' })
@@ -60,9 +61,40 @@ test('home prioritizes confirmed orders before tasks and analysis', () => {
 })
 
 test('experience draft uses only supplied facts and accepts neutral feedback', () => {
-  assert.equal(makeExperienceDraft([{ name: '酸梅汤' }], ['口味一般'], ' 等待较久 '), '本次体验了酸梅汤。\n我的感受是口味一般。\n等待较久')
+  const draft = makeExperienceDraft([{ name: '酸梅汤' }], ['口味一般'], ' 等待较久 ')
+  assert.ok(draft.includes('酸梅汤'))
+  assert.ok(draft.includes('味道中规中矩'))
+  assert.ok(draft.endsWith('等待较久'))
+  assert.ok(!draft.includes('本次体验了') && !draft.includes('我的感受是'))
   assert.equal(makeExperienceDraft([], [], ''), '')
   assert.ok(makeExperienceDraft([{ name: '菜'.repeat(1100) }]).length <= 1000)
+})
+
+test('experience draft rotates colloquial templates without inducement words', () => {
+  const drafts = new Set()
+  for (const name of ['拿铁', '牛肉面', '酸梅汤', '小笼包', '炒饭', '沙拉']) {
+    const draft = makeExperienceDraft([{ name }], ['口味满意', '服务友好'])
+    assert.ok(draft.includes(name))
+    assert.ok(draft.includes('味道挺合我口味'))
+    assert.ok(draft.includes('服务态度不错'))
+    for (const banned of ['五星', '好评', '关注', '发布', '推荐大家', '必吃']) {
+      assert.ok(!draft.includes(banned), banned)
+    }
+    drafts.add(draft.replace(name, 'X'))
+  }
+  assert.ok(drafts.size > 1)
+})
+
+test('platform url extraction handles share text, bare url and no url', () => {
+  assert.equal(
+    extractPlatformUrl('复制打开抖音 https://v.douyin.com/l8Gkbd2422w/ 0@: 看看这家店'),
+    'https://v.douyin.com/l8Gkbd2422w/')
+  assert.equal(extractPlatformUrl('https://v.douyin.com/abc/0@:'), 'https://v.douyin.com/abc/')
+  assert.equal(extractPlatformUrl('http://dpurl.cn/IOJgDKCz'), 'http://dpurl.cn/IOJgDKCz')
+  assert.equal(extractPlatformUrl('  https://www.meituan.com/shop/1。'), 'https://www.meituan.com/shop/1')
+  assert.equal(extractPlatformUrl('这家店不错，快来看看'), '')
+  assert.equal(extractPlatformUrl(''), '')
+  assert.equal(extractPlatformUrl('javascript:alert(1)'), '')
 })
 
 test('external order display keeps cents and quantities', () => {

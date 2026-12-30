@@ -6,7 +6,8 @@ import {
   createPartnerFeedbackNavigator,
   orderPaymentSatisfied,
   resolvePartnerFeedbackUrl,
-  shouldShowPartnerFeedbackEntry
+  shouldShowPartnerFeedbackEntry,
+  shouldShowPartnerEntryWithLocal
 } from './partnerFeedbackEntry.js'
 
 // Placeholder only for local logic tests; not a real partner address and
@@ -73,4 +74,16 @@ test('order status page wires the entry without leaking order credentials', asyn
   const entryStart = source.indexOf('<section v-if="showPartnerFeedbackEntry"')
   const entryBlock = source.slice(entryStart, source.indexOf('</section>', entryStart))
   assert.doesNotMatch(entryBlock, /access_token|order_no|phone/)
+})
+
+test('partner card hidden when self-built share enabled, shown when not', () => {
+  // Enabled: only the self-built card shows.
+  assert.equal(shouldShowPartnerEntryWithLocal(true, true, true), false)
+  // Not enabled: partner card remains.
+  assert.equal(shouldShowPartnerEntryWithLocal(true, true, false), true)
+  // Availability unknown while local entry may appear: no flash of both.
+  assert.equal(shouldShowPartnerEntryWithLocal(true, true, null), false)
+  // Local entry cannot appear (e.g. no items): partner logic unchanged.
+  assert.equal(shouldShowPartnerEntryWithLocal(true, false, true), true)
+  assert.equal(shouldShowPartnerEntryWithLocal(false, true, false), false)
 })

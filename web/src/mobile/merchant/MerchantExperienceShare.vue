@@ -24,8 +24,8 @@
                 <option value="group_buy">公开团购页面</option>
               </select>
             </label>
-            <input v-model.trim="platform.url" type="url" placeholder="粘贴公开页面链接" :aria-label="platform.label + '入口地址'" />
-            <a v-if="isWebLink(platform.url)" :href="platform.url" target="_blank" rel="noopener noreferrer">预览链接</a>
+            <input v-model.trim="platform.url" type="text" inputmode="url" placeholder="粘贴平台分享链接（可带分享文字）" :aria-label="platform.label + '入口地址'" />
+            <a v-if="previewUrl(platform)" class="link-button" :href="previewUrl(platform)" target="_blank" rel="noopener noreferrer">预览链接</a>
           </template>
         </div>
         <p class="hint">分享由顾客自主决定，不与好评、关注或发布绑定。平台跳转仍需实机验证。</p>
@@ -40,8 +40,8 @@
       <p class="hint">可将二维码打印到桌牌。支持读取网址的 NFC 标签也可写入同一链接。</p>
       <img v-if="qrImage" :src="qrImage" class="desk-qr" alt="本店种草卡二维码" />
       <input :value="deskUrl" readonly aria-label="桌牌链接" @focus="$event.target.select()" />
-      <a v-if="qrImage" :href="qrImage" :download="'experience-' + storeId + '.png'">下载二维码</a>
-      <a :href="deskUrl" target="_blank" rel="noopener noreferrer">预览顾客入口</a>
+      <a v-if="qrImage" class="link-button" :href="qrImage" :download="'experience-' + storeId + '.png'">下载二维码</a>
+      <a class="link-button" :href="deskUrl" target="_blank" rel="noopener noreferrer">预览顾客入口</a>
     </section>
     <section v-if="storeId && !loadError" class="panel">
       <h2>分享过程统计</h2>
@@ -78,6 +78,7 @@ import QRCode from 'qrcode'
 import ExperienceOrderConnection from '@/components/ExperienceOrderConnection.vue'
 import { previousExperiencePeriod, experienceEventCount, experienceCountChange } from '@/utils/experienceShareReview'
 import { fetchExperienceShareConfig, saveExperienceShareConfig, fetchExperienceShareStats } from '@/api/modules'
+import { extractPlatformUrl } from '@/utils/experiencePlatformUrl'
 const router = useRouter()
 const stores = ref([])
 const storeId = ref(0)
@@ -98,7 +99,7 @@ const definitions = [
   { key: 'dianping', label: '大众点评' }, { key: 'red', label: '小红书' },
 ]
 const emptyPlatforms = () => definitions.map(p => ({ ...p, selected: false, url: '', linkType: 'store' }))
-const isWebLink = value => /^https?:\/\//i.test(value || '')
+const previewUrl = platform => extractPlatformUrl(platform.url)
 const platforms = ref(emptyPlatforms())
 const loading = ref(true)
 const loadError = ref(false)
@@ -160,9 +161,18 @@ async function loadConfig(id) {
 }
 async function save() {
   if (!storeId.value || saving.value) return
-  const selected = platforms.value.filter(p => p.selected).map(p => ({ key: p.key, url: p.url, link_type: p.linkType }))
-  if ((enabled.value && !selected.length) || selected.some(p => !/^https?:\/\//i.test(p.url))) {
-    saveMessage.value = '请填写所选平台的完整地址，开启时至少配置一个平台。'
+  // Merchants paste share text; keep only the pure URL inside it.
+  for (const platform of platforms.value) {
+    if (platform.selected && platform.url) platform.url = extractPlatformUrl(platform.url) || platform.url
+  }
+  const invalid = platforms.value.find(p => p.selected && !extractPlatformUrl(p.url))
+  if (invalid) {
+    saveMessage.value = `「${invalid.label}」链接里没找到网址，请粘贴平台分享的链接后重试。`
+    return
+  }
+  const selected = platforms.value.filter(p => p.selected).map(p => ({ key: p.key, url: extractPlatformUrl(p.url), link_type: p.linkType }))
+  if (enabled.value && !selected.length) {
+    saveMessage.value = '开启时至少配置一个平台。'
     return
   }
   saving.value = true
@@ -233,4 +243,5 @@ select,input[type=url],input[type=date]{width:100%;box-sizing:border-box;border:
 .metrics div{background:#eef4ff;padding:10px;border-radius:10px}.metrics strong,.metrics small{display:block}.metrics strong{font-size:20px;color:#245ee5}.metrics small{color:#64748b}
 .comparison{display:grid;gap:4px;background:#f5f8ff;border-radius:10px;padding:10px}
 button:not(.van-button){justify-self:start;color:#2456a8;background:#eff6ff;border:1px solid #cbdaf1;border-radius:8px;padding:8px 12px}
+.link-button{justify-self:start;display:inline-flex;align-items:center;min-height:44px;color:#2456a8;background:#eff6ff;border:1px solid #cbdaf1;border-radius:8px;padding:8px 14px;font-size:14px;text-decoration:none}
 </style>

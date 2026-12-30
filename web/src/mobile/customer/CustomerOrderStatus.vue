@@ -108,6 +108,7 @@
         :store-id="Number(order.store_id)"
         :items="experienceItems"
         :order-details="experienceOrderDetails"
+        @availability="localExperienceAvailable = $event"
       />
       <section v-if="showPartnerFeedbackEntry" class="partner-feedback-entry">
         <strong>分享本次消费体验</strong>
@@ -170,7 +171,7 @@ import { customerOrderPollIntervalMs, isCustomerOrderStatusPollable } from '@/ut
 import { isCheckoutDeadlineReached, isUnpaidCheckoutOrder, remainingCheckoutTime } from '@/utils/customerOrderExpiry'
 import { isMerchantQrPayableOrder, merchantQrPaymentState, shouldPromptMerchantQrPaymentReturn, truncatedOrderNo } from '@/utils/customerOrderPayment'
 import { readTableAccess } from '@/utils/tableCustomer'
-import { createPartnerFeedbackNavigator, shouldShowPartnerFeedbackEntry } from '@/utils/partnerFeedbackEntry'
+import { createPartnerFeedbackNavigator, shouldShowPartnerFeedbackEntry, shouldShowPartnerEntryWithLocal } from '@/utils/partnerFeedbackEntry'
 import { paymentMarkRejectReasonLabel } from '@/utils/merchantConfirmPayment'
 import OrderExperienceShare from '@/components/OrderExperienceShare.vue'
 import { orderPaymentSatisfied } from '@/utils/partnerFeedbackEntry'
@@ -246,7 +247,14 @@ const canInitiatePayment = computed(() => isUnpaidCheckout.value && !checkoutDea
 const canCancelOrder = computed(() => ['pending','failed'].includes(order.value?.status) && !order.value?.paid_at && !checkoutDeadlineReached.value)
 // Build-time configured partner entry; unset/invalid URL hides it (default off).
 const partnerFeedbackUrl = import.meta.env.VITE_PARTNER_FEEDBACK_URL
-const showPartnerFeedbackEntry = computed(() => shouldShowPartnerFeedbackEntry(order.value, partnerFeedbackUrl))
+// null = local share availability not known yet; true = store enabled
+// self-built share (partner card hidden); false = not enabled.
+const localExperienceAvailable = ref(null)
+const showPartnerFeedbackEntry = computed(() => shouldShowPartnerEntryWithLocal(
+  shouldShowPartnerFeedbackEntry(order.value, partnerFeedbackUrl),
+  showLocalExperience.value && experienceItems.value.length > 0,
+  localExperienceAvailable.value,
+))
 const partnerFeedbackNavigating = ref(false)
 const partnerFeedbackNavigator = createPartnerFeedbackNavigator({
   url: partnerFeedbackUrl,

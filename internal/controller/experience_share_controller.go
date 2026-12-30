@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -112,7 +113,7 @@ func (ctl *ExperienceShareController) SaveConfig(c *gin.Context) {
 	seen := map[string]bool{}
 	for i := range req.Platforms {
 		p := &req.Platforms[i]
-		p.URL = strings.TrimSpace(p.URL)
+		p.URL = extractPlatformURL(p.URL)
 		if p.LinkType == "" {
 			p.LinkType = "store"
 		}
@@ -122,7 +123,7 @@ func (ctl *ExperienceShareController) SaveConfig(c *gin.Context) {
 		}
 		u, err := url.Parse(p.URL)
 		if !allowed[p.Key] || seen[p.Key] || err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || len(p.URL) > 1000 {
-			utils.Error(c, http.StatusBadRequest, "平台或入口地址无效")
+			utils.Error(c, http.StatusBadRequest, "平台链接里没找到网址，请粘贴平台分享的链接后重试")
 			return
 		}
 		seen[p.Key] = true
@@ -273,4 +274,24 @@ func (ctl *ExperienceShareController) PublicEvent(c *gin.Context) {
 		return
 	}
 	utils.Success(c, gin.H{"recorded": true})
+}
+
+var platformURLPattern = regexp.MustCompile(`(?i)https?://[^\s<>"'，。；、）】」』]+`)
+var platformShareTail = regexp.MustCompile(`\d+@[:：].*$`)
+
+// extractPlatformURL pulls the first pure http/https URL out of pasted
+// share text (e.g. Douyin share copy with a "0@:" tail). Returns "" when
+// no usable URL is present so dirty data is never saved.
+func extractPlatformURL(text string) string {
+	match := platformURLPattern.FindString(text)
+	if match == "" {
+		return ""
+	}
+	candidate := platformShareTail.ReplaceAllString(match, "")
+	candidate = strings.TrimRight(candidate, `)].,;:!?，。；：！？、"'」』】`)
+	u, err := url.Parse(candidate)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !strings.Contains(u.Hostname(), ".") || u.User != nil {
+		return ""
+	}
+	return u.String()
 }
