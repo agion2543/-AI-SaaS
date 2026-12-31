@@ -20,7 +20,7 @@ func TestPaymentEvidenceV33Definition(t *testing.T) {
 			t.Fatalf("v33 statements missing %q", want)
 		}
 	}
-	if LatestVersion != ExperienceShareV34Version {
+	if LatestVersion != ExperienceStorefrontV35Version {
 		t.Fatalf("LatestVersion = %q", LatestVersion)
 	}
 }

@@ -95,9 +95,13 @@ func (ctl *ExperienceShareController) SaveConfig(c *gin.Context) {
 		return
 	}
 	var req struct {
-		StoreID   uint                       `json:"store_id"`
-		Enabled   bool                       `json:"enabled"`
-		Platforms []model.ExperiencePlatform `json:"platforms"`
+		StoreID       uint                       `json:"store_id"`
+		Enabled       bool                       `json:"enabled"`
+		Platforms     []model.ExperiencePlatform `json:"platforms"`
+		LogoURL       string                     `json:"logo_url"`
+		Intro         string                     `json:"intro"`
+		BrandColor    string                     `json:"brand_color"`
+		OrderEntryURL string                     `json:"order_entry_url"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil || req.StoreID == 0 {
 		utils.Error(c, http.StatusBadRequest, "请填写门店配置")
@@ -128,14 +132,19 @@ func (ctl *ExperienceShareController) SaveConfig(c *gin.Context) {
 		}
 		seen[p.Key] = true
 	}
+	logoURL, intro, brandColor, orderEntryURL, fieldErr := validateExperienceStorefrontFields(req.LogoURL, req.Intro, req.BrandColor, req.OrderEntryURL)
+	if fieldErr != "" {
+		utils.Error(c, http.StatusBadRequest, fieldErr)
+		return
+	}
 	if req.Enabled && len(req.Platforms) == 0 {
 		utils.Error(c, http.StatusBadRequest, "开启前请配置至少一个平台入口")
 		return
 	}
-	config := model.ExperienceShareConfig{StoreID: req.StoreID, MerchantID: merchantID, Enabled: req.Enabled, Platforms: req.Platforms, UpdatedAt: time.Now()}
+	config := model.ExperienceShareConfig{StoreID: req.StoreID, MerchantID: merchantID, Enabled: req.Enabled, Platforms: req.Platforms, LogoURL: logoURL, Intro: intro, BrandColor: brandColor, OrderEntryURL: orderEntryURL, UpdatedAt: time.Now()}
 	err = ctl.db.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "store_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"merchant_id", "enabled", "platforms", "updated_at"}),
+		DoUpdates: clause.AssignmentColumns([]string{"merchant_id", "enabled", "platforms", "logo_url", "intro", "brand_color", "order_entry_url", "updated_at"}),
 	}).Create(&config).Error
 	if err != nil {
 		utils.Error(c, http.StatusInternalServerError, "配置保存失败")
@@ -239,7 +248,7 @@ func (ctl *ExperienceShareController) PublicConfig(c *gin.Context) {
 			return
 		}
 	}
-	utils.Success(c, gin.H{"store_id": store.ID, "store_name": store.Name, "store_address": store.Address, "business_hours": store.BusinessHours, "platforms": config.Platforms, "items": items})
+	utils.Success(c, gin.H{"store_id": store.ID, "store_name": store.Name, "store_address": store.Address, "business_hours": store.BusinessHours, "platforms": config.Platforms, "items": items, "logo_url": stringOrEmpty(config.LogoURL), "intro": stringOrEmpty(config.Intro), "brand_color": stringOrEmpty(config.BrandColor), "order_entry_url": stringOrEmpty(config.OrderEntryURL)})
 }
 
 // PublicEvent records anonymous interaction counts. These are client-reported
@@ -321,4 +330,48 @@ func extractPlatformURL(text string) string {
 		return ""
 	}
 	return u.String()
+}
+
+var brandColorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+func stringOrEmpty(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func optionalString(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
+}
+
+// validateExperienceStorefrontFields checks the optional v35 storefront
+// fields. Empty values stay NULL so existing configs keep fallbacks.
+func validateExperienceStorefrontFields(logo, intro, brandColor, orderEntry string) (*string, *string, *string, *string, string) {
+	logo = strings.TrimSpace(logo)
+	intro = strings.TrimSpace(intro)
+	brandColor = strings.TrimSpace(brandColor)
+	orderEntry = strings.TrimSpace(orderEntry)
+	if logo != "" {
+		u, err := url.Parse(logo)
+		if err != nil || len(logo) > 1000 || u.User != nil || !((u.Scheme == "http" || u.Scheme == "https") && u.Host != "" || strings.HasPrefix(logo, "/uploads/")) {
+			return nil, nil, nil, nil, "门店 Logo 地址无效"
+		}
+	}
+	if len([]rune(intro)) > 200 {
+		return nil, nil, nil, nil, "门店介绍不能超过 200 字"
+	}
+	if brandColor != "" && !brandColorPattern.MatchString(brandColor) {
+		return nil, nil, nil, nil, "品牌色格式无效"
+	}
+	if orderEntry != "" {
+		orderEntry = extractPlatformURL(orderEntry)
+		if orderEntry == "" || len(orderEntry) > 1000 {
+			return nil, nil, nil, nil, "原有点单入口链接里没找到网址，请粘贴完整链接后重试"
+		}
+	}
+	return optionalString(logo), optionalString(intro), optionalString(strings.ToLower(brandColor)), optionalString(orderEntry), ""
 }

@@ -153,5 +153,7 @@ func (ctl *ExperienceShareController) PublicOrder(c *gin.Context) {
 		return
 	}
 	utils.Success(c, gin.H{"store_id": order.StoreID, "store_name": store.Name, "platforms": config.Platforms,
-		"items": order.Items, "total_cents": order.TotalCents, "ordered_at": order.OrderedAt})
+		"items": order.Items, "total_cents": order.TotalCents, "ordered_at": order.OrderedAt,
+		"logo_url": stringOrEmpty(config.LogoURL), "intro": stringOrEmpty(config.Intro),
+		"brand_color": stringOrEmpty(config.BrandColor), "order_entry_url": stringOrEmpty(config.OrderEntryURL)})
 }

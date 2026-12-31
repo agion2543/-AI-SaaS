@@ -71,7 +71,33 @@
             <a v-if="previewUrl(platform)" class="link-button" :href="previewUrl(platform)" target="_blank" rel="noopener noreferrer">预览链接</a>
           </template>
         </div>
-        <p class="hint">原有点单入口（商家原有小程序/点单页）配置将在独立基础批次加入，本批先用桌牌入口与订单入口。</p>
+        <h2>门店形象（选填）</h2>
+        <div class="logo-row">
+          <img v-if="logoUrl" :src="logoUrl" class="logo-preview" alt="门店 Logo 预览" />
+          <div v-else class="logo-placeholder" aria-hidden="true">{{ storeName.slice(0, 1) }}</div>
+          <div class="logo-actions">
+            <label class="link-button">{{ logoUploading ? '上传中…' : '上传 Logo' }}
+              <input type="file" accept=".jpg,.jpeg,.png,.webp" hidden :disabled="logoUploading" @change="uploadLogo" />
+            </label>
+            <button v-if="logoUrl" class="mini" @click="logoUrl = ''">移除</button>
+            <p class="hint">jpg/png/webp，不超过 3MB。不上传则显示门店首字。</p>
+          </div>
+        </div>
+        <label class="field">门店介绍（200 字内）
+          <textarea v-model.trim="intro" maxlength="200" rows="3" placeholder="如：现磨咖啡与手作轻食，堂食外带都可以"></textarea>
+        </label>
+        <label class="field">品牌色
+          <span class="color-row">
+            <input v-model="brandColor" type="color" aria-label="选择品牌色" />
+            <input v-model.trim="brandColor" type="text" placeholder="#102b66（留空用默认深蓝）" aria-label="品牌色色值" />
+            <button v-if="brandColor" class="mini" @click="brandColor = ''">恢复默认</button>
+          </span>
+        </label>
+        <p class="hint">品牌色只用于顾客页欢迎区、主按钮与桌牌，过浅的颜色会自动加深保证文字清晰。</p>
+        <label class="field">原有点单入口链接（选填）
+          <input v-model.trim="orderEntryUrl" type="text" inputmode="url" placeholder="粘贴原有小程序/点单页链接（可带分享文字）" />
+        </label>
+        <p class="hint">配置后顾客分享页会显示「去点单」入口，与分享流程分开。</p>
         <van-button type="primary" block :loading="saving" @click="save">保存配置</van-button>
         <p v-if="saveMessage" role="status" class="hint">{{ saveMessage }}</p>
       </section>
@@ -137,7 +163,8 @@ import QRCode from 'qrcode'
 import ExperienceOrderConnection from '@/components/ExperienceOrderConnection.vue'
 import { previousExperiencePeriod, experienceCountChange } from '@/utils/experienceShareReview'
 import { EXPERIENCE_METRICS, metricTotal, sourceTotals, dailySeries, configCompleteness, splitEventType } from '@/utils/experienceStats'
-import { fetchExperienceShareConfig, saveExperienceShareConfig, fetchExperienceShareStats } from '@/api/modules'
+import { fetchExperienceShareConfig, saveExperienceShareConfig, fetchExperienceShareStats, uploadMerchantProductImage } from '@/api/modules'
+import { safeBrandColor, normalizeBrandColor } from '@/utils/experienceBrand'
 import { extractPlatformUrl } from '@/utils/experiencePlatformUrl'
 const router = useRouter()
 const tabs = [
@@ -165,6 +192,22 @@ const definitions = [
 const emptyPlatforms = () => definitions.map(p => ({ ...p, selected: false, url: '', linkType: 'store' }))
 const previewUrl = platform => extractPlatformUrl(platform.url)
 const platforms = ref(emptyPlatforms())
+const logoUrl = ref(''); const intro = ref(''); const brandColor = ref(''); const orderEntryUrl = ref('')
+const logoUploading = ref(false)
+const savedBrand = ref(''); const savedLogo = ref('')
+async function uploadLogo(event) {
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (!file || logoUploading.value) return
+  if (file.size > 3 * 1024 * 1024) { saveMessage.value = 'Logo 图片不能超过 3MB。'; return }
+  logoUploading.value = true
+  try {
+    const form = new FormData(); form.append('file', file)
+    const res = await uploadMerchantProductImage(form)
+    logoUrl.value = res?.data?.url || ''
+    saveMessage.value = logoUrl.value ? 'Logo 已上传，保存配置后生效。' : 'Logo 上传失败，请重试。'
+  } catch { saveMessage.value = 'Logo 上传失败，请检查图片后重试。' } finally { logoUploading.value = false }
+}
 const loading = ref(true); const loadError = ref(false)
 const saving = ref(false); const saveMessage = ref('')
 const metrics = EXPERIENCE_METRICS
@@ -213,6 +256,10 @@ const platformLabel = key => definitions.find(p => p.key === key)?.label || key
 function applyConfig(config) {
   enabled.value = Boolean(config?.enabled)
   savedEnabled.value = enabled.value
+  logoUrl.value = config?.logo_url || ''; savedLogo.value = logoUrl.value
+  intro.value = config?.intro || ''
+  brandColor.value = config?.brand_color || ''; savedBrand.value = brandColor.value
+  orderEntryUrl.value = config?.order_entry_url || ''
   platforms.value = emptyPlatforms().map(p => {
     const saved = (config?.platforms || []).find(item => item.key === p.key)
     return { ...p, selected: Boolean(saved), url: saved?.url || '', linkType: saved?.link_type || 'store' }
@@ -241,11 +288,14 @@ async function save() {
   }
   const invalid = platforms.value.find(p => p.selected && !extractPlatformUrl(p.url))
   if (invalid) { saveMessage.value = `「${invalid.label}」链接里没找到网址，请粘贴平台分享的链接后重试。`; return }
+  if (brandColor.value && !normalizeBrandColor(brandColor.value)) { saveMessage.value = '品牌色格式无效，请用颜色选择器或填写如 #102b66。'; return }
+  if (orderEntryUrl.value) orderEntryUrl.value = extractPlatformUrl(orderEntryUrl.value) || orderEntryUrl.value
+  if (orderEntryUrl.value && !extractPlatformUrl(orderEntryUrl.value)) { saveMessage.value = '原有点单入口链接里没找到网址，请粘贴完整链接后重试。'; return }
   const selected = platforms.value.filter(p => p.selected).map(p => ({ key: p.key, url: extractPlatformUrl(p.url), link_type: p.linkType }))
   if (enabled.value && !selected.length) { saveMessage.value = '开启时至少配置一个平台。'; return }
   saving.value = true; saveMessage.value = ''
   try {
-    const res = await saveExperienceShareConfig({ store_id: storeId.value, enabled: enabled.value, platforms: selected })
+    const res = await saveExperienceShareConfig({ store_id: storeId.value, enabled: enabled.value, platforms: selected, logo_url: logoUrl.value, intro: intro.value, brand_color: brandColor.value, order_entry_url: orderEntryUrl.value ? extractPlatformUrl(orderEntryUrl.value) : '' })
     applyConfig(res?.data?.config)
     saveMessage.value = '配置已保存。'
     void loadOverview()
@@ -286,30 +336,43 @@ async function drawMaterial() {
   const canvas = materialCanvas.value
   if (!canvas || !qrImage.value) return
   const counter = materialSize.value === 'counter'
-  const W = counter ? 900 : 750, H = counter ? 600 : 1050
+  const W = counter ? 900 : 750, H = counter ? 720 : 1050
   canvas.width = W; canvas.height = H
   const ctx = canvas.getContext('2d')
-  ctx.fillStyle = '#102b66'; ctx.fillRect(0, 0, W, H)
+  const brand = safeBrandColor(savedBrand.value)
+  ctx.fillStyle = brand; ctx.fillRect(0, 0, W, H)
   ctx.fillStyle = '#ffffff'
   const pad = 36
   ctx.beginPath(); ctx.roundRect(pad, pad, W - pad * 2, H - pad * 2, 32); ctx.fill()
-  ctx.fillStyle = '#102b66'; ctx.textAlign = 'center'
+  ctx.fillStyle = brand; ctx.textAlign = 'center'
+  let titleY = pad + 86
+  if (savedLogo.value) {
+    const logo = new Image(); logo.crossOrigin = 'anonymous'
+    const loaded = await new Promise(resolve => { logo.onload = () => resolve(true); logo.onerror = () => resolve(false); logo.src = savedLogo.value })
+    if (loaded) {
+      const size = counter ? 84 : 110
+      ctx.save(); ctx.beginPath(); ctx.roundRect((W - size) / 2, pad + 28, size, size, 20); ctx.clip()
+      ctx.drawImage(logo, (W - size) / 2, pad + 28, size, size); ctx.restore()
+      titleY = pad + 28 + size + 58
+    }
+  }
   ctx.font = 'bold 54px sans-serif'
-  ctx.fillText(storeName.value, W / 2, pad + 86, W - pad * 4)
+  ctx.fillText(storeName.value, W / 2, titleY, W - pad * 4)
   ctx.font = '34px sans-serif'; ctx.fillStyle = '#475569'
-  ctx.fillText(counter ? '扫码整理本次消费体验' : '吃得怎么样？扫码说说', W / 2, pad + 142, W - pad * 4)
+  ctx.fillText(counter ? '扫码整理本次消费体验' : '吃得怎么样？扫码说说', W / 2, titleY + 56, W - pad * 4)
   const img = new Image()
   await new Promise(resolve => { img.onload = resolve; img.onerror = resolve; img.src = qrImage.value })
   const qrSize = counter ? 320 : 480
-  ctx.drawImage(img, (W - qrSize) / 2, pad + 180, qrSize, qrSize)
+  const qrY = titleY + 94
+  ctx.drawImage(img, (W - qrSize) / 2, qrY, qrSize, qrSize)
   ctx.fillStyle = '#475569'; ctx.font = '30px sans-serif'
-  ctx.fillText('自愿分享真实感受', W / 2, pad + 180 + qrSize + 56, W - pad * 4)
+  ctx.fillText('自愿分享真实感受', W / 2, qrY + qrSize + 56, W - pad * 4)
   if (storeName.value.includes('验收') || storeName.value.includes('演示')) {
     ctx.fillStyle = '#b45309'; ctx.font = 'bold 28px sans-serif'
     ctx.fillText('演示数据', W / 2, H - pad - 28)
   }
 }
-watch([tab, materialSize, qrImage, storeName], async () => {
+watch([tab, materialSize, qrImage, storeName, savedBrand, savedLogo], async () => {
   if (tab.value !== 'material') return
   await nextTick(); void drawMaterial()
 })
@@ -358,6 +421,13 @@ select,input[type=text],input[type=date]{width:100%;box-sizing:border-box;border
 .seg button.active{background:#eef4ff;border-color:#245ee5;color:#245ee5;font-weight:600}
 .material-preview{width:100%;max-width:340px;justify-self:center;border:1px solid #e2e8f0;border-radius:12px}
 .row{display:flex;gap:8px;flex-wrap:wrap}
+.logo-row{display:flex;gap:12px;align-items:flex-start}
+.logo-preview,.logo-placeholder{width:64px;height:64px;border-radius:14px;object-fit:cover;flex:0 0 auto}
+.logo-placeholder{background:#102b66;color:white;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:700}
+.logo-actions{display:grid;gap:6px;justify-items:start}
+.color-row{display:flex;gap:8px;align-items:center}
+.color-row input[type=color]{width:52px;height:44px;padding:2px;border:1px solid #cbd5e1;border-radius:9px;background:white;flex:0 0 auto}
+textarea{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:9px;padding:9px;background:white;color:#172b4d;font:inherit;font-size:16px;line-height:1.6;resize:vertical}
 .mini{color:#2456a8;background:#eff6ff;border:1px solid #cbdaf1;border-radius:8px;padding:6px 12px;min-height:36px;font:inherit;font-size:13px}
 .link-button{justify-self:start;display:inline-flex;align-items:center;min-height:44px;color:#2456a8;background:#eff6ff;border:1px solid #cbdaf1;border-radius:8px;padding:8px 14px;font-size:14px;text-decoration:none;font-family:inherit}
 </style>

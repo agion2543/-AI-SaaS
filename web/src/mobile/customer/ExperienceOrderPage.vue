@@ -7,6 +7,10 @@
     <CustomerExperienceShare
       v-else-if="order"
       :store-name="order.store_name"
+      :logo-url="order.logo_url || ''"
+      :intro="order.intro || ''"
+      :brand-color="order.brand_color || ''"
+      :order-entry-url="order.order_entry_url || ''"
       source="external"
       :items="externalExperienceItems(order.items)"
       :order-details="{ orderedAt: order.ordered_at, totalCents: order.total_cents }"

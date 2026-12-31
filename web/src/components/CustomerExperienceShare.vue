@@ -1,7 +1,8 @@
 <template>
-  <section class="experience-share">
+  <section class="experience-share" :style="{ '--brand': brand }">
     <header class="welcome">
-      <div class="store-mark" aria-hidden="true">{{ storeInitial }}</div>
+      <img v-if="logoUrl && !logoFailed" class="store-logo" :src="logoUrl" :alt="storeName || '门店 Logo'" @error="logoFailed = true" />
+      <div v-else class="store-mark" aria-hidden="true">{{ storeInitial }}</div>
       <div class="store-meta">
         <small>消费体验分享 · 自愿参与</small>
         <h2>{{ storeName || '门店体验' }}</h2>
@@ -9,7 +10,9 @@
           <span v-if="businessHours">{{ businessHours }}</span>
           <span v-if="storeAddress">{{ storeAddress }}</span>
         </p>
+        <p v-if="intro" class="welcome-note">{{ intro }}</p>
         <p class="welcome-note">按真实感受整理文字即可。</p>
+        <a v-if="orderEntryUrl" class="order-entry" :href="orderEntryUrl" target="_blank" rel="noopener noreferrer">去点单 ›</a>
       </div>
     </header>
     <section v-if="source !== 'self_selected' && orderDetails" class="order-summary">
@@ -99,6 +102,7 @@ import { computed, ref } from 'vue'
 import { makeExperienceDraft } from '@/utils/experienceDraft'
 import { formatOrderMoney, formatOrderTime } from '@/utils/experienceOrderDisplay'
 import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
+import { safeBrandColor } from '@/utils/experienceBrand'
 
 const props = defineProps({
   storeName: { type: String, default: '' },
@@ -108,6 +112,10 @@ const props = defineProps({
   items: { type: Array, default: () => [] },
   platforms: { type: Array, default: () => [] },
   orderDetails: { type: Object, default: null },
+  logoUrl: { type: String, default: '' },
+  intro: { type: String, default: '' },
+  brandColor: { type: String, default: '' },
+  orderEntryUrl: { type: String, default: '' },
 })
 const emit = defineEmits(['event', 'open-platform', 'close'])
 const steps = ['选择菜品', '记录感受', '整理草稿']
@@ -122,6 +130,8 @@ const copyMessage = ref('')
 const copyOk = ref(false)
 const finished = ref(false)
 const draftTextarea = ref(null)
+const logoFailed = ref(false)
+const brand = computed(() => safeBrandColor(props.brandColor))
 
 const storeInitial = computed(() => (props.storeName || '店').trim().slice(0, 1) || '店')
 const groupedItems = computed(() => {
@@ -216,8 +226,10 @@ function finish() {
 
 <style scoped>
 .experience-share{max-width:520px;margin:0 auto;padding:14px 14px calc(20px + env(safe-area-inset-bottom));color:#172b4d;background:#f4f7fc;min-height:100vh;box-sizing:border-box}
-.welcome{display:flex;gap:14px;align-items:flex-start;padding:20px 18px;border-radius:18px;background:#102b66;color:white}
-.store-mark{flex:0 0 auto;width:52px;height:52px;border-radius:14px;background:#ffffff;color:#102b66;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700}
+.welcome{display:flex;gap:14px;align-items:flex-start;padding:20px 18px;border-radius:18px;background:var(--brand,#102b66);color:white}
+.store-logo{flex:0 0 auto;width:52px;height:52px;border-radius:14px;object-fit:cover;background:#ffffff}
+.order-entry{display:inline-flex;align-items:center;min-height:44px;margin-top:10px;padding:8px 16px;border:1px solid rgba(255,255,255,.75);border-radius:999px;color:white;text-decoration:none;font-size:14px;font-weight:600}
+.store-mark{flex:0 0 auto;width:52px;height:52px;border-radius:14px;background:#ffffff;color:var(--brand,#102b66);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700}
 .store-meta{min-width:0}.welcome small{color:#c9ddff}h2,h3,h4,p{margin:0}h2{margin:4px 0 6px;font-size:23px;line-height:1.25;word-break:break-word}
 .store-sub{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:#c9ddff;margin-bottom:6px}
 .welcome-note{font-size:13px;line-height:1.6;color:#e6efff}
@@ -242,7 +254,7 @@ function finish() {
 .platforms button{min-height:44px;padding:10px 16px;font-weight:600}
 button{font:inherit;cursor:pointer;border:1px solid #cbdaf1;background:white;color:#2456a8;padding:10px 14px;border-radius:10px;min-height:44px;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .chips button{min-height:44px;padding:10px 16px;border-radius:999px}
-button.selected{background:#dbeafe;border-color:#2563eb}.primary{background:#245ee5;border-color:#245ee5;color:white;font-weight:600;min-height:48px;font-size:15px}
+button.selected{background:#dbeafe;border-color:#2563eb}.primary{background:var(--brand,#245ee5);border-color:var(--brand,#245ee5);color:white;font-weight:600;min-height:48px;font-size:15px}
 button:disabled{opacity:.45;cursor:default}
 .copy-message{font-size:13px;color:#b45309}.copy-message.ok{color:#15803d}
 textarea{width:100%;box-sizing:border-box;min-height:104px;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;font-size:16px;line-height:1.6;resize:vertical}
@@ -250,7 +262,7 @@ textarea{width:100%;box-sizing:border-box;min-height:104px;padding:12px;border:1
 @media (max-width:420px){
   .experience-share{padding:10px 10px calc(16px + env(safe-area-inset-bottom))}
   .welcome{padding:16px 14px;gap:12px}
-  .store-mark{width:46px;height:46px;font-size:21px}
+  .store-mark{width:46px;height:46px;font-size:21px}.store-logo{width:46px;height:46px}
   h2{font-size:20px}
   .content{padding:14px 12px}
   .dish{gap:10px;padding:10px 8px}

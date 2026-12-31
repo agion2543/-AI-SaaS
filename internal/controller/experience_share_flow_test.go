@@ -22,7 +22,7 @@ func TestExperienceShareOrderFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Exec("CREATE TABLE stores (id integer primary key, merchant_id integer, name text)").Error; err != nil {
+	if err := db.Exec("CREATE TABLE stores (id integer primary key, merchant_id integer, name text, address text, business_hours text)").Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Exec("INSERT INTO stores (id, merchant_id, name) VALUES (3, 7, '青禾小馆')").Error; err != nil {
@@ -39,6 +39,7 @@ func TestExperienceShareOrderFlow(t *testing.T) {
 	router.PUT("/mapping", ctl.SaveOrderMapping)
 	router.POST("/import", ctl.ImportOrder)
 	router.GET("/order/:code", ctl.PublicOrder)
+	router.GET("/public/:storeId", ctl.PublicConfig)
 	router.POST("/events/:storeId", ctl.PublicEvent)
 	router.GET("/stats", ctl.Stats)
 	request := func(method, path, body string) map[string]interface{} {
@@ -58,7 +59,15 @@ func TestExperienceShareOrderFlow(t *testing.T) {
 		}
 		return response.Data
 	}
-	request("PUT", "/config", `{"store_id":3,"enabled":true,"platforms":[{"key":"douyin","url":"https://example.com/store","link_type":"store"}]}`)
+	saved := request("PUT", "/config", `{"store_id":3,"enabled":true,"platforms":[{"key":"douyin","url":"https://example.com/store","link_type":"store"}],"logo_url":"https://example.com/logo.png","intro":"现磨咖啡","brand_color":"#7C2D12","order_entry_url":"点单链接 https://example.com/order 复制打开"}`)
+	savedConfig := saved["config"].(map[string]interface{})
+	if savedConfig["brand_color"] != "#7c2d12" || savedConfig["order_entry_url"] != "https://example.com/order" || savedConfig["intro"] != "现磨咖啡" {
+		t.Fatalf("unexpected storefront fields: %+v", savedConfig)
+	}
+	publicConfig := request("GET", "/public/3", "")
+	if publicConfig["logo_url"] != "https://example.com/logo.png" || publicConfig["brand_color"] != "#7c2d12" {
+		t.Fatalf("unexpected public storefront: %+v", publicConfig)
+	}
 	request("PUT", "/mapping", `{"store_id":3,"mapping":{"provider":"POS","money_unit":"yuan","order_ref":"no","ordered_at":"time","total":"total","items":"items","item_name":"name","item_quantity":"qty","item_price":"price","item_amount":"amount"}}`)
 	payload := `{"store_id":3,"order":{"no":"A1","time":"2026-12-29T12:30:00+08:00","total":38,"items":[{"name":"牛肉面","qty":2,"price":19,"amount":38}]}}`
 	imported := request("POST", "/import", payload)

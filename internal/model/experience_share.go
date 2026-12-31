@@ -14,7 +14,13 @@ type ExperienceShareConfig struct {
 	MerchantID uint                 `gorm:"not null;index" json:"merchant_id"`
 	Enabled    bool                 `gorm:"not null;default:false" json:"enabled"`
 	Platforms  []ExperiencePlatform `gorm:"serializer:json;type:text" json:"platforms"`
-	UpdatedAt  time.Time            `json:"updated_at"`
+	// Independent storefront fields (v35, all optional): logo, intro,
+	// brand colour and the merchant's original ordering entry link.
+	LogoURL       *string   `gorm:"size:1000" json:"logo_url"`
+	Intro         *string   `gorm:"size:500" json:"intro"`
+	BrandColor    *string   `gorm:"size:16" json:"brand_color"`
+	OrderEntryURL *string   `gorm:"size:1000" json:"order_entry_url"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 type ExperienceShareEvent struct {

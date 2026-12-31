@@ -8,6 +8,10 @@
     <CustomerExperienceShare
       v-else-if="config"
       :store-name="config.store_name"
+      :logo-url="config.logo_url || ''"
+      :intro="config.intro || ''"
+      :brand-color="config.brand_color || ''"
+      :order-entry-url="config.order_entry_url || ''"
       :store-address="config.store_address"
       :business-hours="config.business_hours"
       source="self_selected"
