@@ -28,7 +28,7 @@ function pickTemplate(seedText) {
 }
 
 export function makeExperienceDraft(items = [], feelings = [], ownWords = '') {
-  const names = items.map(item => String(item?.name ?? '').trim()).filter(Boolean)
+  const names = items.map(item => { const name = String(item?.name ?? '').trim(); const qty = Number(item?.quantity); return name && Number.isInteger(qty) && qty > 1 ? `${name}×${qty}` : name }).filter(Boolean)
   const chosen = feelings.map(value => String(value).trim()).filter(Boolean)
     .map(value => NATURAL_FEELINGS[value] || value)
   const own = String(ownWords ?? '').trim()

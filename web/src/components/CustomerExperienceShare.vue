@@ -1,9 +1,16 @@
 <template>
   <section class="experience-share">
-    <header>
-      <small>消费体验分享 · 自愿参与</small>
-      <h2>{{ storeName || '门店体验' }}</h2>
-      <p>按真实感受整理文字，你可以随时退出，也可以只保留草稿。</p>
+    <header class="welcome">
+      <div class="store-mark" aria-hidden="true">{{ storeInitial }}</div>
+      <div class="store-meta">
+        <small>消费体验分享 · 自愿参与</small>
+        <h2>{{ storeName || '门店体验' }}</h2>
+        <p v-if="storeAddress || businessHours" class="store-sub">
+          <span v-if="businessHours">{{ businessHours }}</span>
+          <span v-if="storeAddress">{{ storeAddress }}</span>
+        </p>
+        <p class="welcome-note">按真实感受整理文字，你可以随时退出，也可以只保留草稿。</p>
+      </div>
     </header>
     <section v-if="source !== 'self_selected' && orderDetails" class="order-summary">
       <strong>本次订单</strong>
@@ -22,16 +29,39 @@
       <div v-if="step === 0" class="content">
         <h3>选择本次体验的菜品</h3>
         <p v-if="source === 'self_selected'" class="hint">菜品由你自行选择，未关联订单。</p>
-        <label v-for="(item, index) in items" :key="index" class="choice">
-          <input v-model="selectedItems" type="checkbox" :value="index" />
-          <span>{{ item.name }}<small v-if="item.quantity"> × {{ item.quantity }}</small></span>
-        </label>
-        <p v-if="!items.length" class="hint">暂无可选菜品，请联系门店。</p>
-        <button class="primary" :disabled="!selectedItems.length" @click="step = 1">填写真实感受</button>
+        <div v-if="!items.length" class="empty" role="status">
+          <strong>暂无可选菜品</strong>
+          <p>门店还没有上架可分享的菜品，请联系门店或稍后再来。</p>
+        </div>
+        <template v-else>
+          <div v-for="group in groupedItems" :key="group.category" class="group">
+            <h4 v-if="groupedItems.length > 1">{{ group.category }}</h4>
+            <div v-for="entry in group.entries" :key="entry.index" class="dish" :class="{ picked: quantityOf(entry.index) > 0 }">
+              <img :src="entry.item.image_url || DEFAULT_PRODUCT_IMAGE" :alt="entry.item.name" loading="lazy" @error="onImageError" />
+              <div class="dish-meta">
+                <span class="dish-name">{{ entry.item.name }}</span>
+                <span v-if="priceOf(entry.item) !== null" class="dish-price">¥{{ formatPrice(priceOf(entry.item)) }}</span>
+              </div>
+              <div v-if="source === 'self_selected'" class="stepper">
+                <button type="button" :disabled="quantityOf(entry.index) === 0" :aria-label="`减少${entry.item.name}`" @click="changeQuantity(entry.index, -1)">−</button>
+                <span aria-live="polite">{{ quantityOf(entry.index) }}</span>
+                <button type="button" :aria-label="`增加${entry.item.name}`" @click="changeQuantity(entry.index, 1)">+</button>
+              </div>
+              <label v-else class="pick">
+                <input v-model="selectedItems" type="checkbox" :value="entry.index" />
+                <span v-if="entry.item.quantity">× {{ entry.item.quantity }}</span>
+              </label>
+            </div>
+          </div>
+          <p v-if="selectedCount" class="summary">
+            已选 {{ selectedCount }} 份<template v-if="selectedTotalCents !== null"> · 合计 ¥{{ formatPrice(selectedTotalCents) }}</template>
+          </p>
+        </template>
+        <button class="primary" :disabled="!selectedCount" @click="step = 1">填写真实感受</button>
       </div>
       <div v-else-if="step === 1" class="content">
         <h3>你的感受怎么样？</h3>
-        <p class="hint">可以选择不同感受，也可以自行填写。</p>
+        <p class="hint">可以选择不同感受，也可以自行填写。中性或不满意的感受同样可以如实记录。</p>
         <div class="chips">
           <button v-for="feeling in feelings" :key="feeling" :class="{ selected: selectedFeelings.includes(feeling) }" :aria-pressed="selectedFeelings.includes(feeling)" @click="toggleFeeling(feeling)">{{ feeling }}</button>
         </div>
@@ -41,12 +71,14 @@
       <div v-else class="content">
         <h3>核对并编辑草稿</h3>
         <textarea v-model="draft" maxlength="1000" aria-label="体验分享草稿"></textarea>
-        <p class="hint">复制后可自行选择是否发布。平台入口仅用于打开对应页面。</p>
+        <p class="hint">复制后可自行选择是否发布。平台入口仅用于打开对应页面，是否发布由你决定。</p>
         <button class="primary" :disabled="!draft.trim()" @click="copyDraft">复制草稿</button>
-        <p v-if="copyMessage" role="status" class="hint">{{ copyMessage }}</p>
+        <p v-if="copyMessage" role="status" class="copy-message" :class="{ ok: copyOk }">{{ copyMessage }}</p>
         <div v-if="platforms.length" class="platforms">
+          <span class="platforms-label">前往平台（自愿）</span>
           <button v-for="platform in platforms" :key="platform.key" :disabled="!draft.trim()" @click="openPlatform(platform)">{{ platform.label }} ›</button>
         </div>
+        <p v-else class="hint">门店暂未配置分享平台入口，你可以复制草稿后自行发布。</p>
         <button class="primary" @click="finish">完成</button>
       </div>
       <div class="footer">
@@ -63,12 +95,15 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { makeExperienceDraft } from '@/utils/experienceDraft'
 import { formatOrderMoney, formatOrderTime } from '@/utils/experienceOrderDisplay'
+import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
 
 const props = defineProps({
   storeName: { type: String, default: '' },
+  storeAddress: { type: String, default: '' },
+  businessHours: { type: String, default: '' },
   source: { type: String, default: 'self_selected' },
   items: { type: Array, default: () => [] },
   platforms: { type: Array, default: () => [] },
@@ -79,27 +114,74 @@ const steps = ['选择菜品', '记录感受', '整理草稿']
 const feelings = ['口味满意', '口味一般', '口味偏淡', '出餐较快', '等待较久', '服务友好', '环境舒适']
 const step = ref(0)
 const selectedItems = ref(props.source === 'self_selected' ? [] : props.items.map((_, index) => index))
+const quantities = ref({})
 const selectedFeelings = ref([])
 const ownWords = ref('')
 const draft = ref('')
 const copyMessage = ref('')
+const copyOk = ref(false)
 const finished = ref(false)
+
+const storeInitial = computed(() => (props.storeName || '店').trim().slice(0, 1) || '店')
+const groupedItems = computed(() => {
+  const groups = new Map()
+  props.items.forEach((item, index) => {
+    const category = String(item?.category || '').trim() || '全部菜品'
+    if (!groups.has(category)) groups.set(category, [])
+    groups.get(category).push({ item, index })
+  })
+  return [...groups.entries()].map(([category, entries]) => ({ category, entries }))
+})
+function quantityOf(index) {
+  if (props.source !== 'self_selected') return selectedItems.value.includes(index) ? 1 : 0
+  return quantities.value[index] || 0
+}
+function changeQuantity(index, delta) {
+  const next = Math.max(0, Math.min(99, (quantities.value[index] || 0) + delta))
+  quantities.value = { ...quantities.value, [index]: next }
+}
+function priceOf(item) {
+  const price = Number(item?.price)
+  return Number.isSafeInteger(price) && price > 0 ? price : null
+}
+function formatPrice(cents) { return (cents / 100).toFixed(2) }
+const chosenItems = computed(() => props.items
+  .map((item, index) => ({ item, quantity: props.source === 'self_selected' ? quantityOf(index) : (selectedItems.value.includes(index) ? (item.quantity || 1) : 0) }))
+  .filter(entry => entry.quantity > 0))
+const selectedCount = computed(() => chosenItems.value.reduce((sum, entry) => sum + entry.quantity, 0))
+const selectedTotalCents = computed(() => {
+  if (!chosenItems.value.length) return null
+  let total = 0
+  for (const entry of chosenItems.value) {
+    const price = priceOf(entry.item)
+    if (price === null) return null
+    total += price * entry.quantity
+  }
+  return total
+})
+function onImageError(event) { event.target.src = DEFAULT_PRODUCT_IMAGE }
 function toggleFeeling(feeling) {
   selectedFeelings.value = selectedFeelings.value.includes(feeling)
     ? selectedFeelings.value.filter(item => item !== feeling)
     : [...selectedFeelings.value, feeling]
 }
 function makeDraft() {
-  draft.value = makeExperienceDraft(props.items.filter((_, index) => selectedItems.value.includes(index)), selectedFeelings.value, ownWords.value)
+  draft.value = makeExperienceDraft(
+    chosenItems.value.map(entry => ({ ...entry.item, quantity: entry.quantity })),
+    selectedFeelings.value,
+    ownWords.value,
+  )
   step.value = 2
   emit('event', { type: 'draft_prepared' })
 }
 async function copyDraft() {
   try {
     await navigator.clipboard.writeText(draft.value.trim())
-    copyMessage.value = '草稿已复制。'
+    copyOk.value = true
+    copyMessage.value = '草稿已复制，可以粘贴到你选择的地方。'
   } catch {
-    copyMessage.value = '无法自动复制，请选中草稿手动复制。'
+    copyOk.value = false
+    copyMessage.value = '无法自动复制，请长按选中草稿手动复制。'
   }
 }
 function openPlatform(platform) {
@@ -114,13 +196,34 @@ function finish() {
 
 <style scoped>
 .experience-share{max-width:520px;margin:0 auto;padding:14px 14px calc(20px + env(safe-area-inset-bottom));color:#172b4d;background:#f4f7fc;min-height:100vh;box-sizing:border-box}
+.welcome{display:flex;gap:14px;align-items:flex-start;padding:20px 18px;border-radius:18px;background:#102b66;color:white}
+.store-mark{flex:0 0 auto;width:52px;height:52px;border-radius:14px;background:#ffffff;color:#102b66;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700}
+.store-meta{min-width:0}.welcome small{color:#c9ddff}h2,h3,h4,p{margin:0}h2{margin:4px 0 6px;font-size:23px;line-height:1.25;word-break:break-word}
+.store-sub{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:#c9ddff;margin-bottom:6px}
+.welcome-note{font-size:13px;line-height:1.6;color:#e6efff}
 .order-summary{display:grid;gap:6px;margin-top:12px;padding:14px;border:1px solid #dce5f2;border-radius:14px;background:white;font-size:13px}
 .order-summary p,.order-line{color:#526581}.order-line{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;border-top:1px solid #eef2f7;padding-top:6px}
-header{padding:18px;border-radius:18px;background:linear-gradient(135deg,#102b66,#2463d5);color:white}
-header small{color:#c9ddff}h2,h3,p{margin:0}h2{margin:5px 0 8px;font-size:23px}header p,.hint{font-size:13px;line-height:1.6}
-.progress{display:flex;gap:5px;margin:14px 0}.progress span{flex:1;text-align:center;padding:7px 2px;border-radius:10px;background:#e3e9f4;color:#526581;font-size:12px}.progress .current,.progress .passed{background:#dbeafe;color:#1d4ed8}
-.content{display:grid;gap:12px;background:white;border:1px solid #dce5f2;border-radius:16px;padding:16px}.hint{color:#64748b}
-.choice{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid #e2e8f0;border-radius:10px}.choice small{color:#64748b}
-.chips,.platforms,.footer{display:flex;gap:8px;flex-wrap:wrap}button{font:inherit;cursor:pointer;border:1px solid #cbdaf1;background:white;color:#2456a8;padding:9px 12px;border-radius:10px}button.selected{background:#dbeafe;border-color:#2563eb}.primary{background:#245ee5;border-color:#245ee5;color:white;font-weight:600}button:disabled{opacity:.5;cursor:default}
-textarea{width:100%;box-sizing:border-box;min-height:100px;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;line-height:1.6;resize:vertical}.footer{justify-content:space-between;margin-top:12px}
+.progress{display:flex;gap:5px;margin:14px 0}.progress span{flex:1;text-align:center;padding:8px 2px;border-radius:10px;background:#e3e9f4;color:#526581;font-size:12px}.progress .current,.progress .passed{background:#dbeafe;color:#1d4ed8}
+.content{display:grid;gap:12px;background:white;border:1px solid #dce5f2;border-radius:16px;padding:16px}.hint{color:#64748b;font-size:13px;line-height:1.6}
+.empty{display:grid;gap:6px;padding:22px 14px;text-align:center;border:1px dashed #cbd5e1;border-radius:12px;color:#526581}.empty p{font-size:13px;line-height:1.6}
+.group{display:grid;gap:10px}.group h4{font-size:14px;color:#334155;margin-top:4px}
+.dish{display:flex;align-items:center;gap:12px;padding:10px;border:1px solid #e2e8f0;border-radius:14px;background:white}
+.dish.picked{border-color:#2563eb;background:#f5f9ff}
+.dish img{flex:0 0 auto;width:56px;height:56px;border-radius:10px;object-fit:cover;background:#eef0f2}
+.dish-meta{flex:1;min-width:0;display:grid;gap:3px}.dish-name{font-size:15px;font-weight:600;word-break:break-word}
+.dish-price{color:#b45309;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.stepper{display:flex;align-items:center;gap:2px;flex:0 0 auto}
+.stepper button{width:40px;height:40px;padding:0;border-radius:50%;font-size:19px;line-height:1;display:flex;align-items:center;justify-content:center}
+.stepper span{min-width:26px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
+.pick{display:flex;align-items:center;gap:6px;color:#526581}.pick input{width:20px;height:20px}
+.summary{font-size:13px;color:#334155;background:#f8fafc;border-radius:10px;padding:9px 12px}
+.chips,.platforms,.footer{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.platforms-label{flex:1 1 100%;font-size:13px;color:#64748b}
+.platforms button{min-height:44px;padding:10px 16px;font-weight:600}
+button{font:inherit;cursor:pointer;border:1px solid #cbdaf1;background:white;color:#2456a8;padding:10px 14px;border-radius:10px;min-height:44px}
+button.selected{background:#dbeafe;border-color:#2563eb}.primary{background:#245ee5;border-color:#245ee5;color:white;font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+.copy-message{font-size:13px;color:#b45309}.copy-message.ok{color:#15803d}
+textarea{width:100%;box-sizing:border-box;min-height:100px;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;line-height:1.6;resize:vertical}
+.footer{justify-content:space-between;margin-top:12px}
 </style>

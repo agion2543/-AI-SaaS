@@ -206,26 +206,31 @@ func (ctl *ExperienceShareController) PublicConfig(c *gin.Context) {
 		return
 	}
 	var store struct {
-		ID   uint
-		Name string
+		ID            uint
+		Name          string
+		Address       string
+		BusinessHours string
 	}
-	if err := ctl.db.Model(&model.Store{}).Select("id", "name").
+	if err := ctl.db.Model(&model.Store{}).Select("id", "name", "address", "business_hours").
 		Where("id = ? AND merchant_id = ?", storeID, config.MerchantID).First(&store).Error; err != nil {
 		utils.Error(c, http.StatusNotFound, "门店不可用")
 		return
 	}
 	items := []struct {
-		ID   uint   `json:"id"`
-		Name string `json:"name"`
+		ID       uint   `json:"id"`
+		Name     string `json:"name"`
+		Price    int64  `json:"price"`
+		ImageURL string `json:"image_url"`
+		Category string `json:"category"`
 	}{}
 	if c.Query("items") == "1" {
-		if err := ctl.db.Model(&model.StoreProduct{}).Select("id", "name").
+		if err := ctl.db.Model(&model.StoreProduct{}).Select("id", "name", "price", "image_url", "category").
 			Where("store_id = ? AND status = ?", storeID, "active").Order("sort, id").Limit(200).Scan(&items).Error; err != nil {
 			utils.Error(c, http.StatusInternalServerError, "菜品读取失败")
 			return
 		}
 	}
-	utils.Success(c, gin.H{"store_id": store.ID, "store_name": store.Name, "platforms": config.Platforms, "items": items})
+	utils.Success(c, gin.H{"store_id": store.ID, "store_name": store.Name, "store_address": store.Address, "business_hours": store.BusinessHours, "platforms": config.Platforms, "items": items})
 }
 
 // PublicEvent records anonymous interaction counts. These are client-reported
