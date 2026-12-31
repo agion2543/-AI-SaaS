@@ -1,6 +1,6 @@
 <template>
   <section v-if="config" class="entry">
-    <div><strong>分享本次消费体验</strong><p>自愿整理真实感受，可随时退出。</p></div>
+    <div><strong>分享本次消费体验</strong><p>整理本次真实感受。</p></div>
     <van-button size="small" type="primary" plain @click="visible = true">整理体验</van-button>
     <van-popup v-model:show="visible" position="bottom" round class="share-popup">
       <div class="popup-close"><button @click="visible = false">关闭</button></div>

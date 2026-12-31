@@ -9,7 +9,7 @@
           <span v-if="businessHours">{{ businessHours }}</span>
           <span v-if="storeAddress">{{ storeAddress }}</span>
         </p>
-        <p class="welcome-note">按真实感受整理文字，你可以随时退出，也可以只保留草稿。</p>
+        <p class="welcome-note">按真实感受整理文字即可。</p>
       </div>
     </header>
     <section v-if="source !== 'self_selected' && orderDetails" class="order-summary">
@@ -70,15 +70,15 @@
       </div>
       <div v-else class="content">
         <h3>核对并编辑草稿</h3>
-        <textarea v-model="draft" maxlength="1000" aria-label="体验分享草稿"></textarea>
-        <p class="hint">复制后可自行选择是否发布。平台入口仅用于打开对应页面，是否发布由你决定。</p>
+        <textarea ref="draftTextarea" v-model="draft" maxlength="1000" aria-label="体验分享草稿"></textarea>
+        <p class="hint">发布时可以配上照片，效果更真实。</p>
         <button class="primary" :disabled="!draft.trim()" @click="copyDraft">复制草稿</button>
         <p v-if="copyMessage" role="status" class="copy-message" :class="{ ok: copyOk }">{{ copyMessage }}</p>
         <div v-if="platforms.length" class="platforms">
-          <span class="platforms-label">前往平台（自愿）</span>
+          <span class="platforms-label">前往平台</span>
           <button v-for="platform in platforms" :key="platform.key" :disabled="!draft.trim()" @click="openPlatform(platform)">{{ platform.label }} ›</button>
         </div>
-        <p v-else class="hint">门店暂未配置分享平台入口，你可以复制草稿后自行发布。</p>
+        <p v-else class="hint">门店暂未配置分享平台入口，可复制草稿后发布。</p>
         <button class="primary" @click="finish">完成</button>
       </div>
       <div class="footer">
@@ -121,6 +121,7 @@ const draft = ref('')
 const copyMessage = ref('')
 const copyOk = ref(false)
 const finished = ref(false)
+const draftTextarea = ref(null)
 
 const storeInitial = computed(() => (props.storeName || '店').trim().slice(0, 1) || '店')
 const groupedItems = computed(() => {
@@ -175,14 +176,33 @@ function makeDraft() {
   emit('event', { type: 'draft_prepared' })
 }
 async function copyDraft() {
+  const text = draft.value.trim()
   try {
-    await navigator.clipboard.writeText(draft.value.trim())
+    if (window.isSecureContext && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+    } else if (!legacyCopy(text)) {
+      throw new Error('copy unavailable')
+    }
     copyOk.value = true
     copyMessage.value = '草稿已复制，可以粘贴到你选择的地方。'
   } catch {
+    const el = draftTextarea.value
+    if (el) { el.focus(); el.select() }
     copyOk.value = false
-    copyMessage.value = '无法自动复制，请长按选中草稿手动复制。'
+    copyMessage.value = '已选中全文，请点系统菜单里的「复制」。'
   }
+}
+function legacyCopy(text) {
+  const el = draftTextarea.value
+  if (!el || typeof document.execCommand !== 'function') return false
+  const original = el.value
+  el.value = text
+  el.focus()
+  el.select()
+  let ok = false
+  try { ok = document.execCommand('copy') } catch { ok = false }
+  el.value = original
+  return ok
 }
 function openPlatform(platform) {
   emit('event', { type: 'platform_clicked', platformKey: platform.key })
