@@ -44,6 +44,8 @@ var basicFreeMerchantRoutes = map[string]struct{}{
 	"PUT /products/:id":                        {},
 	"DELETE /products/:id":                     {},
 	"GET /orders":                              {},
+	"GET /counter-orders/options":              {},
+	"POST /counter-orders":                     {},
 	"GET /order-alerts/summary":                {},
 	"GET /quick-onboarding":                    {},
 	"GET /basic-diagnostics":                   {},
@@ -115,6 +117,7 @@ var merchantStaffRoutes = map[string]struct{}{
 	"GET /store-tables/:storeId/board": {}, "POST /store-tables/:storeId/:tableNo/actions": {},
 	"GET /orders": {}, "GET /order-alerts/summary": {}, "GET /orders/:id": {},
 	"PUT /orders/:id/accept": {}, "PUT /orders/:id/confirm-payment": {}, "PUT /orders/:id/confirm-payment-complete": {}, "PUT /orders/:id/reject-payment-mark": {}, "PUT /orders/:id/complete": {},
+	"GET /counter-orders/options": {}, "POST /counter-orders": {},
 	"GET /coupons": {}, "PUT /coupons/:id/redeem": {},
 	"GET /group-buy-manual-redemptions": {}, "POST /group-buy-manual-redemptions": {},
 }

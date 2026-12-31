@@ -45,6 +45,7 @@ export const merchantStaffMobileAllowed = (path) => (
   path === '/m/merchant/home' ||
   path === '/m/merchant/operations' ||
   path === '/m/merchant/orders' ||
+  path === '/m/merchant/counter-order' ||
   path.startsWith('/m/merchant/orders/') ||
   path === '/m/merchant/table-board' ||
   path === '/m/merchant/coupons' ||

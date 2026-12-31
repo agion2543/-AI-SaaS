@@ -124,6 +124,8 @@ export const importMerchantStoreProducts = (storeId, file, dryRun) => {
 export const createMerchantStoreProduct = (payload) => http.post('/merchant/products', payload)
 export const updateMerchantStoreProduct = (id, payload) => http.put(`/merchant/products/${id}`, payload)
 export const deleteMerchantStoreProduct = (id) => http.delete(`/merchant/products/${id}`)
+export const fetchCounterOrderOptions = (storeId) => http.get('/merchant/counter-orders/options', { params: { store_id: storeId } })
+export const createMerchantCounterOrder = (payload) => http.post('/merchant/counter-orders', payload)
 export const fetchMerchantOrders = (params) => http.get('/merchant/orders', { params })
 export const fetchMerchantOrderAlertSummary = () => http.get('/merchant/order-alerts/summary')
 export const fetchMerchantFinanceSummary = (params) => http.get('/merchant/finance/summary', { params })

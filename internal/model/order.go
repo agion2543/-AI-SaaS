@@ -12,9 +12,10 @@ const PaymentStatusPaidReviewRequired = "paid_review_required"
 // fingerprint. The allowed set is enforced in service code instead
 // (see service.ValidOrderChannel).
 const (
-	OrderChannelStoreQR = "store_qr" // customer scanned the store QR code
-	OrderChannelTable   = "table"    // table-QR checkout (table_order_details)
-	OrderChannelShare   = "share"    // order placed through a share link/code
+	OrderChannelStoreQR         = "store_qr"         // customer scanned the store QR code
+	OrderChannelTable           = "table"            // table-QR checkout (table_order_details)
+	OrderChannelShare           = "share"            // order placed through a share link/code
+	OrderChannelMerchantCounter = "merchant_counter" // merchant placed it for the customer (代客点单)
 )
 
 type Order struct {

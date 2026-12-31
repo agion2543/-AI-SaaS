@@ -61,7 +61,7 @@ func ValidTradeAmountAvgExpression(table string) string {
 // fingerprint), so the allowed set is enforced here, in service code.
 func ValidOrderChannel(channel string) bool {
 	switch strings.TrimSpace(channel) {
-	case model.OrderChannelStoreQR, model.OrderChannelTable, model.OrderChannelShare:
+	case model.OrderChannelStoreQR, model.OrderChannelTable, model.OrderChannelShare, model.OrderChannelMerchantCounter:
 		return true
 	default:
 		return false

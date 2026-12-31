@@ -1133,6 +1133,7 @@ type merchantOrderResponseDTO struct {
 	MerchantNote     string                        `json:"merchant_note,omitempty"`
 	OperationLogs    []service.OrderOperationLog   `json:"operation_logs,omitempty"`
 	Status           string                        `json:"status"`
+	Channel          string                        `json:"channel"`
 	PaymentChannel   string                        `json:"payment_channel"`
 	PaidAt           *time.Time                    `json:"paid_at,omitempty"`
 	CreatedAt        time.Time                     `json:"created_at"`
@@ -1163,6 +1164,7 @@ func serializeMerchantOrderSummary(order *model.Order) merchantOrderResponseDTO 
 		HasCustomerNote:  strings.TrimSpace(order.CustomerNote) != "",
 		HasMerchantNote:  strings.TrimSpace(order.MerchantNote) != "",
 		Status:           order.Status,
+		Channel:          order.Channel,
 		PaymentChannel:   order.PaymentChannel,
 		PaidAt:           order.PaidAt,
 		CreatedAt:        order.CreatedAt,
@@ -1552,4 +1554,51 @@ func currentMerchantOrderMerchantID(c *gin.Context) (uint, bool) {
 	default:
 		return 0, false
 	}
+}
+
+// CounterOrderOptions returns products, tables and the display-only
+// receiving QR for the merchant counter-order page (代客点单). Staff may
+// use it; payment-config editing stays admin-only elsewhere.
+func (ctl *OrderController) CounterOrderOptions(c *gin.Context) {
+	merchantID, ok := currentMerchantOrderMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	options, err := ctl.service.CounterOrderOptions(merchantID, uint(atoi(c.Query("store_id"))))
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{
+		"store":          gin.H{"id": options.Store.ID, "name": options.Store.Name},
+		"products":       options.Products,
+		"tables":         options.Tables,
+		"payment_config": serializePublicPaymentConfig(options.PaymentConfig),
+	})
+}
+
+func (ctl *OrderController) CreateCounterOrder(c *gin.Context) {
+	merchantID, ok := currentMerchantOrderMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	var req dto.CreateCounterOrderRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	order, paymentConfig, err := ctl.service.CreateMerchantCounterOrder(merchantID, req)
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{
+		"order":          serializeMerchantOrderSummary(order),
+		"payment_config": serializePublicPaymentConfig(paymentConfig),
+		// Manual confirmation only: showing the static QR never means
+		// the channel has received the money.
+		"manual_reconciliation_required": order.TotalAmount > 0,
+	})
 }

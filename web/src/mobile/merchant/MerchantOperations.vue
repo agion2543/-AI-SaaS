@@ -136,12 +136,14 @@ function openGrowthQuestion(question) {
 const groups = computed(() => isStaff ? [
   { title: '日常工作', items: [
     { title: '订单', icon: 'orders-o', to: '/m/merchant/orders' },
+    { title: '代客点单', icon: 'edit', to: '/m/merchant/counter-order' },
     { title: '桌台', icon: 'wap-home-o', to: '/m/merchant/table-board' },
     { title: '优惠券核销', icon: 'coupon-o', to: '/m/merchant/coupons' }
   ] }
 ] : [
   { title: '日常经营', items: [
     { title: '订单', icon: 'orders-o', to: '/m/merchant/orders' },
+    { title: '代客点单', icon: 'edit', to: '/m/merchant/counter-order' },
     { title: '商品', icon: 'shop-o', to: '/m/merchant/products' },
     { title: '桌台', icon: 'wap-home-o', to: '/m/merchant/table-board' },
     { title: '顾客', icon: 'friends-o', to: '/m/merchant/customers' }
@@ -152,12 +154,12 @@ const groups = computed(() => isStaff ? [
     { title: '营销工具', icon: 'volume-o', to: '/m/merchant/ai' },
     { title: '财务', icon: 'balance-o', to: '/m/merchant/finance' }
   ] }
-].map(g => ({ ...g, items: g.items.filter(i => !isBasicFree.value || ['/m/merchant/orders','/m/merchant/products','/m/merchant/table-board'].includes(i.to)) })).filter(g => g.items.length))
+].map(g => ({ ...g, items: g.items.filter(i => !isBasicFree.value || ['/m/merchant/orders','/m/merchant/counter-order','/m/merchant/products','/m/merchant/table-board'].includes(i.to)) })).filter(g => g.items.length))
 
 // Batch H: tile subtitles/tints mirror the reference layout; wording only
 // describes what each existing page actually does.
 const TILE_META = {
-  '订单': ['接单 · 处理', 'blue'], '商品': ['管理 · 上下架', 'purple'],
+  '订单': ['接单 · 处理', 'blue'], '代客点单': ['代下单 · 收款', 'green'], '商品': ['管理 · 上下架', 'purple'],
   '桌台': ['查看 · 管理', 'cyan'], '顾客': ['名单 · 记录', 'pink'],
   '优惠券': ['发放 · 核销', 'orange'], '优惠券核销': ['扫码 · 核销', 'orange'],
   '团购营销': ['渠道 · 入口', 'green'], '营销工具': ['活动方案 · 复盘', 'indigo'],

@@ -26,6 +26,14 @@ type CreateCustomerOrderRequest struct {
 	Items          []CustomerOrderItemRequest `json:"items" binding:"required"`
 }
 
+// CreateCounterOrderRequest is a merchant-placed order (代客点单).
+// TableNo 0 means takeout; prices are always recomputed server-side.
+type CreateCounterOrderRequest struct {
+	StoreID uint                       `json:"store_id" binding:"required"`
+	TableNo int                        `json:"table_no"`
+	Items   []CustomerOrderItemRequest `json:"items" binding:"required"`
+}
+
 type AppendCustomerOrderItemsRequest struct {
 	CustomerNote       string                     `json:"customer_note"`
 	RequestKey         string                     `json:"request_key,omitempty"`
