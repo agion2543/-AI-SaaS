@@ -33,7 +33,7 @@ const config = ref(null)
 const loading = ref(true)
 const error = ref(false)
 let version = 0
-const actions = createExperienceActions(() => config.value?.store_id)
+const actions = createExperienceActions(() => config.value?.store_id, 'table')
 async function load() {
   const current = ++version
   loading.value = true
@@ -41,7 +41,7 @@ async function load() {
   config.value = null
   try {
     const res = await fetchPublicExperienceShare(route.params.storeId, true)
-    if (current === version) config.value = res?.data || null
+    if (current === version) { config.value = res?.data || null; if (config.value) void actions.recordEntry() }
     if (current === version && !config.value) error.value = true
   } catch {
     if (current === version) error.value = true

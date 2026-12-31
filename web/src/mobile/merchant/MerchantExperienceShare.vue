@@ -1,19 +1,62 @@
 <template>
   <div class="experience-page">
     <van-nav-bar title="种草卡" left-arrow @click-left="router.back()" />
-    <header class="hero"><small>获客工具</small><h1>消费体验分享</h1><p>让顾客自愿整理真实体验，按门店配置分享入口。</p></header>
-    <section class="panel">
-      <h2>门店配置</h2>
-      <p v-if="loading" role="status">正在读取配置…</p>
-      <p v-else-if="loadError" role="alert">配置读取失败。<button @click="loadConfig()">重试</button></p>
-      <template v-else-if="stores.length">
-        <label class="field">选择门店
-          <select v-model.number="storeId" :disabled="saving" @change="loadConfig(storeId)">
-            <option v-for="store in stores" :key="store.id" :value="store.id">{{ store.name }}</option>
-          </select>
-        </label>
+    <header class="hero">
+      <small>获客工具</small><h1>消费体验分享</h1>
+      <p>顾客自愿整理真实体验，商家看入口、草稿与平台跳转的实际记录。</p>
+      <label v-if="stores.length" class="store-select">门店
+        <select v-model.number="storeId" :disabled="loading || saving" @change="loadConfig(storeId)">
+          <option v-for="store in stores" :key="store.id" :value="store.id">{{ store.name }}</option>
+        </select>
+      </label>
+    </header>
+    <nav class="tabs" role="tablist">
+      <button v-for="t in tabs" :key="t.key" role="tab" :aria-selected="tab === t.key" :class="{ active: tab === t.key }" @click="tab = t.key">{{ t.label }}</button>
+    </nav>
+    <p v-if="loading" class="state" role="status">正在读取配置…</p>
+    <p v-else-if="loadError" class="state" role="alert">配置读取失败。<button class="mini" @click="loadConfig()">重试</button></p>
+    <p v-else-if="!stores.length" class="state">暂无门店，请先完成门店开通。</p>
+
+    <template v-else>
+      <!-- 概览 -->
+      <section v-if="tab === 'overview'" class="panel">
+        <div class="complete">
+          <div><strong>配置完成度 {{ completeness.percent }}%</strong>
+            <p v-for="item in completeness.items" :key="item.key" class="hint">{{ item.done ? '✓' : '○' }} {{ item.label }}</p>
+          </div>
+          <button class="mini" @click="tab = 'config'">去配置</button>
+        </div>
+        <p v-if="overviewError" class="hint" role="alert">概览数据读取失败。<button class="mini" @click="loadOverview">重试</button></p>
+        <template v-else>
+          <h2>今日</h2>
+          <div class="metrics">
+            <div v-for="m in metrics" :key="m.key"><strong>{{ metricTotal(todayRows, m.key) }}</strong><small>{{ m.label }}</small></div>
+          </div>
+          <h2>近 7 日 <small class="hint">较前 7 日</small></h2>
+          <div class="metrics">
+            <div v-for="m in metrics" :key="m.key"><strong>{{ metricTotal(weekRows, m.key) }}</strong><small>{{ m.label }} · {{ changeText(m.key) }}</small></div>
+          </div>
+          <h2>近 7 日入口打开趋势</h2>
+          <div class="trend" aria-label="近7日入口打开趋势">
+            <div v-for="d in trend" :key="d.day" class="bar-wrap">
+              <span class="bar-value">{{ d.count }}</span>
+              <span class="bar" :style="{ height: barHeight(d.count) + 'px' }"></span>
+              <span class="bar-label">{{ d.label }}</span>
+            </div>
+          </div>
+          <h2>来源区分（近 7 日）</h2>
+          <div v-for="s in sources" :key="s.key" class="source-row">
+            <strong>{{ s.label }}</strong><span>入口 {{ s.entry }} · 草稿 {{ s.draft }} · 跳转 {{ s.click }}</span>
+          </div>
+          <p class="hint">仅统计已记录的操作次数。平台跳转不代表发布、成交或新增收入；桌牌手动为顾客自行选择菜品，未关联订单。</p>
+        </template>
+      </section>
+
+      <!-- 门店与链接 -->
+      <section v-if="tab === 'config'" class="panel">
+        <h2>门店与平台链接</h2>
         <label class="toggle"><input v-model="enabled" type="checkbox" /> 开启本店种草卡</label>
-        <p class="hint">勾选要展示的平台并填写对应门店页面地址。</p>
+        <p class="hint">勾选要展示的平台并填写对应门店页面地址，可粘贴带分享文字的链接。</p>
         <div v-for="platform in platforms" :key="platform.key" class="platform">
           <label class="toggle"><input v-model="platform.selected" type="checkbox" /> {{ platform.label }}</label>
           <template v-if="platform.selected">
@@ -28,71 +71,92 @@
             <a v-if="previewUrl(platform)" class="link-button" :href="previewUrl(platform)" target="_blank" rel="noopener noreferrer">预览链接</a>
           </template>
         </div>
-        <p class="hint">分享由顾客自主决定，不与好评、关注或发布绑定。平台跳转仍需实机验证。</p>
+        <p class="hint">原有点单入口（商家原有小程序/点单页）配置将在独立基础批次加入，本批先用桌牌入口与订单入口。</p>
         <van-button type="primary" block :loading="saving" @click="save">保存配置</van-button>
         <p v-if="saveMessage" role="status" class="hint">{{ saveMessage }}</p>
-      </template>
-      <p v-else class="hint">暂无门店，请先完成门店开通。</p>
-    </section>
-    <ExperienceOrderConnection v-if="storeId && !loading && !loadError" :key="storeId" :store-id="Number(storeId)" />
-    <section v-if="savedEnabled && deskUrl" class="panel">
-      <h2>独立桌牌入口</h2>
-      <p class="hint">可将二维码打印到桌牌。支持读取网址的 NFC 标签也可写入同一链接。</p>
-      <img v-if="qrImage" :src="qrImage" class="desk-qr" alt="本店种草卡二维码" />
-      <input :value="deskUrl" readonly aria-label="桌牌链接" @focus="$event.target.select()" />
-      <a v-if="qrImage" class="link-button" :href="qrImage" :download="'experience-' + storeId + '.png'">下载二维码</a>
-      <a class="link-button" :href="deskUrl" target="_blank" rel="noopener noreferrer">预览顾客入口</a>
-    </section>
-    <section v-if="storeId && !loadError" class="panel">
-      <h2>分享过程统计</h2>
-      <div class="dates">
-        <label class="field">开始日期<input v-model="startDate" type="date" /></label>
-        <label class="field">结束日期<input v-model="endDate" type="date" /></label>
-      </div>
-      <button :disabled="statsLoading" @click="loadStats">{{ statsLoading ? '查询中…' : '查询统计' }}</button>
-      <p v-if="statsError" role="alert" class="hint">统计读取失败，请重试。</p>
-      <template v-else-if="statsLoaded">
-        <div class="metrics">
-          <div v-for="metric in metrics" :key="metric.key"><strong>{{ count(metric.key) }}</strong><small>{{ metric.label }}</small></div>
+      </section>
+      <ExperienceOrderConnection v-if="tab === 'config' && storeId" :key="storeId" :store-id="Number(storeId)" />
+
+      <!-- 桌牌物料 -->
+      <section v-if="tab === 'material'" class="panel">
+        <h2>桌牌物料</h2>
+        <template v-if="savedEnabled && deskUrl">
+          <p class="hint">选择尺寸生成桌牌图，下载后打印摆放。支持读取网址的 NFC 标签也可写入同一链接。</p>
+          <div class="seg">
+            <button :class="{ active: materialSize === 'desk' }" @click="materialSize = 'desk'">桌面立牌</button>
+            <button :class="{ active: materialSize === 'counter' }" @click="materialSize = 'counter'">收银台立牌</button>
+          </div>
+          <canvas ref="materialCanvas" class="material-preview" aria-label="桌牌预览"></canvas>
+          <button class="link-button" :disabled="materialBusy" @click="downloadMaterial">{{ materialBusy ? '生成中…' : '下载桌牌图' }}</button>
+          <img v-if="qrImage" :src="qrImage" class="desk-qr" alt="本店种草卡二维码" />
+          <input :value="deskUrl" readonly aria-label="桌牌链接" @focus="$event.target.select()" />
+          <div class="row">
+            <a v-if="qrImage" class="link-button" :href="qrImage" :download="'experience-' + storeId + '.png'">下载二维码</a>
+            <a class="link-button" :href="deskUrl" target="_blank" rel="noopener noreferrer">预览顾客入口</a>
+          </div>
+        </template>
+        <p v-else class="hint">先在「门店与链接」开启种草卡并保存，桌牌入口生成后可制作物料。<button class="mini" @click="tab = 'config'">去开启</button></p>
+      </section>
+
+      <!-- 分享统计 -->
+      <section v-if="tab === 'stats'" class="panel">
+        <h2>分享统计</h2>
+        <div class="dates">
+          <label class="field">开始日期<input v-model="startDate" type="date" /></label>
+          <label class="field">结束日期<input v-model="endDate" type="date" /></label>
         </div>
-        <div v-if="previousRows !== null" class="comparison">
-          <strong>与前一等长周期比较</strong>
-          <p class="hint">{{ previousRange.start }} 至 {{ previousRange.end }}</p>
-          <p v-for="metric in metrics" :key="metric.key" class="hint">
-            {{ metric.label }} · {{ experienceCountChange(count(metric.key), experienceEventCount(previousRows, metric.key)) }}
-          </p>
-        </div>
-        <p v-else class="hint">前一周期数据暂不可用，暂不比较。</p>
-        <p v-if="!rows.length" class="hint">所选范围暂无已记录事件。顾客入口接入后才会产生记录。</p>
-        <p v-for="row in platformRows" :key="row.platform" class="hint">{{ platformLabel(row.platform) }} · 点击 {{ row.count }} 次</p>
-      </template>
-      <p class="hint">仅统计已记录的操作次数。平台点击不代表发布、成交或新增收入。</p>
-    </section>
+        <button class="link-button" :disabled="statsLoading" @click="loadStats">{{ statsLoading ? '查询中…' : '查询统计' }}</button>
+        <p v-if="statsError" role="alert" class="hint">统计读取失败，请重试。</p>
+        <template v-else-if="statsLoaded">
+          <div class="metrics">
+            <div v-for="m in metrics" :key="m.key"><strong>{{ metricTotal(rows, m.key) }}</strong><small>{{ m.label }}</small></div>
+          </div>
+          <div v-if="previousRows !== null" class="comparison">
+            <strong>与前一等长周期比较</strong>
+            <p class="hint">{{ previousRange.start }} 至 {{ previousRange.end }}</p>
+            <p v-for="m in metrics" :key="m.key" class="hint">{{ m.label }} · {{ experienceCountChange(metricTotal(rows, m.key), metricTotal(previousRows, m.key)) }}</p>
+          </div>
+          <p v-else class="hint">前一周期数据暂不可用，暂不比较。</p>
+          <h2>来源区分</h2>
+          <div v-for="s in sourceTotals(rows)" :key="s.key" class="source-row">
+            <strong>{{ s.label }}</strong><span>入口 {{ s.entry }} · 草稿 {{ s.draft }} · 跳转 {{ s.click }}</span>
+          </div>
+          <p v-if="!rows.length" class="hint">所选范围暂无已记录事件。顾客入口接入后才会产生记录。</p>
+          <p v-for="row in platformRows" :key="row.event_type + row.platform" class="hint">{{ platformLabel(row.platform) }} · 跳转 {{ row.count }} 次</p>
+        </template>
+        <p class="hint">仅统计已记录的操作次数。平台跳转不代表发布、成交或新增收入。</p>
+      </section>
+    </template>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import QRCode from 'qrcode'
 import ExperienceOrderConnection from '@/components/ExperienceOrderConnection.vue'
-import { previousExperiencePeriod, experienceEventCount, experienceCountChange } from '@/utils/experienceShareReview'
+import { previousExperiencePeriod, experienceCountChange } from '@/utils/experienceShareReview'
+import { EXPERIENCE_METRICS, metricTotal, sourceTotals, dailySeries, configCompleteness, splitEventType } from '@/utils/experienceStats'
 import { fetchExperienceShareConfig, saveExperienceShareConfig, fetchExperienceShareStats } from '@/api/modules'
 import { extractPlatformUrl } from '@/utils/experiencePlatformUrl'
 const router = useRouter()
-const stores = ref([])
-const storeId = ref(0)
-const enabled = ref(false)
-const savedEnabled = ref(false)
+const tabs = [
+  { key: 'overview', label: '概览' }, { key: 'config', label: '门店与链接' },
+  { key: 'material', label: '桌牌物料' }, { key: 'stats', label: '分享统计' },
+]
+const tab = ref('overview')
+const stores = ref([]); const storeId = ref(0)
+const enabled = ref(false); const savedEnabled = ref(false)
 const qrImage = ref('')
 const deskUrl = computed(() => savedEnabled.value && storeId.value ? window.location.origin + '/m/experience/' + storeId.value : '')
+const storeName = computed(() => stores.value.find(s => s.id === storeId.value)?.name || '本店')
 watch(deskUrl, async (url) => {
   qrImage.value = ''
   if (!url) return
   try {
-    const image = await QRCode.toDataURL(url, { width: 320, margin: 2 })
+    const image = await QRCode.toDataURL(url, { width: 480, margin: 2 })
     if (deskUrl.value === url) qrImage.value = image
-  } catch { /* The link remains available if QR generation fails. */ }
+  } catch { /* link remains available */ }
 })
 const definitions = [
   { key: 'douyin', label: '抖音' }, { key: 'meituan', label: '美团' },
@@ -101,33 +165,50 @@ const definitions = [
 const emptyPlatforms = () => definitions.map(p => ({ ...p, selected: false, url: '', linkType: 'store' }))
 const previewUrl = platform => extractPlatformUrl(platform.url)
 const platforms = ref(emptyPlatforms())
-const loading = ref(true)
-const loadError = ref(false)
-const saving = ref(false)
-const saveMessage = ref('')
-const rows = ref([])
-const previousRows = ref(null)
-const previousRange = ref(null)
-const statsLoading = ref(false)
-const statsLoaded = ref(false)
-const statsError = ref(false)
-let requestVersion = 0
-let statsVersion = 0
+const loading = ref(true); const loadError = ref(false)
+const saving = ref(false); const saveMessage = ref('')
+const metrics = EXPERIENCE_METRICS
+const completeness = computed(() => configCompleteness({
+  enabled: savedEnabled.value,
+  platformCount: platforms.value.filter(p => p.selected && extractPlatformUrl(p.url)).length,
+  hasDeskUrl: Boolean(deskUrl.value),
+}))
 function localDate(date) {
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
 }
-const today = new Date()
-const first = new Date(today)
-first.setDate(first.getDate() - 29)
-const startDate = ref(localDate(first))
-const endDate = ref(localDate(today))
-const metrics = [
-  { key: 'draft_prepared', label: '草稿整理' },
-  { key: 'platform_clicked', label: '平台点击' },
-  { key: 'flow_finished', label: '流程结束' },
-]
-const count = key => experienceEventCount(rows.value, key)
-const platformRows = computed(() => rows.value.filter(r => r.event_type === 'platform_clicked' && r.platform))
+function daysAgo(n) { const d = new Date(); d.setDate(d.getDate() - n); return localDate(d) }
+const todayRows = ref([]); const weekRows = ref([]); const prevWeekRows = ref([])
+const weekDaily = ref([]); const overviewError = ref(false)
+const trend = computed(() => dailySeries(weekDaily.value, 'entry_viewed', 7))
+const sources = computed(() => sourceTotals(weekRows.value))
+const barHeight = count => {
+  const max = Math.max(1, ...trend.value.map(d => d.count))
+  return Math.max(4, Math.round(count / max * 72))
+}
+const changeText = key => experienceCountChange(metricTotal(weekRows.value, key), metricTotal(prevWeekRows.value, key))
+let requestVersion = 0
+async function loadOverview() {
+  if (!storeId.value) return
+  const version = requestVersion
+  overviewError.value = false
+  try {
+    const [today, week, prev] = await Promise.all([
+      fetchExperienceShareStats({ store_id: storeId.value, start_date: daysAgo(0), end_date: daysAgo(0) }),
+      fetchExperienceShareStats({ store_id: storeId.value, start_date: daysAgo(6), end_date: daysAgo(0) }),
+      fetchExperienceShareStats({ store_id: storeId.value, start_date: daysAgo(13), end_date: daysAgo(7) }),
+    ])
+    if (version !== requestVersion) return
+    todayRows.value = today?.data?.rows || []
+    weekRows.value = week?.data?.rows || []
+    weekDaily.value = week?.data?.daily || []
+    prevWeekRows.value = prev?.data?.rows || []
+  } catch { if (version === requestVersion) overviewError.value = true }
+}
+const rows = ref([]); const previousRows = ref(null); const previousRange = ref(null)
+const statsLoading = ref(false); const statsLoaded = ref(false); const statsError = ref(false)
+let statsVersion = 0
+const startDate = ref(daysAgo(29)); const endDate = ref(daysAgo(0))
+const platformRows = computed(() => rows.value.filter(r => splitEventType(r.event_type).type === 'platform_clicked' && r.platform))
 const platformLabel = key => definitions.find(p => p.key === key)?.label || key
 function applyConfig(config) {
   enabled.value = Boolean(config?.enabled)
@@ -140,69 +221,45 @@ function applyConfig(config) {
 async function loadConfig(id) {
   const version = ++requestVersion
   ++statsVersion
-  loading.value = true
-  savedEnabled.value = false
-  loadError.value = false
-  saveMessage.value = ''
-  statsLoaded.value = false
-  statsLoading.value = false
+  loading.value = true; savedEnabled.value = false; loadError.value = false
+  saveMessage.value = ''; statsLoaded.value = false; statsLoading.value = false
   try {
     const res = await fetchExperienceShareConfig(id)
     if (version !== requestVersion) return
     stores.value = Array.isArray(res?.data?.stores) ? res.data.stores : []
     storeId.value = res?.data?.config?.store_id || 0
     applyConfig(res?.data?.config)
-    if (storeId.value) await loadStats()
+    if (storeId.value) { await loadOverview(); await loadStats() }
   } catch {
     if (version === requestVersion) loadError.value = true
-  } finally {
-    if (version === requestVersion) loading.value = false
-  }
+  } finally { if (version === requestVersion) loading.value = false }
 }
 async function save() {
   if (!storeId.value || saving.value) return
-  // Merchants paste share text; keep only the pure URL inside it.
   for (const platform of platforms.value) {
     if (platform.selected && platform.url) platform.url = extractPlatformUrl(platform.url) || platform.url
   }
   const invalid = platforms.value.find(p => p.selected && !extractPlatformUrl(p.url))
-  if (invalid) {
-    saveMessage.value = `「${invalid.label}」链接里没找到网址，请粘贴平台分享的链接后重试。`
-    return
-  }
+  if (invalid) { saveMessage.value = `「${invalid.label}」链接里没找到网址，请粘贴平台分享的链接后重试。`; return }
   const selected = platforms.value.filter(p => p.selected).map(p => ({ key: p.key, url: extractPlatformUrl(p.url), link_type: p.linkType }))
-  if (enabled.value && !selected.length) {
-    saveMessage.value = '开启时至少配置一个平台。'
-    return
-  }
-  saving.value = true
-  saveMessage.value = ''
+  if (enabled.value && !selected.length) { saveMessage.value = '开启时至少配置一个平台。'; return }
+  saving.value = true; saveMessage.value = ''
   try {
     const res = await saveExperienceShareConfig({ store_id: storeId.value, enabled: enabled.value, platforms: selected })
     applyConfig(res?.data?.config)
     saveMessage.value = '配置已保存。'
-  } catch {
-    saveMessage.value = '保存失败，请检查配置后重试。'
-  } finally { saving.value = false }
+    void loadOverview()
+  } catch { saveMessage.value = '保存失败，请检查配置后重试。' } finally { saving.value = false }
 }
 async function loadStats() {
   const version = ++statsVersion
-  statsError.value = false
-  statsLoading.value = true
-  statsLoaded.value = false
-  previousRows.value = null
-  previousRange.value = null
+  statsError.value = false; statsLoading.value = true; statsLoaded.value = false
+  previousRows.value = null; previousRange.value = null
   if (!storeId.value || !startDate.value || !endDate.value || startDate.value > endDate.value) {
-    statsError.value = true
-    statsLoading.value = false
-    return
+    statsError.value = true; statsLoading.value = false; return
   }
   const range = previousExperiencePeriod(startDate.value, endDate.value)
-  if (!range) {
-    statsError.value = true
-    statsLoading.value = false
-    return
-  }
+  if (!range) { statsError.value = true; statsLoading.value = false; return }
   const store = storeId.value
   try {
     const [current, previous] = await Promise.allSettled([
@@ -213,35 +270,94 @@ async function loadStats() {
     if (current.status !== 'fulfilled' || !Array.isArray(current.value?.data?.rows)) throw new Error('统计读取失败')
     rows.value = current.value.data.rows
     if (previous.status === 'fulfilled' && Array.isArray(previous.value?.data?.rows)) {
-      previousRows.value = previous.value.data.rows
-      previousRange.value = range
+      previousRows.value = previous.value.data.rows; previousRange.value = range
     }
     statsLoaded.value = true
-  } catch {
-    if (version === statsVersion) statsError.value = true
-  } finally { if (version === statsVersion) statsLoading.value = false }
+  } catch { if (version === statsVersion) statsError.value = true }
+  finally { if (version === statsVersion) statsLoading.value = false }
 }
-watch([startDate, endDate], () => {
-  ++statsVersion
-  statsLoaded.value = false
-  statsLoading.value = false
-  statsError.value = false
+watch([startDate, endDate], () => { ++statsVersion; statsLoaded.value = false; statsLoading.value = false; statsError.value = false })
+
+// 桌牌物料：canvas 生成可打印图片（门店名+二维码+引导文案）
+const materialSize = ref('desk')
+const materialCanvas = ref(null)
+const materialBusy = ref(false)
+async function drawMaterial() {
+  const canvas = materialCanvas.value
+  if (!canvas || !qrImage.value) return
+  const counter = materialSize.value === 'counter'
+  const W = counter ? 900 : 750, H = counter ? 600 : 1050
+  canvas.width = W; canvas.height = H
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#102b66'; ctx.fillRect(0, 0, W, H)
+  ctx.fillStyle = '#ffffff'
+  const pad = 36
+  ctx.beginPath(); ctx.roundRect(pad, pad, W - pad * 2, H - pad * 2, 32); ctx.fill()
+  ctx.fillStyle = '#102b66'; ctx.textAlign = 'center'
+  ctx.font = 'bold 54px sans-serif'
+  ctx.fillText(storeName.value, W / 2, pad + 86, W - pad * 4)
+  ctx.font = '34px sans-serif'; ctx.fillStyle = '#475569'
+  ctx.fillText(counter ? '扫码整理本次消费体验' : '吃得怎么样？扫码说说', W / 2, pad + 142, W - pad * 4)
+  const img = new Image()
+  await new Promise(resolve => { img.onload = resolve; img.onerror = resolve; img.src = qrImage.value })
+  const qrSize = counter ? 320 : 480
+  ctx.drawImage(img, (W - qrSize) / 2, pad + 180, qrSize, qrSize)
+  ctx.fillStyle = '#475569'; ctx.font = '30px sans-serif'
+  ctx.fillText('自愿分享真实感受', W / 2, pad + 180 + qrSize + 56, W - pad * 4)
+  if (storeName.value.includes('验收') || storeName.value.includes('演示')) {
+    ctx.fillStyle = '#b45309'; ctx.font = 'bold 28px sans-serif'
+    ctx.fillText('演示数据', W / 2, H - pad - 28)
+  }
+}
+watch([tab, materialSize, qrImage, storeName], async () => {
+  if (tab.value !== 'material') return
+  await nextTick(); void drawMaterial()
 })
+async function downloadMaterial() {
+  if (materialBusy.value) return
+  materialBusy.value = true
+  try {
+    await drawMaterial()
+    const a = document.createElement('a')
+    a.href = materialCanvas.value.toDataURL('image/png')
+    a.download = `zhongcaoka-${materialSize.value}-${storeId.value}.png`
+    a.click()
+  } finally { materialBusy.value = false }
+}
 onMounted(() => loadConfig())
 </script>
 
 <style scoped>
 .experience-page{min-height:100vh;background:#f3f6fc;padding-bottom:80px;color:#172b4d}
-.hero{padding:18px;background:linear-gradient(135deg,#102b66,#2463d5);color:white;border-radius:0 0 18px 18px}
-h1,h2,p{margin:0}h1{font-size:24px;margin:4px 0}h2{font-size:18px}.hero p,.hint{font-size:13px;line-height:1.6}.hero small{color:#c9ddff}
+.hero{padding:18px;background:linear-gradient(135deg,#102b66,#2463d5);color:white}
+h1,h2,p{margin:0}h1{font-size:24px;margin:4px 0}h2{font-size:16px;margin-top:6px}.hero p,.hint{font-size:13px;line-height:1.6}.hero small{color:#c9ddff}
+.store-select{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13px}
+.store-select select{flex:1;min-height:44px;border-radius:9px;border:0;padding:9px;font:inherit;color:#172b4d}
+.tabs{display:flex;gap:6px;padding:10px 12px 0}
+.tabs button{flex:1;min-height:44px;border:1px solid #dce5f2;background:white;border-radius:10px;font:inherit;font-size:14px;color:#475569}
+.tabs button.active{background:#245ee5;border-color:#245ee5;color:white;font-weight:600}
 .panel{margin:12px;padding:15px;border:1px solid #dce5f2;border-radius:16px;background:white;display:grid;gap:12px}
-.field{display:grid;gap:5px;font-size:13px;color:#475569}.toggle{display:flex;align-items:center;gap:8px;font-size:15px}
-select,input[type=url],input[type=date]{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:9px;padding:9px;background:white;color:#172b4d;font:inherit}
+.state{margin:12px;padding:15px;background:white;border-radius:16px;color:#475569;font-size:14px}
+.field{display:grid;gap:5px;font-size:13px;color:#475569}.toggle{display:flex;align-items:center;gap:8px;font-size:15px;min-height:44px}
+select,input[type=text],input[type=date]{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:9px;padding:9px;background:white;color:#172b4d;font:inherit;min-height:44px}
 .platform{display:grid;gap:8px;padding:10px;border:1px solid #e2e8f0;border-radius:10px}.hint{color:#64748b}
-.desk-qr{width:180px;max-width:100%;justify-self:center}
-.dates,.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
-.metrics div{background:#eef4ff;padding:10px;border-radius:10px}.metrics strong,.metrics small{display:block}.metrics strong{font-size:20px;color:#245ee5}.metrics small{color:#64748b}
+.complete{display:flex;justify-content:space-between;gap:12px;background:#f5f8ff;border-radius:12px;padding:12px}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.metrics div{background:#eef4ff;padding:10px 6px;border-radius:10px;text-align:center}
+.metrics strong,.metrics small{display:block}.metrics strong{font-size:20px;color:#245ee5}.metrics small{color:#64748b;font-size:11px;line-height:1.4}
+.trend{display:flex;align-items:flex-end;gap:6px;height:110px;padding:8px 4px 0}
+.bar-wrap{flex:1;display:grid;justify-items:center;align-content:end;gap:4px;height:100%}
+.bar{width:70%;background:#245ee5;border-radius:6px 6px 0 0;min-height:4px}
+.bar-value{font-size:12px;color:#245ee5;font-weight:600}.bar-label{font-size:11px;color:#94a3b8}
+.source-row{display:flex;justify-content:space-between;gap:10px;padding:10px;background:#f8fafc;border-radius:10px;font-size:13px}
+.source-row span{color:#475569}
+.dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .comparison{display:grid;gap:4px;background:#f5f8ff;border-radius:10px;padding:10px}
-button:not(.van-button){justify-self:start;color:#2456a8;background:#eff6ff;border:1px solid #cbdaf1;border-radius:8px;padding:8px 12px}
-.link-button{justify-self:start;display:inline-flex;align-items:center;min-height:44px;color:#2456a8;background:#eff6ff;border:1px solid #cbdaf1;border-radius:8px;padding:8px 14px;font-size:14px;text-decoration:none}
+.desk-qr{width:180px;max-width:100%;justify-self:center}
+.seg{display:flex;gap:6px}.seg button{flex:1;min-height:44px;border:1px solid #dce5f2;background:white;border-radius:10px;font:inherit;color:#475569}
+.seg button.active{background:#eef4ff;border-color:#245ee5;color:#245ee5;font-weight:600}
+.material-preview{width:100%;max-width:340px;justify-self:center;border:1px solid #e2e8f0;border-radius:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.mini{color:#2456a8;background:#eff6ff;border:1px solid #cbdaf1;border-radius:8px;padding:6px 12px;min-height:36px;font:inherit;font-size:13px}
+.link-button{justify-self:start;display:inline-flex;align-items:center;min-height:44px;color:#2456a8;background:#eff6ff;border:1px solid #cbdaf1;border-radius:8px;padding:8px 14px;font-size:14px;text-decoration:none;font-family:inherit}
 </style>

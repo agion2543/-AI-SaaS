@@ -1,7 +1,7 @@
 <template>
   <section v-if="config" class="entry">
     <div><strong>分享本次消费体验</strong><p>整理本次真实感受。</p></div>
-    <van-button size="small" type="primary" plain @click="visible = true">整理体验</van-button>
+    <van-button size="small" type="primary" plain @click="visible = true; actions.recordEntry()">整理体验</van-button>
     <van-popup v-model:show="visible" position="bottom" round class="share-popup">
       <div class="popup-close"><button @click="visible = false">关闭</button></div>
       <CustomerExperienceShare
@@ -34,7 +34,7 @@ const props = defineProps({
 const config = ref(null)
 const visible = ref(false)
 let version = 0
-const actions = createExperienceActions(() => props.storeId)
+const actions = createExperienceActions(() => props.storeId, 'order')
 watch(() => props.storeId, async (id) => {
   const current = ++version
   config.value = null

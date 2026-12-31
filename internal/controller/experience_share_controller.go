@@ -190,7 +190,16 @@ func (ctl *ExperienceShareController) Stats(c *gin.Context) {
 		utils.Error(c, http.StatusInternalServerError, "统计读取失败")
 		return
 	}
-	utils.Success(c, gin.H{"rows": rows, "start_date": start.Format("2006-01-02"), "end_date": end.Format("2006-01-02")})
+	var daily []struct {
+		Day       string `json:"day"`
+		EventType string `json:"event_type"`
+		Count     int64  `json:"count"`
+	}
+	if err = query.Select("DATE(created_at) AS day, event_type, COUNT(*) AS count").Group("DATE(created_at), event_type").Order("day").Scan(&daily).Error; err != nil {
+		utils.Error(c, http.StatusInternalServerError, "统计读取失败")
+		return
+	}
+	utils.Success(c, gin.H{"rows": rows, "daily": daily, "start_date": start.Format("2006-01-02"), "end_date": end.Format("2006-01-02")})
 }
 
 // PublicConfig returns only the storefront information used by the share page.
@@ -244,12 +253,13 @@ func (ctl *ExperienceShareController) PublicEvent(c *gin.Context) {
 	var req struct {
 		Type     string `json:"type"`
 		Platform string `json:"platform"`
+		Source   string `json:"source"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		utils.Error(c, http.StatusBadRequest, "事件格式无效")
 		return
 	}
-	if req.Type != "draft_prepared" && req.Type != "platform_clicked" && req.Type != "flow_finished" {
+	if req.Type != "entry_viewed" && req.Type != "draft_prepared" && req.Type != "platform_clicked" && req.Type != "flow_finished" {
 		utils.Error(c, http.StatusBadRequest, "事件类型无效")
 		return
 	}
@@ -273,7 +283,19 @@ func (ctl *ExperienceShareController) PublicEvent(c *gin.Context) {
 	} else {
 		req.Platform = ""
 	}
-	event := model.ExperienceShareEvent{MerchantID: config.MerchantID, StoreID: uint(storeID), EventType: req.Type, Platform: req.Platform}
+	// Source is encoded as an event_type prefix so statistics can split
+	// shangqing-order / external-order / table-manual entries without a
+	// schema migration. Table (manual) keeps the plain type for history.
+	eventType := req.Type
+	switch req.Source {
+	case "", "table":
+	case "order", "external":
+		eventType = req.Source + "_" + req.Type
+	default:
+		utils.Error(c, http.StatusBadRequest, "事件来源无效")
+		return
+	}
+	event := model.ExperienceShareEvent{MerchantID: config.MerchantID, StoreID: uint(storeID), EventType: eventType, Platform: req.Platform}
 	if err := ctl.db.Create(&event).Error; err != nil {
 		utils.Error(c, http.StatusInternalServerError, "事件记录失败")
 		return

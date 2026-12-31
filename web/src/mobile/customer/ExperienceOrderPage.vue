@@ -31,7 +31,7 @@ const order = ref(null)
 const loading = ref(true)
 const error = ref(false)
 let version = 0
-const actions = createExperienceActions(() => order.value?.store_id)
+const actions = createExperienceActions(() => order.value?.store_id, 'external')
 async function load() {
   const current = ++version
   loading.value = true
@@ -42,6 +42,7 @@ async function load() {
     if (current === version) {
       order.value = res?.data || null
       if (!order.value) error.value = true
+      else void actions.recordEntry()
     }
   } catch { if (current === version) error.value = true }
   finally { if (current === version) loading.value = false }

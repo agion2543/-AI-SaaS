@@ -7,12 +7,12 @@ export function experiencePlatforms(platforms = []) {
     .map(p => ({ ...p, label: labels[p.key] }))
 }
 
-export function createExperienceActions(getStoreId) {
+export function createExperienceActions(getStoreId, source = 'table') {
   async function record(event) {
     const id = getStoreId()
     if (!id) return
     try {
-      await recordPublicExperienceEvent(id, { type: event.type, platform: event.platformKey || '' })
+      await recordPublicExperienceEvent(id, { type: event.type, platform: event.platformKey || '', source })
     } catch { /* The share flow remains usable when a count cannot be recorded. */ }
   }
   function onEvent(event) {
@@ -29,5 +29,5 @@ export function createExperienceActions(getStoreId) {
     window.location.assign(platform.url)
     setTimeout(() => { opening = false }, 1500)
   }
-  return { onEvent, openPlatform }
+  return { onEvent, openPlatform, recordEntry: () => record({ type: 'entry_viewed' }) }
 }
