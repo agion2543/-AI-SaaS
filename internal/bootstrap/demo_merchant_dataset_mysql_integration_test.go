@@ -92,6 +92,7 @@ func openSafeDemoSeedMySQL(t *testing.T) *gorm.DB {
 		&model.Promotion{}, &model.CampaignTarget{}, &model.CampaignPostmortem{},
 		&model.AISuggestionExecution{}, &model.GroupBuyManualRedemption{},
 		&model.CustomerProfile{}, &model.MerchantGroupBuyLink{}, &model.MerchantGroupBuyLinkAudit{},
+		&model.ExperienceShareConfig{}, &model.ExperienceShareEvent{},
 		&model.User{}, &model.VerificationCode{}, &model.MaintenancePlan{}, &model.AuditLog{},
 	); err != nil {
 		t.Fatalf("migrate disposable demo-seed schema: %v", err)

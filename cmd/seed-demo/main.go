@@ -71,6 +71,6 @@ func run() error {
 	if err := bootstrap.SeedDemoMerchantDataset(db); err != nil {
 		return err
 	}
-	fmt.Println("demo seed complete: demo cafe (15 products, 16 orders, 6 leads, 4 coupons, 1 share campaign, 1 target + postmortem). All rows are labeled demo data, not real business results.")
+	fmt.Println("demo seed complete: demo cafe (15 products, 16 orders, 6 leads, 4 coupons, 1 share campaign, 1 target + postmortem, experience-share config enabled with placeholder platform links + 7-day demo event sample). All rows are labeled demo data, not real business results.")
 	return nil
 }

@@ -167,6 +167,7 @@ func demoDatasetTablesReady(db *gorm.DB) bool {
 		&model.Promotion{}, &model.CampaignTarget{}, &model.CampaignPostmortem{},
 		&model.AISuggestionExecution{}, &model.GroupBuyManualRedemption{},
 		&model.CustomerProfile{}, &model.MerchantGroupBuyLink{}, &model.MerchantGroupBuyLinkAudit{},
+		&model.ExperienceShareConfig{}, &model.ExperienceShareEvent{},
 	} {
 		if !db.Migrator().HasTable(table) {
 			return false
@@ -674,6 +675,10 @@ func seedDemoMerchantDataset(db *gorm.DB) error {
 	// NewAdminService only needs the db handle on this path (cfg is unused
 	// by the rebuild); bootstrap has no config here, so nil is passed.
 	if _, err := service.NewAdminService(nil, db).RebuildCustomerProfiles(merchant.ID); err != nil {
+		return err
+	}
+	// 种草卡演示闭环：开启配置 + 占位平台链接 + 近 7 日分享样本（演示数据）。
+	if err := seedDemoExperienceShare(db, merchant, store, now); err != nil {
 		return err
 	}
 	return seedDemoRiversideDataset(db, now)

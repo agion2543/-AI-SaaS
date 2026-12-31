@@ -32,6 +32,7 @@ func openDemoDatasetTestDB(t *testing.T) *gorm.DB {
 		&model.Promotion{}, &model.CampaignTarget{}, &model.CampaignPostmortem{},
 		&model.AISuggestionExecution{}, &model.GroupBuyManualRedemption{},
 		&model.CustomerProfile{}, &model.MerchantGroupBuyLink{}, &model.MerchantGroupBuyLinkAudit{},
+		&model.ExperienceShareConfig{}, &model.ExperienceShareEvent{},
 	); err != nil {
 		t.Fatalf("migrate synthetic demo dataset tables: %v", err)
 	}
@@ -54,23 +55,25 @@ func countDemoRows(t *testing.T, db *gorm.DB, modelValue interface{}, where stri
 func demoDatasetCounts(t *testing.T, db *gorm.DB) map[string]int64 {
 	t.Helper()
 	return map[string]int64{
-		"merchants":   countDemoRows(t, db, &model.Merchant{}, "name = ?", demoCafeMerchantName),
-		"stores":      countDemoRows(t, db, &model.Store{}, "name = ?", demoCafeStoreName),
-		"products":    countDemoRows(t, db, &model.StoreProduct{}, ""),
-		"orders":      countDemoRows(t, db, &model.Order{}, ""),
-		"order_items": countDemoRows(t, db, &model.OrderItem{}, ""),
-		"profiles":    countDemoRows(t, db, &model.CustomerProfile{}, ""),
-		"leads":       countDemoRows(t, db, &model.CustomerLead{}, ""),
-		"coupons":     countDemoRows(t, db, &model.ReferralCoupon{}, ""),
-		"campaigns":   countDemoRows(t, db, &model.ShareCampaign{}, ""),
-		"promotions":  countDemoRows(t, db, &model.Promotion{}, ""),
-		"targets":     countDemoRows(t, db, &model.CampaignTarget{}, ""),
-		"postmortems": countDemoRows(t, db, &model.CampaignPostmortem{}, ""),
-		"redemptions": countDemoRows(t, db, &model.GroupBuyManualRedemption{}, ""),
-		"suggestions": countDemoRows(t, db, &model.AISuggestionExecution{}, ""),
-		"refunds":     countDemoRows(t, db, &model.RefundRecord{}, ""),
-		"payments":    countDemoRows(t, db, &model.PaymentRecord{}, ""),
-		"group_links": countDemoRows(t, db, &model.MerchantGroupBuyLink{}, ""),
+		"merchants":          countDemoRows(t, db, &model.Merchant{}, "name = ?", demoCafeMerchantName),
+		"stores":             countDemoRows(t, db, &model.Store{}, "name = ?", demoCafeStoreName),
+		"products":           countDemoRows(t, db, &model.StoreProduct{}, ""),
+		"orders":             countDemoRows(t, db, &model.Order{}, ""),
+		"order_items":        countDemoRows(t, db, &model.OrderItem{}, ""),
+		"profiles":           countDemoRows(t, db, &model.CustomerProfile{}, ""),
+		"leads":              countDemoRows(t, db, &model.CustomerLead{}, ""),
+		"coupons":            countDemoRows(t, db, &model.ReferralCoupon{}, ""),
+		"campaigns":          countDemoRows(t, db, &model.ShareCampaign{}, ""),
+		"promotions":         countDemoRows(t, db, &model.Promotion{}, ""),
+		"targets":            countDemoRows(t, db, &model.CampaignTarget{}, ""),
+		"postmortems":        countDemoRows(t, db, &model.CampaignPostmortem{}, ""),
+		"redemptions":        countDemoRows(t, db, &model.GroupBuyManualRedemption{}, ""),
+		"suggestions":        countDemoRows(t, db, &model.AISuggestionExecution{}, ""),
+		"refunds":            countDemoRows(t, db, &model.RefundRecord{}, ""),
+		"payments":           countDemoRows(t, db, &model.PaymentRecord{}, ""),
+		"group_links":        countDemoRows(t, db, &model.MerchantGroupBuyLink{}, ""),
+		"experience_configs": countDemoRows(t, db, &model.ExperienceShareConfig{}, ""),
+		"experience_events":  countDemoRows(t, db, &model.ExperienceShareEvent{}, ""),
 	}
 }
 
@@ -98,6 +101,8 @@ func TestSeedDemoMerchantDatasetIsIdempotent(t *testing.T) {
 		"order_items": 32, "profiles": 18, "leads": 6, "coupons": 4,
 		"campaigns": 1, "promotions": 1, "targets": 1, "postmortems": 1,
 		"redemptions": 1, "suggestions": 2, "refunds": 1, "group_links": 4, "payments": 18,
+		// 种草卡演示：1 份开启配置 + 近 7 日样本事件 205 条（演示数据）。
+		"experience_configs": 1, "experience_events": 205,
 	}
 	for key, wantCount := range want {
 		if after[key] != wantCount {
@@ -137,6 +142,23 @@ func TestSeedDemoMerchantDatasetIsIdempotent(t *testing.T) {
 	}
 	if store.OrderMode != "submit_later" || store.Status != "active" || !store.IsOpen {
 		t.Errorf("demo store mode=%q status=%q open=%v, want submit_later/active/true", store.OrderMode, store.Status, store.IsOpen)
+	}
+	// 种草卡演示闭环：欢迎区地址/营业时间已补、配置开启且平台链接为
+	// example.com 占位（演示数据，绝不冒充真实门店链接）。
+	if store.Address == "" || store.BusinessHours == "" {
+		t.Errorf("demo store address=%q hours=%q, want both filled for the share welcome header", store.Address, store.BusinessHours)
+	}
+	var shareConfig model.ExperienceShareConfig
+	if err := db.Where("store_id = ?", store.ID).First(&shareConfig).Error; err != nil {
+		t.Fatalf("load demo experience share config: %v", err)
+	}
+	if !shareConfig.Enabled || len(shareConfig.Platforms) != 2 {
+		t.Errorf("demo share config enabled=%v platforms=%d, want true/2", shareConfig.Enabled, len(shareConfig.Platforms))
+	}
+	for _, platform := range shareConfig.Platforms {
+		if len(platform.URL) < 20 || platform.URL[:20] != "https://example.com/" {
+			t.Errorf("demo platform %q url=%q, want example.com placeholder", platform.Key, platform.URL)
+		}
 	}
 
 	// Paid-today numbers the daily summary reads: 3 orders (seq 11-13),
