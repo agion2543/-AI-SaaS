@@ -13,6 +13,7 @@ export const EXPERIENCE_METRICS = [
   { key: 'entry_clicked', label: '入口点击' },
   { key: 'coupon_claimed', label: '领券登记' },
   { key: 'coupon_redeemed', label: '手动核销确认' },
+  { key: 'feedback_submitted', label: '私下反馈' },
 ]
 export function splitEventType(eventType) {
   const t = String(eventType || '')
@@ -52,4 +53,33 @@ export function configCompleteness({ enabled, platformCount, hasDeskUrl }) {
     { key: 'desk', label: '桌牌入口已生成', done: Boolean(hasDeskUrl) },
   ]
   return { items, percent: Math.round(items.filter(i => i.done).length / items.length * 100) }
+}
+
+// Funnel stages in customer-journey order. Counts are recorded actions
+// only; platform jump never means publication or a sale.
+export const EXPERIENCE_FUNNEL_STAGES = [
+  { key: 'entry_viewed', label: '扫码打开' },
+  { key: 'entry_clicked', label: '入口点击' },
+  { key: 'draft_prepared', label: '分享整理' },
+  { key: 'platform_clicked', label: '平台跳转' },
+  { key: 'coupon_claimed', label: '领券登记' },
+  { key: 'coupon_redeemed', label: '核销确认' },
+  { key: 'feedback_submitted', label: '私下反馈' },
+]
+export function funnelStages(rows, source = '') {
+  const mine = source ? (rows || []).filter(r => splitEventType(r.event_type).source === source) : (rows || [])
+  let first = 0; let prev = 0
+  return EXPERIENCE_FUNNEL_STAGES.map((stage, i) => {
+    const count = metricTotal(mine, stage.key)
+    if (i === 0) first = count
+    const out = { ...stage, count,
+      rateFromPrevious: prev > 0 ? count / prev * 100 : 0,
+      rateFromEntry: first > 0 ? count / first * 100 : 0 }
+    prev = count
+    return out
+  })
+}
+export function formatRate(rate) {
+  const n = Number(rate) || 0
+  return (n >= 100 ? Math.round(n) : n.toFixed(1)) + '%'
 }

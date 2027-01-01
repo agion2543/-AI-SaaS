@@ -226,7 +226,7 @@ func (ctl *ExperienceShareController) Stats(c *gin.Context) {
 		utils.Error(c, http.StatusInternalServerError, "统计读取失败")
 		return
 	}
-	utils.Success(c, gin.H{"rows": rows, "daily": daily, "start_date": start.Format("2006-01-02"), "end_date": end.Format("2006-01-02")})
+	utils.Success(c, gin.H{"rows": rows, "daily": daily, "funnel": experienceFunnel(rows), "funnel_by_source": experienceFunnelBySource(rows), "start_date": start.Format("2006-01-02"), "end_date": end.Format("2006-01-02")})
 }
 
 // PublicConfig returns only the storefront information used by the share page.
@@ -618,4 +618,229 @@ func (ctl *ExperienceShareController) RedeemCoupon(c *gin.Context) {
 	coupon.Status = "used"
 	coupon.UsedAt = &now
 	utils.Success(c, gin.H{"coupon": claimCouponView(coupon)})
+}
+
+// --- Private feedback channel + funnel (P0 batch 2) ---
+
+var experienceFeedbackCategories = map[string]bool{
+	"taste": true, "service": true, "hygiene": true, "wait": true, "price": true, "other": true,
+}
+
+// SubmitFeedback stores a private customer message for the store. It is
+// only a communication channel: it does not intercept, replace or
+// discourage public reviews, and no reward is tied to it.
+func (ctl *ExperienceShareController) SubmitFeedback(c *gin.Context) {
+	storeID, err := strconv.ParseUint(c.Param("storeId"), 10, 32)
+	if err != nil || storeID == 0 {
+		utils.Error(c, http.StatusBadRequest, "门店编号无效")
+		return
+	}
+	var req struct {
+		Category string `json:"category"`
+		Content  string `json:"content"`
+		Phone    string `json:"phone"`
+		Source   string `json:"source"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, http.StatusBadRequest, "反馈格式无效")
+		return
+	}
+	req.Category = strings.TrimSpace(req.Category)
+	req.Content = strings.TrimSpace(req.Content)
+	req.Phone = strings.TrimSpace(req.Phone)
+	if !experienceFeedbackCategories[req.Category] {
+		utils.Error(c, http.StatusBadRequest, "请选择问题类型")
+		return
+	}
+	if req.Content == "" || len([]rune(req.Content)) > 1000 {
+		utils.Error(c, http.StatusBadRequest, "请填写反馈内容（1000 字内）")
+		return
+	}
+	if req.Phone != "" && !mainlandPhonePattern.MatchString(req.Phone) {
+		utils.Error(c, http.StatusBadRequest, "手机号需要是 11 位数字")
+		return
+	}
+	source := req.Source
+	switch source {
+	case "", "table":
+		source = "table"
+	case "order", "external":
+	default:
+		utils.Error(c, http.StatusBadRequest, "反馈来源无效")
+		return
+	}
+	var config model.ExperienceShareConfig
+	if err := ctl.db.Where("store_id = ? AND enabled = ?", storeID, true).First(&config).Error; err != nil {
+		utils.Error(c, http.StatusNotFound, "分享入口暂不可用")
+		return
+	}
+	feedback := model.ExperienceFeedback{
+		MerchantID: config.MerchantID, StoreID: uint(storeID), Category: req.Category,
+		Content: req.Content, Phone: req.Phone, Source: source, Status: "pending",
+	}
+	if err := ctl.db.Create(&feedback).Error; err != nil {
+		utils.Error(c, http.StatusInternalServerError, "反馈提交失败，请稍后重试")
+		return
+	}
+	eventType := "feedback_submitted"
+	if source != "table" {
+		eventType = source + "_" + eventType
+	}
+	_ = ctl.db.Create(&model.ExperienceShareEvent{MerchantID: config.MerchantID, StoreID: uint(storeID), EventType: eventType}).Error
+	utils.Success(c, gin.H{"submitted": true, "id": feedback.ID})
+}
+
+// Feedbacks lists private feedback. Owner and staff may read (staff
+// route is whitelisted read-only); only the owner updates status.
+func (ctl *ExperienceShareController) Feedbacks(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	query := ctl.db.Model(&model.ExperienceFeedback{}).Where("merchant_id = ?", merchantID)
+	if raw := c.Query("store_id"); raw != "" {
+		id, err := strconv.ParseUint(raw, 10, 32)
+		if err != nil || id == 0 {
+			utils.Error(c, http.StatusBadRequest, "门店编号无效")
+			return
+		}
+		query = query.Where("store_id = ?", uint(id))
+	}
+	if status := c.Query("status"); status != "" {
+		if status != "pending" && status != "processing" && status != "resolved" {
+			utils.Error(c, http.StatusBadRequest, "状态无效")
+			return
+		}
+		query = query.Where("status = ?", status)
+	}
+	var pending int64
+	_ = ctl.db.Model(&model.ExperienceFeedback{}).Where("merchant_id = ? AND status = ?", merchantID, "pending").Count(&pending).Error
+	var items []model.ExperienceFeedback
+	if err := query.Order("created_at desc, id desc").Limit(100).Find(&items).Error; err != nil {
+		utils.Error(c, http.StatusInternalServerError, "反馈读取失败")
+		return
+	}
+	if items == nil {
+		items = []model.ExperienceFeedback{}
+	}
+	utils.Success(c, gin.H{"items": items, "pending_count": pending})
+}
+
+func (ctl *ExperienceShareController) UpdateFeedbackStatus(c *gin.Context) {
+	if !requireExperienceOwner(c) {
+		return
+	}
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
+	if err != nil || id == 0 {
+		utils.Error(c, http.StatusBadRequest, "反馈编号无效")
+		return
+	}
+	var req struct {
+		Status string `json:"status"`
+		Note   string `json:"note"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || (req.Status != "pending" && req.Status != "processing" && req.Status != "resolved") {
+		utils.Error(c, http.StatusBadRequest, "状态无效")
+		return
+	}
+	if len([]rune(strings.TrimSpace(req.Note))) > 500 {
+		utils.Error(c, http.StatusBadRequest, "处理备注不能超过 500 字")
+		return
+	}
+	updates := map[string]interface{}{"status": req.Status}
+	if note := strings.TrimSpace(req.Note); note != "" {
+		updates["handler_note"] = note
+	}
+	if req.Status == "resolved" {
+		now := time.Now()
+		updates["handled_at"] = now
+	} else {
+		updates["handled_at"] = nil
+	}
+	result := ctl.db.Model(&model.ExperienceFeedback{}).
+		Where("id = ? AND merchant_id = ?", uint(id), merchantID).Updates(updates)
+	if result.Error != nil || result.RowsAffected != 1 {
+		utils.Error(c, http.StatusNotFound, "反馈不存在")
+		return
+	}
+	utils.Success(c, gin.H{"updated": true})
+}
+
+// Funnel stages in customer-journey order. Counts are recorded actions
+// only; platform_clicked is a jump, never publication or a sale.
+var experienceFunnelStages = []struct{ Key, Label string }{
+	{"entry_viewed", "扫码打开"}, {"entry_clicked", "入口点击"},
+	{"draft_prepared", "分享整理"}, {"platform_clicked", "平台跳转"},
+	{"coupon_claimed", "领券登记"}, {"coupon_redeemed", "核销确认"},
+	{"feedback_submitted", "私下反馈"},
+}
+
+func splitExperienceEventType(eventType string) (string, string) {
+	if strings.HasPrefix(eventType, "order_") {
+		return "order", strings.TrimPrefix(eventType, "order_")
+	}
+	if strings.HasPrefix(eventType, "external_") {
+		return "external", strings.TrimPrefix(eventType, "external_")
+	}
+	return "table", eventType
+}
+
+func experienceFunnel(rows []struct {
+	EventType string `json:"event_type"`
+	Platform  string `json:"platform"`
+	Count     int64  `json:"count"`
+}) []gin.H {
+	return experienceFunnelFor(rows, "")
+}
+
+func experienceFunnelBySource(rows []struct {
+	EventType string `json:"event_type"`
+	Platform  string `json:"platform"`
+	Count     int64  `json:"count"`
+}) gin.H {
+	return gin.H{
+		"table":    experienceFunnelFor(rows, "table"),
+		"order":    experienceFunnelFor(rows, "order"),
+		"external": experienceFunnelFor(rows, "external"),
+	}
+}
+
+func experienceFunnelFor(rows []struct {
+	EventType string `json:"event_type"`
+	Platform  string `json:"platform"`
+	Count     int64  `json:"count"`
+}, source string) []gin.H {
+	counts := map[string]int64{}
+	for _, r := range rows {
+		src, typ := splitExperienceEventType(r.EventType)
+		if source != "" && src != source {
+			continue
+		}
+		counts[typ] += r.Count
+	}
+	out := make([]gin.H, 0, len(experienceFunnelStages))
+	var first, prev int64
+	for i, stage := range experienceFunnelStages {
+		count := counts[stage.Key]
+		if i == 0 {
+			first = count
+		}
+		ratePrev, rateFirst := 0.0, 0.0
+		if prev > 0 {
+			ratePrev = float64(count) / float64(prev) * 100
+		}
+		if first > 0 {
+			rateFirst = float64(count) / float64(first) * 100
+		}
+		out = append(out, gin.H{"key": stage.Key, "label": stage.Label, "count": count,
+			"rate_from_previous": ratePrev, "rate_from_entry": rateFirst})
+		prev = count
+	}
+	return out
 }

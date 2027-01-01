@@ -103,3 +103,111 @@ func TestValidateExperienceEntriesRejectsBad(t *testing.T) {
 		t.Fatal("zero amount accepted")
 	}
 }
+
+func TestExperienceFeedbackAndFunnelFlow(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "feedback.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("CREATE TABLE stores (id integer primary key, merchant_id integer, name text, address text, business_hours text)").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("INSERT INTO stores (id, merchant_id, name) VALUES (3, 7, '青禾小馆')").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&model.ExperienceShareConfig{}, &model.ExperienceShareEvent{}, &model.ExperienceFeedback{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.ExperienceShareConfig{StoreID: 3, MerchantID: 7, Enabled: true}).Error; err != nil {
+		t.Fatal(err)
+	}
+	ctl := NewExperienceShareController(db)
+	router := gin.New()
+	router.Use(func(c *gin.Context) { c.Set("merchant_id", uint(7)); c.Set("role", "merchant_staff") })
+	router.POST("/feedback/:storeId", ctl.SubmitFeedback)
+	router.GET("/feedbacks", ctl.Feedbacks)
+	router.PUT("/feedbacks/:id/status", func(c *gin.Context) {
+		if c.Query("owner") == "1" {
+			c.Set("role", "merchant_admin")
+		}
+		ctl.UpdateFeedbackStatus(c)
+	})
+	router.GET("/stats", func(c *gin.Context) { c.Set("role", "merchant_admin"); ctl.Stats(c) })
+	do := func(method, path, body string) (int, map[string]interface{}) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		router.ServeHTTP(w, req)
+		var response struct {
+			Data map[string]interface{} `json:"data"`
+		}
+		_ = json.Unmarshal(w.Body.Bytes(), &response)
+		return w.Code, response.Data
+	}
+	code, submitted := do("POST", "/feedback/3", `{"category":"taste","content":"面有点咸","phone":"13900000001","source":"table"}`)
+	if code != http.StatusOK || submitted["submitted"] != true {
+		t.Fatalf("submit feedback: %d %+v", code, submitted)
+	}
+	if code, _ := do("POST", "/feedback/3", `{"category":"bad","content":"x"}`); code == http.StatusOK {
+		t.Fatal("bad category accepted")
+	}
+	if code, _ := do("POST", "/feedback/3", `{"category":"other","content":""}`); code == http.StatusOK {
+		t.Fatal("empty content accepted")
+	}
+	if code, _ := do("POST", "/feedback/3", `{"category":"other","content":"x","phone":"123"}`); code == http.StatusOK {
+		t.Fatal("bad phone accepted")
+	}
+	// Staff may read the list (read-only whitelist) with pending reminder count.
+	code, list := do("GET", "/feedbacks?store_id=3", "")
+	if code != http.StatusOK || list["pending_count"] != float64(1) || len(list["items"].([]interface{})) != 1 {
+		t.Fatalf("feedback list: %d %+v", code, list)
+	}
+	id := int(list["items"].([]interface{})[0].(map[string]interface{})["id"].(float64))
+	// Staff cannot change status; owner can.
+	if code, _ := do("PUT", "/feedbacks/"+itoa(id)+"/status", `{"status":"resolved"}`); code != http.StatusForbidden {
+		t.Fatalf("staff status change code = %d, want 403", code)
+	}
+	if code, _ := do("PUT", "/feedbacks/"+itoa(id)+"/status?owner=1", `{"status":"resolved","note":"已电话沟通"}`); code != http.StatusOK {
+		t.Fatalf("owner resolve: %d", code)
+	}
+	_, list = do("GET", "/feedbacks?store_id=3&status=resolved", "")
+	if list["pending_count"] != float64(0) || len(list["items"].([]interface{})) != 1 {
+		t.Fatalf("resolved list: %+v", list)
+	}
+	// Funnel counts recorded actions incl. feedback, with source split.
+	for _, event := range []model.ExperienceShareEvent{
+		{MerchantID: 7, StoreID: 3, EventType: "entry_viewed"},
+		{MerchantID: 7, StoreID: 3, EventType: "entry_clicked", Platform: "group_buy"},
+		{MerchantID: 7, StoreID: 3, EventType: "order_entry_viewed"},
+	} {
+		if err := db.Create(&event).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, stats := do("GET", "/stats?store_id=3", "")
+	if code != http.StatusOK {
+		t.Fatalf("stats: %d", code)
+	}
+	funnel := stats["funnel"].([]interface{})
+	if len(funnel) != 7 || funnel[0].(map[string]interface{})["count"] != float64(2) ||
+		funnel[6].(map[string]interface{})["count"] != float64(1) {
+		t.Fatalf("funnel: %+v", funnel)
+	}
+	bySource := stats["funnel_by_source"].(map[string]interface{})
+	if bySource["order"].([]interface{})[0].(map[string]interface{})["count"] != float64(1) {
+		t.Fatalf("funnel by source: %+v", bySource)
+	}
+}
+
+func itoa(v int) string {
+	if v == 0 {
+		return "0"
+	}
+	digits := ""
+	for v > 0 {
+		digits = string(rune('0'+v%10)) + digits
+		v /= 10
+	}
+	return digits
+}

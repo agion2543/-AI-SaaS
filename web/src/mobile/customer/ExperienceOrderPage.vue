@@ -12,6 +12,7 @@
       :brand-color="order.brand_color || ''"
       :order-entry-url="order.order_entry_url || ''"
       source="external"
+      :store-id="order.store_id"
       :items="externalExperienceItems(order.items)"
       :order-details="{ orderedAt: order.ordered_at, totalCents: order.total_cents }"
       :platforms="experiencePlatforms(order.platforms)"

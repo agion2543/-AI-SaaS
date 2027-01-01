@@ -118,7 +118,7 @@ var merchantStaffRoutes = map[string]struct{}{
 	"GET /orders": {}, "GET /order-alerts/summary": {}, "GET /orders/:id": {},
 	"PUT /orders/:id/accept": {}, "PUT /orders/:id/confirm-payment": {}, "PUT /orders/:id/confirm-payment-complete": {}, "PUT /orders/:id/reject-payment-mark": {}, "PUT /orders/:id/complete": {},
 	"GET /counter-orders/options": {}, "POST /counter-orders": {},
-	"GET /coupons": {}, "PUT /coupons/:id/redeem": {}, "PUT /experience-share/coupons/redeem": {},
+	"GET /coupons": {}, "PUT /coupons/:id/redeem": {}, "PUT /experience-share/coupons/redeem": {}, "GET /experience-share/feedbacks": {},
 	"GET /group-buy-manual-redemptions": {}, "POST /group-buy-manual-redemptions": {},
 }
 

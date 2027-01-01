@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { splitEventType, metricTotal, sourceTotals, dailySeries, configCompleteness } from './experienceStats.js'
+import { splitEventType, metricTotal, sourceTotals, dailySeries, configCompleteness, funnelStages, formatRate } from './experienceStats.js'
 
 test('splits source prefixes, plain is table manual', () => {
   assert.deepEqual(splitEventType('draft_prepared'), { source: 'table', type: 'draft_prepared' })
@@ -27,4 +27,20 @@ test('daily series fills missing days with zero', () => {
 test('completeness percent', () => {
   assert.equal(configCompleteness({ enabled: true, platformCount: 1, hasDeskUrl: false }).percent, 67)
   assert.equal(configCompleteness({ enabled: false, platformCount: 0, hasDeskUrl: false }).percent, 0)
+})
+
+test('funnel stages with conversion rates and source split', () => {
+  const rows = [
+    { event_type: 'entry_viewed', count: 100 }, { event_type: 'entry_clicked', count: 40 },
+    { event_type: 'draft_prepared', count: 20 }, { event_type: 'platform_clicked', count: 10 },
+    { event_type: 'coupon_claimed', count: 8 }, { event_type: 'coupon_redeemed', count: 4 },
+    { event_type: 'feedback_submitted', count: 2 }, { event_type: 'order_entry_viewed', count: 10 },
+  ]
+  const funnel = funnelStages(rows)
+  assert.equal(funnel[0].count, 110)
+  assert.equal(funnel[1].label, '入口点击')
+  assert.equal(Math.round(funnel[3].rateFromEntry), 9)
+  assert.equal(funnelStages(rows, 'order')[0].count, 10)
+  assert.equal(funnelStages(rows, 'table')[6].count, 2)
+  assert.equal(formatRate(12.34), '12.3%')
 })

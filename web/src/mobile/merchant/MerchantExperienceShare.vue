@@ -26,6 +26,7 @@
           </div>
           <button class="mini" @click="tab = 'config'">去配置</button>
         </div>
+        <button v-if="pendingFeedback > 0" class="feedback-alert" @click="tab = 'feedback'">有 {{ pendingFeedback }} 条顾客私下反馈待处理，点击查看 ›</button>
         <SqState v-if="overviewError" type="error" text="概览数据读取失败，请重试。" @retry="loadOverview" />
         <template v-else>
           <h2>今日</h2>
@@ -179,6 +180,19 @@
           <div class="metrics">
             <SqMetric v-for="m in metrics" :key="m.key" :label="m.label" :value="metricTotal(rows, m.key)" />
           </div>
+          <h2>转化漏斗（所选周期）</h2>
+          <div class="funnel">
+            <div v-for="stage in funnel" :key="stage.key" class="funnel-row">
+              <span class="funnel-label">{{ stage.label }}</span>
+              <span class="funnel-bar"><i :style="{ width: funnelWidth(stage) + '%' }"></i></span>
+              <strong>{{ stage.count }}</strong>
+              <small>较上一步 {{ formatRate(stage.rateFromPrevious) }} · 较扫码 {{ formatRate(stage.rateFromEntry) }}</small>
+            </div>
+          </div>
+          <div class="seg">
+            <button v-for="src in funnelSources" :key="src.key" :class="{ active: funnelSource === src.key }" @click="funnelSource = src.key">{{ src.label }}</button>
+          </div>
+          <p class="hint">漏斗只统计已记录的操作次数：入口点击、平台跳转都是点击记录，不代表发布、成交或新增收入；领券登记与核销确认分开计数。</p>
           <div v-if="previousRows !== null" class="comparison">
             <strong>与前一等长周期比较</strong>
             <p class="hint">{{ previousRange.start }} 至 {{ previousRange.end }}</p>
@@ -194,6 +208,32 @@
         </template>
         <SqNoticeBanner>口径：仅统计已记录的操作次数。平台跳转不代表发布、成交或新增收入；桌牌手动为顾客自行选择，未关联订单。</SqNoticeBanner>
       </section>
+
+      <!-- 私下反馈 -->
+      <section v-if="tab === 'feedback'" class="panel">
+        <h2>顾客私下反馈 <small v-if="pendingFeedback" class="hint">待处理 {{ pendingFeedback }} 条</small></h2>
+        <p class="hint">顾客通过桌牌直接反馈给门店的沟通渠道。处理好问题、主动联系顾客即可；不要求顾客修改或删除任何平台评价。</p>
+        <div class="seg">
+          <button v-for="f in feedbackFilters" :key="f.key" :class="{ active: feedbackFilter === f.key }" @click="feedbackFilter = f.key; loadFeedbacks()">{{ f.label }}</button>
+        </div>
+        <SqState v-if="feedbackError" type="error" text="反馈读取失败，请重试。" @retry="loadFeedbacks" />
+        <SqState v-else-if="feedbackLoaded && !feedbacks.length" type="empty" text="暂无私下反馈。顾客在桌牌页点「有意见先跟店里说」提交后会显示在这里。" />
+        <article v-for="item in feedbacks" :key="item.id" class="feedback-item">
+          <div class="feedback-head">
+            <strong>{{ feedbackCategoryLabel(item.category) }}</strong>
+            <span class="status-pill" :class="item.status">{{ feedbackStatusLabel(item.status) }}</span>
+          </div>
+          <p>{{ item.content }}</p>
+          <p class="hint">{{ formatFeedbackTime(item.created_at) }} · {{ feedbackSourceLabel(item.source) }}<template v-if="item.phone"> · 顾客电话 {{ item.phone }}</template></p>
+          <p v-if="item.handler_note" class="hint">处理备注：{{ item.handler_note }}</p>
+          <div class="row">
+            <button v-if="item.status === 'pending'" class="mini" :disabled="feedbackBusy === item.id" @click="setFeedbackStatus(item, 'processing')">开始处理</button>
+            <button v-if="item.status !== 'resolved'" class="mini" :disabled="feedbackBusy === item.id" @click="setFeedbackStatus(item, 'resolved')">标记已处理</button>
+            <button v-if="item.status === 'resolved'" class="mini" :disabled="feedbackBusy === item.id" @click="setFeedbackStatus(item, 'pending')">重新打开</button>
+          </div>
+        </article>
+        <p v-if="feedbackMessage" role="status" class="hint">{{ feedbackMessage }}</p>
+      </section>
     </template>
   </div>
 </template>
@@ -204,8 +244,8 @@ import { useRouter } from 'vue-router'
 import QRCode from 'qrcode'
 import ExperienceOrderConnection from '@/components/ExperienceOrderConnection.vue'
 import { previousExperiencePeriod, experienceCountChange } from '@/utils/experienceShareReview'
-import { EXPERIENCE_METRICS, metricTotal, sourceTotals, dailySeries, configCompleteness, splitEventType } from '@/utils/experienceStats'
-import { fetchExperienceShareConfig, saveExperienceShareConfig, fetchExperienceShareStats, uploadMerchantProductImage, redeemExperienceCoupon } from '@/api/modules'
+import { EXPERIENCE_METRICS, metricTotal, sourceTotals, dailySeries, configCompleteness, splitEventType, funnelStages, formatRate } from '@/utils/experienceStats'
+import { fetchExperienceShareConfig, saveExperienceShareConfig, fetchExperienceShareStats, uploadMerchantProductImage, redeemExperienceCoupon, fetchExperienceFeedbacks, updateExperienceFeedbackStatus } from '@/api/modules'
 import { safeBrandColor, normalizeBrandColor, BRAND_PRESETS } from '@/utils/experienceBrand'
 import SqMetric from '@/components/mobile/SqMetric.vue'
 import SqState from '@/components/mobile/SqState.vue'
@@ -215,7 +255,7 @@ import { extractPlatformUrl } from '@/utils/experiencePlatformUrl'
 const router = useRouter()
 const tabs = [
   { key: 'overview', label: '概览' }, { key: 'config', label: '门店与链接' },
-  { key: 'material', label: '桌牌物料' }, { key: 'stats', label: '分享统计' },
+  { key: 'material', label: '桌牌物料' }, { key: 'stats', label: '分享统计' }, { key: 'feedback', label: '私下反馈' },
 ]
 const tab = ref('overview')
 const stores = ref([]); const storeId = ref(0)
@@ -356,6 +396,40 @@ function applyConfig(config) {
     return { ...p, selected: Boolean(saved), url: saved?.url || '', linkType: saved?.link_type || 'store' }
   })
 }
+const funnelSource = ref('')
+const funnelSources = [{ key: '', label: '全部来源' }, { key: 'table', label: '桌牌手动' }, { key: 'order', label: '商擎订单' }, { key: 'external', label: '外部订单' }]
+const funnel = computed(() => funnelStages(rows.value, funnelSource.value))
+const funnelWidth = stage => {
+  const max = Math.max(1, ...funnel.value.map(x => x.count))
+  return Math.max(2, Math.round(stage.count / max * 100))
+}
+const feedbacks = ref([]); const pendingFeedback = ref(0)
+const feedbackFilter = ref(''); const feedbackLoaded = ref(false); const feedbackError = ref(false)
+const feedbackBusy = ref(0); const feedbackMessage = ref('')
+const feedbackFilters = [{ key: '', label: '全部' }, { key: 'pending', label: '待处理' }, { key: 'processing', label: '处理中' }, { key: 'resolved', label: '已处理' }]
+const feedbackCategoryLabel = key => ({ taste: '口味', service: '服务', hygiene: '卫生', wait: '等待时间', price: '价格', other: '其他' })[key] || '其他'
+const feedbackStatusLabel = key => ({ pending: '待处理', processing: '处理中', resolved: '已处理' })[key] || key
+const feedbackSourceLabel = key => ({ table: '桌牌手动', order: '商擎订单', external: '外部订单' })[key] || '桌牌手动'
+const formatFeedbackTime = value => value ? String(value).slice(0, 16).replace('T', ' ') : ''
+async function loadFeedbacks() {
+  if (!storeId.value) return
+  feedbackError.value = false
+  try {
+    const res = await fetchExperienceFeedbacks({ store_id: storeId.value, status: feedbackFilter.value || undefined })
+    feedbacks.value = res?.data?.items || []
+    pendingFeedback.value = res?.data?.pending_count || 0
+    feedbackLoaded.value = true
+  } catch { feedbackError.value = true }
+}
+async function setFeedbackStatus(item, status) {
+  if (feedbackBusy.value) return
+  feedbackBusy.value = item.id; feedbackMessage.value = ''
+  try {
+    await updateExperienceFeedbackStatus(item.id, { status })
+    feedbackMessage.value = '处理状态已更新。'
+    await loadFeedbacks()
+  } catch { feedbackMessage.value = '更新失败：只有商家管理员可处理反馈，请重试。' } finally { feedbackBusy.value = 0 }
+}
 async function loadConfig(id) {
   const version = ++requestVersion
   ++statsVersion
@@ -367,7 +441,7 @@ async function loadConfig(id) {
     stores.value = Array.isArray(res?.data?.stores) ? res.data.stores : []
     storeId.value = res?.data?.config?.store_id || 0
     applyConfig(res?.data?.config)
-    if (storeId.value) { await loadOverview(); await loadStats() }
+    if (storeId.value) { await loadOverview(); await loadStats(); await loadFeedbacks() }
   } catch {
     if (version === requestVersion) loadError.value = true
   } finally { if (version === requestVersion) loading.value = false }
@@ -513,7 +587,7 @@ h1,h2,p{margin:0}h1{font-size:24px;margin:4px 0}h2{font-size:16px;margin-top:6px
 .store-select{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13px}
 .store-select select{flex:1;min-height:44px;border-radius:var(--sq-radius-control);border:0;padding:9px;font:inherit;color:var(--sq-text)}
 .tabs{display:flex;gap:6px;padding:10px 12px 0}
-.tabs button{flex:1;min-height:44px;border:1px solid var(--sq-border);background:var(--sq-card-bg);border-radius:var(--sq-radius-control);font:inherit;font-size:14px;color:var(--sq-text-secondary)}
+.tabs button{flex:1;padding:0 2px;min-height:44px;border:1px solid var(--sq-border);background:var(--sq-card-bg);border-radius:var(--sq-radius-control);font:inherit;font-size:14px;color:var(--sq-text-secondary)}
 .tabs button.active{background:var(--sq-primary);border-color:var(--sq-primary);color:white;font-weight:600}
 .panel{margin:12px;padding:15px;border:1px solid var(--sq-border);border-radius:var(--sq-radius-card);background:var(--sq-card-bg);display:grid;gap:12px;box-shadow:var(--sq-shadow-card)}
 .state-wrap{margin:12px}.state-wrap .sq-state{margin-top:0}
@@ -548,6 +622,19 @@ select,input[type=text],input[type=date]{width:100%;box-sizing:border-box;border
 textarea{width:100%;box-sizing:border-box;border:1px solid var(--sq-input-border);border-radius:var(--sq-radius-control);padding:9px;background:var(--sq-card-bg);color:var(--sq-text);font:inherit;font-size:16px;line-height:1.6;resize:vertical}
 .mini{color:var(--sq-primary-dark);background:var(--sq-soft-blue-bg);border:1px solid var(--sq-soft-blue-border);border-radius:var(--sq-radius-control);padding:6px 12px;min-height:36px;font:inherit;font-size:13px}
 .link-button{justify-self:start;display:inline-flex;align-items:center;min-height:44px;color:var(--sq-primary-dark);background:var(--sq-soft-blue-bg);border:1px solid var(--sq-soft-blue-border);border-radius:var(--sq-radius-control);padding:8px 14px;font-size:14px;text-decoration:none;font-family:inherit}
+.feedback-alert{width:100%;text-align:left;min-height:48px;padding:12px 14px;border:1px solid var(--sq-warning);border-radius:var(--sq-radius-control);background:var(--sq-soft-blue-bg);color:var(--sq-text);font:inherit;font-size:14px;font-weight:600}
+.funnel{display:grid;gap:8px}
+.funnel-row{display:grid;grid-template-columns:64px 1fr 36px;gap:8px;align-items:center;font-size:13px}
+.funnel-row small{grid-column:2/4;color:var(--sq-text-secondary);font-size:12px}
+.funnel-label{color:var(--sq-text-secondary)}
+.funnel-bar{height:14px;background:var(--sq-page-bg);border-radius:999px;overflow:hidden}
+.funnel-bar i{display:block;height:100%;background:var(--sq-primary);border-radius:999px}
+.funnel-row strong{text-align:right;font-variant-numeric:tabular-nums}
+.feedback-item{display:grid;gap:8px;padding:12px;border:1px solid var(--sq-border);border-radius:var(--sq-radius-control)}
+.feedback-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.status-pill{font-size:12px;padding:3px 10px;border-radius:999px;background:var(--sq-soft-blue-bg);color:var(--sq-primary-dark)}
+.status-pill.pending{background:var(--sq-soft-blue-border)}
+.status-pill.resolved{color:var(--sq-success)}
 .swatches{display:flex;gap:8px;flex-wrap:wrap}
 .swatches button{width:52px;height:52px;border-radius:var(--sq-radius-control);border:2px solid transparent;color:white;font:inherit;font-size:11px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:5px;cursor:pointer}
 .swatches button.active{border-color:var(--sq-primary);outline:2px solid var(--sq-soft-blue-border)}

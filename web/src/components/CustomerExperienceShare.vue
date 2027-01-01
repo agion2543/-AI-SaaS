@@ -44,6 +44,21 @@
         <p v-if="claimMessage" role="status" class="copy-message">{{ claimMessage }}</p>
       </div>
     </section>
+    <section v-if="storeId" class="feedback-card" aria-label="私下反馈">
+      <button class="feedback-entry" @click="feedbackOpen = !feedbackOpen">
+        <strong>有意见先跟店里说</strong><span>{{ feedbackOpen ? '收起' : '直接反馈给门店 ›' }}</span>
+      </button>
+      <template v-if="feedbackOpen">
+        <p class="hint">这里是与门店沟通的渠道，你的反馈只发给门店处理；是否在平台评价由你自行决定。</p>
+        <div class="chips">
+          <button v-for="cat in feedbackCategories" :key="cat.key" :class="{ selected: feedbackCategory === cat.key }" :aria-pressed="feedbackCategory === cat.key" @click="feedbackCategory = cat.key">{{ cat.label }}</button>
+        </div>
+        <textarea v-model="feedbackContent" maxlength="1000" placeholder="说说哪里不满意，或希望门店改进什么" aria-label="反馈内容"></textarea>
+        <input v-model.trim="feedbackPhone" type="tel" inputmode="numeric" maxlength="11" placeholder="手机号（选填，方便门店联系你）" aria-label="反馈手机号选填" />
+        <button class="primary" :disabled="feedbackSending || feedbackDone" @click="submitFeedback">{{ feedbackDone ? '已提交，门店会查看处理' : feedbackSending ? '提交中…' : '提交给门店' }}</button>
+        <p v-if="feedbackMessage" role="status" class="copy-message" :class="{ ok: feedbackDone }">{{ feedbackMessage }}</p>
+      </template>
+    </section>
     <section v-if="source !== 'self_selected' && orderDetails" class="order-summary">
       <strong>本次订单</strong>
       <p v-if="orderDetails.orderedAt">下单时间 · {{ formatOrderTime(orderDetails.orderedAt) }}</p>
@@ -128,7 +143,7 @@ import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
 import { safeBrandColor } from '@/utils/experienceBrand'
 import SqStepper from '@/components/mobile/SqStepper.vue'
 import SqState from '@/components/mobile/SqState.vue'
-import { claimExperienceCoupon } from '@/api/modules'
+import { claimExperienceCoupon, submitExperienceFeedback } from '@/api/modules'
 
 const props = defineProps({
   storeName: { type: String, default: '' },
@@ -275,6 +290,29 @@ async function claimCoupon() {
     if (!claimedCoupon.value) claimMessage.value = '领券失败，请稍后重试。'
   } catch { claimMessage.value = '领券失败，请检查手机号后重试。' } finally { claiming.value = false }
 }
+const feedbackCategories = [
+  { key: 'taste', label: '口味' }, { key: 'service', label: '服务' }, { key: 'hygiene', label: '卫生' },
+  { key: 'wait', label: '等待时间' }, { key: 'price', label: '价格' }, { key: 'other', label: '其他' },
+]
+const feedbackOpen = ref(false)
+const feedbackCategory = ref('other')
+const feedbackContent = ref('')
+const feedbackPhone = ref('')
+const feedbackSending = ref(false)
+const feedbackDone = ref(false)
+const feedbackMessage = ref('')
+async function submitFeedback() {
+  if (feedbackSending.value || feedbackDone.value) return
+  if (!feedbackContent.value.trim()) { feedbackMessage.value = '请填写反馈内容。'; return }
+  if (feedbackPhone.value && !/^1[3-9][0-9]{9}$/.test(feedbackPhone.value)) { feedbackMessage.value = '手机号需要是 11 位数字，或留空。'; return }
+  feedbackSending.value = true; feedbackMessage.value = ''
+  const source = props.source === 'self_selected' ? 'table' : props.source === 'shangqing' ? 'order' : props.source
+  try {
+    await submitExperienceFeedback(props.storeId, { category: feedbackCategory.value, content: feedbackContent.value.trim(), phone: feedbackPhone.value, source })
+    feedbackDone.value = true
+    feedbackMessage.value = '已提交给门店，感谢你直接告诉我们。'
+  } catch { feedbackMessage.value = '提交失败，请稍后重试。' } finally { feedbackSending.value = false }
+}
 function finish() {
   finished.value = true
   emit('event', { type: 'flow_finished' })
@@ -304,6 +342,11 @@ function finish() {
 .coupon-row{display:flex;gap:8px}
 .coupon-row input{flex:1;min-width:0;min-height:48px;padding:10px 12px;border:1px solid var(--sq-input-border);border-radius:var(--sq-radius-control);font:inherit;font-size:16px;box-sizing:border-box}
 .coupon-no{font-size:17px;font-weight:700;letter-spacing:1px;color:var(--sq-text)}
+.feedback-card{display:grid;gap:10px;margin-top:12px;padding:14px;border:1px solid var(--sq-border);border-radius:var(--sq-radius-card);background:var(--sq-card-bg)}
+.feedback-entry{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;border:0;padding:4px 0;min-height:44px}
+.feedback-entry strong{font-size:15px;color:var(--sq-text)}
+.feedback-entry span{font-size:13px;color:var(--sq-primary-dark)}
+.feedback-card input[type=tel]{min-height:48px;padding:10px 12px;border:1px solid var(--sq-input-border);border-radius:var(--sq-radius-control);font:inherit;font-size:16px;box-sizing:border-box}
 .order-summary{display:grid;gap:6px;margin-top:12px;padding:14px;border:1px solid var(--sq-border);border-radius:var(--sq-radius-card);background:var(--sq-card-bg);font-size:13px}
 .order-summary p,.order-line{color:var(--sq-text-secondary)}.order-line{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;border-top:1px solid var(--sq-border-soft);padding-top:6px}
 .progress{display:flex;gap:5px;margin:14px 0}.progress span{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;text-align:center;padding:8px 2px;border-radius:var(--sq-radius-pill);background:var(--sq-soft-blue-bg);color:var(--sq-text-secondary);font-size:12px}.progress i{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--sq-card-bg);color:var(--sq-text-secondary);font-style:normal;font-size:11px;font-weight:700}.progress .current{background:var(--sq-primary);color:white;font-weight:600}.progress .current i{background:white;color:var(--sq-primary)}.progress .passed{background:var(--sq-soft-blue-border);color:var(--sq-primary-dark)}.progress .passed i{background:var(--sq-primary);color:white}

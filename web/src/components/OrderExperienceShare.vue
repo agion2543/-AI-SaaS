@@ -13,6 +13,7 @@
       :brand-color="config.brand_color || ''"
       :order-entry-url="config.order_entry_url || ''"
         source="shangqing"
+        :store-id="storeId"
         :items="items"
         :order-details="orderDetails"
         :platforms="experiencePlatforms(config.platforms)"

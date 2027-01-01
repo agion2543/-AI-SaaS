@@ -17,8 +17,8 @@ func TestMySQLV36HubVerify(t *testing.T) {
 	if err := db.QueryRow("SELECT COUNT(*), SUM(state='applied') FROM " + ledgerTable).Scan(&rows, &applied); err != nil {
 		t.Fatal(err)
 	}
-	if rows != 36 || applied != 36 {
-		t.Fatalf("ledger rows=%d applied=%d want 36/36", rows, applied)
+	if rows != 37 || applied != 37 {
+		t.Fatalf("ledger rows=%d applied=%d want 37/37", rows, applied)
 	}
 	var cols int
 	if err := db.QueryRow("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='experience_share_configs' AND COLUMN_NAME IN ('entries','coupon_enabled','coupon_title','coupon_amount','coupon_threshold','coupon_valid_days')").Scan(&cols); err != nil {
@@ -27,9 +27,12 @@ func TestMySQLV36HubVerify(t *testing.T) {
 	if cols != 6 {
 		t.Fatalf("v36 columns=%d want 6", cols)
 	}
+	if r, err := ApplyExperienceFeedbackV37(ctx, db); err != nil || r != ResultAlready {
+		t.Fatalf("v37 probe: %q %v", r, err)
+	}
 	second, err := ApplyLatest(ctx, db)
 	if err != nil || second != ResultAlready {
 		t.Fatalf("rerun: %q %v", second, err)
 	}
-	t.Logf("v36 ledger 36/36 columns 6 rerun already")
+	t.Logf("v37 ledger 37/37 columns 6 rerun already")
 }

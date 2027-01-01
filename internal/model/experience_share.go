@@ -47,3 +47,18 @@ type ExperienceShareEvent struct {
 	EventType  string `gorm:"size:32;not null;index" json:"event_type"`
 	Platform   string `gorm:"size:32" json:"platform"`
 }
+
+// ExperienceFeedback is a private customer-to-store message. It is a
+// communication channel only and never intercepts public reviews.
+type ExperienceFeedback struct {
+	BaseModel
+	MerchantID  uint       `gorm:"not null;index" json:"merchant_id"`
+	StoreID     uint       `gorm:"not null;index" json:"store_id"`
+	Category    string     `gorm:"size:32;not null" json:"category"`
+	Content     string     `gorm:"type:text;not null" json:"content"`
+	Phone       string     `gorm:"size:20" json:"phone"`
+	Source      string     `gorm:"size:16;not null;default:table" json:"source"`
+	Status      string     `gorm:"size:16;not null;default:pending;index" json:"status"`
+	HandlerNote *string    `gorm:"size:500" json:"handler_note"`
+	HandledAt   *time.Time `json:"handled_at"`
+}
