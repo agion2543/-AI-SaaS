@@ -36,6 +36,14 @@ func requireExperienceOwner(c *gin.Context) bool {
 	return true
 }
 
+func (ctl *ExperienceShareController) isZhongcaokaMerchant(merchantID uint) bool {
+	var merchant model.Merchant
+	if err := ctl.db.First(&merchant, merchantID).Error; err != nil {
+		return false
+	}
+	return merchant.IsZhongcaokaOnly()
+}
+
 func (ctl *ExperienceShareController) storeOwned(merchantID, storeID uint) (bool, error) {
 	var count int64
 	err := ctl.db.Model(&model.Store{}).Where("id = ? AND merchant_id = ?", storeID, merchantID).Count(&count).Error
@@ -120,6 +128,10 @@ func (ctl *ExperienceShareController) SaveConfig(c *gin.Context) {
 		utils.Error(c, http.StatusBadRequest, "门店不可用")
 		return
 	}
+	if req.CouponEnabled && ctl.isZhongcaokaMerchant(merchantID) {
+		utils.Error(c, http.StatusForbidden, "种草卡独立版不含商擎优惠券抵扣与核销，请使用商家自定奖励")
+		return
+	}
 	allowed := map[string]bool{"douyin": true, "meituan": true, "dianping": true, "red": true, "kuaishou": true, "gaode": true}
 	linkTypes := map[string]bool{"profile": true, "store": true, "group_buy": true}
 	seen := map[string]bool{}
@@ -160,10 +172,37 @@ func (ctl *ExperienceShareController) SaveConfig(c *gin.Context) {
 		return
 	}
 	config := model.ExperienceShareConfig{StoreID: req.StoreID, MerchantID: merchantID, Enabled: req.Enabled, Platforms: req.Platforms, LogoURL: logoURL, Intro: intro, BrandColor: brandColor, OrderEntryURL: orderEntryURL, Entries: entries, CouponEnabled: req.CouponEnabled, CouponTitle: couponTitle, CouponAmount: couponAmount, CouponThreshold: couponThreshold, CouponValidDays: couponValidDays, UpdatedAt: time.Now()}
-	err = ctl.db.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "store_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"merchant_id", "enabled", "platforms", "logo_url", "intro", "brand_color", "order_entry_url", "entries", "coupon_enabled", "coupon_title", "coupon_amount", "coupon_threshold", "coupon_valid_days", "updated_at"}),
-	}).Create(&config).Error
+	// Lock the same config row reward-claim creation locks (rev4.1 §6):
+	// closing the config and creating a claim serialize on this row.
+	for attempt := 0; attempt < 3; attempt++ {
+		err = ctl.db.Transaction(func(tx *gorm.DB) error {
+			query := tx
+			if tx.Dialector != nil && tx.Dialector.Name() == "mysql" {
+				query = tx.Clauses(clause.Locking{Strength: "UPDATE"})
+			}
+			var existing model.ExperienceShareConfig
+			ferr := query.Where("store_id = ?", req.StoreID).First(&existing).Error
+			if ferr == nil {
+				if existing.MerchantID != merchantID {
+					return errors.New("config belongs to another merchant")
+				}
+				return tx.Model(&model.ExperienceShareConfig{}).Where("store_id = ? AND merchant_id = ?", req.StoreID, merchantID).
+					Updates(map[string]interface{}{"enabled": config.Enabled, "platforms": config.Platforms, "logo_url": config.LogoURL, "intro": config.Intro, "brand_color": config.BrandColor, "order_entry_url": config.OrderEntryURL, "entries": config.Entries, "coupon_enabled": config.CouponEnabled, "coupon_title": config.CouponTitle, "coupon_amount": config.CouponAmount, "coupon_threshold": config.CouponThreshold, "coupon_valid_days": config.CouponValidDays, "updated_at": config.UpdatedAt}).Error
+			}
+			if !errors.Is(ferr, gorm.ErrRecordNotFound) {
+				return ferr
+			}
+			return tx.Create(&config).Error
+		})
+		if err == nil {
+			break
+		}
+		msg := err.Error()
+		if attempt < 2 && (containsAny(msg, "Duplicate entry", "unique constraint", "Deadlock", "1213", "1205")) {
+			continue
+		}
+		break
+	}
 	if err != nil {
 		utils.Error(c, http.StatusInternalServerError, "配置保存失败")
 		return
@@ -327,7 +366,7 @@ func (ctl *ExperienceShareController) PublicConfig(c *gin.Context) {
 		entries = []model.ExperienceEntry{}
 	}
 	var couponOffer interface{}
-	if config.CouponEnabled && config.CouponAmount != nil {
+	if config.CouponEnabled && config.CouponAmount != nil && !ctl.isZhongcaokaMerchant(config.MerchantID) {
 		couponOffer = gin.H{"title": stringOrEmpty(config.CouponTitle), "amount": *config.CouponAmount, "threshold": int64OrZero(config.CouponThreshold), "valid_days": intOrZero(config.CouponValidDays)}
 	}
 	utils.Success(c, gin.H{"store_id": store.ID, "store_name": store.Name, "store_address": store.Address, "business_hours": store.BusinessHours, "platforms": config.Platforms, "items": items, "logo_url": stringOrEmpty(config.LogoURL), "intro": stringOrEmpty(config.Intro), "brand_color": stringOrEmpty(config.BrandColor), "order_entry_url": stringOrEmpty(config.OrderEntryURL), "entries": entries, "coupon_offer": couponOffer})
@@ -590,6 +629,10 @@ func (ctl *ExperienceShareController) ClaimCoupon(c *gin.Context) {
 		utils.Error(c, http.StatusNotFound, "该门店暂未开放领券")
 		return
 	}
+	if ctl.isZhongcaokaMerchant(config.MerchantID) {
+		utils.Error(c, http.StatusForbidden, "种草卡独立版不含商擎优惠券抵扣与核销")
+		return
+	}
 	now := time.Now()
 	var existing model.ReferralCoupon
 	err = ctl.db.Where("store_id = ? AND owner_phone = ? AND channel_source = ? AND status = ?", storeID, phone, "experience_share", "unused").
@@ -642,6 +685,10 @@ func (ctl *ExperienceShareController) RedeemCoupon(c *gin.Context) {
 	merchantID, ok := currentMerchantID(c)
 	if !ok {
 		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	if ctl.isZhongcaokaMerchant(merchantID) {
+		utils.Error(c, http.StatusForbidden, "种草卡独立版不含商擎优惠券抵扣与核销")
 		return
 	}
 	var req struct {
@@ -901,4 +948,13 @@ func experienceFunnelFor(rows []struct {
 		prev = count
 	}
 	return out
+}
+
+func containsAny(s string, subs ...string) bool {
+	for _, sub := range subs {
+		if strings.Contains(s, sub) {
+			return true
+		}
+	}
+	return false
 }

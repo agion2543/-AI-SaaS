@@ -73,11 +73,17 @@ var basicFreeMerchantRoutes = map[string]struct{}{
 // Ordering, AI and operations stay closed until upgrading to 商擎 growth,
 // which keeps the same account and data (conversion hook).
 var zhongcaokaMerchantRoutePrefixes = []string{"/experience-share", "/stores", "/products", "/info", "/subscription", "/staff", "/notifications", "/tickets", "/legal", "/support", "/authorizations", "/maintenance-notice", "/analytics/events", "/upload"}
+
 func isZhongcaokaMerchantRoute(c *gin.Context) bool {
 	p := merchantRoutePath(c)
-	for _, pre := range zhongcaokaMerchantRoutePrefixes { if p == pre || strings.HasPrefix(p, pre+"/") { return true } }
+	for _, pre := range zhongcaokaMerchantRoutePrefixes {
+		if p == pre || strings.HasPrefix(p, pre+"/") {
+			return true
+		}
+	}
 	return false
 }
+
 var expiredMerchantReadOnlyRoutes = map[string]struct{}{
 	"/leads":                       {},
 	"/leads/stats":                 {},
@@ -127,7 +133,7 @@ var merchantStaffRoutes = map[string]struct{}{
 	"GET /orders": {}, "GET /order-alerts/summary": {}, "GET /orders/:id": {},
 	"PUT /orders/:id/accept": {}, "PUT /orders/:id/confirm-payment": {}, "PUT /orders/:id/confirm-payment-complete": {}, "PUT /orders/:id/reject-payment-mark": {}, "PUT /orders/:id/complete": {},
 	"GET /counter-orders/options": {}, "POST /counter-orders": {},
-	"GET /coupons": {}, "PUT /coupons/:id/redeem": {}, "PUT /experience-share/coupons/redeem": {}, "GET /experience-share/feedbacks": {}, "GET /experience-share/summary": {},
+	"GET /coupons": {}, "PUT /coupons/:id/redeem": {}, "PUT /experience-share/coupons/redeem": {}, "GET /experience-share/feedbacks": {}, "GET /experience-share/summary": {}, "GET /experience-share/reward-claims": {}, "GET /experience-share/reward-claims/:id": {}, "POST /experience-share/reward-claims/:id/confirm": {}, "POST /experience-share/reward-claims/:id/reject": {},
 	"GET /group-buy-manual-redemptions": {}, "POST /group-buy-manual-redemptions": {},
 }
 
@@ -306,9 +312,14 @@ func merchantSubscriptionMiddlewareAt(db *gorm.DB, now func() time.Time) gin.Han
 		}
 		currentTime := now()
 		if merchant.IsZhongcaokaOnly() {
-			if isZhongcaokaMerchantRoute(c) { c.Set("merchant_zhongcaoka_only", true); c.Next(); return }
+			if isZhongcaokaMerchantRoute(c) {
+				c.Set("merchant_zhongcaoka_only", true)
+				c.Next()
+				return
+			}
 			utils.Error(c, http.StatusForbidden, "种草卡独立版不含点单与AI经营，升级商擎后数据保留开通")
-			c.Abort(); return
+			c.Abort()
+			return
 		}
 		if merchant.HasActiveSubscriptionAt(currentTime) {
 			c.Next()

@@ -22,7 +22,7 @@ func TestExperienceShareV34Definition(t *testing.T) {
 			t.Fatalf("v34 statements missing %q", want)
 		}
 	}
-	if LatestVersion != ExperienceFeedbackV37Version {
+	if LatestVersion != ExperienceRewardV38Version {
 		t.Fatalf("LatestVersion = %q", LatestVersion)
 	}
 }
