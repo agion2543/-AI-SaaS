@@ -4,6 +4,19 @@
 // to the default deep blue.
 export const DEFAULT_BRAND_COLOR = '#102b66'
 
+// 预设色板（收紧品牌色范围）：均为深色，白字对比度达标，
+// 顾客页欢迎区/主按钮与桌牌物料共用；自定义色仍经 safeBrandColor 加深。
+export const BRAND_PRESETS = [
+  { key: 'navy', label: '深蓝', value: '#0f2747' },
+  { key: 'indigo', label: '靛蓝', value: '#3730a3' },
+  { key: 'teal', label: '深青', value: '#0f766e' },
+  { key: 'forest', label: '墨绿', value: '#14532d' },
+  { key: 'burgundy', label: '酒红', value: '#7f1d1d' },
+  { key: 'terracotta', label: '陶土', value: '#9a3412' },
+  { key: 'plum', label: '紫棠', value: '#581c87' },
+  { key: 'charcoal', label: '炭灰', value: '#1f2937' },
+]
+
 export function normalizeBrandColor(value) {
   const text = String(value || '').trim().toLowerCase()
   return /^#[0-9a-f]{6}$/.test(text) ? text : ''

@@ -27,15 +27,12 @@
     </section>
     <template v-if="!finished">
       <div class="progress" aria-label="分享步骤">
-        <span v-for="(label, index) in steps" :key="label" :class="{ current: step === index, passed: step > index }">{{ index + 1 }}. {{ label }}</span>
+        <span v-for="(label, index) in steps" :key="label" :class="{ current: step === index, passed: step > index }"><i>{{ step > index ? '✓' : index + 1 }}</i>{{ label }}</span>
       </div>
       <div v-if="step === 0" class="content">
         <h3>选择本次体验的菜品</h3>
         <p v-if="source === 'self_selected'" class="hint">菜品由你自行选择，未关联订单。</p>
-        <div v-if="!items.length" class="empty" role="status">
-          <strong>暂无可选菜品</strong>
-          <p>门店还没有上架可分享的菜品，请联系门店或稍后再来。</p>
-        </div>
+        <SqState v-if="!items.length" type="empty" text="暂无可选菜品，门店还没有上架可分享的菜品，请联系门店或稍后再来。" />
         <template v-else>
           <div v-for="group in groupedItems" :key="group.category" class="group">
             <h4 v-if="groupedItems.length > 1">{{ group.category }}</h4>
@@ -45,11 +42,7 @@
                 <span class="dish-name">{{ entry.item.name }}</span>
                 <span v-if="priceOf(entry.item) !== null" class="dish-price">¥{{ formatPrice(priceOf(entry.item)) }}</span>
               </div>
-              <div v-if="source === 'self_selected'" class="stepper">
-                <button type="button" :disabled="quantityOf(entry.index) === 0" :aria-label="`减少${entry.item.name}`" @click="changeQuantity(entry.index, -1)">−</button>
-                <span aria-live="polite">{{ quantityOf(entry.index) }}</span>
-                <button type="button" :aria-label="`增加${entry.item.name}`" @click="changeQuantity(entry.index, 1)">+</button>
-              </div>
+              <SqStepper v-if="source === 'self_selected'" :model-value="quantityOf(entry.index)" :max="99" @change="changeQuantity(entry.index, $event)" />
               <label v-else class="pick">
                 <input v-model="selectedItems" type="checkbox" :value="entry.index" />
                 <span v-if="entry.item.quantity">× {{ entry.item.quantity }}</span>
@@ -66,7 +59,7 @@
         <h3>你的感受怎么样？</h3>
         <p class="hint">可以选择不同感受，也可以自行填写。中性或不满意的感受同样可以如实记录。</p>
         <div class="chips">
-          <button v-for="feeling in feelings" :key="feeling" :class="{ selected: selectedFeelings.includes(feeling) }" :aria-pressed="selectedFeelings.includes(feeling)" @click="toggleFeeling(feeling)">{{ feeling }}</button>
+          <button v-for="feeling in feelings" :key="feeling" :class="{ selected: selectedFeelings.includes(feeling) }" :aria-pressed="selectedFeelings.includes(feeling)" @click="toggleFeeling(feeling)">{{ selectedFeelings.includes(feeling) ? '✓ ' : '' }}{{ feeling }}</button>
         </div>
         <textarea v-model="ownWords" maxlength="500" placeholder="补充你的真实感受（选填）" aria-label="补充真实感受"></textarea>
         <button class="primary" :disabled="!selectedFeelings.length && !ownWords.trim()" @click="makeDraft">整理可编辑草稿</button>
@@ -74,6 +67,7 @@
       <div v-else class="content">
         <h3>核对并编辑草稿</h3>
         <textarea ref="draftTextarea" v-model="draft" maxlength="1000" aria-label="体验分享草稿"></textarea>
+        <p class="draft-count">{{ draft.length }}/1000</p>
         <p class="hint">发布时可以配上照片，效果更真实。</p>
         <button class="primary" :disabled="!draft.trim()" @click="copyDraft">复制草稿</button>
         <p v-if="copyMessage" role="status" class="copy-message" :class="{ ok: copyOk }">{{ copyMessage }}</p>
@@ -103,6 +97,8 @@ import { makeExperienceDraft } from '@/utils/experienceDraft'
 import { formatOrderMoney, formatOrderTime } from '@/utils/experienceOrderDisplay'
 import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
 import { safeBrandColor } from '@/utils/experienceBrand'
+import SqStepper from '@/components/mobile/SqStepper.vue'
+import SqState from '@/components/mobile/SqState.vue'
 
 const props = defineProps({
   storeName: { type: String, default: '' },
@@ -226,7 +222,7 @@ function finish() {
 
 <style scoped>
 .experience-share{max-width:520px;margin:0 auto;padding:14px 14px calc(20px + env(safe-area-inset-bottom));color:var(--sq-text);background:var(--sq-page-bg);min-height:100dvh;box-sizing:border-box}
-.welcome{display:flex;gap:14px;align-items:flex-start;padding:20px 18px;border-radius:var(--sq-radius-card-lg);background:var(--brand,var(--sq-navy));color:white}
+.welcome{display:flex;gap:14px;align-items:flex-start;padding:20px 18px;border-radius:var(--sq-radius-card-lg);background:linear-gradient(135deg,var(--brand,var(--sq-navy)),var(--sq-navy));color:white;box-shadow:var(--sq-shadow-card)}
 .store-logo{flex:0 0 auto;width:52px;height:52px;border-radius:var(--sq-radius-card);object-fit:cover;background:var(--sq-card-bg)}
 .order-entry{display:inline-flex;align-items:center;min-height:44px;margin-top:10px;padding:8px 16px;border:1px solid rgba(255,255,255,.75);border-radius:999px;color:white;text-decoration:none;font-size:14px;font-weight:600}
 .store-mark{flex:0 0 auto;width:52px;height:52px;border-radius:var(--sq-radius-card);background:var(--sq-card-bg);color:var(--brand,var(--sq-navy));display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700}
@@ -235,18 +231,14 @@ function finish() {
 .welcome-note{font-size:13px;line-height:1.6;color:var(--sq-text-on-hero)}
 .order-summary{display:grid;gap:6px;margin-top:12px;padding:14px;border:1px solid var(--sq-border);border-radius:var(--sq-radius-card);background:var(--sq-card-bg);font-size:13px}
 .order-summary p,.order-line{color:var(--sq-text-secondary)}.order-line{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;border-top:1px solid var(--sq-border-soft);padding-top:6px}
-.progress{display:flex;gap:5px;margin:14px 0}.progress span{flex:1;text-align:center;padding:8px 2px;border-radius:var(--sq-radius-control);background:var(--sq-soft-blue-bg);color:var(--sq-text-secondary);font-size:12px}.progress .current,.progress .passed{background:var(--sq-soft-blue-border);color:var(--sq-primary-dark)}
-.content{display:grid;gap:12px;background:var(--sq-card-bg);border:1px solid var(--sq-border);border-radius:var(--sq-radius-card);padding:16px}.hint{color:var(--sq-text-secondary);font-size:13px;line-height:1.6}
-.empty{display:grid;gap:6px;padding:22px 14px;text-align:center;border:1px dashed var(--sq-input-border);border-radius:var(--sq-radius-control);color:var(--sq-text-secondary)}.empty p{font-size:13px;line-height:1.6}
+.progress{display:flex;gap:5px;margin:14px 0}.progress span{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;text-align:center;padding:8px 2px;border-radius:var(--sq-radius-pill);background:var(--sq-soft-blue-bg);color:var(--sq-text-secondary);font-size:12px}.progress i{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--sq-card-bg);color:var(--sq-text-secondary);font-style:normal;font-size:11px;font-weight:700}.progress .current{background:var(--sq-primary);color:white;font-weight:600}.progress .current i{background:white;color:var(--sq-primary)}.progress .passed{background:var(--sq-soft-blue-border);color:var(--sq-primary-dark)}.progress .passed i{background:var(--sq-primary);color:white}
+.content{display:grid;gap:12px;background:var(--sq-card-bg);border:1px solid var(--sq-border);border-radius:var(--sq-radius-card);padding:16px;box-shadow:var(--sq-shadow-card)}.hint{color:var(--sq-text-secondary);font-size:13px;line-height:1.6}
 .group{display:grid;gap:10px}.group h4{font-size:14px;color:var(--sq-text);margin-top:4px}
 .dish{display:flex;align-items:center;gap:12px;padding:10px;border:1px solid var(--sq-border);border-radius:var(--sq-radius-card);background:var(--sq-card-bg)}
 .dish.picked{border-color:var(--sq-primary);background:var(--sq-soft-blue-bg)}
 .dish img{flex:0 0 auto;width:56px;height:56px;border-radius:var(--sq-radius-control);object-fit:cover;background:var(--sq-page-bg)}
 .dish-meta{flex:1;min-width:0;display:grid;gap:3px}.dish-name{font-size:15px;font-weight:600;word-break:break-word}
 .dish-price{color:var(--sq-price);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
-.stepper{display:flex;align-items:center;gap:2px;flex:0 0 auto}
-.stepper button{width:44px;height:44px;padding:0;border-radius:50%;font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-.stepper span{min-width:26px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
 .pick{display:flex;align-items:center;gap:6px;color:var(--sq-text-secondary);min-height:44px;padding:0 4px}.pick input{width:22px;height:22px}
 .summary{font-size:13px;color:var(--sq-text);background:var(--sq-page-bg);border-radius:var(--sq-radius-control);padding:9px 12px}
 .chips,.platforms,.footer{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -254,8 +246,9 @@ function finish() {
 .platforms button{min-height:44px;padding:10px 16px;font-weight:600}
 button{font:inherit;cursor:pointer;border:1px solid var(--sq-soft-blue-border);background:var(--sq-card-bg);color:var(--sq-primary-dark);padding:10px 14px;border-radius:var(--sq-radius-control);min-height:44px;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .chips button{min-height:44px;padding:10px 16px;border-radius:999px}
-button.selected{background:var(--sq-soft-blue-border);border-color:var(--sq-primary)}.primary{background:var(--brand,var(--sq-primary));border-color:var(--brand,var(--sq-primary));color:white;font-weight:600;min-height:48px;font-size:15px}
+button.selected{background:var(--sq-primary);border-color:var(--sq-primary);color:white;font-weight:600}.primary{background:var(--brand,var(--sq-primary));border-color:var(--brand,var(--sq-primary));color:white;font-weight:600;min-height:48px;font-size:15px}
 button:disabled{opacity:.45;cursor:default}
+.draft-count{margin-top:-6px;text-align:right;font-size:11px;color:var(--sq-text-weak);font-variant-numeric:tabular-nums}
 .copy-message{font-size:13px;color:var(--sq-warning)}.copy-message.ok{color:var(--sq-success)}
 textarea{width:100%;box-sizing:border-box;min-height:104px;padding:12px;border:1px solid var(--sq-input-border);border-radius:var(--sq-radius-control);font:inherit;font-size:16px;line-height:1.6;resize:vertical}
 .footer{justify-content:space-between;margin-top:12px}

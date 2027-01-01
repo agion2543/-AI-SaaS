@@ -13,9 +13,9 @@
     <nav class="tabs" role="tablist">
       <button v-for="t in tabs" :key="t.key" role="tab" :aria-selected="tab === t.key" :class="{ active: tab === t.key }" @click="tab = t.key">{{ t.label }}</button>
     </nav>
-    <p v-if="loading" class="state" role="status">正在读取配置…</p>
-    <p v-else-if="loadError" class="state" role="alert">配置读取失败。<button class="mini" @click="loadConfig()">重试</button></p>
-    <p v-else-if="!stores.length" class="state">暂无门店，请先完成门店开通。</p>
+    <div v-if="loading" class="state-wrap"><SqState type="loading" text="正在读取配置…" /></div>
+    <div v-else-if="loadError" class="state-wrap"><SqState type="error" text="配置读取失败，请重试。" @retry="loadConfig()" /></div>
+    <div v-else-if="!stores.length" class="state-wrap"><SqState type="empty" text="暂无门店，请先完成门店开通。" /></div>
 
     <template v-else>
       <!-- 概览 -->
@@ -26,15 +26,15 @@
           </div>
           <button class="mini" @click="tab = 'config'">去配置</button>
         </div>
-        <p v-if="overviewError" class="hint" role="alert">概览数据读取失败。<button class="mini" @click="loadOverview">重试</button></p>
+        <SqState v-if="overviewError" type="error" text="概览数据读取失败，请重试。" @retry="loadOverview" />
         <template v-else>
           <h2>今日</h2>
-          <div class="metrics">
-            <div v-for="m in metrics" :key="m.key"><strong>{{ metricTotal(todayRows, m.key) }}</strong><small>{{ m.label }}</small></div>
+          <div class="metrics today">
+            <SqMetric v-for="m in metrics" :key="m.key" :label="m.label" :value="metricTotal(todayRows, m.key)" />
           </div>
           <h2>近 7 日 <small class="hint">较前 7 日</small></h2>
           <div class="metrics">
-            <div v-for="m in metrics" :key="m.key"><strong>{{ metricTotal(weekRows, m.key) }}</strong><small>{{ m.label }} · {{ changeText(m.key) }}</small></div>
+            <SqMetric v-for="m in metrics" :key="m.key" :label="m.label" :value="metricTotal(weekRows, m.key)" :hint="changeText(m.key)" />
           </div>
           <h2>近 7 日入口打开趋势</h2>
           <div class="trend" aria-label="近7日入口打开趋势">
@@ -48,7 +48,7 @@
           <div v-for="s in sources" :key="s.key" class="source-row">
             <strong>{{ s.label }}</strong><span>入口 {{ s.entry }} · 草稿 {{ s.draft }} · 跳转 {{ s.click }}</span>
           </div>
-          <p class="hint">仅统计已记录的操作次数。平台跳转不代表发布、成交或新增收入；桌牌手动为顾客自行选择菜品，未关联订单。</p>
+          <SqNoticeBanner>口径：仅统计已记录的操作次数。平台跳转不代表发布、成交或新增收入；桌牌手动为顾客自行选择菜品，未关联订单。</SqNoticeBanner>
         </template>
       </section>
 
@@ -86,7 +86,12 @@
         <label class="field">门店介绍（200 字内）
           <textarea v-model.trim="intro" maxlength="200" rows="3" placeholder="如：现磨咖啡与手作轻食，堂食外带都可以"></textarea>
         </label>
-        <label class="field">品牌色
+        <div class="field">品牌色（预设）
+          <div class="swatches" role="radiogroup" aria-label="品牌色预设">
+            <button v-for="preset in BRAND_PRESETS" :key="preset.key" type="button" role="radio" :aria-checked="brandColor === preset.value" :aria-label="preset.label" :class="{ active: brandColor === preset.value }" :style="{ background: preset.value }" @click="brandColor = preset.value"><span>{{ preset.label }}</span></button>
+          </div>
+        </div>
+        <label class="field">自定义品牌色
           <span class="color-row">
             <input v-model="brandColor" type="color" aria-label="选择品牌色" />
             <input v-model.trim="brandColor" type="text" placeholder="#0f2747（留空用默认深蓝）" aria-label="品牌色色值" />
@@ -98,7 +103,7 @@
           <input v-model.trim="orderEntryUrl" type="text" inputmode="url" placeholder="粘贴原有小程序/点单页链接（可带分享文字）" />
         </label>
         <p class="hint">配置后顾客分享页会显示「去点单」入口，与分享流程分开。</p>
-        <van-button type="primary" block :loading="saving" @click="save">保存配置</van-button>
+        <SqButton block :disabled="saving" @click="save">{{ saving ? '保存中…' : '保存配置' }}</SqButton>
         <p v-if="saveMessage" role="status" class="hint">{{ saveMessage }}</p>
       </section>
       <ExperienceOrderConnection v-if="tab === 'config' && storeId" :key="storeId" :store-id="Number(storeId)" />
@@ -132,10 +137,10 @@
           <label class="field">结束日期<input v-model="endDate" type="date" /></label>
         </div>
         <button class="link-button" :disabled="statsLoading" @click="loadStats">{{ statsLoading ? '查询中…' : '查询统计' }}</button>
-        <p v-if="statsError" role="alert" class="hint">统计读取失败，请重试。</p>
+        <SqState v-if="statsError" type="error" text="统计读取失败，请重试。" @retry="loadStats" />
         <template v-else-if="statsLoaded">
           <div class="metrics">
-            <div v-for="m in metrics" :key="m.key"><strong>{{ metricTotal(rows, m.key) }}</strong><small>{{ m.label }}</small></div>
+            <SqMetric v-for="m in metrics" :key="m.key" :label="m.label" :value="metricTotal(rows, m.key)" />
           </div>
           <div v-if="previousRows !== null" class="comparison">
             <strong>与前一等长周期比较</strong>
@@ -150,7 +155,7 @@
           <p v-if="!rows.length" class="hint">所选范围暂无已记录事件。顾客入口接入后才会产生记录。</p>
           <p v-for="row in platformRows" :key="row.event_type + row.platform" class="hint">{{ platformLabel(row.platform) }} · 跳转 {{ row.count }} 次</p>
         </template>
-        <p class="hint">仅统计已记录的操作次数。平台跳转不代表发布、成交或新增收入。</p>
+        <SqNoticeBanner>口径：仅统计已记录的操作次数。平台跳转不代表发布、成交或新增收入；桌牌手动为顾客自行选择，未关联订单。</SqNoticeBanner>
       </section>
     </template>
   </div>
@@ -164,7 +169,11 @@ import ExperienceOrderConnection from '@/components/ExperienceOrderConnection.vu
 import { previousExperiencePeriod, experienceCountChange } from '@/utils/experienceShareReview'
 import { EXPERIENCE_METRICS, metricTotal, sourceTotals, dailySeries, configCompleteness, splitEventType } from '@/utils/experienceStats'
 import { fetchExperienceShareConfig, saveExperienceShareConfig, fetchExperienceShareStats, uploadMerchantProductImage } from '@/api/modules'
-import { safeBrandColor, normalizeBrandColor } from '@/utils/experienceBrand'
+import { safeBrandColor, normalizeBrandColor, BRAND_PRESETS } from '@/utils/experienceBrand'
+import SqMetric from '@/components/mobile/SqMetric.vue'
+import SqState from '@/components/mobile/SqState.vue'
+import SqButton from '@/components/mobile/SqButton.vue'
+import SqNoticeBanner from '@/components/mobile/SqNoticeBanner.vue'
 import { extractPlatformUrl } from '@/utils/experiencePlatformUrl'
 const router = useRouter()
 const tabs = [
@@ -340,7 +349,9 @@ async function drawMaterial() {
   canvas.width = W; canvas.height = H
   const ctx = canvas.getContext('2d')
   const brand = safeBrandColor(savedBrand.value)
-  ctx.fillStyle = brand; ctx.fillRect(0, 0, W, H)
+  const grad = ctx.createLinearGradient(0, 0, W, H)
+  grad.addColorStop(0, brand); grad.addColorStop(1, '#0f2747')
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H)
   ctx.fillStyle = '#ffffff'
   const pad = 36
   ctx.beginPath(); ctx.roundRect(pad, pad, W - pad * 2, H - pad * 2, 32); ctx.fill()
@@ -365,8 +376,10 @@ async function drawMaterial() {
   const qrSize = counter ? 320 : 480
   const qrY = titleY + 94
   ctx.drawImage(img, (W - qrSize) / 2, qrY, qrSize, qrSize)
-  ctx.fillStyle = '#64748b'; ctx.font = '30px sans-serif'
-  ctx.fillText('自愿分享真实感受', W / 2, qrY + qrSize + 56, W - pad * 4)
+  ctx.fillStyle = '#334155'; ctx.font = 'bold 32px sans-serif'
+  ctx.fillText('扫码 → 选菜品 → 整理草稿', W / 2, qrY + qrSize + 58, W - pad * 4)
+  ctx.fillStyle = '#64748b'; ctx.font = '28px sans-serif'
+  ctx.fillText('按真实感受填写即可', W / 2, qrY + qrSize + 104, W - pad * 4)
   if (storeName.value.includes('验收') || storeName.value.includes('演示')) {
     ctx.fillStyle = '#b45309'; ctx.font = 'bold 28px sans-serif'
     ctx.fillText('演示数据', W / 2, H - pad - 28)
@@ -399,15 +412,17 @@ h1,h2,p{margin:0}h1{font-size:24px;margin:4px 0}h2{font-size:16px;margin-top:6px
 .tabs{display:flex;gap:6px;padding:10px 12px 0}
 .tabs button{flex:1;min-height:44px;border:1px solid var(--sq-border);background:var(--sq-card-bg);border-radius:var(--sq-radius-control);font:inherit;font-size:14px;color:var(--sq-text-secondary)}
 .tabs button.active{background:var(--sq-primary);border-color:var(--sq-primary);color:white;font-weight:600}
-.panel{margin:12px;padding:15px;border:1px solid var(--sq-border);border-radius:var(--sq-radius-card);background:var(--sq-card-bg);display:grid;gap:12px}
-.state{margin:12px;padding:15px;background:var(--sq-card-bg);border-radius:var(--sq-radius-card);color:var(--sq-text-secondary);font-size:14px}
+.panel{margin:12px;padding:15px;border:1px solid var(--sq-border);border-radius:var(--sq-radius-card);background:var(--sq-card-bg);display:grid;gap:12px;box-shadow:var(--sq-shadow-card)}
+.state-wrap{margin:12px}.state-wrap .sq-state{margin-top:0}
 .field{display:grid;gap:5px;font-size:13px;color:var(--sq-text-secondary)}.toggle{display:flex;align-items:center;gap:8px;font-size:15px;min-height:44px}
 select,input[type=text],input[type=date]{width:100%;box-sizing:border-box;border:1px solid var(--sq-input-border);border-radius:var(--sq-radius-control);padding:9px;background:var(--sq-card-bg);color:var(--sq-text);font:inherit;min-height:44px}
 .platform{display:grid;gap:8px;padding:10px;border:1px solid var(--sq-border);border-radius:var(--sq-radius-control)}.hint{color:var(--sq-text-secondary)}
 .complete{display:flex;justify-content:space-between;gap:12px;background:var(--sq-soft-blue-bg);border-radius:var(--sq-radius-control);padding:12px}
 .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.metrics div{background:var(--sq-soft-blue-bg);padding:10px 6px;border-radius:var(--sq-radius-control);text-align:center}
-.metrics strong,.metrics small{display:block}.metrics strong{font-size:20px;color:var(--sq-primary)}.metrics small{color:var(--sq-text-secondary);font-size:11px;line-height:1.4}
+.metrics .sq-metric{background:var(--sq-soft-blue-bg);padding:10px 8px;border-radius:var(--sq-radius-control);text-align:center}
+.metrics.today .sq-metric{background:var(--sq-hero-gradient)}
+.metrics.today .sq-metric span,.metrics.today .sq-metric small{color:var(--sq-text-on-hero)}
+.metrics.today .sq-metric strong{color:white;font-size:24px}
 .trend{display:flex;align-items:flex-end;gap:6px;height:110px;padding:8px 4px 0}
 .bar-wrap{flex:1;display:grid;justify-items:center;align-content:end;gap:4px;height:100%}
 .bar{width:70%;background:var(--sq-primary);border-radius:6px 6px 0 0;min-height:4px}
@@ -419,7 +434,7 @@ select,input[type=text],input[type=date]{width:100%;box-sizing:border-box;border
 .desk-qr{width:180px;max-width:100%;justify-self:center}
 .seg{display:flex;gap:6px}.seg button{flex:1;min-height:44px;border:1px solid var(--sq-border);background:var(--sq-card-bg);border-radius:var(--sq-radius-control);font:inherit;color:var(--sq-text-secondary)}
 .seg button.active{background:var(--sq-soft-blue-bg);border-color:var(--sq-primary);color:var(--sq-primary);font-weight:600}
-.material-preview{width:100%;max-width:340px;justify-self:center;border:1px solid var(--sq-border);border-radius:var(--sq-radius-control)}
+.material-preview{width:100%;max-width:340px;justify-self:center;border:1px solid var(--sq-border);border-radius:var(--sq-radius-card);box-shadow:var(--sq-shadow-card)}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .logo-row{display:flex;gap:12px;align-items:flex-start}
 .logo-preview,.logo-placeholder{width:64px;height:64px;border-radius:var(--sq-radius-card);object-fit:cover;flex:0 0 auto}
@@ -430,4 +445,7 @@ select,input[type=text],input[type=date]{width:100%;box-sizing:border-box;border
 textarea{width:100%;box-sizing:border-box;border:1px solid var(--sq-input-border);border-radius:var(--sq-radius-control);padding:9px;background:var(--sq-card-bg);color:var(--sq-text);font:inherit;font-size:16px;line-height:1.6;resize:vertical}
 .mini{color:var(--sq-primary-dark);background:var(--sq-soft-blue-bg);border:1px solid var(--sq-soft-blue-border);border-radius:var(--sq-radius-control);padding:6px 12px;min-height:36px;font:inherit;font-size:13px}
 .link-button{justify-self:start;display:inline-flex;align-items:center;min-height:44px;color:var(--sq-primary-dark);background:var(--sq-soft-blue-bg);border:1px solid var(--sq-soft-blue-border);border-radius:var(--sq-radius-control);padding:8px 14px;font-size:14px;text-decoration:none;font-family:inherit}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.swatches button{width:52px;height:52px;border-radius:var(--sq-radius-control);border:2px solid transparent;color:white;font:inherit;font-size:11px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:5px;cursor:pointer}
+.swatches button.active{border-color:var(--sq-primary);outline:2px solid var(--sq-soft-blue-border)}
 </style>

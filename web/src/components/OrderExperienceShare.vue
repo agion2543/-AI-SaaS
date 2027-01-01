@@ -1,9 +1,9 @@
 <template>
   <section v-if="config" class="entry">
     <div><strong>分享本次消费体验</strong><p>整理本次真实感受。</p></div>
-    <van-button size="small" type="primary" plain @click="visible = true; actions.recordEntry()">整理体验</van-button>
+    <SqButton variant="secondary" @click="visible = true; actions.recordEntry()">整理体验</SqButton>
     <van-popup v-model:show="visible" position="bottom" round class="share-popup">
-      <div class="popup-close"><button @click="visible = false">关闭</button></div>
+      <div class="popup-close"><button type="button" aria-label="关闭分享" @click="visible = false">关闭</button></div>
       <CustomerExperienceShare
         v-if="visible"
         :key="storeId"
@@ -27,6 +27,7 @@
 <script setup>
 import { ref, watch } from 'vue'
 import CustomerExperienceShare from '@/components/CustomerExperienceShare.vue'
+import SqButton from '@/components/mobile/SqButton.vue'
 import { fetchPublicExperienceShare } from '@/api/modules'
 import { createExperienceActions, experiencePlatforms } from '@/utils/experienceShareClient'
 const emit = defineEmits(['availability'])
@@ -61,5 +62,5 @@ watch(() => props.storeId, async (id) => {
 <style scoped>
 .entry{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;padding:12px 14px;border:1px solid var(--sq-border);border-radius:var(--sq-radius-control);background:var(--sq-card-bg);color:var(--sq-text)}
 .entry p{margin:4px 0 0;color:var(--sq-text-secondary);font-size:12px}
-.share-popup{max-height:90vh;overflow:auto}.popup-close{display:flex;justify-content:flex-end;padding:10px 14px 0;background:var(--sq-page-bg)}.popup-close button{border:0;background:transparent;color:var(--sq-primary-dark);padding:6px}
+.share-popup{max-height:92dvh;overflow:auto;border-radius:var(--sq-radius-card-lg) var(--sq-radius-card-lg) 0 0}.popup-close{position:sticky;top:0;z-index:2;display:flex;justify-content:flex-end;padding:6px 10px 0;background:var(--sq-page-bg)}.popup-close button{border:0;background:transparent;color:var(--sq-primary-dark);min-width:var(--sq-touch-min);min-height:var(--sq-touch-min);font:inherit;font-size:var(--sq-text-base)}
 </style>
