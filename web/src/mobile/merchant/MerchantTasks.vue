@@ -8,6 +8,14 @@
       <button type="button" class="hero-new" @click="showCreate = true">新建</button>
     </header>
     <details class="scope-note"><summary>任务如何使用</summary>这里跟进经营建议与手动事项。订单请在订单页处理。采纳建议后，由你执行并确认完成。</details>
+    <SqCard v-for="item in experiencePending" :key="item.key" class="card experience-todo">
+      <span class="task-icon tone-orange"><van-icon name="comment-o" size="22" /></span>
+      <div class="card-main">
+        <header><strong>{{ item.title }}</strong><SqStatusPill tone="warning">种草卡待处理</SqStatusPill></header>
+        <p>{{ item.detail }}</p>
+        <div class="actions"><van-button size="small" type="primary" @click="router.push(item.to)">去处理</van-button></div>
+      </div>
+    </SqCard>
     <div class="filters" role="tablist" aria-label="任务状态">
       <button
         v-for="item in AI_TASK_TABS"
@@ -108,7 +116,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'
-import { createMerchantTask, fetchMerchantMonthlyGoal, fetchMerchantSuggestionExecutions, updateMerchantSuggestionExecution } from '@/api/modules'
+import { createMerchantTask, fetchExperienceShareSummary, fetchMerchantMonthlyGoal, fetchMerchantSuggestionExecutions, updateMerchantSuggestionExecution } from '@/api/modules'
+import { normalizeExperienceSummary, experiencePendingItems } from '@/utils/experienceSummary'
 import { AI_TASK_TABS, aiTaskActions, aiTaskDueLabel, aiTaskInTab, aiTaskIsOpen, aiTaskIsOverdue, aiTaskSourceLabel, aiTaskStatusLabel, aiTaskTabKey } from '@/utils/aiTaskCenter'
 import { validatedMonthlyGoal, goalProgressBarWidth } from '@/utils/merchantGoal'
 import { formatCents } from '@/utils/productPricing'
@@ -300,7 +309,9 @@ async function createTask() {
   }
 }
 
-onMounted(() => { load(); loadGoal() })
+const experiencePending = ref([])
+async function loadExperiencePending() { try { const res = await fetchExperienceShareSummary(); experiencePending.value = experiencePendingItems(normalizeExperienceSummary(res?.data)) } catch { experiencePending.value = [] } }
+onMounted(() => { load(); loadGoal(); loadExperiencePending() })
 </script>
 
 <style scoped>
@@ -317,6 +328,7 @@ onMounted(() => { load(); loadGoal() })
 .tab-count { min-width: 20px; padding: 1px 5px; border-radius: 999px; background: var(--sq-soft-blue-bg); color: var(--sq-primary); font-size: 12px; line-height: 1.4; }
 .filters button.active .tab-count { background: var(--sq-card-bg); color: var(--sq-primary); }
 .card { display: flex; gap: 12px; }
+.experience-todo { margin-bottom: var(--sq-card-gap); }
 .task-icon { flex: none; width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; }
 .tone-blue { background: var(--sq-tone-blue-bg); color: var(--sq-primary); } .tone-purple { background: var(--sq-tone-purple-bg); color: var(--sq-tone-purple); } .tone-orange { background: var(--sq-tone-orange-bg); color: var(--sq-tone-orange); }
 .card-main { flex: 1; min-width: 0; display: grid; gap: 6px; }

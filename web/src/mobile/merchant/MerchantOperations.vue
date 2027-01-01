@@ -61,7 +61,7 @@
       </div>
       <div class="growth-entry-actions">
           <button type="button" @click="router.push('/m/merchant/experience-share')">
-            <van-icon name="comment-o" /><span>种草卡配置与统计</span><van-icon name="arrow" />
+            <van-icon name="comment-o" /><span>种草卡配置与统计<small v-if="experienceSummary" class="exp-line">{{ experienceTodayLine(experienceSummary) }}<template v-if="experienceSummary.pendingFeedback"> · 反馈待处理 {{ experienceSummary.pendingFeedback }}</template></small></span><van-icon name="arrow" />
           </button>
         <button v-for="entry in growthEntries" :key="entry.title" type="button" @click="openGrowthQuestion(entry.question)">
           <van-icon :name="entry.icon" /><span>{{ entry.title }}</span><van-icon name="arrow" />
@@ -114,7 +114,8 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { fetchMerchantOverview, fetchMerchantStores, fetchMerchantTableBoard } from '@/api/modules'
+import { fetchMerchantOverview, fetchMerchantStores, fetchMerchantTableBoard, fetchExperienceShareSummary } from '@/api/modules'
+import { normalizeExperienceSummary, experienceTodayLine } from '@/utils/experienceSummary'
 import { isMerchantStaffByToken } from '@/utils/merchantStaff'
 import { mobileSubscriptionState } from '@/utils/mobileMerchantSubscription'
 import { formatCents } from '@/utils/productPricing'
@@ -239,7 +240,9 @@ async function loadTables() {
   }
 }
 
-onMounted(() => { loadOverview(); loadTables() })
+const experienceSummary = ref(null)
+async function loadExperienceSummary() { if (isStaff || isBasicFree.value) return; try { const res = await fetchExperienceShareSummary(); experienceSummary.value = normalizeExperienceSummary(res?.data) } catch { experienceSummary.value = null } }
+onMounted(() => { loadOverview(); loadTables(); loadExperienceSummary() })
 </script>
 
 <style scoped>
@@ -303,6 +306,7 @@ onMounted(() => { loadOverview(); loadTables() })
 .growth-entry-actions { display: grid; gap: 6px; margin-top: 12px; }
 .growth-entry-actions button { display: flex; align-items: center; gap: 8px; min-height: var(--sq-touch-min); padding: 8px 10px; border: 1px solid var(--sq-soft-blue-border); border-radius: var(--sq-radius-control); background: var(--sq-card-bg); color: var(--sq-primary-dark); font-size: var(--sq-text-base); text-align: left; }
 .growth-entry-actions button span { flex: 1; }
+.exp-line { display:block; margin-top:2px; color:var(--sq-text-secondary); font-size:var(--sq-text-xs); }
 .growth-entry-actions button:active { background: var(--sq-soft-blue-bg); }
 .analysis-card { display: flex; align-items: center; gap: 12px; width: 100%; margin-bottom: var(--sq-card-gap); padding: 16px 14px; border: 0; border-radius: var(--sq-radius-card-lg); background: var(--sq-hero-gradient); color: #fff; text-align: left; box-shadow: 0 8px 20px rgba(21, 89, 199, .28); }
 .analysis-icon { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: var(--sq-radius-card); background: rgba(255, 255, 255, .16); }

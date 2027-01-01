@@ -245,7 +245,7 @@
 
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import QRCode from 'qrcode'
 import ExperienceOrderConnection from '@/components/ExperienceOrderConnection.vue'
 import { previousExperiencePeriod, experienceCountChange } from '@/utils/experienceShareReview'
@@ -262,7 +262,8 @@ const tabs = [
   { key: 'overview', label: '概览' }, { key: 'config', label: '门店与链接' },
   { key: 'material', label: '桌牌物料' }, { key: 'stats', label: '分享统计' }, { key: 'feedback', label: '私下反馈' },
 ]
-const tab = ref('overview')
+const route = useRoute()
+const tab = ref(['overview','config','material','stats','feedback'].includes(route.query.tab) ? route.query.tab : 'overview')
 const stores = ref([]); const storeId = ref(0)
 const enabled = ref(false); const savedEnabled = ref(false)
 const qrImage = ref('')

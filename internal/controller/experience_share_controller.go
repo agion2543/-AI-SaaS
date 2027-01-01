@@ -229,6 +229,62 @@ func (ctl *ExperienceShareController) Stats(c *gin.Context) {
 	utils.Success(c, gin.H{"rows": rows, "daily": daily, "funnel": experienceFunnel(rows), "funnel_by_source": experienceFunnelBySource(rows), "start_date": start.Format("2006-01-02"), "end_date": end.Format("2006-01-02")})
 }
 
+// Summary is the merchant-side closed-loop digest: yesterday/today
+// funnel counts plus pending feedback and unredeemed claimed coupons.
+// Owner and staff may read it (staff read feedback / redeem coupons);
+// configuration and full statistics stay owner-only. Counts are
+// recorded actions only: platform_clicked is a jump, never publication
+// or a sale.
+func (ctl *ExperienceShareController) Summary(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		loc = time.Local
+	}
+	now := time.Now().In(loc)
+	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+	yesterdayStart := todayStart.AddDate(0, 0, -1)
+	counts := func(start, end time.Time) (map[string]int64, error) {
+		var rows []struct {
+			EventType string
+			Count     int64
+		}
+		err := ctl.db.Model(&model.ExperienceShareEvent{}).
+			Select("event_type, COUNT(*) AS count").
+			Where("merchant_id = ? AND created_at >= ? AND created_at < ?", merchantID, start, end).
+			Group("event_type").Scan(&rows).Error
+		out := map[string]int64{}
+		for _, r := range rows {
+			_, typ := splitExperienceEventType(r.EventType)
+			out[typ] += r.Count
+		}
+		return out, err
+	}
+	yesterday, err := counts(yesterdayStart, todayStart)
+	if err != nil {
+		utils.Error(c, http.StatusInternalServerError, "种草卡汇总读取失败")
+		return
+	}
+	today, err := counts(todayStart, now.Add(time.Second))
+	if err != nil {
+		utils.Error(c, http.StatusInternalServerError, "种草卡汇总读取失败")
+		return
+	}
+	var pendingFeedback, pendingCoupons, enabledStores int64
+	_ = ctl.db.Model(&model.ExperienceFeedback{}).Where("merchant_id = ? AND status IN ?", merchantID, []string{"pending", "processing"}).Count(&pendingFeedback).Error
+	_ = ctl.db.Model(&model.ReferralCoupon{}).Where("merchant_id = ? AND channel_source = ? AND status = ? AND (valid_to IS NULL OR valid_to >= ?)", merchantID, "experience_share", "unused", now).Count(&pendingCoupons).Error
+	_ = ctl.db.Model(&model.ExperienceShareConfig{}).Where("merchant_id = ? AND enabled = ?", merchantID, true).Count(&enabledStores).Error
+	utils.Success(c, gin.H{
+		"enabled": enabledStores > 0, "yesterday": yesterday, "today": today,
+		"pending_feedback": pendingFeedback, "pending_coupons": pendingCoupons,
+		"caliber": "系统记录的扫码、整理、跳转、领券与核销次数；平台跳转只是点击记录，不代表已发布或成交。",
+	})
+}
+
 // PublicConfig returns only the storefront information used by the share page.
 func (ctl *ExperienceShareController) PublicConfig(c *gin.Context) {
 	storeID, err := strconv.ParseUint(c.Param("storeId"), 10, 32)

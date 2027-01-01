@@ -90,9 +90,11 @@ func (s *MerchantService) MerchantAIChat(ctx context.Context, merchantID uint, r
 	}
 
 	goalLine := s.monthlyGoalFactLine(merchantID, now)
+	shareLine := s.experienceShareFactLine(merchantID, now)
 	facts := fmt.Sprintf(`数据时点：%s（北京时间），门店范围：本商家全部门店，来源：系统记录。
 今日（%s）：有效订单 %v 单，系统确认交易 %s，成功退款 %s，系统记录净额 %s。
 近7天（%s 至 %s）：有效订单 %v 单，系统确认交易 %s，成功退款 %s，系统记录净额 %s。
+%s
 %s
 当前待商家核对收款：%d 单（顾客标记付款不等于到账）。
 规则异常（规则统计，需商家核对）：
@@ -102,7 +104,7 @@ func (s *MerchantService) MerchantAIChat(ctx context.Context, merchantID uint, r
 		todayStats["order_count"], formatFen(asInt64(todayStats["trade_amount"])), formatFen(asInt64(todayStats["refund_amount"])), formatFen(asInt64(todayStats["net_amount"])),
 		weekStart, today,
 		weekStats["order_count"], formatFen(asInt64(weekStats["trade_amount"])), formatFen(asInt64(weekStats["refund_amount"])), formatFen(asInt64(weekStats["net_amount"])),
-		goalLine,
+		goalLine, shareLine,
 		pendingConfirm, strings.Join(anomalyLines, "\n"))
 
 	systemPrompt := "你是本地生活商家的 AI 经营助手，只读问答。只能依据给定的系统记录聚合事实回答；数字不得编造，数据不足就明说。区分事实、推测与建议，不宣称因果，不保证获客或收入。不得声称已执行任何操作：不能改价、发券、发消息、确认收款、退款或改权限。涉及顾客时不得索要或输出手机号等个人信息。回答用中文、适合手机阅读，按「结论 / 依据 / 建议 / 待你确认」分段，建议最多 3 条且可由小商家当天执行。"
@@ -203,4 +205,41 @@ func (s *MerchantService) CreateMerchantTask(merchantID uint, req dto.CreateMerc
 		return nil, false, err
 	}
 	return entry, true, nil
+}
+
+// experienceShareFactLine is the rule-computed 种草卡 digest fed to the
+// read-only assistant: yesterday funnel counts and pending items only,
+// no customer identities. Platform jumps are clicks, never publication
+// or sales; the model must not upgrade them.
+func (s *MerchantService) experienceShareFactLine(merchantID uint, now time.Time) string {
+	if s == nil || s.db == nil {
+		return "种草卡数据暂不可用。"
+	}
+	var enabled int64
+	_ = s.db.Model(&model.ExperienceShareConfig{}).Where("merchant_id = ? AND enabled = ?", merchantID, true).Count(&enabled).Error
+	if enabled == 0 {
+		return "种草卡尚未开启，无获客记录。"
+	}
+	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	yesterdayStart := todayStart.AddDate(0, 0, -1)
+	var rows []struct {
+		EventType string
+		Count     int64
+	}
+	_ = s.db.Model(&model.ExperienceShareEvent{}).
+		Select("event_type, COUNT(*) AS count").
+		Where("merchant_id = ? AND created_at >= ? AND created_at < ?", merchantID, yesterdayStart, todayStart).
+		Group("event_type").Scan(&rows).Error
+	counts := map[string]int64{}
+	for _, r := range rows {
+		typ := r.EventType
+		typ = strings.TrimPrefix(typ, "order_")
+		typ = strings.TrimPrefix(typ, "external_")
+		counts[typ] += r.Count
+	}
+	var pendingFeedback, pendingCoupons int64
+	_ = s.db.Model(&model.ExperienceFeedback{}).Where("merchant_id = ? AND status IN ?", merchantID, []string{"pending", "processing"}).Count(&pendingFeedback).Error
+	_ = s.db.Model(&model.ReferralCoupon{}).Where("merchant_id = ? AND channel_source = ? AND status = ? AND (valid_to IS NULL OR valid_to >= ?)", merchantID, "experience_share", "unused", now).Count(&pendingCoupons).Error
+	return fmt.Sprintf("种草卡昨日（系统记录）：扫码打开 %d 次，分享整理 %d 次，平台跳转 %d 次（只是点击记录，不代表已发布或成交），领券登记 %d 张，核销确认 %d 张。当前私下反馈待处理 %d 条，已领未核销券 %d 张。",
+		counts["entry_viewed"], counts["draft_prepared"], counts["platform_clicked"], counts["coupon_claimed"], counts["coupon_redeemed"], pendingFeedback, pendingCoupons)
 }

@@ -79,6 +79,7 @@ export const fetchMerchantShareStats = (params) => http.get('/merchant/ai/share-
 export const fetchExperienceShareConfig = (storeId) => http.get('/merchant/experience-share/config', { params: storeId ? { store_id: storeId } : {} })
 export const saveExperienceShareConfig = (payload) => http.put('/merchant/experience-share/config', payload)
 export const fetchExperienceShareStats = (params) => http.get('/merchant/experience-share/stats', { params })
+export const fetchExperienceShareSummary = () => http.get('/merchant/experience-share/summary')
 export const fetchPublicExperienceShare = (storeId, items = false) => http.get(`/customer/experience-share/${storeId}`, { params: items ? { items: 1 } : {} })
 export const recordPublicExperienceEvent = (storeId, payload) => http.post(`/customer/experience-share/${storeId}/events`, payload)
 export const claimExperienceCoupon = (storeId, phone) => http.post(`/customer/experience-share/${storeId}/coupon-claim`, { phone })

@@ -72,6 +72,10 @@
           <button type="button" @click="loadOrders">重试</button>
         </div>
 
+        <button v-if="experienceSummary?.enabled && !isBasicFree" type="button" class="experience-strip" data-testid="home-experience-summary" @click="router.push('/m/merchant/experience-share')">
+          <span>{{ experienceYesterdayLine(experienceSummary) }}<template v-if="experienceSummary.pendingFeedback"> · 私下反馈待处理 {{ experienceSummary.pendingFeedback }} 条</template></span>
+          <van-icon name="arrow" />
+        </button>
         <div v-if="isBasicFree && basicDiagnostics" class="basic-line">
           <span>近30天 {{ basicDiagnostics.recent_30d_order_count }} 单 · {{ formatCents(basicDiagnostics.recent_30d_sales_amount) }}</span>
           <span>已积累顾客 {{ basicDiagnostics.accumulated_customer_count }} 人</span>
@@ -275,7 +279,8 @@ import {
   fetchMerchantQuickOnboarding,
   fetchMerchantMonthlyGoal,
   setMerchantMonthlyGoal,
-  clearMerchantMonthlyGoal
+  clearMerchantMonthlyGoal,
+  fetchExperienceShareSummary
 } from '@/api/modules'
 import { mobileMerchantSubscriptionState, mobileSubscriptionActions, mobileSubscriptionState, setMobileMerchantSubscriptionError, setMobileMerchantSubscriptionMerchant } from '@/utils/mobileMerchantSubscription'
 import { formatCents } from '@/utils/productPricing'
@@ -299,10 +304,13 @@ import SqOrderCard from '@/components/mobile/SqOrderCard.vue'
 import SqOrderActions from '@/components/mobile/SqOrderActions.vue'
 import SqStatusPill from '@/components/mobile/SqStatusPill.vue'
 import SqNoticeBanner from '@/components/mobile/SqNoticeBanner.vue'
+import { normalizeExperienceSummary, experienceYesterdayLine, experiencePendingItems } from '@/utils/experienceSummary'
 import { briefPendingText, decideTableOverview, greetingForHour, overviewScopeLabel, storeScopeCompleteness, storeTruncationText, tablePartialText, TABLE_STORE_CAP } from '@/utils/merchantHomeCredibility'
 
 const router = useRouter()
 const isStaff = isMerchantStaffByToken(window.localStorage)
+const experienceSummary = ref(null)
+async function loadExperienceSummary() { try { const res = await fetchExperienceShareSummary(); experienceSummary.value = normalizeExperienceSummary(res?.data) } catch { experienceSummary.value = null } }
 
 const loading = ref(true)
 const merchantInfo = ref({})
@@ -836,7 +844,7 @@ onBeforeUnmount(() => homeRefresher.stop())
 onMounted(async () => {
   loading.value = true
   const canLoadBusinessData = await loadMerchantInfo()
-  if (canLoadBusinessData) await Promise.all([loadOrders(), loadTodaySummary(), loadOverview(), loadBasicDiagnostics(), loadTableOverview(), loadMonthlyGoal(), loadRecentTasks(), loadOnboardingGuide()])
+  if (canLoadBusinessData) await Promise.all([loadOrders(), loadTodaySummary(), loadOverview(), loadBasicDiagnostics(), loadTableOverview(), loadMonthlyGoal(), loadRecentTasks(), loadOnboardingGuide(), loadExperienceSummary()])
   loading.value = false
   homeLoadedOnce = canLoadBusinessData
   if (canLoadBusinessData) homeRefresher.start()
@@ -897,6 +905,8 @@ onMounted(async () => {
 .brief-card .brief-line { color: var(--sq-text-on-hero); }
 .pending-strip { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; border: 1px solid var(--sq-danger-soft-bg); border-radius: var(--sq-radius-control); background: var(--sq-danger-soft-bg); color: var(--sq-danger-strong); text-align: left; }
 .growth-home .pending-strip { margin-top: 6px; padding: 7px 10px; }
+.experience-strip { display:flex; align-items:center; gap:8px; width:100%; margin-top:10px; padding:10px 12px; border:1px solid var(--sq-soft-blue-border); border-radius:var(--sq-radius-control); background:var(--sq-soft-blue-bg); color:var(--sq-primary-dark); text-align:left; font-size:var(--sq-text-sm); line-height:1.5; }
+.experience-strip span { flex:1; min-width:0; }
 .pending-strip strong { flex: none; font-size: var(--sq-text-base); }
 .pending-strip span { flex: 1; min-width: 0; overflow: hidden; font-size: var(--sq-text-sm); text-overflow: ellipsis; white-space: nowrap; }
 .quiet-strip { padding: 9px 12px; border-radius: var(--sq-radius-control); background: var(--sq-page-bg); color: var(--sq-text-secondary); font-size: var(--sq-text-md); }
