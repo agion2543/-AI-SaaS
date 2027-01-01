@@ -165,6 +165,8 @@
         </template>
       </section>
 
+      <ExperienceRewardMerchant v-if="tab === 'reward' && storeId" :key="storeId" :store-id="Number(storeId)" />
+
       <!-- 分享统计 -->
       <section v-if="tab === 'stats'" class="panel">
         <h2>券码手动核销确认</h2>
@@ -249,6 +251,7 @@ import SqTopBar from '@/components/mobile/SqTopBar.vue'
 import { useRoute, useRouter } from 'vue-router'
 import QRCode from 'qrcode'
 import ExperienceOrderConnection from '@/components/ExperienceOrderConnection.vue'
+import ExperienceRewardMerchant from '@/components/ExperienceRewardMerchant.vue'
 import { previousExperiencePeriod, experienceCountChange } from '@/utils/experienceShareReview'
 import { EXPERIENCE_METRICS, metricTotal, sourceTotals, dailySeries, configCompleteness, splitEventType, funnelStages, formatRate } from '@/utils/experienceStats'
 import { fetchExperienceShareConfig, saveExperienceShareConfig, fetchExperienceShareStats, uploadMerchantProductImage, redeemExperienceCoupon, fetchExperienceFeedbacks, updateExperienceFeedbackStatus } from '@/api/modules'
@@ -261,10 +264,10 @@ import { extractPlatformUrl } from '@/utils/experiencePlatformUrl'
 const router = useRouter()
 const tabs = [
   { key: 'overview', label: '概览' }, { key: 'config', label: '门店与链接' },
-  { key: 'material', label: '桌牌物料' }, { key: 'stats', label: '分享统计' }, { key: 'feedback', label: '私下反馈' },
+  { key: 'material', label: '桌牌物料' }, { key: 'reward', label: '奖励兑换' }, { key: 'stats', label: '分享统计' }, { key: 'feedback', label: '私下反馈' },
 ]
 const route = useRoute()
-const tab = ref(['overview','config','material','stats','feedback'].includes(route.query.tab) ? route.query.tab : 'overview')
+const tab = ref(['overview','config','material','reward','stats','feedback'].includes(route.query.tab) ? route.query.tab : 'overview')
 const stores = ref([]); const storeId = ref(0)
 const enabled = ref(false); const savedEnabled = ref(false)
 const qrImage = ref('')
