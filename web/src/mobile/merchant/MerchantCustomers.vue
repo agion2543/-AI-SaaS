@@ -269,7 +269,7 @@ onMounted(async () => {
 .merchant-customers {
   min-height: 100vh;
   padding-bottom: 80px;
-  background: #f7f8fa;
+  background: var(--sq-page-bg);
 }
 
 .loop-summary { margin: 12px 0; }
@@ -303,8 +303,9 @@ onMounted(async () => {
 }
 
 .customer-item {
-  margin: 12px 0;
+  margin: 12px 12px 0;
 }
+.customer-item :deep(.van-cell-group--inset) { margin: 0; border: 1px solid var(--sq-border-soft); border-radius: var(--sq-radius-card); box-shadow: var(--sq-shadow-card); }
 
 .customer-header {
   display: flex;

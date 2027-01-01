@@ -498,7 +498,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .merchant-products {
   min-height: 100vh;
-  background: #f7f8fa;
+  background: var(--sq-page-bg);
   padding-bottom: 20px;
 }
 
@@ -519,11 +519,14 @@ onBeforeUnmount(() => {
 }
 
 .product-item {
-  margin-bottom: 4px;
+  margin: 0 12px 12px;
 }
 
 .product-card {
-  border-radius: 0;
+  border: 1px solid var(--sq-border-soft);
+  border-radius: var(--sq-radius-card);
+  box-shadow: var(--sq-shadow-card);
+  overflow: hidden;
 }
 
 .product-actions {
@@ -543,9 +546,9 @@ onBeforeUnmount(() => {
 .advanced-settings {
   margin: 12px 0;
   overflow: hidden;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  background: #fff;
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-card);
+  background: var(--sq-card-bg);
 }
 
 .advanced-settings-toggle {

@@ -315,21 +315,21 @@ onMounted(() => { load(); loadGoal(); loadExperiencePending() })
 </script>
 
 <style scoped>
-.merchant-tasks { min-height: 100dvh; background: var(--sq-page-bg); padding: 0 12px 88px; box-sizing: border-box; }
-.tasks-hero { display: flex; align-items: flex-start; justify-content: space-between; margin: 0 -12px 12px; padding: 20px 16px 24px; background: var(--sq-hero-gradient); color: var(--sq-card-bg); border-radius: 0 0 var(--sq-radius-hero-bottom) var(--sq-radius-hero-bottom); }
+.merchant-tasks { min-height: 100dvh; background: var(--sq-page-bg); padding: 0 16px 88px; box-sizing: border-box; }
+.tasks-hero { display: flex; align-items: flex-start; justify-content: space-between; margin: 0 -16px 12px; padding: 16px 16px 20px; background: var(--sq-card-bg); color: var(--sq-navy); border-bottom: 1px solid var(--sq-border-soft); border-radius: 0 0 var(--sq-radius-card) var(--sq-radius-card); }
 .tasks-hero h1 { margin: 0; font-size: 24px; line-height: 1.2; }
-.tasks-hero p { margin: 4px 0 0; font-size: 12px; color: var(--sq-text-on-hero); }
-.hero-new { flex: none; padding: 8px 16px; border: 0; border-radius: 999px; background: var(--sq-card-bg); color: var(--sq-primary-dark); font-size: 14px; font-weight: 600; }
+.tasks-hero p { margin: 4px 0 0; font-size: 12px; line-height: 18px; color: var(--sq-text-secondary); }
+.hero-new { flex: none; min-height: var(--sq-touch-min); padding: 8px 16px; border: 0; border-radius: 999px; background: var(--sq-primary); color: var(--sq-card-bg); font-size: 14px; font-weight: 600; }
 .scope-note { margin: 0 4px 12px; color: var(--sq-text-secondary); font-size: 12px; line-height: 1.6; }
 .scope-note summary { color:var(--sq-primary-dark); cursor:pointer; width:fit-content; }
-.filters { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 999px; background: var(--sq-card-bg); box-shadow: var(--sq-shadow-card); }
+.filters { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; border: 1px solid var(--sq-border); border-radius: 999px; background: var(--sq-card-bg); box-shadow: var(--sq-shadow-card); }
 .filters button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; background: transparent; border-radius: 999px; padding: 12px 4px; color: var(--sq-text-secondary); font-size: 15px; }
 .filters button.active { background: var(--sq-primary); color: var(--sq-card-bg); font-weight: var(--sq-weight-medium); }
 .tab-count { min-width: 20px; padding: 4px 4px; border-radius: 999px; background: var(--sq-soft-blue-bg); color: var(--sq-primary); font-size: 12px; line-height: 1.4; }
 .filters button.active .tab-count { background: var(--sq-card-bg); color: var(--sq-primary); }
 .card { display: flex; gap: 12px; }
 .experience-todo { margin-bottom: var(--sq-card-gap); }
-.task-icon { flex: none; width: 46px; height: 46px; border-radius: 16px; display: grid; place-items: center; }
+.task-icon { flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; }
 .tone-blue { background: var(--sq-tone-blue-bg); color: var(--sq-primary); } .tone-purple { background: var(--sq-tone-purple-bg); color: var(--sq-tone-purple); } .tone-orange { background: var(--sq-tone-orange-bg); color: var(--sq-tone-orange); }
 .card-main { flex: 1; min-width: 0; display: grid; gap: 8px; }
 .card header { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
@@ -347,7 +347,7 @@ onMounted(() => { load(); loadGoal(); loadExperiencePending() })
 .goal-nums { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 20px; font-weight: 700; color: var(--sq-navy); font-variant-numeric: tabular-nums; }
 .goal-nums small { display: block; font-size: 12px; font-weight: 400; }
 .goal-done { color: var(--sq-primary); } .goal-arrow { color: var(--sq-text-weak); font-size: 14px; } .goal-pct { margin-left: auto; }
-.goal-progress { height: 8px; border-radius: 999px; background: var(--sq-border); overflow: hidden; }
+.goal-progress { height: 6px; border-radius: 999px; background: var(--sq-border); overflow: hidden; }
 .goal-progress i { display: block; height: 100%; border-radius: 999px; background: var(--sq-primary); }
 .due-clear { padding: 12px 16px 16px; }
 .review-fields { margin: 8px 16px 16px; border:1px solid var(--sq-border); border-radius: 12px; overflow:hidden; }

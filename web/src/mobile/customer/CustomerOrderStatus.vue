@@ -570,10 +570,10 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.cancel-order-row{display:flex;align-items:center;justify-content:space-between;gap: 12px;margin-top: 12px;padding: 12px 12px;border-radius: 12px;background:var(--sq-card-bg);color:var(--sq-text-secondary);font-size: 13px}.cancel-hint{margin: 12px 4px 0;color:var(--sq-warning);font-size: 13px}
+.cancel-order-row{display:flex;align-items:center;justify-content:space-between;gap: 12px;margin-top: 12px;padding: 12px 12px;border:1px solid var(--sq-border-soft);border-radius: var(--sq-radius-card);background:var(--sq-card-bg);color:var(--sq-text-secondary);font-size: 14px}.cancel-hint{margin: 12px 4px 0;color:var(--sq-warning);font-size: 13px}
 .customer-order-status { min-height: 100dvh; background: var(--sq-page-bg); padding: 8px 12px calc(80px + env(safe-area-inset-bottom)); color: var(--sq-text); box-sizing: border-box; }
 .loading-container { display: flex; align-items: center; justify-content: center; min-height: 50vh; }
-.compact-status-bar { padding: 12px 12px; border: 1px solid var(--sq-border); border-left: 4px solid var(--sq-primary); border-radius: var(--sq-radius-control); color: var(--sq-text); background: var(--sq-card-bg); }
+.compact-status-bar { padding: 16px; border: 1px solid var(--sq-border-soft); border-left: 4px solid var(--sq-primary); border-radius: var(--sq-radius-card); box-shadow: var(--sq-shadow-card); color: var(--sq-text); background: var(--sq-card-bg); }
 .compact-status-bar.is-waiting { border-left-color: var(--sq-warning); }
 .compact-status-bar.is-processing { border-left-color: var(--sq-success); }
 .compact-status-bar.is-closed { border-left-color: var(--sq-text-weak); }
@@ -591,7 +591,7 @@ onUnmounted(() => {
 .status-side :deep(.van-count-down) { color: var(--sq-warning); font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; }
 .status-side span { color: var(--sq-text-secondary); font-size: 14px; }
 .compact-status-bar p { margin: 4px 0 0; font-size: 14px; line-height: 1.45; color: var(--sq-text-secondary); }
-.payment-panel, .order-section { margin-top: 8px; padding: 12px 12px; border: 1px solid var(--sq-border); border-radius: var(--sq-radius-control); background: var(--sq-card-bg); }
+.payment-panel, .order-section { margin-top: 12px; padding: 16px; border: 1px solid var(--sq-border-soft); border-radius: var(--sq-radius-card); background: var(--sq-card-bg); box-shadow: var(--sq-shadow-card); }
 .payment-head { justify-content: space-between; }
 .payment-head strong { display: block; font-size: 17px; }
 .payment-head span, .payment-compact span { display: block; margin-top: 4px; color: var(--sq-text-secondary); font-size: 12px; }
@@ -617,10 +617,10 @@ onUnmounted(() => {
 .fee-row.discount { color: var(--sq-success); }
 .fee-row.total { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--sq-border-soft); color: var(--sq-text); font-size: 15px; }
 .fee-row.total strong { color: var(--sq-price); font-size: 20px; }
-.partner-feedback-entry { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; padding: 12px 16px; border: 1px solid var(--sq-border); border-radius: var(--sq-radius-control); background: var(--sq-card-bg); }
+.partner-feedback-entry { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 16px; border: 1px solid var(--sq-border-soft); border-radius: var(--sq-radius-card); box-shadow: var(--sq-shadow-card); background: var(--sq-card-bg); }
 .partner-feedback-entry .van-button { min-height: 44px; min-width: 76px; border-radius: var(--sq-radius-control); }
 .partner-feedback-entry strong { font-size: 17px; color: var(--sq-text); }
-.detail-collapse { margin-top: 8px; border: 1px solid var(--sq-border); border-radius: var(--sq-radius-control); overflow: hidden; }
+.detail-collapse { margin-top: 12px; border: 1px solid var(--sq-border-soft); border-radius: var(--sq-radius-card); box-shadow: var(--sq-shadow-card); overflow: hidden; }
 .detail-row { justify-content: space-between; padding: 8px 0; font-size: 14px; }
 .detail-row > span:first-child { color: var(--sq-text-secondary); }
 .detail-value { font-family: monospace; }

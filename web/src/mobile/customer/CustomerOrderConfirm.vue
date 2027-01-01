@@ -438,14 +438,14 @@ onUnmounted(() => {
 }
 .confirm-empty { margin-top: 88px; }
 .confirm-group { margin-top: 8px; }
-.customer-order-confirm :deep(.van-cell-group--inset) { border-radius: var(--sq-radius-control); }
+.customer-order-confirm :deep(.van-cell-group--inset) { border: 1px solid var(--sq-border-soft); border-radius: var(--sq-radius-card); box-shadow: var(--sq-shadow-card); }
 .customer-order-confirm :deep(.van-cell) { padding-top: 8px; padding-bottom: 8px; }
 .confirm-item-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .confirm-stepper :deep(.van-stepper__minus), .confirm-stepper :deep(.van-stepper__plus) { border-radius: var(--sq-radius-control); background: var(--sq-soft-blue-bg); color: var(--sq-primary); }
 .confirm-stepper :deep(.van-stepper__input) { background: transparent; font-weight: var(--sq-weight-medium); }
 .confirm-group-title { font-size: 15px; font-weight: 600; color: var(--sq-text); }
 .remark-group :deep(.van-field) { scroll-margin-bottom: 120px; }
-.coupon-collapse { margin: 12px 12px 0; border-radius: var(--sq-radius-control); overflow: hidden; }
+.coupon-collapse { margin: 12px 12px 0; border: 1px solid var(--sq-border-soft); border-radius: var(--sq-radius-card); box-shadow: var(--sq-shadow-card); overflow: hidden; }
 .coupon-collapse :deep(.van-collapse-item__content) { padding: 0; background: var(--sq-page-bg); }
 .coupon-collapse :deep(.coupon-panel) { margin: 0; border: 0; border-radius: 0; }
 .coupon-collapse-title { font-size: 15px; color: var(--sq-text); }
