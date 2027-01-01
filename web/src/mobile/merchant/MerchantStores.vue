@@ -1,17 +1,10 @@
 <template>
   <div class="merchant-stores">
-    <!-- 顶部导航 -->
-    <van-nav-bar
-      title="门店管理"
-      left-arrow
-      fixed
-      placeholder
-      @click-left="router.back()"
-    >
+    <SqTopBar title="门店管理">
       <template #right>
         <van-button v-if="canWrite" size="small" type="primary" @click="showAddStore">添加门店</van-button>
       </template>
-    </van-nav-bar>
+    </SqTopBar>
 
     <!-- 门店列表 -->
     <van-list
@@ -132,6 +125,7 @@
 
 <script setup>
 import { computed, ref, onMounted } from 'vue'
+import SqTopBar from '@/components/mobile/SqTopBar.vue'
 import { useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast } from 'vant'
 import { fetchMerchantStores, createMerchantStore, recordMerchantAnalyticsEvent, updateMerchantStore } from '@/api/modules'

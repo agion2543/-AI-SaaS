@@ -1,12 +1,6 @@
 <template>
   <div class="merchant-customers">
-    <van-nav-bar
-      title="顾客列表"
-      left-arrow
-      fixed
-      placeholder
-      @click-left="router.back()"
-    />
+    <SqTopBar title="顾客列表" />
 
     <p class="customers-hint">手机号仅展示打码；门店筛选只按顾客最新一单的门店；沉睡分层以后端返回为准（轻度 31–60 天、中度 61–90 天、重度 91 天以上未到店，30 天以内不沉睡）。只读列表，不做积分、储值与导出。</p>
 
@@ -114,6 +108,8 @@ import { useRouter } from 'vue-router'
 import { showToast, showSuccessToast } from 'vant'
 import { fetchMerchantCustomers, fetchMerchantStores, fetchCustomerOpsLoop } from '@/api/modules'
 import CustomerSegmentCouponPanel from '@/components/CustomerSegmentCouponPanel.vue'
+import SqTopBar from '@/components/mobile/SqTopBar.vue'
+
 import { formatCents } from '@/utils/productPricing'
 import { opsCustomerSegmentLabel, opsCustomerSegmentType, opsDormantDraft, opsDormantTierName, opsCouponRedemptionText } from '@/utils/opsDashboard'
 

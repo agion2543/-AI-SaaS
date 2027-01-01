@@ -251,7 +251,7 @@ onMounted(() => { loadOverview(); loadTables(); loadExperienceSummary() })
 .ops-hero { position: relative; display: flex; align-items: flex-start; justify-content: space-between; margin: 0 calc(-1 * var(--sq-page-padding)) var(--sq-card-gap); padding: 16px 16px 22px; border-radius: 0 0 var(--sq-radius-hero-bottom) var(--sq-radius-hero-bottom); background: var(--sq-hero-gradient); color: #fff; }
 .ops-hero h1 { margin: 0; font-size: var(--sq-text-hero); line-height: 1.2; }
 .ops-hero p { margin: 5px 0 0; color: var(--sq-text-on-hero); font-size: var(--sq-text-sm); }
-.hero-bell { position: absolute; top: 14px; right: 16px; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .16); color: #fff; }
+.hero-bell { position: absolute; top: 12px; right: 16px; display: grid; place-items: center; width: var(--sq-touch-min); height: var(--sq-touch-min); border: 0; border-radius: 50%; background: rgba(255, 255, 255, .16); color: #fff; }
 #ops-overview { margin-top: -6px; }
 .ops-head { display: flex; align-items: center; gap: 8px; }
 .ops-head h2 { display: flex; flex: 1; align-items: center; gap: 6px; margin: 0; color: var(--sq-navy); font-size: 16px; }

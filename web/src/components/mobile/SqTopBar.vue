@@ -1,0 +1,36 @@
+<template>
+  <header class="sq-topbar">
+    <button v-if="showBack" type="button" class="sq-topbar-back" aria-label="返回" @click="goBack">
+      <van-icon name="arrow-left" size="20" />
+    </button>
+    <span v-else class="sq-topbar-side" aria-hidden="true" />
+    <h1 class="sq-topbar-title">{{ title }}</h1>
+    <div class="sq-topbar-right"><slot name="right" /></div>
+  </header>
+</template>
+<script setup>
+import { useRouter } from 'vue-router'
+// 统一子页顶栏（设计标准 v1）：标题居中 17/600、返回触控 44、栏高 52。
+// backTo 指定时返回固定页（如团购回工作台），否则浏览器历史返回。
+const props = defineProps({
+  title: { type: String, required: true },
+  showBack: { type: Boolean, default: true },
+  backTo: { type: String, default: '' }
+})
+const emit = defineEmits(['back'])
+const router = useRouter()
+function goBack() {
+  emit('back')
+  if (props.backTo) router.push(props.backTo)
+  else router.back()
+}
+</script>
+<style scoped>
+.sq-topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; min-height: var(--sq-topbar-height); padding: env(safe-area-inset-top, 0px) var(--sq-space-2); background: var(--sq-card-bg); border-bottom: 1px solid var(--sq-border); color: var(--sq-text); font-family: var(--sq-font-family); box-sizing: border-box; }
+.sq-topbar-back { flex: none; display: grid; place-items: center; width: var(--sq-touch-min); height: var(--sq-touch-min); border: 0; border-radius: var(--sq-radius-control); background: none; color: var(--sq-text); }
+.sq-topbar-back:active { background: var(--sq-soft-blue-bg); }
+.sq-topbar-side { flex: none; width: var(--sq-touch-min); }
+.sq-topbar-title { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: var(--sq-font-section); line-height: var(--sq-leading-section); font-weight: var(--sq-weight-medium); text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.sq-topbar-right { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: var(--sq-space-2); min-width: var(--sq-touch-min); min-height: var(--sq-touch-min); }
+.sq-topbar-right :deep(button) { min-height: var(--sq-touch-min); }
+</style>

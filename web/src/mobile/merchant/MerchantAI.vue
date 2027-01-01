@@ -1,6 +1,6 @@
 <template>
   <div class="merchant-ai">
-    <van-nav-bar title="营销工具" left-arrow fixed placeholder @click-left="router.back()" />
+    <SqTopBar title="营销工具" />
     <AiFirstNotice />
     <div class="entry-actions">
       <van-button type="primary" @click="router.push('/m/merchant/ai/chat')">问AI经营助手</van-button>
@@ -81,6 +81,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import SqTopBar from '@/components/mobile/SqTopBar.vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { fetchOpsAnomalyReview, generateOpsCampaignPlan } from '@/api/modules'

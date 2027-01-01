@@ -1000,8 +1000,8 @@ onMounted(async () => {
 .assistant-composer { display: flex; align-items: center; gap: 9px; margin-top: 14px; padding: 7px 7px 7px 14px; border: 1px solid var(--sq-soft-blue-border); border-radius: var(--sq-radius-pill); background: var(--sq-card-bg); box-shadow: 0 6px 22px rgba(15, 42, 107, .14); }
 .growth-home .assistant-composer{position:fixed;left:10px;right:10px;bottom:calc(58px + env(safe-area-inset-bottom));z-index:30;margin:0;padding:6px 6px 6px 14px}
 .assistant-composer input { flex: 1; min-width: 0; border: 0; outline: 0; color: var(--sq-text); font-size: 16px; }
-.assistant-composer button { flex: none; width: 38px; height: 38px; border: 0; border-radius: 50%; background: var(--sq-primary-dark); color: #fff; font-size: 19px; }
-.growth-home .assistant-composer button { width: 36px; height: 36px; }
+.assistant-composer button { flex: none; width: var(--sq-touch-min); height: var(--sq-touch-min); border: 0; border-radius: 50%; background: var(--sq-primary-dark); color: #fff; font-size: 19px; }
+.growth-home .assistant-composer button { width: var(--sq-touch-min); height: var(--sq-touch-min); }
 .overview-filters { display: flex; align-items: center; gap: 8px; }
 .overview-filters select { flex: 1; min-width: 0; height: 44px; padding: 0 8px; border: 1px solid var(--sq-border); border-radius: var(--sq-radius-control); background: var(--sq-card-bg); color: var(--sq-text); font-size: 16px; }
 .overview-periods { display: flex; overflow: hidden; border: 1px solid var(--sq-border); border-radius: var(--sq-radius-control); }

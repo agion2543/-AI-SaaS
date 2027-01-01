@@ -1,17 +1,10 @@
 <template>
   <div class="group-buy-mobile">
-    <van-nav-bar
-      title="团购渠道"
-      left-arrow
-      fixed
-      placeholder
-      @click-left="router.push('/m/merchant/home')"
-      @click-right="loadPage"
-    >
+    <SqTopBar title="团购渠道" back-to="/m/merchant/home">
       <template #right>
-        <span class="refresh-action"><van-icon name="replay" />刷新</span>
+        <button type="button" class="refresh-action" @click="loadPage"><van-icon name="replay" />刷新</button>
       </template>
-    </van-nav-bar>
+    </SqTopBar>
 
     <main class="page-content">
       <section class="hero-card">
@@ -60,13 +53,7 @@
             </div>
             <span class="store-count">{{ stores.length }} 家</span>
           </div>
-          <div class="store-select-wrap">
-            <van-icon name="shop-o" />
-            <select v-model="selectedStoreId" aria-label="选择门店" :disabled="linksLoading || Boolean(savingChannel)" @change="loadLinks">
-              <option v-for="store in stores" :key="store.id" :value="String(store.id)">{{ store.name || `门店 ${store.id}` }}</option>
-            </select>
-            <van-icon class="select-arrow" name="arrow-down" />
-          </div>
+          <SqStorePicker class="group-store-picker" :stores="stores" :model-value="selectedStoreId" :disabled="linksLoading || Boolean(savingChannel)" @change="onStorePick" />
 
           <div v-if="selectedStore" class="summary-grid">
             <div class="summary-card store-summary">
@@ -192,6 +179,8 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import SqTopBar from '@/components/mobile/SqTopBar.vue'
+import SqStorePicker from '@/components/mobile/SqStorePicker.vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import QRCode from 'qrcode'
@@ -299,6 +288,11 @@ const makeQR = async (key) => {
     color: { dark: '#123247', light: '#ffffff' },
     errorCorrectionLevel: 'M'
   }) : ''
+}
+
+function onStorePick(storeId) {
+  selectedStoreId.value = String(storeId)
+  loadLinks()
 }
 
 const loadLinks = async () => {
@@ -440,7 +434,7 @@ onMounted(loadPage)
 
 <style scoped>
 .group-buy-mobile { min-height: 100vh; background: #f4f7f8; color: #18313c; }
-.refresh-action { display: inline-flex; align-items: center; gap: 4px; color: #2563eb; font-size: 13px; }
+.refresh-action { display: inline-flex; align-items: center; gap: var(--sq-space-1); padding: 0 var(--sq-space-2); border: 0; background: none; color: var(--sq-primary); font-size: var(--sq-font-secondary); }
 .page-content { display: grid; gap: 12px; padding: 16px 16px calc(96px + env(safe-area-inset-bottom)); }
 .hero-card { position: relative; overflow: hidden; padding: 22px 20px; border-radius: 12px; color: #fff; background: #1d4ed8; }
 .hero-kicker { color: #bfdbfe; font-size: 11px; font-weight: 600; }
@@ -470,6 +464,7 @@ onMounted(loadPage)
 .section-heading h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .section-heading p { margin: 4px 0 0; color: #829198; font-size: 11px; }
 .store-count { color: #969799; font-size: 11px; font-variant-numeric: tabular-nums; }
+.group-store-picker { padding-left: 0; padding-right: 0; }
 .store-select-wrap { position: relative; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 12px; border: 1px solid #dbe7e9; border-radius: 12px; color: #2563eb; background: #fbfdfd; }
 .store-select-wrap > .van-icon { flex: 0 0 auto; font-size: 19px; }
 .store-select-wrap select { width: 100%; min-width: 0; height: 46px; padding: 0 24px 0 0; border: 0; outline: 0; color: #233a44; background: transparent; font: inherit; font-size: 14px; appearance: none; }

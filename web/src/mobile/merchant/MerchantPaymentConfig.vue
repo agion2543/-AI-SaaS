@@ -1,6 +1,6 @@
 <template>
   <main class="payment-config-page">
-    <van-nav-bar title="收款配置" left-arrow fixed placeholder @click-left="router.back()" />
+    <SqTopBar title="收款配置" />
     <p class="page-note">日常更换收款码、查看审核状态都在这里；快速开通只用于初次配置门店、商品与桌台。</p>
     <PaymentConfigPanel />
   </main>
@@ -8,6 +8,7 @@
 
 <script setup>
 import { useRouter } from 'vue-router'
+import SqTopBar from '@/components/mobile/SqTopBar.vue'
 import PaymentConfigPanel from '@/components/PaymentConfigPanel.vue'
 
 const router = useRouter()

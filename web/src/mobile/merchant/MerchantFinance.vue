@@ -1,8 +1,8 @@
 <template>
   <div class="merchant-finance">
-    <van-nav-bar title="订单汇总" left-arrow fixed placeholder @click-left="router.back()">
+    <SqTopBar title="订单汇总">
       <template #right><van-button size="small" plain @click="showDatePicker = true">{{ currentMonth }}</van-button></template>
-    </van-nav-bar>
+    </SqTopBar>
 
     <div v-if="loading" class="loading-container"><van-loading type="spinner" size="36px">加载中...</van-loading></div>
 
@@ -59,6 +59,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import SqTopBar from '@/components/mobile/SqTopBar.vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { fetchMerchantFinanceMonthly } from '@/api/modules'

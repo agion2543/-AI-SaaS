@@ -1,10 +1,7 @@
 <template>
   <main class="counter-page">
-    <header class="counter-head">
-      <button type="button" class="back" @click="router.back()">‹ 返回</button>
-      <h1>代客点单</h1>
-      <p>顾客不扫码时，由门店代为下单并记录销售</p>
-    </header>
+    <SqTopBar title="代客点单" />
+    <p class="page-note">顾客不扫码时，由门店代为下单并记录销售</p>
 
     <div v-if="loading" class="state">正在读取门店与菜品…</div>
     <div v-else-if="loadError" class="state error" role="alert">
@@ -14,12 +11,7 @@
     <template v-else-if="!createdOrder">
       <section class="card">
         <h2>门店与桌台</h2>
-        <label v-if="stores.length > 1" class="field">
-          <span>门店</span>
-          <select v-model="storeId" @change="loadOptions">
-            <option v-for="s in stores" :key="s.id" :value="s.id">{{ s.name }}</option>
-          </select>
-        </label>
+        <SqStorePicker class="counter-store-picker" :stores="stores" :model-value="storeId" @change="onStorePick" />
         <div class="chips" role="group" aria-label="桌台">
           <button type="button" :class="{ active: tableNo === 0 }" @click="tableNo = 0">外带</button>
           <button v-for="t in tables" :key="t.table_no" type="button" :class="{ active: tableNo === t.table_no }" @click="tableNo = t.table_no">{{ t.label }}</button>
@@ -29,7 +21,20 @@
 
       <section class="card">
         <h2>选择菜品</h2>
+        <van-search
+          v-if="products.length"
+          v-model="keyword"
+          class="counter-search"
+          shape="round"
+          placeholder="搜索菜名或分类"
+          aria-label="搜索菜品"
+          @clear="keyword = ''"
+        />
         <p v-if="!products.length" class="note">门店暂无上架菜品。</p>
+        <div v-else-if="!grouped.length" class="note search-empty">
+          <span>没有找到“{{ keyword.trim() }}”相关菜品</span>
+          <button type="button" @click="keyword = ''">清除搜索</button>
+        </div>
         <div v-for="group in grouped" :key="group.category" class="group">
           <h3>{{ group.category }}</h3>
           <div v-for="p in group.items" :key="p.id" class="product">
@@ -78,6 +83,9 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import SqStepper from '@/components/mobile/SqStepper.vue'
+import SqTopBar from '@/components/mobile/SqTopBar.vue'
+import SqStorePicker from '@/components/mobile/SqStorePicker.vue'
+import { filterCounterProducts } from '@/utils/counterOrderSearch'
 import { useRouter } from 'vue-router'
 import {
   acceptMerchantOrder, completeMerchantOrder, confirmMerchantOrderPayment,
@@ -94,6 +102,7 @@ const products = ref([])
 const tables = ref([])
 const paymentConfig = ref({})
 const tableNo = ref(0)
+const keyword = ref('')
 const quantities = reactive({})
 const submitting = ref(false)
 const submitError = ref('')
@@ -105,7 +114,7 @@ let paymentConfirmed = false
 
 const grouped = computed(() => {
   const map = new Map()
-  for (const p of products.value) {
+  for (const p of filterCounterProducts(products.value, keyword.value)) {
     const category = p.category || '默认分类'
     if (!map.has(category)) map.set(category, [])
     map.get(category).push(p)
@@ -119,6 +128,13 @@ const qrCode = computed(() => paymentConfig.value.wechat_qr_code || paymentConfi
 
 function changeQty(id, delta) {
   quantities[id] = Math.max(0, qty(id) + delta)
+}
+
+function onStorePick(id) {
+  if (id === storeId.value) return
+  storeId.value = id
+  keyword.value = ''
+  loadOptions()
 }
 
 async function loadOptions() {
@@ -195,35 +211,36 @@ onMounted(load)
 </script>
 
 <style scoped>
-.counter-page { padding: 12px 12px 96px; background: #f5f7fa; min-height: calc(100vh - 50px); box-sizing: border-box; }
-.counter-head h1 { margin: 4px 0; font-size: 22px; color: #12315e; }
-.counter-head p { margin: 0 0 12px; color: #64748b; font-size: 13px; }
-.back { border: 0; background: none; color: #2563eb; font-size: 15px; padding: 4px 0; }
-.card { background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 12px; box-shadow: 0 1px 4px rgba(15, 40, 80, .06); }
-.card h2 { margin: 0 0 12px; font-size: 17px; color: #12315e; }
-.card h3 { margin: 14px 0 8px; font-size: 14px; color: #475569; }
-.field { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.field select { flex: 1; height: 40px; border: 1px solid #dbe3ef; border-radius: 10px; padding: 0 10px; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chips button { min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid #dbe3ef; background: #fff; color: #334155; }
-.chips button.active { background: #2563eb; border-color: #2563eb; color: #fff; }
-.note { color: #64748b; font-size: 13px; }
-.product { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #eef2f7; }
-.product img, .thumb { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; background: #eef2f7; display: grid; place-items: center; font-size: 24px; }
-.product-info { flex: 1; display: grid; gap: 2px; }
-.product-info span { color: #d97706; font-weight: 600; }
-.bar { position: fixed; left: 12px; right: 12px; bottom: 64px; display: flex; align-items: center; justify-content: space-between; background: #12315e; color: #fff; border-radius: 16px; padding: 12px 16px; }
-.bar small { display: block; opacity: .8; }
-.bar strong { font-size: 20px; }
-.bar button, .primary { border: 0; border-radius: 12px; background: #2563eb; color: #fff; min-height: 44px; padding: 0 20px; font-size: 15px; }
+.counter-page { padding: 0 0 112px; background: var(--sq-page-bg); min-height: calc(100vh - 50px); box-sizing: border-box; font-family: var(--sq-font-family); color: var(--sq-text); }
+.page-note { margin: var(--sq-space-3) var(--sq-page-padding) var(--sq-space-3); color: var(--sq-text-secondary); font-size: var(--sq-font-secondary); line-height: var(--sq-leading-secondary); }
+.card { background: var(--sq-card-bg); border: 1px solid var(--sq-border); border-radius: var(--sq-radius-card); padding: var(--sq-card-padding); margin: 0 var(--sq-page-padding) var(--sq-card-gap); box-shadow: var(--sq-shadow-card); }
+.card h2 { margin: 0 0 var(--sq-space-3); font-size: var(--sq-font-section); line-height: var(--sq-leading-section); font-weight: var(--sq-weight-medium); color: var(--sq-navy); }
+.card h3 { margin: var(--sq-space-4) 0 var(--sq-space-2); font-size: var(--sq-font-secondary); line-height: var(--sq-leading-secondary); font-weight: var(--sq-weight-medium); color: var(--sq-text-secondary); }
+.counter-store-picker { padding-left: 0; padding-right: 0; margin-bottom: var(--sq-space-2); }
+.chips { display: flex; flex-wrap: wrap; gap: var(--sq-element-gap); }
+.chips button { min-height: var(--sq-touch-min); padding: 0 var(--sq-space-4); border-radius: var(--sq-radius-pill); border: 1px solid var(--sq-border); background: var(--sq-card-bg); color: var(--sq-text); font-size: var(--sq-font-secondary); }
+.chips button.active { background: var(--sq-navy); border-color: var(--sq-navy); color: #fff; font-weight: var(--sq-weight-medium); }
+.counter-search { margin: 0 calc(-1 * var(--sq-space-3)) var(--sq-space-2); padding: 0; background: transparent; }
+.note { color: var(--sq-text-secondary); font-size: var(--sq-font-secondary); line-height: var(--sq-leading-secondary); }
+.search-empty { display: flex; align-items: center; justify-content: space-between; gap: var(--sq-space-3); padding: var(--sq-space-3) 0; }
+.search-empty button { flex: none; min-height: var(--sq-touch-min); padding: 0 var(--sq-space-3); border: 0; background: none; color: var(--sq-primary-dark); font-size: var(--sq-font-secondary); font-weight: var(--sq-weight-medium); }
+.product { display: flex; align-items: center; gap: var(--sq-space-3); min-height: var(--sq-row-min-height); padding: var(--sq-space-2) 0; border-top: 1px solid var(--sq-border-soft); }
+.product img, .thumb { width: 52px; height: 52px; border-radius: var(--sq-radius-control); object-fit: cover; background: var(--sq-page-bg); display: grid; place-items: center; font-size: 24px; }
+.product-info { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.product-info strong { font-size: var(--sq-font-body); line-height: var(--sq-leading-body); font-weight: var(--sq-weight-medium); }
+.product-info span { color: var(--sq-price); font-size: var(--sq-font-secondary); font-weight: var(--sq-weight-medium); font-variant-numeric: tabular-nums; }
+.bar { position: fixed; left: var(--sq-page-padding); right: var(--sq-page-padding); bottom: calc(64px + env(safe-area-inset-bottom, 0px)); z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: var(--sq-space-3); background: var(--sq-navy); color: #fff; border-radius: var(--sq-radius-card); padding: var(--sq-space-3) var(--sq-card-padding); box-shadow: var(--sq-shadow-raised); }
+.bar small { display: block; opacity: .85; font-size: var(--sq-font-caption); line-height: var(--sq-leading-caption); }
+.bar strong { font-size: var(--sq-font-title); line-height: var(--sq-leading-title); font-weight: var(--sq-weight-medium); font-variant-numeric: tabular-nums; }
+.bar button, .primary { border: 0; border-radius: var(--sq-radius-control); background: var(--sq-primary); color: #fff; min-height: var(--sq-button-height); padding: 0 var(--sq-space-5); font-size: var(--sq-font-body); font-weight: var(--sq-weight-medium); }
 .bar button:disabled { opacity: .45; }
-.pay-card { text-align: center; }
-.amount { font-size: 34px; font-weight: 700; color: #12315e; margin: 8px 0; }
+.pay-card { text-align: center; margin-top: var(--sq-space-3); }
+.amount { font-size: 32px; line-height: 40px; font-weight: var(--sq-weight-medium); color: var(--sq-navy); margin: var(--sq-space-2) 0; font-variant-numeric: tabular-nums; }
 .qr-slot img { width: 220px; height: 220px; object-fit: contain; }
-.primary { width: 100%; margin-top: 12px; }
-.ghost { width: 100%; margin-top: 10px; min-height: 44px; border-radius: 12px; border: 1px solid #dbe3ef; background: #fff; }
-.done { color: #15803d; font-weight: 600; }
-.state { padding: 16px; color: #475569; }
-.state.error { color: #b91c1c; }
-.state button { margin-left: 10px; }
+.primary { width: 100%; margin-top: var(--sq-space-3); }
+.ghost { width: 100%; margin-top: var(--sq-space-2); min-height: var(--sq-button-height); border-radius: var(--sq-radius-control); border: 1px solid var(--sq-border); background: var(--sq-card-bg); color: var(--sq-text); font-size: var(--sq-font-body); }
+.done { color: var(--sq-success); font-weight: var(--sq-weight-medium); }
+.state { padding: var(--sq-space-4); margin: 0 var(--sq-page-padding); color: var(--sq-text-secondary); font-size: var(--sq-font-secondary); }
+.state.error { color: var(--sq-danger-strong); }
+.state button { min-height: var(--sq-touch-min); margin-left: var(--sq-space-2); padding: 0 var(--sq-space-3); border: 0; background: none; color: var(--sq-primary-dark); font-weight: var(--sq-weight-medium); }
 </style>

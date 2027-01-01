@@ -56,8 +56,8 @@ test('H5 home order summary and to-dos use the merchant-wide order scope', () =>
 })
 
 test('H5 product actions are visible and filterable by category and status', () => {
-  assert.match(merchantProducts, /aria-label="商品状态筛选"/)
-  assert.match(merchantProducts, /aria-label="商品分类筛选"/)
+  assert.match(merchantProducts, /label="商品状态筛选"/) // UI批5 SqFilterTabs 渲染 aria-label
+  assert.match(merchantProducts, /label="商品分类筛选"/)
   assert.match(merchantProducts, /category: categoryFilter\.value/)
   assert.match(merchantProducts, /status: statusFilter\.value/)
   assert.match(merchantProducts, /class="product-action-buttons"/)

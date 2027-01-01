@@ -1,13 +1,6 @@
 <template>
   <div class="merchant-settings">
-    <!-- 顶部导航 -->
-    <van-nav-bar
-      title="设置"
-      left-arrow
-      fixed
-      placeholder
-      @click-left="router.back()"
-    />
+    <SqTopBar title="设置" />
 
     <!-- 用户信息 -->
     <div class="user-section">
@@ -169,6 +162,8 @@ import { merchantSettingsAccess } from '@/utils/merchantSettingsAccess'
 import { merchantAvatarDataUri } from '@/utils/merchantIdentity'
 import { readMerchantOrderAlertSoundPreference, writeMerchantOrderAlertSoundPreference } from '@/utils/merchantOrderAlerts'
 import DataExitRequestPanel from '@/components/DataExitRequestPanel.vue'
+import SqTopBar from '@/components/mobile/SqTopBar.vue'
+
 
 const router = useRouter()
 const isStaff = isMerchantStaffByToken(window.localStorage)
@@ -280,28 +275,28 @@ onMounted(loadMerchantInfo)
 <style scoped>
 .merchant-settings {
   min-height: 100vh;
-  background: linear-gradient(180deg, #dbeafe 0, #eef4ff 160px, #f5f7fa 300px);
+  background: linear-gradient(180deg, var(--sq-tone-blue-bg) 0, var(--sq-soft-blue-bg) 160px, var(--sq-page-bg) 300px);
   padding-bottom: 76px;
 }
 
 .user-section {
-  margin-top: 12px;
+  margin-top: var(--sq-space-3);
 }
 
 .section {
-  margin-top: 12px;
+  margin-top: var(--sq-space-3);
 }
 
-.logout-section { margin: 24px 16px 8px; }
-.logout-section .van-button { border-radius: 14px; height: 48px; font-size: 16px; background: #fff1f2; }
+.logout-section { margin: var(--sq-space-6) var(--sq-page-padding) var(--sq-space-2); }
+.logout-section .van-button { border-radius: var(--sq-radius-control); height: var(--sq-button-height); font-size: var(--sq-font-body); background: var(--sq-danger-bg); }
 
 .version-info {
   text-align: center;
-  color: #999;
-  font-size: 12px;
-  padding: 16px;
+  color: var(--sq-text-secondary);
+  font-size: var(--sq-font-caption);
+  padding: var(--sq-space-4);
 }
 
-.group-title { margin: 0 20px 8px; color: #969799; font-size: 13px; font-weight: 400; }
-.data-exit-section { padding: 0 16px; }
+.group-title { margin: 0 var(--sq-page-padding) var(--sq-space-2); color: var(--sq-text-secondary); font-size: var(--sq-font-secondary); font-weight: var(--sq-weight-normal); }
+.data-exit-section { padding: 0 var(--sq-page-padding); }
 </style>

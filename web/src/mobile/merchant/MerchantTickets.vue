@@ -1,6 +1,6 @@
 <template>
   <main class="merchant-tickets">
-    <van-nav-bar title="我的工单" left-arrow fixed placeholder @click-left="router.back()" />
+    <SqTopBar title="我的工单" />
 
     <section class="tickets-section" aria-label="提交新工单">
       <van-cell-group inset>
@@ -81,6 +81,7 @@
 
 <script setup>
 import { reactive, ref } from 'vue'
+import SqTopBar from '@/components/mobile/SqTopBar.vue'
 import { useRouter } from 'vue-router'
 import { showSuccessToast, showFailToast } from 'vant'
 import { createMerchantSupportTicket, fetchMerchantSupportTicket, fetchMerchantSupportTickets } from '@/api/modules'

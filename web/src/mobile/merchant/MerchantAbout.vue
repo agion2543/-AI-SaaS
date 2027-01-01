@@ -1,6 +1,6 @@
 <template>
   <main class="about-page">
-    <van-nav-bar title="关于商擎" left-arrow fixed placeholder @click-left="router.back()" />
+    <SqTopBar title="关于商擎" />
     <section class="about-card">
       <van-image width="80" height="80" round :src="defaultAvatar" />
       <h1>商擎 AI 经营助手</h1>
@@ -26,6 +26,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import SqTopBar from '@/components/mobile/SqTopBar.vue'
 import { useRouter } from 'vue-router'
 import { merchantAvatarDataUri } from '@/utils/merchantIdentity'
 

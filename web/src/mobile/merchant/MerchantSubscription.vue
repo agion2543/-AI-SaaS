@@ -1,6 +1,6 @@
 <template>
   <div class="subscription-page">
-    <van-nav-bar title="订阅与业务状态" left-arrow fixed placeholder @click-left="router.back()" />
+    <SqTopBar title="订阅与业务状态" />
 
     <main class="page-content">
       <section class="hero-card" :class="`state-${state}`">
@@ -153,6 +153,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import SqTopBar from '@/components/mobile/SqTopBar.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showFailToast, showSuccessToast } from 'vant'
 import {

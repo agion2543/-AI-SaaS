@@ -1,23 +1,13 @@
 <template>
   <div class="merchant-products">
-    <!-- 顶部导航 -->
-    <van-nav-bar
-      title="商品管理"
-      left-arrow
-      fixed
-      placeholder
-      @click-left="router.back()"
-    >
+    <SqTopBar title="商品管理">
       <template #right>
         <van-button v-if="canWrite" size="small" type="primary" @click="showAddProduct">添加商品</van-button>
       </template>
-    </van-nav-bar>
+    </SqTopBar>
 
-    <!-- 门店选择 -->
-    <van-tabs v-if="stores.length > 1" v-model:active="currentStoreIndex" sticky @change="onStoreChange">
-      <van-tab v-for="store in stores" :key="store.id" :title="store.name" />
-    </van-tabs>
-    <div v-else-if="stores.length === 1" class="single-store-name">{{ stores[0].name }}</div>
+    <!-- 门店选择：单店显店名、多店横滑页签（SqStorePicker 统一） -->
+    <SqStorePicker :stores="stores" :model-value="currentStoreId" @change="onStorePick" />
 
     <!-- 筛选和搜索 -->
     <div class="filter-bar">
@@ -29,13 +19,8 @@
       />
     </div>
 
-    <div class="filter-chips" role="tablist" aria-label="商品状态筛选">
-      <button v-for="item in statusFilters" :key="item.value" type="button" :class="{ active: statusFilter === item.value }" @click="setStatusFilter(item.value)">{{ item.label }}</button>
-    </div>
-    <div v-if="categories.length" class="filter-chips" role="tablist" aria-label="商品分类筛选">
-      <button type="button" :class="{ active: !categoryFilter }" @click="setCategoryFilter('')">全部分类</button>
-      <button v-for="item in categories" :key="item" type="button" :class="{ active: categoryFilter === item }" @click="setCategoryFilter(item)">{{ item }}</button>
-    </div>
+    <SqFilterTabs label="商品状态筛选" :options="statusFilters" :model-value="statusFilter" @change="setStatusFilter" />
+    <SqFilterTabs v-if="categories.length" label="商品分类筛选" :options="categoryOptions" :model-value="categoryFilter" @change="setCategoryFilter" />
 
     <!-- 商品列表 -->
     <van-list
@@ -233,6 +218,9 @@ import {
 import { createDebouncedAction, createRequestVersionGuard } from '@/utils/merchantProductSearch'
 import { resolveMerchantProductStoreIndex } from '@/utils/merchantProductStoreSelection'
 import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
+import SqTopBar from '@/components/mobile/SqTopBar.vue'
+import SqFilterTabs from '@/components/mobile/SqFilterTabs.vue'
+import SqStorePicker from '@/components/mobile/SqStorePicker.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -281,7 +269,12 @@ const advancedSettingsSummary = computed(() => {
   return `起订量 ${minimum} · ${tiers}`
 })
 
-function onStoreChange() {
+const currentStoreId = computed(() => stores.value[currentStoreIndex.value]?.id ?? '')
+const categoryOptions = computed(() => [{ value: '', label: '全部分类' }, ...categories.value.map(c => ({ value: c, label: c }))])
+function onStorePick(storeId) {
+  const index = stores.value.findIndex(s => s.id === storeId)
+  if (index < 0 || index === currentStoreIndex.value) return
+  currentStoreIndex.value = index
   refreshProducts()
 }
 
@@ -509,15 +502,9 @@ onBeforeUnmount(() => {
   padding-bottom: 20px;
 }
 
-.single-store-name {
-  padding: 10px 16px 0;
-  color: #323233;
-  font-size: 15px;
-  font-weight: 600;
-}
 
 .filter-bar {
-  background: white;
+  background: var(--sq-card-bg);
 }
 
 .product-swipe-hint {
@@ -623,10 +610,7 @@ onBeforeUnmount(() => {
 .form-actions {
   padding: 16px;
 }
-.filter-chips { display: flex; gap: 8px; overflow-x: auto; padding: 8px 12px 0; scrollbar-width: none; }
-.filter-chips::-webkit-scrollbar { display: none; }
-.filter-chips button { flex: none; padding: 6px 14px; border: 1px solid #e5eaf2; border-radius: 999px; background: #fff; color: #475569; font-size: 13px; }
-.filter-chips button.active { border-color: #2563eb; background: #eff6ff; color: #2563eb; font-weight: 600; }
 .product-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.product-action-buttons { display: inline-flex; gap: 6px; }
+.product-action-buttons { display: inline-flex; gap: var(--sq-element-gap); }
+.product-action-buttons .van-button { min-width: 52px; min-height: var(--sq-touch-min); padding: 0 var(--sq-space-3); }
 </style>

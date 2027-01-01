@@ -15,7 +15,7 @@
     </van-nav-bar>
 
     <!-- 订单筛选 -->
-    <van-tabs v-model:active="activeTab" class="orders-tabs" sticky :offset-top="46">
+    <van-tabs v-model:active="activeTab" class="orders-tabs" sticky :offset-top="52">
       <van-tab title="全部" name="all" />
       <van-tab title="待付款" name="pending_payment" />
       <van-tab title="待处理" name="pending" />

@@ -1,12 +1,6 @@
 <template>
   <div class="merchant-coupons">
-    <van-nav-bar
-      title="奖励券"
-      left-arrow
-      fixed
-      placeholder
-      @click-left="router.back()"
-    />
+    <SqTopBar title="奖励券" />
 
     <van-notice-bar
       v-if="subscriptionState === 'expired'"
@@ -35,14 +29,7 @@
       @clear="reload"
     />
 
-    <van-tabs v-model:active="activeStatus" sticky @change="reload">
-      <van-tab
-        v-for="tab in merchantCouponStatusTabs"
-        :key="tab.value || 'all'"
-        :title="tab.label"
-        :name="tab.value"
-      />
-    </van-tabs>
+    <SqFilterTabs class="coupon-tabs" label="奖励券状态筛选" :options="merchantCouponStatusTabs" :model-value="activeStatus" @change="onStatusChange" />
 
     <p class="list-meta">共 {{ total }} 张奖励券</p>
 
@@ -133,6 +120,8 @@ import {
 } from '@/utils/mobileMerchantCoupons'
 import { mobileSubscriptionState } from '@/utils/mobileMerchantSubscription'
 import { isMerchantStaffByToken, merchantMobileActionVisibility, merchantMobileRole } from '@/utils/merchantStaff'
+import SqTopBar from '@/components/mobile/SqTopBar.vue'
+import SqFilterTabs from '@/components/mobile/SqFilterTabs.vue'
 
 const router = useRouter()
 const isStaff = isMerchantStaffByToken(window.localStorage)
@@ -221,6 +210,11 @@ async function loadCoupons() {
   }
 }
 
+function onStatusChange(value) {
+  activeStatus.value = value
+  reload()
+}
+
 function reload() {
   page.value = 1
   finished.value = false
@@ -269,8 +263,8 @@ const voidCoupon = (coupon) => actOnCoupon(coupon, 'void')
 .merchant-coupons {
   min-height: 100vh;
   padding-bottom: 76px;
-  background: #f5f7fa;
-  color: #172033;
+  background: var(--sq-page-bg);
+  color: var(--sq-text);
   box-sizing: border-box;
 }
 
@@ -278,7 +272,7 @@ const voidCoupon = (coupon) => actOnCoupon(coupon, 'void')
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
-  padding: 12px 12px 0;
+  padding: var(--sq-space-3) var(--sq-page-padding) 0;
 }
 
 .stat-card {
@@ -306,8 +300,10 @@ const voidCoupon = (coupon) => actOnCoupon(coupon, 'void')
 .stat-card span {
   margin-top: 4px;
   color: #64748b;
-  font-size: 11px;
+  font-size: var(--sq-font-caption);
 }
+
+.coupon-tabs { position: sticky; top: var(--sq-topbar-height); z-index: 20; background: var(--sq-page-bg); }
 
 .list-meta {
   margin: 10px 16px 0;

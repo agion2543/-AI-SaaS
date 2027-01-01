@@ -1,6 +1,6 @@
 <template>
   <div class="experience-page">
-    <van-nav-bar title="种草卡" left-arrow @click-left="router.back()" />
+    <SqTopBar title="种草卡" />
     <header class="hero">
       <small>获客工具</small><h1>消费体验分享</h1>
       <p>顾客自愿整理真实体验，商家看入口、草稿与平台跳转的实际记录。</p>
@@ -245,6 +245,7 @@
 
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import SqTopBar from '@/components/mobile/SqTopBar.vue'
 import { useRoute, useRouter } from 'vue-router'
 import QRCode from 'qrcode'
 import ExperienceOrderConnection from '@/components/ExperienceOrderConnection.vue'

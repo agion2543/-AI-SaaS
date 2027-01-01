@@ -1,6 +1,8 @@
-/* 商擎 2.0 移动端设计令牌（UI 批1地基，2027-01-01）
+/* 商擎 2.0 移动端设计令牌（UI 批1地基，批5按设计标准 v1 校准，2027-01-01）
    唯一色值来源：新代码只引用 --sq-*，禁止新增散落近似色值。
-   品牌色边界：门店品牌色只作用顾客分享页与桌牌物料，不进本文件、不污染平台页。 */
+   品牌色边界：门店品牌色只作用顾客分享页与桌牌物料，不进本文件、不污染平台页。
+   标准：字号 24/20/17/15/14/12（最小12）、间距 8pt 网格（4/8/12/16/20/24/32）、
+   圆角卡16/按钮输入12/标签8/弹窗20、触控≥44、主按钮48、列表行≥52、正文对比≥4.5:1。 */
 :root {
   /* 色彩 */
   --sq-primary: #2563eb;
@@ -9,12 +11,12 @@
   --sq-hero-gradient: linear-gradient(135deg, #071a4d, #0b2f7d 55%, #1557c8);
   --sq-text: #172033;
   --sq-text-secondary: #64748b;
-  --sq-text-weak: #94a3b8;
+  --sq-text-weak: #5f7089;
   --sq-border: #e5eaf2;
   --sq-page-bg: #f7f8fa;
   --sq-card-bg: #ffffff;
   --sq-soft-blue-bg: #eff6ff;
-  --sq-success: #16a34a;
+  --sq-success: #15803d;
   --sq-success-bg: #f0fdf4;
   --sq-warning: #b45309;
   --sq-warning-bg: #fff7ed;
@@ -41,25 +43,52 @@
   --sq-tone-yellow-bg: #fef9c3; --sq-tone-yellow: #ca8a04;
   /* 字体 */
   --sq-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
-  --sq-text-xs: 11px;
-  --sq-text-sm: 12px;
-  --sq-text-md: 13px;
-  --sq-text-base: 14px;
-  --sq-text-card-title: 15px;
-  --sq-text-emphasis: 17px;
-  --sq-text-page-title: 20px;
-  --sq-text-hero: 26px;
+  /* 字号阶梯（标准 v1）：大标题24/页面标题20/区块标题17/正文15/次要14/辅助12 */
+  --sq-font-display: 24px;
+  --sq-font-title: 20px;
+  --sq-font-section: 17px;
+  --sq-font-body: 15px;
+  --sq-font-secondary: 14px;
+  --sq-font-caption: 12px;
+  --sq-leading-display: 32px;
+  --sq-leading-title: 28px;
+  --sq-leading-section: 24px;
+  --sq-leading-body: 22px;
+  --sq-leading-secondary: 20px;
+  --sq-leading-caption: 18px;
+  /* 旧名别名（存量引用自动落到标准阶梯，不再出现 11/13/26） */
+  --sq-text-xs: var(--sq-font-caption);
+  --sq-text-sm: var(--sq-font-caption);
+  --sq-text-md: var(--sq-font-secondary);
+  --sq-text-base: var(--sq-font-body);
+  --sq-text-card-title: var(--sq-font-body);
+  --sq-text-emphasis: var(--sq-font-section);
+  --sq-text-page-title: var(--sq-font-title);
+  --sq-text-hero: var(--sq-font-display);
   --sq-weight-normal: 400;
   --sq-weight-medium: 600;
-  --sq-weight-bold: 700;
+  --sq-weight-bold: 600;
   --sq-line-height: 1.5;
   /* 间距圆角阴影 */
-  --sq-page-padding: 12px;
-  --sq-card-padding: 14px;
+  /* 间距 8pt 网格：只用 4/8/12/16/20/24/32 */
+  --sq-space-1: 4px;
+  --sq-space-2: 8px;
+  --sq-space-3: 12px;
+  --sq-space-4: 16px;
+  --sq-space-5: 20px;
+  --sq-space-6: 24px;
+  --sq-space-8: 32px;
+  --sq-page-padding: 16px;
+  --sq-card-padding: 16px;
   --sq-card-gap: 12px;
+  --sq-section-gap: 24px;
+  --sq-element-gap: 8px;
+  /* 圆角：卡16/按钮与输入12/标签8/弹窗20，嵌套递减 */
   --sq-radius-card: 16px;
-  --sq-radius-card-lg: 18px;
+  --sq-radius-card-lg: 16px;
   --sq-radius-control: 12px;
+  --sq-radius-tag: 8px;
+  --sq-radius-popup: 20px;
   --sq-radius-pill: 999px;
   --sq-radius-hero-bottom: 20px;
   --sq-shadow-card: 0 6px 18px rgba(15, 42, 107, 0.06);
@@ -67,8 +96,12 @@
   --sq-focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.18);
   --sq-navy-soft: #16365f;
   --sq-glass-on-hero: rgba(255, 255, 255, 0.14);
+  /* 触控：最小44、主按钮48、列表行≥52、步进器44、相邻间距≥8 */
   --sq-touch-min: 44px;
   --sq-button-height: 48px;
+  --sq-row-min-height: 52px;
+  --sq-input-height: 48px;
+  --sq-topbar-height: 52px;
   /* Vant 主题对齐令牌 */
   --van-primary-color: var(--sq-primary);
   --van-success-color: var(--sq-success);
@@ -80,13 +113,33 @@
   --van-border-color: var(--sq-border);
   --van-background: var(--sq-page-bg);
   --van-background-2: var(--sq-card-bg);
-  --van-font-size-sm: var(--sq-text-sm);
-  --van-font-size-md: var(--sq-text-base);
-  --van-font-size-lg: var(--sq-text-card-title);
+  --van-font-size-sm: var(--sq-font-caption);
+  --van-font-size-md: var(--sq-font-secondary);
+  --van-font-size-lg: var(--sq-font-body);
   --van-radius-md: var(--sq-radius-control);
   --van-radius-lg: var(--sq-radius-card);
   --van-button-default-height: var(--sq-button-height);
   --van-button-border-radius: var(--sq-radius-control);
-  --van-nav-bar-title-font-size: var(--sq-text-emphasis);
+  --van-nav-bar-height: var(--sq-topbar-height);
+  --van-nav-bar-title-font-size: var(--sq-font-section);
+  --van-nav-bar-title-text-color: var(--sq-text);
+  --van-nav-bar-icon-color: var(--sq-text);
   --van-tabbar-item-active-color: var(--sq-primary);
+  --van-tabs-line-height: var(--sq-button-height);
+  --van-tab-font-size: var(--sq-font-secondary);
+  --van-tab-active-text-color: var(--sq-primary-dark);
+  --van-search-input-height: var(--sq-touch-min);
+  --van-search-content-background: var(--sq-page-bg);
+  --van-cell-font-size: var(--sq-font-body);
+  --van-cell-line-height: var(--sq-leading-body);
+  --van-cell-vertical-padding: 16px;
+  --van-cell-horizontal-padding: var(--sq-page-padding);
+  --van-cell-label-font-size: var(--sq-font-caption);
+  --van-dropdown-menu-height: var(--sq-button-height);
+  --van-dropdown-menu-title-font-size: var(--sq-font-secondary);
+  --van-tag-border-radius: var(--sq-radius-tag);
+  --van-dialog-border-radius: var(--sq-radius-popup);
+  --van-popup-border-radius: var(--sq-radius-popup);
+  --van-field-label-color: var(--sq-text);
+  --van-field-input-text-color: var(--sq-text);
 }

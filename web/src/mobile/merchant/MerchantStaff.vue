@@ -1,6 +1,6 @@
 <template>
   <main class="staff-page">
-    <van-nav-bar title="员工账号" left-arrow fixed placeholder @click-left="router.back()" />
+    <SqTopBar title="员工账号" />
     <p class="page-note">新建、停用、启用店员账号与重置密码都在这里。店员只能处理订单、桌台与核销，不能看订阅价格、收款配置等老板权限。</p>
     <section v-if="!access.canManageStaff" class="state-card" role="status">
       <h2>当前状态不能管理员工账号</h2>
@@ -33,6 +33,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import SqTopBar from '@/components/mobile/SqTopBar.vue'
 import { useRouter } from 'vue-router'
 import { showFailToast, showSuccessToast } from 'vant'
 import { fetchMerchantStaff, createMerchantStaff, updateMerchantStaffStatus, resetMerchantStaffPassword } from '@/api/modules'

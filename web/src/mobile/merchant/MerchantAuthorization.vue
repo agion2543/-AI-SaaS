@@ -1,6 +1,6 @@
 <template>
   <main class="authorization-page">
-    <van-nav-bar title="第三方与营销授权" left-arrow fixed placeholder @click-left="router.back()" />
+    <SqTopBar title="第三方与营销授权" />
     <p class="page-note">查看抖音、美团团购链接与营销消息的授权状态；撤销后停用对应团购链接并留存记录。</p>
     <AuthorizationPanel v-if="access.showAuthorizationPanel" />
     <section v-else class="state-card" role="status">
@@ -12,6 +12,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import SqTopBar from '@/components/mobile/SqTopBar.vue'
 import { useRouter } from 'vue-router'
 import AuthorizationPanel from '@/components/AuthorizationPanel.vue'
 import { isMerchantStaffByToken } from '@/utils/merchantStaff'

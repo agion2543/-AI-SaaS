@@ -17,10 +17,13 @@ test('batch 1-1 C: PC product page shows the real store context', () => {
 })
 
 test('batch 1-1 C: mobile single-store mode names the store, multi-store keeps tabs', () => {
+  // UI 批5：选门店收进 SqStorePicker（单店显店名、多店横滑页签），语义不变
   const page = read('../mobile/merchant/MerchantProducts.vue')
-  assert.ok(page.includes('stores.length > 1'))
-  assert.ok(page.includes('stores.length === 1'))
-  assert.ok(page.includes('{{ stores[0].name }}'))
+  assert.ok(page.includes('<SqStorePicker :stores="stores"'))
+  const picker = read('../components/mobile/SqStorePicker.vue')
+  assert.ok(picker.includes('stores.length > 1'))
+  assert.ok(picker.includes('stores.length === 1'))
+  assert.ok(picker.includes('{{ stores[0].name }}'))
 })
 
 test('batch 1-1 A: merchant amount wording has no bare ROI / 实收 labels', () => {
