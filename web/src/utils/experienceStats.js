@@ -83,3 +83,33 @@ export function formatRate(rate) {
   const n = Number(rate) || 0
   return (n >= 100 ? Math.round(n) : n.toFixed(1)) + '%'
 }
+
+// One-sentence rule conclusion for the stats tab. Counts are recorded
+// actions only: a platform jump never means a published review or a sale.
+export function experienceConclusion(rows, previousRows = null) {
+  const entry = metricTotal(rows, 'entry_viewed')
+  const draft = metricTotal(rows, 'draft_prepared')
+  const click = metricTotal(rows, 'platform_clicked')
+  const feedback = metricTotal(rows, 'feedback_submitted')
+  if (!entry && !draft && !click && !feedback) {
+    return '所选周期暂无已记录操作，先确认桌牌已摆放且种草卡已开启，再观察顾客是否扫码。'
+  }
+  let main
+  if (entry > 0 && draft === 0) {
+    main = `所选周期有 ${entry} 次入口打开、尚无草稿整理记录，顾客多停在第一步，可先检查菜品是否齐全、入口是否好找`
+  } else if (draft > 0 && click === 0) {
+    main = `所选周期有 ${draft} 次草稿整理、尚无平台跳转记录，可先检查平台链接是否配置正确`
+  } else if (entry > 0) {
+    main = `所选周期 ${entry} 次入口打开、${draft} 次草稿整理、${click} 次平台跳转（跳转不代表已发布），打开到跳转为 ${formatRate(click / entry * 100)}`
+  } else {
+    main = `所选周期有 ${draft} 次草稿整理、${click} 次平台跳转（跳转不代表已发布），入口打开记录不足，暂不计算转化率`
+  }
+  if (Array.isArray(previousRows)) {
+    const prevEntry = metricTotal(previousRows, 'entry_viewed')
+    if (prevEntry > 0 && entry !== prevEntry) {
+      main += `，入口打开较前一等长周期${entry > prevEntry ? '增加' : '减少'} ${Math.abs(entry - prevEntry)} 次`
+    }
+  }
+  if (feedback > 0) main += `；另有 ${feedback} 次私下反馈记录，建议先处理未处理项`
+  return main + '。'
+}

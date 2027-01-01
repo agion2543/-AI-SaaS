@@ -102,6 +102,14 @@
         <div class="fee-row total"><span>{{ isConfirmedPaid ? '实付金额' : '应付金额' }}</span><strong>¥{{ formatPrice(payableAmount) }}</strong></div>
       </section>
 
+      <section v-if="refundRequest.status !== 'none' || refundRequest.can_request" class="refund-request" aria-label="退款申请">
+        <div>
+          <strong>{{ refundRequestTitle }}</strong>
+          <p>{{ refundRequestDesc }}</p>
+        </div>
+        <van-button v-if="refundRequest.can_request" size="small" plain type="danger" :loading="refundRequesting" @click="showRefundRequest = true">申请退款</van-button>
+      </section>
+
       <OrderExperienceShare
         v-if="showLocalExperience && experienceItems.length"
         :key="order.order_no"
@@ -148,6 +156,12 @@
 
     <section v-if="canCancelOrder" class="cancel-order-row"><span>暂不付款可取消，优惠券和桌台占用会释放。</span><van-button size="small" plain type="danger" :loading="cancelling" @click="cancelOrder">取消订单</van-button></section>
     <p v-else-if="order?.status === 'payment_confirming'" class="cancel-hint">已标记付款，不能直接取消；如需取消请联系商家核对。</p>
+    <van-dialog v-model:show="showRefundRequest" title="申请退款" show-cancel-button :before-close="beforeRefundRequestClose">
+      <div class="refund-request-form">
+        <p>申请金额 ¥{{ formatPrice(refundableAmount) }}（剩余可退金额）。提交只是通知商家处理，不代表已退款；商家确认后会通过原付款方式或线下与你处理。</p>
+        <van-field v-model="refundReason" type="textarea" rows="3" maxlength="255" show-word-limit placeholder="请填写原因，例如：菜品有问题 / 临时有事" />
+      </div>
+    </van-dialog>
     <footer v-if="order" class="bottom-actions">
       <van-button v-if="secondaryAction" plain @click="runSecondaryAction">{{ secondaryAction.label }}</van-button>
       <van-button
@@ -164,7 +178,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast, showConfirmDialog } from 'vant'
-import { cancelCustomerOrder, fetchCustomerOrder, issuePartnerFeedbackTicket, markCustomerOrderPaid, retryCustomerOrderPayment } from '@/api/modules'
+import { cancelCustomerOrder, fetchCustomerOrder, requestCustomerRefund, issuePartnerFeedbackTicket, markCustomerOrderPaid, retryCustomerOrderPayment } from '@/api/modules'
 import { captureCustomerOrderAccessToken, getCustomerOrderAccessToken, mobileCustomerOrderAccessPath } from '@/utils/customerOrderAccess'
 import { isCustomerOrderPaid } from '@/utils/mobileCustomerOrder'
 import { customerOrderPollIntervalMs, isCustomerOrderStatusPollable } from '@/utils/customerOrderPolling'
@@ -186,6 +200,9 @@ const loadError = ref(false)
 const order = ref(null)
 const paying = ref(false)
 const cancelling = ref(false)
+const showRefundRequest = ref(false)
+const refundReason = ref('')
+const refundRequesting = ref(false)
 const paymentConfig = ref({})
 const checkoutExpiredLocally = ref(false)
 const expandedSections = ref([])
@@ -244,6 +261,19 @@ const showMerchantQrMissing = computed(() => {
   return order.value?.status === 'pending' && order.value?.payment_channel === 'merchant_qr'
 })
 const canInitiatePayment = computed(() => isUnpaidCheckout.value && !checkoutDeadlineReached.value && !isTableOrder.value)
+const refundRequest = computed(() => order.value?.refund_request || { status: 'none', can_request: false })
+const refundableAmount = computed(() => Math.max(0, payableAmount.value - Number(order.value?.refunded_amount || 0)))
+const refundRequestTitle = computed(() => ({
+  pending: '退款申请待商家处理', processing: '退款处理中', recorded: '退款已登记', rejected: '退款申请已被商家拒绝'
+}[refundRequest.value.status] || '需要退款？'))
+const refundRequestDesc = computed(() => {
+  const r = refundRequest.value
+  if (r.status === 'pending') return `已申请 ¥${formatPrice(r.amount_cents)}，原因：${r.reason || '-'}。申请不代表已退款，请等待商家处理。`
+  if (r.status === 'processing') return '商家已开始处理退款，结果以实际到账或商家线下处理为准。'
+  if (r.status === 'recorded') return '商家已登记退款处理，如未收到请联系门店核对。'
+  if (r.status === 'rejected') return `商家拒绝原因：${r.handle_note || '-'}。订单与支付状态不变，如有异议请联系门店。`
+  return '商家已确认收款后可提交申请，提交不代表已退款。'
+})
 const canCancelOrder = computed(() => ['pending','failed'].includes(order.value?.status) && !order.value?.paid_at && !checkoutDeadlineReached.value)
 // Build-time configured partner entry; unset/invalid URL hides it (default off).
 const partnerFeedbackUrl = import.meta.env.VITE_PARTNER_FEEDBACK_URL
@@ -516,6 +546,21 @@ async function cancelOrder() {
   catch (e) { showFailToast(e.response?.data?.message || '取消失败，请联系商家'); await loadOrderData({ silent: true }) }
   finally { cancelling.value = false }
 }
+async function beforeRefundRequestClose(action) {
+  if (action !== 'confirm') return true
+  if (!refundReason.value.trim()) { showToast('请填写退款申请原因'); return false }
+  refundRequesting.value = true
+  try {
+    const res = await requestCustomerRefund(orderNo.value, { reason: refundReason.value.trim() })
+    order.value = res.data.order || order.value
+    refundReason.value = ''
+    showSuccessToast('退款申请已提交给商家')
+    return true
+  } catch (e) {
+    showFailToast(e.response?.data?.message || '提交失败，请稍后再试')
+    return false
+  } finally { refundRequesting.value = false }
+}
 function continueAddDishes() {
   if (!tableAccess.value) return viewStore()
   router.push({ path: `/m/store/${tableAccess.value.storeId}`, query: { table_no: tableAccess.value.tableNo, table_code: tableAccess.value.tableCode } })
@@ -617,6 +662,7 @@ onUnmounted(() => {
 .fee-row.discount { color: var(--sq-success); }
 .fee-row.total { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--sq-border-soft); color: var(--sq-text); font-size: 15px; }
 .fee-row.total strong { color: var(--sq-price); font-size: 20px; }
+.refund-request{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;padding:12px 16px;border:1px solid var(--sq-border);border-radius:var(--sq-radius-control);background:var(--sq-card-bg)}.refund-request strong{font-size:15px}.refund-request p{margin:4px 0 0;color:var(--sq-text-secondary);font-size:13px;line-height:1.5}.refund-request .van-button{min-height:44px;flex:none}.refund-request-form{padding:12px 16px}.refund-request-form p{margin:0 0 8px;color:var(--sq-text-secondary);font-size:13px;line-height:1.6}
 .partner-feedback-entry { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; padding: 12px 16px; border: 1px solid var(--sq-border); border-radius: var(--sq-radius-control); background: var(--sq-card-bg); }
 .partner-feedback-entry .van-button { min-height: 44px; min-width: 76px; border-radius: var(--sq-radius-control); }
 .partner-feedback-entry strong { font-size: 17px; color: var(--sq-text); }

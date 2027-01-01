@@ -23,6 +23,10 @@
         </div>
         <div class="status-text">{{ statusText }}</div>
       </div>
+      <div v-if="order.refund_request?.status === 'pending'" class="payment-confirmation-note" role="alert">
+        顾客申请退款 {{ formatCents(order.refund_request.amount_cents) }}，原因：{{ order.refund_request.reason }}。申请本身未退款，请用下方退款/线下登记处理，或拒绝申请并填写原因。
+        <van-button v-if="actions.orderDetail.refund" size="small" plain type="danger" @click="showRejectRefundRequest = true">拒绝申请</van-button>
+      </div>
       <p v-if="merchantConfirmPaymentHint(order)" class="payment-confirmation-note">
         {{ merchantConfirmPaymentHint(order) }}
       </p>
@@ -127,8 +131,12 @@
             </van-cell>
           </van-cell-group>
         </van-radio-group>
-        <p style="margin-top: 12px;">拒绝退款暂不可用：如不退款，请与顾客线下沟通，订单与支付状态不会因此改变。</p>
+        <p style="margin-top: 12px;">如不退款且顾客已提交申请，请关闭本弹窗后点「拒绝申请」填写原因；拒绝不关单、不改变支付状态。</p>
       </div>
+    </van-dialog>
+    <van-dialog v-model:show="showRejectRefundRequest" title="拒绝退款申请" show-cancel-button :before-close="beforeRejectRefundRequestClose">
+      <van-field v-model="rejectRefundReason" type="textarea" rows="3" maxlength="255" show-word-limit placeholder="请输入拒绝原因，顾客可见" />
+      <p style="padding:0 16px 12px;">拒绝只记录结果，不关单、不改变支付状态。</p>
     </van-dialog>
     <!-- 线下退款登记弹窗 -->
     <van-popup
@@ -188,7 +196,8 @@ import {
   completeMerchantOrder,
   closeMerchantOrder,
   recordManualRefundMerchantOrder,
-  refundMerchantOrder
+  refundMerchantOrder,
+  rejectCustomerRefundRequest
 } from '@/api/modules'
 import {
   buildManualRefundPayload,
@@ -228,6 +237,8 @@ const showRejectDialog = ref(false)
 const showRejectMarkDialog = ref(false)
 const rejectReason = ref('')
 const showRefundDialog = ref(false)
+const showRejectRefundRequest = ref(false)
+const rejectRefundReason = ref('')
 const refundAction = ref('approve')
 const refundReason = ref('')
 const refundIdempotencyKey = ref('')
@@ -498,6 +509,21 @@ async function submitManualRefund() {
   }
 }
 
+async function beforeRejectRefundRequestClose(action) {
+  if (action !== 'confirm') return true
+  if (!rejectRefundReason.value.trim()) { showToast('请填写拒绝原因'); return false }
+  try {
+    const res = await rejectCustomerRefundRequest(orderId.value, { reason: rejectRefundReason.value.trim() })
+    order.value = res.data.order || order.value
+    rejectRefundReason.value = ''
+    showSuccessToast('已记录拒绝结果，订单状态不变')
+    orderAlerts?.refresh?.()
+    return true
+  } catch (e) {
+    showFailToast(e.response?.data?.message || '操作失败')
+    return false
+  }
+}
 function confirmRefund() {
   doRefund()
 }

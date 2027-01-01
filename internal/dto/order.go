@@ -85,6 +85,17 @@ type UpdateMerchantOrderNoteRequest struct {
 	MerchantNote string `json:"merchant_note"`
 }
 
+// CustomerRefundRequest is only a request to the merchant; it never
+// executes a refund or changes order/payment state by itself.
+type CustomerRefundRequest struct {
+	AmountCents int64  `json:"amount_cents"`
+	Reason      string `json:"reason"`
+}
+
+type RejectCustomerRefundRequest struct {
+	Reason string `json:"reason"`
+}
+
 type RefundOrderRequest struct {
 	Amount         int64  `json:"amount"`
 	Full           bool   `json:"full"`

@@ -182,6 +182,7 @@
         <button class="link-button" :disabled="statsLoading" @click="loadStats">{{ statsLoading ? '查询中…' : '查询统计' }}</button>
         <SqState v-if="statsError" type="error" text="统计读取失败，请重试。" @retry="loadStats" />
         <template v-else-if="statsLoaded">
+          <SqNoticeBanner>{{ experienceConclusion(rows, previousRows) }}</SqNoticeBanner>
           <div class="metrics">
             <SqMetric v-for="m in metrics" :key="m.key" :label="m.label" :value="metricTotal(rows, m.key)" />
           </div>
@@ -250,7 +251,7 @@ import { useRoute, useRouter } from 'vue-router'
 import QRCode from 'qrcode'
 import ExperienceOrderConnection from '@/components/ExperienceOrderConnection.vue'
 import { previousExperiencePeriod, experienceCountChange } from '@/utils/experienceShareReview'
-import { EXPERIENCE_METRICS, metricTotal, sourceTotals, dailySeries, configCompleteness, splitEventType, funnelStages, formatRate } from '@/utils/experienceStats'
+import { EXPERIENCE_METRICS, metricTotal, sourceTotals, dailySeries, configCompleteness, splitEventType, funnelStages, formatRate, experienceConclusion } from '@/utils/experienceStats'
 import { fetchExperienceShareConfig, saveExperienceShareConfig, fetchExperienceShareStats, uploadMerchantProductImage, redeemExperienceCoupon, fetchExperienceFeedbacks, updateExperienceFeedbackStatus } from '@/api/modules'
 import { safeBrandColor, normalizeBrandColor, BRAND_PRESETS } from '@/utils/experienceBrand'
 import SqMetric from '@/components/mobile/SqMetric.vue'

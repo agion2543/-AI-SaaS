@@ -182,6 +182,20 @@ func (ctl *OrderController) MarkCustomerOrderPaid(c *gin.Context) {
 	utils.Success(c, gin.H{"order": ctl.publicCustomerOrder(order), "payment_config": serializePublicPaymentConfig(paymentConfig), "marked": true})
 }
 
+func (ctl *OrderController) RequestCustomerRefund(c *gin.Context) {
+	var req dto.CustomerRefundRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	order, state, err := ctl.service.RequestCustomerRefund(c.Param("orderNo"), c.GetHeader("X-Order-Access-Token"), req)
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"order": ctl.publicCustomerOrder(order), "refund_request": state, "message": "退款申请已提交给商家，申请本身不代表已退款"})
+}
+
 func (ctl *OrderController) CancelCustomerOrder(c *gin.Context) {
 	order, err := ctl.service.CancelCustomerStoreOrder(c.Param("orderNo"), c.GetHeader("X-Order-Access-Token"))
 	if err != nil {
@@ -585,6 +599,25 @@ func (ctl *OrderController) UpdateMerchantOrderNote(c *gin.Context) {
 		return
 	}
 	utils.Success(c, gin.H{"order": serializeMerchantOrderSummary(order), "updated": true})
+}
+
+func (ctl *OrderController) RejectCustomerRefundRequest(c *gin.Context) {
+	merchantID, ok := currentMerchantOrderMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	var req dto.RejectCustomerRefundRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	order, state, err := ctl.service.RejectCustomerRefundRequest(merchantID, uint(atoi(c.Param("id"))), req.Reason)
+	if err != nil {
+		utils.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.Success(c, gin.H{"order": serializeMerchantOrderDetail(order, c.GetString("role")), "refund_request": state, "message": "已拒绝退款申请，订单与支付状态不变"})
 }
 
 func (ctl *OrderController) RefundMerchantOrder(c *gin.Context) {
@@ -1139,6 +1172,7 @@ type merchantOrderResponseDTO struct {
 	CreatedAt        time.Time                     `json:"created_at"`
 	UpdatedAt        time.Time                     `json:"updated_at"`
 	CanRefund        bool                          `json:"can_refund"`
+	RefundRequest    service.CustomerRefundRequest `json:"refund_request"`
 }
 
 func serializeMerchantOrderSummary(order *model.Order) merchantOrderResponseDTO {
@@ -1170,6 +1204,7 @@ func serializeMerchantOrderSummary(order *model.Order) merchantOrderResponseDTO 
 		CreatedAt:        order.CreatedAt,
 		UpdatedAt:        order.UpdatedAt,
 		CanRefund:        merchantOrderCanRefund(order),
+		RefundRequest:    service.CustomerRefundRequestState(order),
 	}
 	if order.Store != nil {
 		row.Store = &merchantOrderStoreSummaryDTO{ID: order.Store.ID, Name: order.Store.Name}
@@ -1432,7 +1467,7 @@ func serializePublicCustomerOrder(order *model.Order) gin.H {
 	logs := make([]gin.H, 0)
 	for _, log := range parseOrderLogs(order.OperationLogs) {
 		switch log.Action {
-		case "submitted", "auto_accepted", "payment_retry", "customer_paid", "merchant_payment_confirmed", "accepted", "completed", "closed", "refund", "customer_reviewed", "items_appended":
+		case "submitted", "auto_accepted", "payment_retry", "customer_paid", "merchant_payment_confirmed", "accepted", "completed", "closed", "refund", "customer_reviewed", "items_appended", "customer_refund_requested", "customer_refund_request_rejected":
 			logs = append(logs, gin.H{"action": log.Action, "time": log.Time})
 		}
 	}
@@ -1467,6 +1502,7 @@ func serializePublicCustomerOrder(order *model.Order) gin.H {
 		"discount_amount":         order.DiscountAmount,
 		"refunded_amount":         order.RefundedAmount,
 		"refund_status":           order.RefundStatus,
+		"refund_request":          service.CustomerRefundRequestState(order),
 		"items":                   items,
 		"customer_note":           order.CustomerNote,
 		"remark":                  order.CustomerNote,

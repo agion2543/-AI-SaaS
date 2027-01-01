@@ -44,3 +44,17 @@ test('funnel stages with conversion rates and source split', () => {
   assert.equal(funnelStages(rows, 'table')[6].count, 2)
   assert.equal(formatRate(12.34), '12.3%')
 })
+
+test('one-sentence conclusion stays within recorded-action calibre', async () => {
+  const { experienceConclusion } = await import('./experienceStats.js')
+  assert.match(experienceConclusion([]), /暂无已记录操作/)
+  assert.match(experienceConclusion([{ event_type: 'entry_viewed', count: 10 }]), /尚无草稿整理/)
+  const text = experienceConclusion([
+    { event_type: 'entry_viewed', count: 100 }, { event_type: 'draft_prepared', count: 20 },
+    { event_type: 'platform_clicked', count: 10 }, { event_type: 'feedback_submitted', count: 2 },
+  ], [{ event_type: 'entry_viewed', count: 80 }])
+  assert.match(text, /打开到跳转为 10\.0%/)
+  assert.match(text, /增加 20 次/)
+  assert.match(text, /不代表已发布/)
+  assert.doesNotMatch(text, /好评|成交|收入增加/)
+})

@@ -25,6 +25,8 @@ export const appendCustomerOrderItems = (orderNo, payload) => http.post(`/custom
 export const recoverCustomerOrderAppend = (orderNo, payload) => http.post(`/customer/orders/${orderNo}/items/recover`, payload)
 export const markCustomerOrderPaid = (orderNo) => http.post(`/customer/orders/${orderNo}/paid`)
 export const cancelCustomerOrder = (orderNo) => http.post(`/customer/orders/${orderNo}/cancel`)
+export const requestCustomerRefund = (orderNo, payload) => http.post(`/customer/orders/${orderNo}/refund-request`, payload)
+export const rejectCustomerRefundRequest = (orderId, payload) => http.post(`/merchant/orders/${orderId}/refund-request/reject`, payload)
 export const retryCustomerOrderPayment = (orderNo, payload) => http.post(`/customer/orders/${orderNo}/retry`, payload)
 export const createCustomerOrderShare = (orderNo) => http.post(`/customer/orders/${orderNo}/share`)
 export const issuePartnerFeedbackTicket = (orderNo) => http.post(`/customer/orders/${orderNo}/partner-feedback/ticket`)

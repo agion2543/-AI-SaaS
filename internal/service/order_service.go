@@ -66,6 +66,8 @@ type OrderOperationLog struct {
 	Action                   string `json:"action"`
 	Text                     string `json:"text"`
 	Time                     string `json:"time"`
+	AmountCents              int64  `json:"amount_cents,omitempty"`
+	Reason                   string `json:"reason,omitempty"`
 	AppendRequestKeyHash     string `json:"append_request_key_hash,omitempty"`
 	AppendRequestFingerprint string `json:"append_request_fingerprint,omitempty"`
 }
