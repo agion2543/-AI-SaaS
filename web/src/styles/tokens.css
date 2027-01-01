@@ -22,6 +22,23 @@
   --sq-danger-bg: #fef2f2;
   --sq-disabled: #c8cdd4;
   --sq-price: var(--sq-primary-dark);
+  --sq-text-on-hero: #bfdbfe;
+  --sq-soft-blue-border: #dbeafe;
+  --sq-border-soft: #eef2f7;
+  --sq-input-border: #cbd5e1;
+  --sq-brief-gradient: linear-gradient(145deg, #0a2a72, #123f96);
+  --sq-danger-strong: #991b1b;
+  --sq-danger-soft-bg: #fff7f7;
+  --sq-warning-strong: #92400e;
+  --sq-trend-bar: #93c5fd;
+  /* 经营宫格分类色（效果图彩色 tile，集中定版不再散落） */
+  --sq-tone-blue-bg: #dbeafe; --sq-tone-purple-bg: #ede9fe; --sq-tone-purple: #7c3aed;
+  --sq-tone-cyan-bg: #cffafe; --sq-tone-cyan: #0891b2;
+  --sq-tone-pink-bg: #fce7f3; --sq-tone-pink: #db2777;
+  --sq-tone-orange-bg: #ffedd5; --sq-tone-orange: #ea580c;
+  --sq-tone-green-bg: #dcfce7;
+  --sq-tone-indigo-bg: linear-gradient(135deg, #3b82f6, #8b5cf6);
+  --sq-tone-yellow-bg: #fef9c3; --sq-tone-yellow: #ca8a04;
   /* 字体 */
   --sq-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   --sq-text-xs: 11px;

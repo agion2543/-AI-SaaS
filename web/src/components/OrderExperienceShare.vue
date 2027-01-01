@@ -59,7 +59,7 @@ watch(() => props.storeId, async (id) => {
 </script>
 
 <style scoped>
-.entry{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;padding:12px 14px;border:1px solid #e5eaf2;border-radius:12px;background:white;color:#172033}
-.entry p{margin:4px 0 0;color:#64748b;font-size:12px}
-.share-popup{max-height:90vh;overflow:auto}.popup-close{display:flex;justify-content:flex-end;padding:10px 14px 0;background:#f4f7fc}.popup-close button{border:0;background:transparent;color:#2456a8;padding:6px}
+.entry{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;padding:12px 14px;border:1px solid var(--sq-border);border-radius:var(--sq-radius-control);background:var(--sq-card-bg);color:var(--sq-text)}
+.entry p{margin:4px 0 0;color:var(--sq-text-secondary);font-size:12px}
+.share-popup{max-height:90vh;overflow:auto}.popup-close{display:flex;justify-content:flex-end;padding:10px 14px 0;background:var(--sq-page-bg)}.popup-close button{border:0;background:transparent;color:var(--sq-primary-dark);padding:6px}
 </style>

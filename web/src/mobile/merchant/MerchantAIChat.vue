@@ -6,7 +6,7 @@
       </template>
     </van-nav-bar>
     <AiFirstNotice />
-    <p class="scope-note">只读问答：数字来自系统记录，AI 只做归纳建议，不会自动改价、发券、发消息或确认收款。建议确认有用后，可整理为任务跟进。</p>
+    <SqNoticeBanner class="scope-note" icon="info-o">只读问答：数字来自系统记录，AI 只做归纳建议，不会自动改价、发券、发消息或确认收款。建议确认有用后，可整理为任务跟进。</SqNoticeBanner>
 
     <div class="quick" aria-label="快捷问题">
       <button v-for="q in quickQuestions" :key="q" type="button" :disabled="sending" @click="send(q)">{{ q }}</button>
@@ -32,7 +32,7 @@
       </div>
     </div>
 
-    <form class="composer" @submit.prevent="send()">
+    <form class="composer" :style="{ bottom: `calc(50px + ${keyboardInset}px)` }" @submit.prevent="send()">
       <van-field
         v-model="draft"
         rows="1"
@@ -41,6 +41,7 @@
         maxlength="500"
         placeholder="问经营问题，如：今天先处理什么？"
         :disabled="sending"
+        @focus="scrollToBottom"
       />
       <van-button type="primary" native-type="submit" :loading="sending" :disabled="!draft.trim()">发送</van-button>
     </form>
@@ -63,11 +64,12 @@
 </template>
 
 <script setup>
-import { nextTick, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { chatMerchantAI, createMerchantTask } from '@/api/modules'
 import AiFirstNotice from '@/components/AiFirstNotice.vue'
+import SqNoticeBanner from '@/components/mobile/SqNoticeBanner.vue'
 import { describeAIError } from '@/utils/aiContract'
 import { runAIRequest } from '@/utils/aiRequestKey'
 import { aiTaskTitleFromAnswer } from '@/utils/aiTaskCenter'
@@ -85,6 +87,14 @@ const listRef = ref(null)
 const showTaskEditor = ref(false)
 const editingIndex = ref(-1)
 const taskDraft = ref({ title: '', content: '', due: '' })
+// 键盘避让：visualViewport 缩小时把输入条抬到键盘上方（纯视觉，不改发送逻辑）
+const keyboardInset = ref(0)
+function syncKeyboardInset() {
+  const vv = window.visualViewport
+  keyboardInset.value = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0
+}
+onMounted(() => { window.visualViewport?.addEventListener('resize', syncKeyboardInset); window.visualViewport?.addEventListener('scroll', syncKeyboardInset) })
+onBeforeUnmount(() => { window.visualViewport?.removeEventListener('resize', syncKeyboardInset); window.visualViewport?.removeEventListener('scroll', syncKeyboardInset) })
 
 async function scrollToBottom() {
   await nextTick()
@@ -179,29 +189,33 @@ async function saveEditedTask() {
 </script>
 
 <style scoped>
-.ai-chat { min-height: 100vh; background: #f7f8fa; padding: 12px 12px 92px; box-sizing: border-box; display: flex; flex-direction: column; }
-.nav-link { border: 0; background: transparent; color: #2563eb; font-size: 14px; }
-.scope-note { margin: 0 2px 10px; color: #64748b; font-size: 12px; line-height: 1.6; }
+/* UI 批2：深蓝头与助手首页衔接，全部引用设计令牌。 */
+.ai-chat { display: flex; flex-direction: column; min-height: 100dvh; padding: 12px 12px 92px; box-sizing: border-box; background: var(--sq-page-bg); color: var(--sq-text); }
+.ai-chat :deep(.van-nav-bar) { background: var(--sq-hero-gradient); }
+.ai-chat :deep(.van-nav-bar__title) { color: #fff; font-weight: var(--sq-weight-medium); }
+.ai-chat :deep(.van-nav-bar .van-icon) { color: #fff; }
+.nav-link { border: 0; background: transparent; color: var(--sq-text-on-hero); font-size: var(--sq-text-base); }
+.scope-note { margin: 0 0 10px; }
 .quick { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 10px; scrollbar-width: none; }
 .quick::-webkit-scrollbar { display: none; }
-.quick button { flex: 0 0 auto; border: 1px solid #dbeafe; background: #eff6ff; color: #1d4ed8; border-radius: 999px; padding: 7px 12px; font-size: 13px; }
-.messages { display: grid; gap: 10px; align-content: start; }
-.bubble { max-width: 92%; border-radius: 14px; padding: 10px 12px; display: grid; gap: 5px; background: #fff; justify-self: start; }
-.bubble.user { background: #2563eb; color: #fff; justify-self: end; }
-.bubble small { color: #94a3b8; font-size: 11px; }
-.bubble.user small { color: #bfdbfe; }
-.bubble p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.65; }
-.as-of { color: #94a3b8; }
-.bubble-actions { display: flex; gap: 8px; }
-.error-card { background: #fff7e8; border: 1px solid #f3dfb8; border-radius: 12px; padding: 12px; display: grid; gap: 8px; }
-.error-card p { margin: 0; color: #8a5b13; font-size: 13px; line-height: 1.6; }
-.composer { position: fixed; left: 0; right: 0; bottom: 50px; display: flex; gap: 8px; align-items: flex-end; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: rgba(255,255,255,.96); border-top: 1px solid #e2e8f0; z-index: 10; }
-.composer .van-field { flex: 1; border: 1px solid #e2e8f0; border-radius: 12px; }
-.task-editor { max-height:80vh; padding:16px 14px calc(14px + env(safe-area-inset-bottom)); }
-.editor-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:10px; }
-.editor-head strong { color:#123573; font-size:18px; }
-.editor-head p { margin:4px 0 0; color:#64748b; font-size:12px; line-height:1.5; }
-.editor-footer { margin-top:14px; }
-.bubble.assistant { border:1px solid #dce6f5; box-shadow:0 4px 14px rgba(15,42,107,.05); }
-.bubble-actions { flex-wrap:wrap; margin-top:4px; }
+.quick button { flex: 0 0 auto; min-height: var(--sq-touch-min); padding: 7px 12px; border: 1px solid var(--sq-soft-blue-border); border-radius: var(--sq-radius-pill); background: var(--sq-soft-blue-bg); color: var(--sq-primary-dark); font-size: var(--sq-text-md); }
+.messages { display: grid; align-content: start; gap: 10px; }
+.bubble { display: grid; gap: 5px; justify-self: start; max-width: 92%; padding: 10px 12px; border-radius: var(--sq-radius-card); background: var(--sq-card-bg); }
+.bubble.assistant { border: 1px solid var(--sq-soft-blue-border); box-shadow: var(--sq-shadow-card); }
+.bubble.user { justify-self: end; background: var(--sq-primary); color: #fff; }
+.bubble small { color: var(--sq-text-weak); font-size: var(--sq-text-xs); }
+.bubble.user small { color: var(--sq-text-on-hero); }
+.bubble p { margin: 0; overflow-wrap: anywhere; font-size: var(--sq-text-base); line-height: 1.65; white-space: pre-wrap; }
+.bubble-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.error-card { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--sq-warning-bg); border-radius: var(--sq-radius-control); background: var(--sq-warning-bg); }
+.error-card p { margin: 0; color: var(--sq-warning-strong); font-size: var(--sq-text-md); line-height: 1.6; }
+.composer { position: fixed; left: 0; right: 0; bottom: 50px; z-index: 10; display: flex; align-items: flex-end; gap: 8px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--sq-border); background: rgba(255, 255, 255, .96); }
+.composer .van-field { flex: 1; border: 1px solid var(--sq-border); border-radius: var(--sq-radius-control); }
+.composer :deep(.van-field__control) { font-size: 16px; }
+.task-editor { max-height: 80dvh; padding: 16px 14px calc(14px + env(safe-area-inset-bottom)); }
+.editor-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.editor-head strong { color: var(--sq-navy); font-size: 18px; }
+.editor-head p { margin: 4px 0 0; color: var(--sq-text-secondary); font-size: var(--sq-text-sm); line-height: 1.5; }
+.editor-head .nav-link { color: var(--sq-primary); }
+.editor-footer { margin-top: 14px; }
 </style>

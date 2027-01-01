@@ -16,7 +16,7 @@ test('UI V1 mobile home keeps header then orders AI tables sections', () => {
 test('assistant home uses deep-blue visual cards and sound stays in settings', () => {
   assert.match(home, /assistant-hero/)
   assert.match(home, /linear-gradient/)
-  assert.ok(home.includes('border-radius: 12px'))
+  assert.ok(home.includes('border-radius: var(--sq-radius-control)'))
   assert.doesNotMatch(home, /订单提示音/)
   assert.ok(settings.includes('订单提示音'))
 })
