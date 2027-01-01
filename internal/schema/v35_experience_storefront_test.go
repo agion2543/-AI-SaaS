@@ -22,7 +22,4 @@ func TestExperienceStorefrontV35Definition(t *testing.T) {
 			t.Fatalf("v35 statements missing %q", want)
 		}
 	}
-	if LatestVersion != ExperienceStorefrontV35Version {
-		t.Fatalf("LatestVersion = %q", LatestVersion)
-	}
 }

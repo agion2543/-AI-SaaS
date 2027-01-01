@@ -18,15 +18,16 @@ type ShareService struct {
 }
 
 const (
-	CouponChannelTableCode = "table_code"
-	CouponChannelPoster    = "poster"
-	CouponChannelTargeted  = "targeted"
-	CouponChannelManual    = "manual"
+	CouponChannelTableCode  = "table_code"
+	CouponChannelPoster     = "poster"
+	CouponChannelTargeted   = "targeted"
+	CouponChannelManual     = "manual"
+	CouponChannelExperience = "experience_share"
 )
 
 func NormalizeCouponChannel(value string) (string, bool) {
 	switch strings.TrimSpace(value) {
-	case CouponChannelTableCode, CouponChannelPoster, CouponChannelTargeted, CouponChannelManual:
+	case CouponChannelTableCode, CouponChannelPoster, CouponChannelTargeted, CouponChannelManual, CouponChannelExperience:
 		return strings.TrimSpace(value), true
 	case "":
 		return CouponChannelManual, true
@@ -43,6 +44,8 @@ func couponChannelLabel(channel string) string {
 		return "海报"
 	case CouponChannelTargeted:
 		return "定向"
+	case CouponChannelExperience:
+		return "种草卡"
 	default:
 		return "手工"
 	}

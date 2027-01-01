@@ -9,6 +9,16 @@ type ExperiencePlatform struct {
 	LinkType string `json:"link_type,omitempty"`
 }
 
+// ExperienceEntry is one merchant-configured hub entry on the customer
+// page (group-buy, WeChat, membership, WiFi, ordering). URL entries use
+// URL; WeChat may carry a QR ImageURL; WiFi carries display Text.
+type ExperienceEntry struct {
+	Key      string `json:"key"`
+	URL      string `json:"url,omitempty"`
+	ImageURL string `json:"image_url,omitempty"`
+	Text     string `json:"text,omitempty"`
+}
+
 type ExperienceShareConfig struct {
 	StoreID    uint                 `gorm:"primaryKey;autoIncrement:false" json:"store_id"`
 	MerchantID uint                 `gorm:"not null;index" json:"merchant_id"`
@@ -16,11 +26,18 @@ type ExperienceShareConfig struct {
 	Platforms  []ExperiencePlatform `gorm:"serializer:json;type:text" json:"platforms"`
 	// Independent storefront fields (v35, all optional): logo, intro,
 	// brand colour and the merchant's original ordering entry link.
-	LogoURL       *string   `gorm:"size:1000" json:"logo_url"`
-	Intro         *string   `gorm:"size:500" json:"intro"`
-	BrandColor    *string   `gorm:"size:16" json:"brand_color"`
-	OrderEntryURL *string   `gorm:"size:1000" json:"order_entry_url"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	LogoURL       *string `gorm:"size:1000" json:"logo_url"`
+	Intro         *string `gorm:"size:500" json:"intro"`
+	BrandColor    *string `gorm:"size:16" json:"brand_color"`
+	OrderEntryURL *string `gorm:"size:1000" json:"order_entry_url"`
+	// Multi-entry hub + claimable coupon offer (v36).
+	Entries         []ExperienceEntry `gorm:"serializer:json;type:text" json:"entries"`
+	CouponEnabled   bool              `gorm:"not null;default:false" json:"coupon_enabled"`
+	CouponTitle     *string           `gorm:"size:120" json:"coupon_title"`
+	CouponAmount    *int64            `json:"coupon_amount"`
+	CouponThreshold *int64            `json:"coupon_threshold"`
+	CouponValidDays *int              `json:"coupon_valid_days"`
+	UpdatedAt       time.Time         `json:"updated_at"`
 }
 
 type ExperienceShareEvent struct {

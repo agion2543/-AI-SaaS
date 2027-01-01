@@ -15,6 +15,35 @@
         <a v-if="orderEntryUrl" class="order-entry" :href="orderEntryUrl" target="_blank" rel="noopener noreferrer">去点单 ›</a>
       </div>
     </header>
+    <section v-if="entries.length || couponOffer" class="hub" aria-label="门店入口">
+      <div v-if="entries.length" class="entry-grid">
+        <button v-for="entry in entries" :key="entry.key" class="entry-card" @click="openEntry(entry)">
+          <strong>{{ entryLabel(entry.key) }}</strong>
+          <span>{{ entryHint(entry) }}</span>
+        </button>
+      </div>
+      <div v-if="wechatQr" class="wechat-qr">
+        <img :src="wechatQr" alt="门店微信二维码" />
+        <p class="hint">长按识别二维码添加门店微信。</p>
+      </div>
+      <p v-if="wifiText" class="wifi-text" role="status">{{ wifiText }}</p>
+      <div v-if="couponOffer" class="coupon-card">
+        <strong>{{ couponOffer.title || '门店优惠券' }} · ¥{{ formatPrice(couponOffer.amount) }}</strong>
+        <span>{{ couponOffer.threshold ? '满 ¥' + formatPrice(couponOffer.threshold) + ' 可用 · ' : '无门槛 · ' }}{{ couponOffer.valid_days }} 天内有效</span>
+        <template v-if="!claimedCoupon">
+          <div class="coupon-row">
+            <input v-model.trim="claimPhone" type="tel" inputmode="numeric" maxlength="11" placeholder="手机号领券" aria-label="手机号领券" />
+            <button class="primary" :disabled="claiming" @click="claimCoupon">{{ claiming ? '领取中…' : '领取' }}</button>
+          </div>
+          <p class="hint">到店福利，与分享体验无关，不领取也可以正常分享。</p>
+        </template>
+        <template v-else>
+          <p class="coupon-no">券码 {{ claimedCoupon.coupon_no }}</p>
+          <p class="hint">{{ alreadyClaimed ? '你已领取过这张券。' : '领取成功。' }}使用商擎点单时可用手机号查券抵扣；到店也可出示券码，由商家手动核对确认。</p>
+        </template>
+        <p v-if="claimMessage" role="status" class="copy-message">{{ claimMessage }}</p>
+      </div>
+    </section>
     <section v-if="source !== 'self_selected' && orderDetails" class="order-summary">
       <strong>本次订单</strong>
       <p v-if="orderDetails.orderedAt">下单时间 · {{ formatOrderTime(orderDetails.orderedAt) }}</p>
@@ -99,6 +128,7 @@ import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
 import { safeBrandColor } from '@/utils/experienceBrand'
 import SqStepper from '@/components/mobile/SqStepper.vue'
 import SqState from '@/components/mobile/SqState.vue'
+import { claimExperienceCoupon } from '@/api/modules'
 
 const props = defineProps({
   storeName: { type: String, default: '' },
@@ -112,6 +142,9 @@ const props = defineProps({
   intro: { type: String, default: '' },
   brandColor: { type: String, default: '' },
   orderEntryUrl: { type: String, default: '' },
+  storeId: { type: [Number, String], default: 0 },
+  entries: { type: Array, default: () => [] },
+  couponOffer: { type: Object, default: null },
 })
 const emit = defineEmits(['event', 'open-platform', 'close'])
 const steps = ['选择菜品', '记录感受', '整理草稿']
@@ -214,6 +247,34 @@ function openPlatform(platform) {
   emit('event', { type: 'platform_clicked', platformKey: platform.key })
   emit('open-platform', platform)
 }
+const entryLabels = { group_buy: '团购入口', wechat: '加微信', member: '会员入口', wifi: '门店 WiFi', order: '去点单' }
+const entryHints = { group_buy: '查看门店团购', wechat: '添加门店微信', member: '会员权益与活动', wifi: '查看 WiFi 信息', order: '打开点单入口' }
+const wechatQr = ref('')
+const wifiText = ref('')
+function entryLabel(key) { return entryLabels[key] || '门店入口' }
+function entryHint(entry) { return entry.key === 'wifi' && entry.text ? '点击查看' : (entryHints[entry.key] || '') }
+function openEntry(entry) {
+  emit('event', { type: 'entry_clicked', platformKey: entry.key })
+  if (entry.key === 'wifi') { wifiText.value = entry.text || ''; return }
+  if (entry.key === 'wechat' && entry.image_url && !entry.url) { wechatQr.value = wechatQr.value ? '' : entry.image_url; return }
+  if (entry.url) window.open(entry.url, '_blank', 'noopener,noreferrer')
+}
+const claimPhone = ref('')
+const claiming = ref(false)
+const claimedCoupon = ref(null)
+const alreadyClaimed = ref(false)
+const claimMessage = ref('')
+async function claimCoupon() {
+  if (claiming.value) return
+  if (!/^1[3-9][0-9]{9}$/.test(claimPhone.value)) { claimMessage.value = '手机号需要是 11 位数字。'; return }
+  claiming.value = true; claimMessage.value = ''
+  try {
+    const res = await claimExperienceCoupon(props.storeId, claimPhone.value)
+    claimedCoupon.value = res?.data?.coupon || null
+    alreadyClaimed.value = Boolean(res?.data?.already_claimed)
+    if (!claimedCoupon.value) claimMessage.value = '领券失败，请稍后重试。'
+  } catch { claimMessage.value = '领券失败，请检查手机号后重试。' } finally { claiming.value = false }
+}
 function finish() {
   finished.value = true
   emit('event', { type: 'flow_finished' })
@@ -229,6 +290,20 @@ function finish() {
 .store-meta{min-width:0}.welcome small{color:var(--sq-text-on-hero)}h2,h3,h4,p{margin:0}h2{margin:4px 0 6px;font-size:23px;line-height:1.25;word-break:break-word}
 .store-sub{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--sq-text-on-hero);margin-bottom:6px}
 .welcome-note{font-size:13px;line-height:1.6;color:var(--sq-text-on-hero)}
+.hub{display:grid;gap:12px;margin-top:12px}
+.entry-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.entry-card{display:grid;gap:3px;text-align:left;padding:14px;border-radius:var(--sq-radius-card);background:var(--sq-card-bg);box-shadow:var(--sq-shadow-card)}
+.entry-card strong{font-size:15px;color:var(--sq-text)}
+.entry-card span{font-size:12px;color:var(--sq-text-secondary)}
+.wechat-qr{display:grid;justify-items:center;gap:8px;padding:14px;border:1px solid var(--sq-border);border-radius:var(--sq-radius-card);background:var(--sq-card-bg)}
+.wechat-qr img{width:180px;height:180px;object-fit:contain}
+.wifi-text{padding:12px 14px;border-radius:var(--sq-radius-card);background:var(--sq-soft-blue-bg);color:var(--sq-text);font-size:14px}
+.coupon-card{display:grid;gap:8px;padding:16px;border:1px solid var(--sq-soft-blue-border);border-radius:var(--sq-radius-card);background:var(--sq-soft-blue-bg)}
+.coupon-card strong{font-size:16px;color:var(--sq-primary-dark)}
+.coupon-card>span{font-size:13px;color:var(--sq-text-secondary)}
+.coupon-row{display:flex;gap:8px}
+.coupon-row input{flex:1;min-width:0;min-height:48px;padding:10px 12px;border:1px solid var(--sq-input-border);border-radius:var(--sq-radius-control);font:inherit;font-size:16px;box-sizing:border-box}
+.coupon-no{font-size:17px;font-weight:700;letter-spacing:1px;color:var(--sq-text)}
 .order-summary{display:grid;gap:6px;margin-top:12px;padding:14px;border:1px solid var(--sq-border);border-radius:var(--sq-radius-card);background:var(--sq-card-bg);font-size:13px}
 .order-summary p,.order-line{color:var(--sq-text-secondary)}.order-line{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;border-top:1px solid var(--sq-border-soft);padding-top:6px}
 .progress{display:flex;gap:5px;margin:14px 0}.progress span{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;text-align:center;padding:8px 2px;border-radius:var(--sq-radius-pill);background:var(--sq-soft-blue-bg);color:var(--sq-text-secondary);font-size:12px}.progress i{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--sq-card-bg);color:var(--sq-text-secondary);font-style:normal;font-size:11px;font-weight:700}.progress .current{background:var(--sq-primary);color:white;font-weight:600}.progress .current i{background:white;color:var(--sq-primary)}.progress .passed{background:var(--sq-soft-blue-border);color:var(--sq-primary-dark)}.progress .passed i{background:var(--sq-primary);color:white}

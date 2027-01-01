@@ -103,6 +103,36 @@
           <input v-model.trim="orderEntryUrl" type="text" inputmode="url" placeholder="粘贴原有小程序/点单页链接（可带分享文字）" />
         </label>
         <p class="hint">配置后顾客分享页会显示「去点单」入口，与分享流程分开。</p>
+        <h2>一码多入口（选填）</h2>
+        <p class="hint">顾客扫桌牌先看到这些入口，分享体验保留在下方。只填门店自己的链接。</p>
+        <div v-for="entry in entryDefs" :key="entry.key" class="platform">
+          <label class="toggle"><input v-model="entries[entry.key].selected" type="checkbox" /> {{ entry.label }}</label>
+          <template v-if="entries[entry.key].selected">
+            <input v-if="entry.key !== 'wifi'" v-model.trim="entries[entry.key].url" type="text" inputmode="url" :placeholder="entry.placeholder" :aria-label="entry.label + '链接'" />
+            <input v-if="entry.key === 'wifi'" v-model.trim="entries.wifi.text" type="text" maxlength="100" placeholder="如：WiFi 名称 SQ-Guest，密码 88888888" aria-label="WiFi 信息" />
+            <template v-if="entry.key === 'wechat'">
+              <div class="logo-row">
+                <img v-if="entries.wechat.image_url" :src="entries.wechat.image_url" class="logo-preview" alt="微信二维码预览" />
+                <label class="link-button">{{ wechatUploading ? '上传中…' : '上传微信二维码' }}
+                  <input type="file" accept=".jpg,.jpeg,.png,.webp" hidden :disabled="wechatUploading" @change="uploadWechatQr" />
+                </label>
+                <button v-if="entries.wechat.image_url" class="mini" @click="entries.wechat.image_url = ''">移除二维码</button>
+              </div>
+              <p class="hint">加微信可填链接、传二维码，或两者都填。</p>
+            </template>
+          </template>
+        </div>
+        <h2>领券福利（选填）</h2>
+        <label class="toggle"><input v-model="couponEnabled" type="checkbox" /> 开启顾客领券</label>
+        <template v-if="couponEnabled">
+          <label class="field">券名称<input v-model.trim="couponTitle" type="text" maxlength="60" placeholder="如：到店立减券" /></label>
+          <div class="dates">
+            <label class="field">优惠金额（元）<input v-model.number="couponAmountYuan" type="number" min="0" step="0.01" inputmode="decimal" /></label>
+            <label class="field">使用门槛（元）<input v-model.number="couponThresholdYuan" type="number" min="0" step="0.01" inputmode="decimal" /></label>
+            <label class="field">有效天数<input v-model.number="couponValidDays" type="number" min="1" max="365" inputmode="numeric" /></label>
+          </div>
+          <SqNoticeBanner>口径：领券是到店福利，与分享体验完全分开，不绑评价。使用商擎点单的门店，顾客下单可用手机号查券抵扣；使用外部收银系统的门店，这里只登记领取，顾客到店出示券码后由商家手动核对确认，不与外部系统自动核销。</SqNoticeBanner>
+        </template>
         <SqButton block :disabled="saving" @click="save">{{ saving ? '保存中…' : '保存配置' }}</SqButton>
         <p v-if="saveMessage" role="status" class="hint">{{ saveMessage }}</p>
       </section>
@@ -131,6 +161,13 @@
 
       <!-- 分享统计 -->
       <section v-if="tab === 'stats'" class="panel">
+        <h2>券码手动核销确认</h2>
+        <p class="hint">顾客到店出示券码后输入确认。商擎点单门店也可在订单中用券；外部收银门店以此处手动确认为准。</p>
+        <div class="dates">
+          <label class="field">券码<input v-model.trim="redeemCode" type="text" placeholder="如 ZC1A2B3C4D5E6F" aria-label="券码" /></label>
+        </div>
+        <button class="link-button" :disabled="redeeming || !redeemCode" @click="redeemCoupon">{{ redeeming ? '确认中…' : '确认核销' }}</button>
+        <p v-if="redeemMessage" role="status" class="hint">{{ redeemMessage }}</p>
         <h2>分享统计</h2>
         <div class="dates">
           <label class="field">开始日期<input v-model="startDate" type="date" /></label>
@@ -168,7 +205,7 @@ import QRCode from 'qrcode'
 import ExperienceOrderConnection from '@/components/ExperienceOrderConnection.vue'
 import { previousExperiencePeriod, experienceCountChange } from '@/utils/experienceShareReview'
 import { EXPERIENCE_METRICS, metricTotal, sourceTotals, dailySeries, configCompleteness, splitEventType } from '@/utils/experienceStats'
-import { fetchExperienceShareConfig, saveExperienceShareConfig, fetchExperienceShareStats, uploadMerchantProductImage } from '@/api/modules'
+import { fetchExperienceShareConfig, saveExperienceShareConfig, fetchExperienceShareStats, uploadMerchantProductImage, redeemExperienceCoupon } from '@/api/modules'
 import { safeBrandColor, normalizeBrandColor, BRAND_PRESETS } from '@/utils/experienceBrand'
 import SqMetric from '@/components/mobile/SqMetric.vue'
 import SqState from '@/components/mobile/SqState.vue'
@@ -202,6 +239,42 @@ const emptyPlatforms = () => definitions.map(p => ({ ...p, selected: false, url:
 const previewUrl = platform => extractPlatformUrl(platform.url)
 const platforms = ref(emptyPlatforms())
 const logoUrl = ref(''); const intro = ref(''); const brandColor = ref(''); const orderEntryUrl = ref('')
+const entryDefs = [
+  { key: 'group_buy', label: '团购入口', placeholder: '粘贴门店团购链接（可带分享文字）' },
+  { key: 'wechat', label: '加微信', placeholder: '粘贴加微信链接（选填）' },
+  { key: 'member', label: '会员入口', placeholder: '粘贴会员页链接（可带分享文字）' },
+  { key: 'wifi', label: '门店 WiFi', placeholder: '' },
+  { key: 'order', label: '点单入口', placeholder: '粘贴点单链接（可带分享文字）' },
+]
+const emptyEntries = () => Object.fromEntries(entryDefs.map(e => [e.key, { selected: false, url: '', image_url: '', text: '' }]))
+const entries = ref(emptyEntries())
+const wechatUploading = ref(false)
+async function uploadWechatQr(event) {
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (!file || wechatUploading.value) return
+  if (file.size > 3 * 1024 * 1024) { saveMessage.value = '二维码图片不能超过 3MB。'; return }
+  wechatUploading.value = true
+  try {
+    const form = new FormData(); form.append('file', file)
+    const res = await uploadMerchantProductImage(form)
+    entries.value.wechat.image_url = res?.data?.url || ''
+    saveMessage.value = entries.value.wechat.image_url ? '二维码已上传，保存配置后生效。' : '二维码上传失败，请重试。'
+  } catch { saveMessage.value = '二维码上传失败，请检查图片后重试。' } finally { wechatUploading.value = false }
+}
+const couponEnabled = ref(false); const couponTitle = ref('')
+const couponAmountYuan = ref(5); const couponThresholdYuan = ref(0); const couponValidDays = ref(30)
+const redeemCode = ref(''); const redeeming = ref(false); const redeemMessage = ref('')
+async function redeemCoupon() {
+  if (!redeemCode.value || redeeming.value) return
+  redeeming.value = true; redeemMessage.value = ''
+  try {
+    const res = await redeemExperienceCoupon(redeemCode.value)
+    redeemMessage.value = `券码 ${res?.data?.coupon?.coupon_no || redeemCode.value} 已手动核销确认。`
+    redeemCode.value = ''
+    void loadStats()
+  } catch { redeemMessage.value = '核销失败：券码不存在、已核销或已过期，请核对后重试。' } finally { redeeming.value = false }
+}
 const logoUploading = ref(false)
 const savedBrand = ref(''); const savedLogo = ref('')
 async function uploadLogo(event) {
@@ -269,6 +342,15 @@ function applyConfig(config) {
   intro.value = config?.intro || ''
   brandColor.value = config?.brand_color || ''; savedBrand.value = brandColor.value
   orderEntryUrl.value = config?.order_entry_url || ''
+  entries.value = emptyEntries()
+  for (const saved of config?.entries || []) {
+    if (entries.value[saved.key]) entries.value[saved.key] = { selected: true, url: saved.url || '', image_url: saved.image_url || '', text: saved.text || '' }
+  }
+  couponEnabled.value = Boolean(config?.coupon_enabled)
+  couponTitle.value = config?.coupon_title || ''
+  couponAmountYuan.value = config?.coupon_amount ? config.coupon_amount / 100 : 5
+  couponThresholdYuan.value = config?.coupon_threshold ? config.coupon_threshold / 100 : 0
+  couponValidDays.value = config?.coupon_valid_days || 30
   platforms.value = emptyPlatforms().map(p => {
     const saved = (config?.platforms || []).find(item => item.key === p.key)
     return { ...p, selected: Boolean(saved), url: saved?.url || '', linkType: saved?.link_type || 'store' }
@@ -301,10 +383,31 @@ async function save() {
   if (orderEntryUrl.value) orderEntryUrl.value = extractPlatformUrl(orderEntryUrl.value) || orderEntryUrl.value
   if (orderEntryUrl.value && !extractPlatformUrl(orderEntryUrl.value)) { saveMessage.value = '原有点单入口链接里没找到网址，请粘贴完整链接后重试。'; return }
   const selected = platforms.value.filter(p => p.selected).map(p => ({ key: p.key, url: extractPlatformUrl(p.url), link_type: p.linkType }))
-  if (enabled.value && !selected.length) { saveMessage.value = '开启时至少配置一个平台。'; return }
+  const entryPayload = []
+  for (const def of entryDefs) {
+    const entry = entries.value[def.key]
+    if (!entry.selected) continue
+    if (def.key === 'wifi') {
+      if (!entry.text) { saveMessage.value = '请填写 WiFi 信息，或取消勾选门店 WiFi。'; return }
+      entryPayload.push({ key: 'wifi', text: entry.text })
+    } else if (def.key === 'wechat') {
+      const url = entry.url ? extractPlatformUrl(entry.url) : ''
+      if (entry.url && !url) { saveMessage.value = '加微信链接里没找到网址，请粘贴完整链接后重试。'; return }
+      if (!url && !entry.image_url) { saveMessage.value = '加微信入口请填写链接或上传二维码。'; return }
+      entryPayload.push({ key: 'wechat', url, image_url: entry.image_url })
+    } else {
+      const url = extractPlatformUrl(entry.url)
+      if (!url) { saveMessage.value = `「${def.label}」链接里没找到网址，请粘贴完整链接后重试。`; return }
+      entryPayload.push({ key: def.key, url })
+    }
+  }
+  if (couponEnabled.value && (!(couponAmountYuan.value > 0) || couponThresholdYuan.value < 0 || !(couponValidDays.value >= 1 && couponValidDays.value <= 365))) {
+    saveMessage.value = '领券金额、门槛或有效天数不合理，请检查。'; return
+  }
+  if (enabled.value && !selected.length && !entryPayload.length && !couponEnabled.value) { saveMessage.value = '开启时至少配置一个平台、多入口或领券。'; return }
   saving.value = true; saveMessage.value = ''
   try {
-    const res = await saveExperienceShareConfig({ store_id: storeId.value, enabled: enabled.value, platforms: selected, logo_url: logoUrl.value, intro: intro.value, brand_color: brandColor.value, order_entry_url: orderEntryUrl.value ? extractPlatformUrl(orderEntryUrl.value) : '' })
+    const res = await saveExperienceShareConfig({ store_id: storeId.value, enabled: enabled.value, platforms: selected, logo_url: logoUrl.value, intro: intro.value, brand_color: brandColor.value, order_entry_url: orderEntryUrl.value ? extractPlatformUrl(orderEntryUrl.value) : '', entries: entryPayload, coupon_enabled: couponEnabled.value, coupon_title: couponTitle.value, coupon_amount: Math.round(couponAmountYuan.value * 100), coupon_threshold: Math.round(couponThresholdYuan.value * 100), coupon_valid_days: couponValidDays.value })
     applyConfig(res?.data?.config)
     saveMessage.value = '配置已保存。'
     void loadOverview()

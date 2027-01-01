@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/url"
@@ -95,13 +97,19 @@ func (ctl *ExperienceShareController) SaveConfig(c *gin.Context) {
 		return
 	}
 	var req struct {
-		StoreID       uint                       `json:"store_id"`
-		Enabled       bool                       `json:"enabled"`
-		Platforms     []model.ExperiencePlatform `json:"platforms"`
-		LogoURL       string                     `json:"logo_url"`
-		Intro         string                     `json:"intro"`
-		BrandColor    string                     `json:"brand_color"`
-		OrderEntryURL string                     `json:"order_entry_url"`
+		StoreID         uint                       `json:"store_id"`
+		Enabled         bool                       `json:"enabled"`
+		Platforms       []model.ExperiencePlatform `json:"platforms"`
+		LogoURL         string                     `json:"logo_url"`
+		Intro           string                     `json:"intro"`
+		BrandColor      string                     `json:"brand_color"`
+		OrderEntryURL   string                     `json:"order_entry_url"`
+		Entries         []model.ExperienceEntry    `json:"entries"`
+		CouponEnabled   bool                       `json:"coupon_enabled"`
+		CouponTitle     string                     `json:"coupon_title"`
+		CouponAmount    int64                      `json:"coupon_amount"`
+		CouponThreshold int64                      `json:"coupon_threshold"`
+		CouponValidDays int                        `json:"coupon_valid_days"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil || req.StoreID == 0 {
 		utils.Error(c, http.StatusBadRequest, "请填写门店配置")
@@ -137,14 +145,24 @@ func (ctl *ExperienceShareController) SaveConfig(c *gin.Context) {
 		utils.Error(c, http.StatusBadRequest, fieldErr)
 		return
 	}
-	if req.Enabled && len(req.Platforms) == 0 {
-		utils.Error(c, http.StatusBadRequest, "开启前请配置至少一个平台入口")
+	entries, entryErr := validateExperienceEntries(req.Entries)
+	if entryErr != "" {
+		utils.Error(c, http.StatusBadRequest, entryErr)
 		return
 	}
-	config := model.ExperienceShareConfig{StoreID: req.StoreID, MerchantID: merchantID, Enabled: req.Enabled, Platforms: req.Platforms, LogoURL: logoURL, Intro: intro, BrandColor: brandColor, OrderEntryURL: orderEntryURL, UpdatedAt: time.Now()}
+	couponTitle, couponAmount, couponThreshold, couponValidDays, couponErr := validateExperienceCouponOffer(req.CouponEnabled, req.CouponTitle, req.CouponAmount, req.CouponThreshold, req.CouponValidDays)
+	if couponErr != "" {
+		utils.Error(c, http.StatusBadRequest, couponErr)
+		return
+	}
+	if req.Enabled && len(req.Platforms) == 0 && len(entries) == 0 && !req.CouponEnabled {
+		utils.Error(c, http.StatusBadRequest, "开启前请配置至少一个平台入口、多入口或领券")
+		return
+	}
+	config := model.ExperienceShareConfig{StoreID: req.StoreID, MerchantID: merchantID, Enabled: req.Enabled, Platforms: req.Platforms, LogoURL: logoURL, Intro: intro, BrandColor: brandColor, OrderEntryURL: orderEntryURL, Entries: entries, CouponEnabled: req.CouponEnabled, CouponTitle: couponTitle, CouponAmount: couponAmount, CouponThreshold: couponThreshold, CouponValidDays: couponValidDays, UpdatedAt: time.Now()}
 	err = ctl.db.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "store_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"merchant_id", "enabled", "platforms", "logo_url", "intro", "brand_color", "order_entry_url", "updated_at"}),
+		DoUpdates: clause.AssignmentColumns([]string{"merchant_id", "enabled", "platforms", "logo_url", "intro", "brand_color", "order_entry_url", "entries", "coupon_enabled", "coupon_title", "coupon_amount", "coupon_threshold", "coupon_valid_days", "updated_at"}),
 	}).Create(&config).Error
 	if err != nil {
 		utils.Error(c, http.StatusInternalServerError, "配置保存失败")
@@ -248,7 +266,15 @@ func (ctl *ExperienceShareController) PublicConfig(c *gin.Context) {
 			return
 		}
 	}
-	utils.Success(c, gin.H{"store_id": store.ID, "store_name": store.Name, "store_address": store.Address, "business_hours": store.BusinessHours, "platforms": config.Platforms, "items": items, "logo_url": stringOrEmpty(config.LogoURL), "intro": stringOrEmpty(config.Intro), "brand_color": stringOrEmpty(config.BrandColor), "order_entry_url": stringOrEmpty(config.OrderEntryURL)})
+	entries := config.Entries
+	if entries == nil {
+		entries = []model.ExperienceEntry{}
+	}
+	var couponOffer interface{}
+	if config.CouponEnabled && config.CouponAmount != nil {
+		couponOffer = gin.H{"title": stringOrEmpty(config.CouponTitle), "amount": *config.CouponAmount, "threshold": int64OrZero(config.CouponThreshold), "valid_days": intOrZero(config.CouponValidDays)}
+	}
+	utils.Success(c, gin.H{"store_id": store.ID, "store_name": store.Name, "store_address": store.Address, "business_hours": store.BusinessHours, "platforms": config.Platforms, "items": items, "logo_url": stringOrEmpty(config.LogoURL), "intro": stringOrEmpty(config.Intro), "brand_color": stringOrEmpty(config.BrandColor), "order_entry_url": stringOrEmpty(config.OrderEntryURL), "entries": entries, "coupon_offer": couponOffer})
 }
 
 // PublicEvent records anonymous interaction counts. These are client-reported
@@ -268,7 +294,7 @@ func (ctl *ExperienceShareController) PublicEvent(c *gin.Context) {
 		utils.Error(c, http.StatusBadRequest, "事件格式无效")
 		return
 	}
-	if req.Type != "entry_viewed" && req.Type != "draft_prepared" && req.Type != "platform_clicked" && req.Type != "flow_finished" {
+	if req.Type != "entry_viewed" && req.Type != "draft_prepared" && req.Type != "platform_clicked" && req.Type != "flow_finished" && req.Type != "entry_clicked" {
 		utils.Error(c, http.StatusBadRequest, "事件类型无效")
 		return
 	}
@@ -277,16 +303,25 @@ func (ctl *ExperienceShareController) PublicEvent(c *gin.Context) {
 		utils.Error(c, http.StatusNotFound, "分享入口暂不可用")
 		return
 	}
-	if req.Type == "platform_clicked" {
+	if req.Type == "platform_clicked" || req.Type == "entry_clicked" {
 		found := false
-		for _, p := range config.Platforms {
-			if p.Key == req.Platform {
-				found = true
-				break
+		if req.Type == "platform_clicked" {
+			for _, p := range config.Platforms {
+				if p.Key == req.Platform {
+					found = true
+					break
+				}
+			}
+		} else {
+			for _, e := range config.Entries {
+				if e.Key == req.Platform {
+					found = true
+					break
+				}
 			}
 		}
 		if !found {
-			utils.Error(c, http.StatusBadRequest, "平台入口未配置")
+			utils.Error(c, http.StatusBadRequest, "入口未配置")
 			return
 		}
 	} else {
@@ -374,4 +409,213 @@ func validateExperienceStorefrontFields(logo, intro, brandColor, orderEntry stri
 		}
 	}
 	return optionalString(logo), optionalString(intro), optionalString(strings.ToLower(brandColor)), optionalString(orderEntry), ""
+}
+
+func int64OrZero(v *int64) int64 {
+	if v == nil {
+		return 0
+	}
+	return *v
+}
+
+func intOrZero(v *int) int {
+	if v == nil {
+		return 0
+	}
+	return *v
+}
+
+var experienceEntryKeys = map[string]bool{
+	"group_buy": true, "wechat": true, "member": true, "wifi": true, "order": true,
+}
+
+// validateExperienceEntries checks merchant-filled hub entries. Link
+// entries must contain a pure http/https URL; WeChat may be a QR image;
+// WiFi is display text only. Empty entries are dropped.
+func validateExperienceEntries(raw []model.ExperienceEntry) ([]model.ExperienceEntry, string) {
+	entries := []model.ExperienceEntry{}
+	seen := map[string]bool{}
+	for _, e := range raw {
+		e.Key = strings.TrimSpace(e.Key)
+		e.URL = strings.TrimSpace(e.URL)
+		e.ImageURL = strings.TrimSpace(e.ImageURL)
+		e.Text = strings.TrimSpace(e.Text)
+		if e.URL == "" && e.ImageURL == "" && e.Text == "" {
+			continue
+		}
+		if !experienceEntryKeys[e.Key] || seen[e.Key] {
+			return nil, "多入口类型无效或重复"
+		}
+		seen[e.Key] = true
+		switch e.Key {
+		case "wifi":
+			if len([]rune(e.Text)) > 100 {
+				return nil, "WiFi 信息不能超过 100 字"
+			}
+			e.URL, e.ImageURL = "", ""
+		case "wechat":
+			if e.URL != "" {
+				e.URL = extractPlatformURL(e.URL)
+				if e.URL == "" || len(e.URL) > 1000 {
+					return nil, "加微信链接里没找到网址，请粘贴完整链接后重试"
+				}
+			}
+			if e.ImageURL != "" {
+				u, err := url.Parse(e.ImageURL)
+				if err != nil || len(e.ImageURL) > 1000 || u.User != nil || !((u.Scheme == "http" || u.Scheme == "https") && u.Host != "" || strings.HasPrefix(e.ImageURL, "/uploads/")) {
+					return nil, "微信二维码图片地址无效"
+				}
+			}
+			if e.URL == "" && e.ImageURL == "" {
+				return nil, "加微信入口请填写链接或上传二维码"
+			}
+			e.Text = ""
+		default:
+			e.URL = extractPlatformURL(e.URL)
+			if e.URL == "" || len(e.URL) > 1000 {
+				return nil, "入口链接里没找到网址，请粘贴完整链接后重试"
+			}
+			e.ImageURL, e.Text = "", ""
+		}
+		entries = append(entries, e)
+	}
+	return entries, ""
+}
+
+// validateExperienceCouponOffer checks the claimable coupon offer. The
+// coupon is a visit benefit only; it is never tied to reviews.
+func validateExperienceCouponOffer(enabled bool, title string, amount, threshold int64, validDays int) (*string, *int64, *int64, *int, string) {
+	if !enabled {
+		return nil, nil, nil, nil, ""
+	}
+	title = strings.TrimSpace(title)
+	if title == "" {
+		title = "门店优惠券"
+	}
+	if len([]rune(title)) > 60 {
+		return nil, nil, nil, nil, "券名称不能超过 60 个字"
+	}
+	if amount <= 0 || amount > 100000 || threshold < 0 || threshold > 1000000 {
+		return nil, nil, nil, nil, "优惠金额或使用门槛不合理"
+	}
+	if validDays < 1 || validDays > 365 {
+		return nil, nil, nil, nil, "有效天数需在 1–365 天之间"
+	}
+	return &title, &amount, &threshold, &validDays, ""
+}
+
+var mainlandPhonePattern = regexp.MustCompile(`^1[3-9][0-9]{9}$`)
+
+// ClaimCoupon issues the storefront coupon to a phone number. Lookup by
+// phone never creates a customer record; claiming stores the phone on
+// the coupon only. Re-claiming while an unused coupon exists returns it.
+func (ctl *ExperienceShareController) ClaimCoupon(c *gin.Context) {
+	storeID, err := strconv.ParseUint(c.Param("storeId"), 10, 32)
+	if err != nil || storeID == 0 {
+		utils.Error(c, http.StatusBadRequest, "门店编号无效")
+		return
+	}
+	var req struct {
+		Phone string `json:"phone"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, http.StatusBadRequest, "请填写手机号")
+		return
+	}
+	phone := strings.TrimSpace(req.Phone)
+	if !mainlandPhonePattern.MatchString(phone) {
+		utils.Error(c, http.StatusBadRequest, "手机号需要是 11 位数字")
+		return
+	}
+	var config model.ExperienceShareConfig
+	if err := ctl.db.Where("store_id = ? AND enabled = ? AND coupon_enabled = ?", storeID, true, true).First(&config).Error; err != nil || config.CouponAmount == nil {
+		utils.Error(c, http.StatusNotFound, "该门店暂未开放领券")
+		return
+	}
+	now := time.Now()
+	var existing model.ReferralCoupon
+	err = ctl.db.Where("store_id = ? AND owner_phone = ? AND channel_source = ? AND status = ?", storeID, phone, "experience_share", "unused").
+		Where("valid_to IS NULL OR valid_to >= ?", now).Order("id desc").First(&existing).Error
+	if err == nil {
+		utils.Success(c, gin.H{"coupon": claimCouponView(existing), "already_claimed": true})
+		return
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		utils.Error(c, http.StatusInternalServerError, "领券失败，请稍后重试")
+		return
+	}
+	validDays := intOrZero(config.CouponValidDays)
+	if validDays < 1 {
+		validDays = 30
+	}
+	validTo := now.AddDate(0, 0, validDays)
+	coupon := model.ReferralCoupon{
+		MerchantID: config.MerchantID, StoreID: uint(storeID), CouponNo: newExperienceCouponNo(),
+		OwnerPhone: phone, OwnerType: "experience_share", Title: stringOrEmpty(config.CouponTitle),
+		Amount: *config.CouponAmount, Threshold: int64OrZero(config.CouponThreshold), Status: "unused",
+		ChannelSource: "experience_share", ValidFrom: &now, ValidTo: &validTo, Remark: "种草卡领券",
+	}
+	if coupon.Title == "" {
+		coupon.Title = "门店优惠券"
+	}
+	if err := ctl.db.Create(&coupon).Error; err != nil {
+		utils.Error(c, http.StatusInternalServerError, "领券失败，请稍后重试")
+		return
+	}
+	_ = ctl.db.Create(&model.ExperienceShareEvent{MerchantID: config.MerchantID, StoreID: uint(storeID), EventType: "coupon_claimed"}).Error
+	utils.Success(c, gin.H{"coupon": claimCouponView(coupon), "already_claimed": false})
+}
+
+func claimCouponView(coupon model.ReferralCoupon) gin.H {
+	return gin.H{"coupon_no": coupon.CouponNo, "title": coupon.Title, "amount": coupon.Amount, "threshold": coupon.Threshold, "status": coupon.Status, "valid_to": coupon.ValidTo}
+}
+
+func newExperienceCouponNo() string {
+	buf := make([]byte, 6)
+	if _, err := rand.Read(buf); err != nil {
+		return "ZC" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	}
+	return "ZC" + strings.ToUpper(hex.EncodeToString(buf))
+}
+
+// RedeemCoupon lets owner or staff redeem a claimed coupon by number.
+// Configuration stays owner-only; redemption is daily store work.
+func (ctl *ExperienceShareController) RedeemCoupon(c *gin.Context) {
+	merchantID, ok := currentMerchantID(c)
+	if !ok {
+		utils.Error(c, http.StatusForbidden, "merchant context missing")
+		return
+	}
+	var req struct {
+		CouponNo string `json:"coupon_no"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.CouponNo) == "" {
+		utils.Error(c, http.StatusBadRequest, "请填写券码")
+		return
+	}
+	now := time.Now()
+	var coupon model.ReferralCoupon
+	if err := ctl.db.Where("merchant_id = ? AND coupon_no = ? AND channel_source = ?", merchantID, strings.TrimSpace(req.CouponNo), "experience_share").First(&coupon).Error; err != nil {
+		utils.Error(c, http.StatusNotFound, "券码不存在或不属于本店种草卡")
+		return
+	}
+	if coupon.Status != "unused" {
+		utils.Error(c, http.StatusBadRequest, "该券已核销、作废或失效，不能重复核销")
+		return
+	}
+	if coupon.ValidTo != nil && coupon.ValidTo.Before(now) {
+		utils.Error(c, http.StatusBadRequest, "该券已过期")
+		return
+	}
+	result := ctl.db.Model(&model.ReferralCoupon{}).
+		Where("id = ? AND merchant_id = ? AND status = ?", coupon.ID, merchantID, "unused").
+		Updates(map[string]interface{}{"status": "used", "used_at": now})
+	if result.Error != nil || result.RowsAffected != 1 {
+		utils.Error(c, http.StatusBadRequest, "核销失败，请刷新后重试")
+		return
+	}
+	_ = ctl.db.Create(&model.ExperienceShareEvent{MerchantID: merchantID, StoreID: coupon.StoreID, EventType: "coupon_redeemed"}).Error
+	coupon.Status = "used"
+	coupon.UsedAt = &now
+	utils.Success(c, gin.H{"coupon": claimCouponView(coupon)})
 }

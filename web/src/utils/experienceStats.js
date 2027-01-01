@@ -10,6 +10,9 @@ export const EXPERIENCE_METRICS = [
   { key: 'draft_prepared', label: '草稿整理' },
   { key: 'platform_clicked', label: '平台跳转' },
   { key: 'flow_finished', label: '流程结束' },
+  { key: 'entry_clicked', label: '入口点击' },
+  { key: 'coupon_claimed', label: '领券登记' },
+  { key: 'coupon_redeemed', label: '手动核销确认' },
 ]
 export function splitEventType(eventType) {
   const t = String(eventType || '')

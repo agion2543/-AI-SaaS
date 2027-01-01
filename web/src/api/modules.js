@@ -81,6 +81,8 @@ export const saveExperienceShareConfig = (payload) => http.put('/merchant/experi
 export const fetchExperienceShareStats = (params) => http.get('/merchant/experience-share/stats', { params })
 export const fetchPublicExperienceShare = (storeId, items = false) => http.get(`/customer/experience-share/${storeId}`, { params: items ? { items: 1 } : {} })
 export const recordPublicExperienceEvent = (storeId, payload) => http.post(`/customer/experience-share/${storeId}/events`, payload)
+export const claimExperienceCoupon = (storeId, phone) => http.post(`/customer/experience-share/${storeId}/coupon-claim`, { phone })
+export const redeemExperienceCoupon = (couponNo) => http.put('/merchant/experience-share/coupons/redeem', { coupon_no: couponNo })
 export const fetchExperienceOrderMapping = storeId => http.get('/merchant/experience-share/order-mapping', { params: { store_id: storeId } })
 export const saveExperienceOrderMapping = payload => http.put('/merchant/experience-share/order-mapping', payload)
 export const importExperienceOrder = payload => http.post('/merchant/experience-share/orders/import', payload)
