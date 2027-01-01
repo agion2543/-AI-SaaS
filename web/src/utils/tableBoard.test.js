@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  TABLE_BOARD_LEGEND,
   TABLE_BOARD_STATUSES,
   filterTableBoardTables,
   findNewTableBoardAttention,
@@ -97,4 +98,13 @@ test('add-dishes table summary separates received and pending amounts', () => {
   assert.equal(tableBoardStatusMeta('ordering', { ...table, status: 'ordering', status_label: '加菜中' }).label, '加菜中')
   assert.equal(tableBoardSummary({ ...table, status: 'ordering' }).isAddDishes, true)
   assert.equal(tableBoardActionLabel('release_table', table), '清空加菜购物车')
+})
+
+test('table board five categories have color tone and text, reserved is visual mapping only', () => {
+  assert.deepEqual(TABLE_BOARD_LEGEND.map((i) => i.category), ['空闲', '已预订', '用餐中', '待清台', '异常'])
+  assert.equal(tableBoardStatusMeta('available').category, '空闲')
+  assert.equal(tableBoardStatusMeta('reserved').label, '已预订')
+  assert.equal(tableBoardStatusMeta('dining').category, '用餐中')
+  assert.equal(tableBoardStatusMeta('cleaning').category, '待清台')
+  assert.equal(tableBoardStatusMeta('unknown').category, '异常')
 })
