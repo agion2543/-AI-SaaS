@@ -197,7 +197,7 @@ onBeforeUnmount(() => { aiRequestSeq += 1; aiGuard.release(); aiBusy.value = fal
 .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
 .steps li { display: grid; gap: 8px; justify-items: center; text-align: center; color: #334155; font-size: 12px; line-height: 1.4; }
 .steps span { width: 22px; height: 22px; border-radius: 50%; background: #2563eb; color: #fff; display: grid; place-items: center; font-size: 12px; }
-.metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .metrics div { display: grid; gap: 4px; text-align: center; background: #f8fafc; border-radius: 12px; padding: 8px 4px; }
 .metrics strong { font-size: 15px; }
 .metrics small { color: #94a3b8; font-size: 12px; }

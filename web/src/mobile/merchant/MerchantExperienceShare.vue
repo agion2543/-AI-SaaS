@@ -32,11 +32,11 @@
         <template v-else>
           <h2>今日</h2>
           <div class="metrics today">
-            <SqMetric v-for="m in metrics" :key="m.key" :label="m.label" :value="metricTotal(todayRows, m.key)" />
+            <SqMetric v-for="(m, index) in metrics" :key="m.key" :class="'metric-tone-' + (index % 4)" :label="m.label" :value="metricTotal(todayRows, m.key)" />
           </div>
           <h2>近 7 日 <small class="hint">较前 7 日</small></h2>
           <div class="metrics">
-            <SqMetric v-for="m in metrics" :key="m.key" :label="m.label" :value="metricTotal(weekRows, m.key)" :hint="changeText(m.key)" />
+            <SqMetric v-for="(m, index) in metrics" :key="m.key" :class="'metric-tone-' + (index % 4)" :label="m.label" :value="metricTotal(weekRows, m.key)" :hint="changeText(m.key)" />
           </div>
           <h2>近 7 日入口打开趋势</h2>
           <div class="trend" aria-label="近7日入口打开趋势">
@@ -129,7 +129,7 @@
         <label class="toggle"><input v-model="couponEnabled" type="checkbox" /> 开启顾客领券</label>
         <template v-if="couponEnabled">
           <label class="field">券名称<input v-model.trim="couponTitle" type="text" maxlength="60" placeholder="如：到店立减券" /></label>
-          <div class="dates">
+          <div class="dates coupon-fields">
             <label class="field">优惠金额（元）<input v-model.number="couponAmountYuan" type="number" min="0" step="0.01" inputmode="decimal" /></label>
             <label class="field">使用门槛（元）<input v-model.number="couponThresholdYuan" type="number" min="0" step="0.01" inputmode="decimal" /></label>
             <label class="field">有效天数<input v-model.number="couponValidDays" type="number" min="1" max="365" inputmode="numeric" /></label>
@@ -183,7 +183,7 @@
         <SqState v-if="statsError" type="error" text="统计读取失败，请重试。" @retry="loadStats" />
         <template v-else-if="statsLoaded">
           <div class="metrics">
-            <SqMetric v-for="m in metrics" :key="m.key" :label="m.label" :value="metricTotal(rows, m.key)" />
+            <SqMetric v-for="(m, index) in metrics" :key="m.key" :class="'metric-tone-' + (index % 4)" :label="m.label" :value="metricTotal(rows, m.key)" />
           </div>
           <h2>转化漏斗（所选周期）</h2>
           <div class="funnel">
@@ -703,4 +703,60 @@ button:focus-visible,a:focus-visible{outline:none;box-shadow:var(--sq-focus-ring
 .status-pill.resolved{background:var(--sq-success-bg);color:var(--sq-success)}
 @media (max-width:420px){.panel{margin: 12px;padding: 14px 12px}.tabs{margin: 10px 10px 0}.metrics{grid-template-columns:repeat(4,minmax(0,1fr));gap: 7px}.metrics .sq-metric{padding: 10px 3px}.hero{padding: 18px 16px 22px}}
 @media (prefers-reduced-motion:reduce){.platform{transition:none}}
+
+/* 真机修复：压缩顶区、浅底指标、细漏斗、表单防溢出（360/390 完整显示） */
+.experience-page{width:100%;max-width:100%;overflow-x:clip;box-sizing:border-box}
+.hero{padding:12px 16px 16px;border-radius:0 0 var(--sq-radius-card) var(--sq-radius-card)}
+.hero small{font-size:12px;letter-spacing:.04em}
+.hero h1{font-size:20px;line-height:28px;margin:0}
+.hero p{font-size:12px;line-height:18px}
+.store-select{margin-top:8px}
+.store-select select{flex:1 1 auto;min-width:0;width:auto;min-height:44px}
+.tabs{max-width:calc(100% - 24px);box-sizing:border-box}
+.panel,.platform,.field,.complete,.funnel,.feedback-item{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
+.panel{width:auto}
+.field{min-width:0}
+input[type=number]{width:100%;max-width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--sq-input-border);border-radius:var(--sq-radius-control);background:var(--sq-card-bg);color:var(--sq-text);font:inherit}
+.dates{grid-template-columns:repeat(2,minmax(0,1fr));width:100%;max-width:100%}
+.dates .field{min-width:0}
+.coupon-fields .field:last-child{grid-column:1/-1}
+.color-row{width:100%;max-width:100%;min-width:0}
+.color-row input[type=text]{flex:1 1 auto;min-width:0;width:auto}
+.color-row .mini{flex:none}
+.logo-row{max-width:100%;min-width:0}
+.logo-actions{flex:1 1 auto;min-width:0}
+.metrics{grid-template-columns:repeat(4,minmax(0,1fr));width:100%;max-width:100%}
+.metrics .sq-metric{box-sizing:border-box;min-width:0;background:var(--sq-card-bg);border:1px solid var(--sq-border-soft);border-top:3px solid var(--sq-primary);box-shadow:none}
+.metrics .sq-metric span{color:var(--sq-text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.metrics .sq-metric strong{color:var(--sq-navy);font-size:24px;line-height:32px}
+.metrics.today .sq-metric{border-color:var(--sq-border-soft);box-shadow:none}
+.metrics.today .sq-metric span,.metrics.today .sq-metric small{color:var(--sq-text-secondary)}
+.metrics.today .sq-metric strong{color:var(--sq-navy)}
+.metrics .metric-tone-0{background:var(--sq-tone-blue-bg);border-top-color:var(--sq-primary)}
+.metrics .metric-tone-1{background:var(--sq-tone-green-bg);border-top-color:var(--sq-success)}
+.metrics .metric-tone-2{background:var(--sq-tone-orange-bg);border-top-color:var(--sq-tone-orange)}
+.metrics .metric-tone-3{background:var(--sq-tone-purple-bg);border-top-color:var(--sq-tone-purple)}
+.complete-track{height:6px;background:var(--sq-border-soft)}
+.complete-track i{background:var(--sq-primary)}
+.funnel{gap:12px;padding:16px;background:var(--sq-card-bg)}
+.funnel-row{grid-template-columns:64px minmax(0,1fr) 32px}
+.funnel-bar{height:6px;background:var(--sq-border-soft)}
+.funnel-bar i{background:var(--sq-primary)}
+.funnel-row:nth-child(2) .funnel-bar i{background:var(--sq-tone-cyan)}
+.funnel-row:nth-child(3) .funnel-bar i{background:var(--sq-success)}
+.funnel-row:nth-child(4) .funnel-bar i{background:var(--sq-tone-orange)}
+.funnel-row:nth-child(5) .funnel-bar i{background:var(--sq-tone-purple)}
+.funnel-row:nth-child(6) .funnel-bar i{background:var(--sq-tone-pink)}
+.funnel-row:nth-child(7) .funnel-bar i{background:var(--sq-navy)}
+.swatches{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:100%;max-width:100%}
+.swatches button{box-sizing:border-box;width:100%;min-width:0;height:52px;min-height:52px;align-items:center;padding:0;border-radius:var(--sq-radius-control)}
+.swatches button span{padding:4px 8px;border-radius:var(--sq-radius-tag);background:rgba(255,255,255,.16);line-height:18px}
+.swatches button.active{border-color:var(--sq-card-bg);outline:2px solid var(--sq-primary);outline-offset:2px}
+.source-row{flex-wrap:wrap;min-width:0}
+.source-row span{min-width:0;overflow-wrap:anywhere}
+.seg{width:100%;max-width:100%;box-sizing:border-box}
+.seg button{flex:1 1 0;min-width:0;padding:0 4px;font-size:14px;white-space:nowrap}
+.trend{box-sizing:border-box;width:100%;max-width:100%}
+.bar-wrap{min-width:0}
+@media (max-width:420px){.hero{padding:12px 16px 16px}.panel{margin:12px;padding:16px 12px}.tabs{margin:12px 12px 0}.metrics{gap:8px}.metrics .sq-metric{padding:12px 4px}}
 </style>

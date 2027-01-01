@@ -11,7 +11,7 @@ test('batch H operations page mirrors reference layout with honest data', () => 
   assert.match(ops, /经营分析/)
   assert.match(ops, /实时动态/)
   assert.match(ops, /接单 · 处理/)
-  assert.match(ops, /活动方案 · 复盘/)
+  assert.match(ops, /活动复盘/)
   assert.doesNotMatch(ops, /\+\d+%|较昨日|AI营销助手|AI运营助手/)
   assert.match(ops, /系统记录，不代表渠道实际到账/)
 })

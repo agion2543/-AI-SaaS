@@ -164,11 +164,11 @@ const groups = computed(() => isStaff ? [
 // Batch H: tile subtitles/tints mirror the reference layout; wording only
 // describes what each existing page actually does.
 const TILE_META = {
-  '订单': ['接单 · 处理', 'blue'], '代客点单': ['代下单 · 收款', 'green'], '商品': ['管理 · 上下架', 'purple'],
-  '桌台': ['查看 · 管理', 'cyan'], '顾客': ['名单 · 记录', 'pink'],
-  '优惠券': ['发放 · 核销', 'orange'], '优惠券核销': ['扫码 · 核销', 'orange'],
-  '团购营销': ['渠道 · 入口', 'green'], '营销工具': ['活动方案 · 复盘', 'indigo'],
-  '财务': ['汇总 · 对账', 'yellow'],
+  '订单': ['接单 · 处理', 'blue'], '代客点单': ['代下单', 'green'], '商品': ['上下架', 'purple'],
+  '桌台': ['桌台管理', 'cyan'], '顾客': ['名单记录', 'pink'],
+  '优惠券': ['发放核销', 'orange'], '优惠券核销': ['扫码核销', 'orange'],
+  '团购营销': ['渠道入口', 'green'], '营销工具': ['活动复盘', 'indigo'],
+  '财务': ['汇总对账', 'yellow'],
 }
 const tileDesc = (title) => TILE_META[title]?.[0] || ''
 const tileTone = (title) => `tone-${TILE_META[title]?.[1] || 'blue'}`
@@ -247,14 +247,14 @@ onMounted(() => { loadOverview(); loadTables(); loadExperienceSummary() })
 
 <style scoped>
 /* UI 批2：与助手首页共用令牌与 SqCard，去手写卡与死样式。 */
-.operations-page { min-height: calc(100dvh - 50px); padding: 0 var(--sq-page-padding) 80px; box-sizing: border-box; background: linear-gradient(180deg, var(--sq-soft-blue-bg) 0, var(--sq-page-bg) 320px); color: var(--sq-text); }
+.operations-page { width: 100%; max-width: 100%; overflow-x: clip; min-height: calc(100dvh - 50px); padding: 0 var(--sq-page-padding) 80px; box-sizing: border-box; background: linear-gradient(180deg, var(--sq-soft-blue-bg) 0, var(--sq-page-bg) 320px); color: var(--sq-text); }
 .ops-hero { position: relative; display: flex; align-items: flex-start; justify-content: space-between; margin: 0 calc(-1 * var(--sq-page-padding)) var(--sq-card-gap); padding: 16px 16px 24px; border-radius: 0 0 var(--sq-radius-hero-bottom) var(--sq-radius-hero-bottom); background: var(--sq-hero-gradient); color: #fff; }
 .ops-hero h1 { margin: 0; font-size: var(--sq-text-hero); line-height: 1.2; }
 .ops-hero p { margin: 4px 0 0; color: var(--sq-text-on-hero); font-size: var(--sq-text-sm); }
 .hero-bell { position: absolute; top: 12px; right: 16px; display: grid; place-items: center; width: var(--sq-touch-min); height: var(--sq-touch-min); border: 0; border-radius: 50%; background: rgba(255, 255, 255, .16); color: #fff; }
 #ops-overview { margin-top: -8px; }
 .ops-head { display: flex; align-items: center; gap: 8px; }
-.ops-head h2 { display: flex; flex: 1; align-items: center; gap: 8px; margin: 0; color: var(--sq-navy); font-size: 17px; }
+.ops-head h2 { display: flex; flex: 1; min-width: 0; align-items: center; gap: 8px; margin: 0; color: var(--sq-navy); font-size: 17px; }
 .text-link { flex: none; padding: 4px 0; border: 0; background: none; color: var(--sq-primary); font-size: var(--sq-text-md); }
 .ops-periods { display: flex; overflow: hidden; border: 1px solid var(--sq-border); border-radius: var(--sq-radius-control); }
 .ops-periods button { min-height: var(--sq-touch-min); padding: 8px 12px; border: 0; background: var(--sq-card-bg); color: var(--sq-text-secondary); font-size: var(--sq-text-md); }
@@ -284,12 +284,12 @@ onMounted(() => { loadOverview(); loadTables(); loadExperienceSummary() })
 .table-overview strong { font-size: 20px; font-variant-numeric: tabular-nums; }
 .table-overview small { margin-top: 4px; color: var(--sq-text-secondary); font-size: var(--sq-text-xs); }
 .group-head h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--sq-navy); font-size: 17px; }
-.operations-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.operations-grid button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 4px; border: 0; border-radius: var(--sq-radius-card); background: none; color: var(--sq-text); }
+.operations-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; width: 100%; max-width: 100%; }
+.operations-grid button { box-sizing: border-box; width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 4px; border: 0; border-radius: var(--sq-radius-card); background: none; color: var(--sq-text); }
 .operations-grid button:active { background: var(--sq-soft-blue-bg); }
 .tile-icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: var(--sq-radius-card); }
-.tile-title { font-size: var(--sq-text-md); font-weight: var(--sq-weight-medium); }
-.operations-grid small { color: var(--sq-text-weak); font-size: var(--sq-text-xs); white-space: nowrap; }
+.tile-title { max-width: 100%; overflow: hidden; font-size: var(--sq-text-md); font-weight: var(--sq-weight-medium); text-overflow: ellipsis; white-space: nowrap; }
+.operations-grid small { max-width: 100%; overflow: hidden; color: var(--sq-text-weak); font-size: var(--sq-text-xs); text-overflow: ellipsis; white-space: nowrap; }
 .tone-blue { background: var(--sq-tone-blue-bg); color: var(--sq-primary); }
 .tone-purple { background: var(--sq-tone-purple-bg); color: var(--sq-tone-purple); }
 .tone-cyan { background: var(--sq-tone-cyan-bg); color: var(--sq-tone-cyan); }
@@ -305,7 +305,7 @@ onMounted(() => { loadOverview(); loadTables(); loadExperienceSummary() })
 .growth-entry p { margin: 4px 0 0; color: var(--sq-text-secondary); font-size: var(--sq-text-sm); line-height: 1.5; }
 .growth-entry-actions { display: grid; gap: 8px; margin-top: 12px; }
 .growth-entry-actions button { display: flex; align-items: center; gap: 8px; min-height: var(--sq-touch-min); padding: 8px 12px; border: 1px solid var(--sq-soft-blue-border); border-radius: var(--sq-radius-control); background: var(--sq-card-bg); color: var(--sq-primary-dark); font-size: var(--sq-text-base); text-align: left; }
-.growth-entry-actions button span { flex: 1; }
+.growth-entry-actions button span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .exp-line { display:block; margin-top: 4px; color:var(--sq-text-secondary); font-size: var(--sq-text-xs); }
 .growth-entry-actions button:active { background: var(--sq-soft-blue-bg); }
 .analysis-card { display: flex; align-items: center; gap: 12px; width: 100%; margin-bottom: var(--sq-card-gap); padding: 16px 16px; border: 0; border-radius: var(--sq-radius-card-lg); background: var(--sq-hero-gradient); color: #fff; text-align: left; box-shadow: 0 8px 20px rgba(21, 89, 199, .28); }

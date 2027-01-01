@@ -11,7 +11,10 @@
 html, body {
   margin: 0;
   padding: 0;
+  width: 100%;
+  max-width: 100%;
   height: 100%;
+  overflow-x: clip;
   font-family: var(--sq-font-family);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -39,9 +42,16 @@ body {
 
 /* App container */
 #app {
+  width: 100%;
+  max-width: 100%;
   min-height: 100vh;
+  overflow-x: clip;
   background: var(--sq-page-bg);
 }
+
+/* 真机横向溢出守卫：媒体与表单控件不得以固有宽度撑破 360/390 视口。 */
+img, canvas, video, svg { max-width: 100%; }
+input, select, textarea { max-width: 100%; min-width: 0; }
 
 /* Mobile typography */
 body {
