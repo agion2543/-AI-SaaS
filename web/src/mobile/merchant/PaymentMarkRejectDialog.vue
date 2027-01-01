@@ -79,6 +79,6 @@ async function beforeClose(action) {
 
 <style scoped>
 .reject-mark-body { padding: 12px 16px 4px; }
-.reject-mark-note { margin: 0 0 12px; color: #92400e; font-size: 13px; line-height: 1.6; }
-.reject-mark-reasons { display: grid; gap: 10px; margin-bottom: 12px; }
+.reject-mark-note { margin: 0 0 12px; color: #92400e; font-size: 14px; line-height: 1.6; }
+.reject-mark-reasons { display: grid; gap: 12px; margin-bottom: 12px; }
 </style>

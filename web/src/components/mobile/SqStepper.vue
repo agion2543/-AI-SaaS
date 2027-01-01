@@ -14,8 +14,8 @@ function change(delta) {
 }
 </script>
 <style scoped>
-.sq-stepper { display: flex; align-items: center; gap: 10px; }
-.sq-stepper button { width: var(--sq-touch-min); height: var(--sq-touch-min); border-radius: 50%; border: 1px solid var(--sq-border); background: var(--sq-soft-blue-bg); color: var(--sq-primary); font-size: 18px; }
+.sq-stepper { display: flex; align-items: center; gap: 12px; }
+.sq-stepper button { width: var(--sq-touch-min); height: var(--sq-touch-min); border-radius: 50%; border: 1px solid var(--sq-border); background: var(--sq-soft-blue-bg); color: var(--sq-primary); font-size: 20px; }
 .sq-stepper button:disabled { opacity: .35; }
 .sq-stepper span { min-width: 20px; text-align: center; font-variant-numeric: tabular-nums; color: var(--sq-text); }
 </style>

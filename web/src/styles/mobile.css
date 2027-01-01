@@ -234,7 +234,7 @@ a {
   input[type="password"],
   textarea,
   select {
-    font-size: 16px;
+    font-size: 17px;
   }
 }
 
@@ -250,12 +250,12 @@ a {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 60px 20px;
+  padding: 64px 20px;
   text-align: center;
 }
 
 .empty-state-icon {
-  font-size: 64px;
+  font-size: 24px;
   color: var(--sq-disabled);
   margin-bottom: 16px;
 }
@@ -279,7 +279,7 @@ a {
 .status-badge {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  padding: 4px 8px;
   border-radius: 4px;
   font-size: 12px;
 }
@@ -301,7 +301,7 @@ a {
 
 /* Bottom safe area */
 .safe-bottom {
-  padding-bottom: calc(60px + env(safe-area-inset-bottom));
+  padding-bottom: calc(64px + env(safe-area-inset-bottom));
 }
 
 /* Fixed bottom bar */
@@ -405,3 +405,14 @@ a {
 .van-submit-bar__price {
   font-variant-numeric: tabular-nums;
 }
+
+/* UI批6全站走查：动效/按压/输入防缩放/空状态统一 */
+button,a,[role="button"]{transition:background-color var(--sq-motion) var(--sq-ease),color var(--sq-motion) var(--sq-ease),border-color var(--sq-motion) var(--sq-ease),transform var(--sq-motion-fast) var(--sq-ease),opacity var(--sq-motion) var(--sq-ease)}
+button:active,a:active,[role="button"]:active{transform:scale(.98)}
+input,textarea,select{font-size: 16px}
+.van-empty{padding: 32px 16px}
+.van-empty__description{font-size: 14px;line-height:20px;color:var(--sq-text-secondary)}
+.van-cell{min-height:52px;align-items:center}
+.van-button{border-radius: 12px}
+.van-dialog,.van-popup--bottom{border-radius: 20px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}

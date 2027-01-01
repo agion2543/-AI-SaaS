@@ -37,7 +37,7 @@ onMounted(load)
 .notice:first-child { border-top: 0; }
 .notice.static { cursor: default; opacity: 1; color: inherit; }
 .notice strong { font-size: var(--sq-font-body); line-height: var(--sq-leading-body); font-weight: var(--sq-weight-medium); }
-.kind { justify-self: start; padding: 2px var(--sq-space-2); border-radius: var(--sq-radius-pill); background: var(--sq-soft-blue-bg); color: var(--sq-primary-dark); font-size: var(--sq-font-caption); line-height: var(--sq-leading-caption); }
+.kind { justify-self: start; padding: 4px var(--sq-space-2); border-radius: var(--sq-radius-pill); background: var(--sq-soft-blue-bg); color: var(--sq-primary-dark); font-size: var(--sq-font-caption); line-height: var(--sq-leading-caption); }
 .notice small { color: var(--sq-text-secondary); font-size: var(--sq-font-secondary); line-height: var(--sq-leading-secondary); white-space: pre-wrap; }
 .notice time { color: var(--sq-text-weak); font-size: var(--sq-font-caption); line-height: var(--sq-leading-caption); font-variant-numeric: tabular-nums; }
 .state { display: block; margin: 40px auto; text-align: center; }

@@ -251,7 +251,7 @@ async function onSubmit() {
 
 .register-bg {
   background: #2563eb;
-  padding: 50px 20px 40px;
+  padding: 48px 20px 40px;
   color: white;
 }
 
@@ -260,7 +260,7 @@ async function onSubmit() {
 }
 
 .app-name {
-  font-size: 28px;
+  font-size: 24px;
   font-weight: bold;
   margin: 0 0 8px;
 }
@@ -284,7 +284,7 @@ async function onSubmit() {
 }
 
 
-.terms-row{display:flex;gap:8px;align-items:flex-start;margin:16px 16px 0;color:#475569;font-size:12px;line-height:1.6}.terms-row input{margin-top:2px}.terms-row a{color:#2563eb;text-decoration:none}
+.terms-row{display:flex;gap: 8px;align-items:flex-start;margin: 16px 16px 0;color:#475569;font-size: 12px;line-height:1.6}.terms-row input{margin-top: 2px}.terms-row a{color:#2563eb;text-decoration:none}
 .agreement {
   text-align: center;
   font-size: 12px;

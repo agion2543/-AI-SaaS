@@ -262,7 +262,7 @@ const voidCoupon = (coupon) => actOnCoupon(coupon, 'void')
 <style scoped>
 .merchant-coupons {
   min-height: 100vh;
-  padding-bottom: 76px;
+  padding-bottom: 80px;
   background: var(--sq-page-bg);
   color: var(--sq-text);
   box-sizing: border-box;
@@ -277,7 +277,7 @@ const voidCoupon = (coupon) => actOnCoupon(coupon, 'void')
 
 .stat-card {
   min-width: 0;
-  padding: 10px 2px;
+  padding: 12px 4px;
   border: 1px solid #e5eaf2;
   border-radius: 12px;
   background: #fff;
@@ -293,7 +293,7 @@ const voidCoupon = (coupon) => actOnCoupon(coupon, 'void')
 }
 
 .stat-card strong {
-  font-size: 18px;
+  font-size: 20px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -306,7 +306,7 @@ const voidCoupon = (coupon) => actOnCoupon(coupon, 'void')
 .coupon-tabs { position: sticky; top: var(--sq-topbar-height); z-index: 20; background: var(--sq-page-bg); }
 
 .list-meta {
-  margin: 10px 16px 0;
+  margin: 12px 16px 0;
   color: #64748b;
   font-size: 12px;
 }
@@ -317,7 +317,7 @@ const voidCoupon = (coupon) => actOnCoupon(coupon, 'void')
 
 .coupon-item {
   margin: 12px;
-  padding: 14px;
+  padding: 16px;
   border: 1px solid #e5eaf2;
   border-radius: 12px;
   background: #fff;
@@ -344,7 +344,7 @@ const voidCoupon = (coupon) => actOnCoupon(coupon, 'void')
 }
 
 .amount {
-  font-size: 28px;
+  font-size: 24px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -361,9 +361,9 @@ const voidCoupon = (coupon) => actOnCoupon(coupon, 'void')
 
 .coupon-lines {
   display: grid;
-  gap: 6px;
-  margin: 10px 0 0;
-  font-size: 13px;
+  gap: 8px;
+  margin: 12px 0 0;
+  font-size: 14px;
 }
 
 .coupon-lines div {
@@ -385,7 +385,7 @@ const voidCoupon = (coupon) => actOnCoupon(coupon, 'void')
 .coupon-actions {
   display: flex;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 
 .coupon-actions .van-button {

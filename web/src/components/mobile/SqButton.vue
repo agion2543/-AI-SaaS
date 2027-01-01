@@ -6,7 +6,7 @@ defineProps({ variant: { type: String, default: 'primary' }, disabled: Boolean, 
 defineEmits(['click'])
 </script>
 <style scoped>
-.sq-btn { min-height: var(--sq-button-height); padding: 0 18px; border-radius: var(--sq-radius-control); font-size: var(--sq-text-base); font-weight: var(--sq-weight-medium); border: 1px solid transparent; cursor: pointer; }
+.sq-btn { min-height: var(--sq-button-height); padding: 0 20px; border-radius: var(--sq-radius-control); font-size: var(--sq-text-base); font-weight: var(--sq-weight-medium); border: 1px solid transparent; cursor: pointer; }
 .sq-btn.block { width: 100%; }
 .sq-btn.primary { background: var(--sq-primary); color: #fff; }
 .sq-btn.secondary { background: var(--sq-card-bg); color: var(--sq-primary); border-color: var(--sq-primary); }

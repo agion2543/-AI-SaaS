@@ -189,17 +189,17 @@ async function saveEditedTask() {
 
 <style scoped>
 /* UI 批2：深蓝头与助手首页衔接，全部引用设计令牌。 */
-.ai-chat { display: flex; flex-direction: column; min-height: 100dvh; padding: 12px 12px 92px; box-sizing: border-box; background: var(--sq-page-bg); color: var(--sq-text); }
+.ai-chat { display: flex; flex-direction: column; min-height: 100dvh; padding: 12px 12px 96px; box-sizing: border-box; background: var(--sq-page-bg); color: var(--sq-text); }
 .ai-chat :deep(.van-nav-bar) { background: var(--sq-hero-gradient); }
 .ai-chat :deep(.van-nav-bar__title) { color: #fff; font-weight: var(--sq-weight-medium); }
 .ai-chat :deep(.van-nav-bar .van-icon) { color: #fff; }
 .nav-link { border: 0; background: transparent; color: var(--sq-text-on-hero); font-size: var(--sq-text-base); }
-.scope-note { margin: 0 0 10px; }
-.quick { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 10px; scrollbar-width: none; }
+.scope-note { margin: 0 0 12px; }
+.quick { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 12px; scrollbar-width: none; }
 .quick::-webkit-scrollbar { display: none; }
-.quick button { flex: 0 0 auto; min-height: var(--sq-touch-min); padding: 7px 12px; border: 1px solid var(--sq-soft-blue-border); border-radius: var(--sq-radius-pill); background: var(--sq-soft-blue-bg); color: var(--sq-primary-dark); font-size: var(--sq-text-md); }
-.messages { display: grid; align-content: start; gap: 10px; }
-.bubble { display: grid; gap: 5px; justify-self: start; max-width: 92%; padding: 10px 12px; border-radius: var(--sq-radius-card); background: var(--sq-card-bg); }
+.quick button { flex: 0 0 auto; min-height: var(--sq-touch-min); padding: 8px 12px; border: 1px solid var(--sq-soft-blue-border); border-radius: var(--sq-radius-pill); background: var(--sq-soft-blue-bg); color: var(--sq-primary-dark); font-size: var(--sq-text-md); }
+.messages { display: grid; align-content: start; gap: 12px; }
+.bubble { display: grid; gap: 4px; justify-self: start; max-width: 92%; padding: 12px 12px; border-radius: var(--sq-radius-card); background: var(--sq-card-bg); }
 .bubble.assistant { border-top-left-radius: 6px; border: 1px solid var(--sq-soft-blue-border); box-shadow: var(--sq-shadow-card); }
 .bubble.user { justify-self: end; border-top-right-radius: 6px; background: var(--sq-primary); color: #fff; }
 .bubble .as-of { color: var(--sq-text-weak); font-size: var(--sq-text-xs); }
@@ -209,11 +209,11 @@ async function saveEditedTask() {
 .error-card p { margin: 0; color: var(--sq-warning-strong); font-size: var(--sq-text-md); line-height: 1.6; }
 .composer { position: fixed; left: 0; right: 0; bottom: 50px; z-index: 10; display: flex; align-items: flex-end; gap: 8px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--sq-border); background: rgba(255, 255, 255, .96); }
 .composer .van-field { flex: 1; border: 1px solid var(--sq-border); border-radius: var(--sq-radius-control); }
-.composer :deep(.van-field__control) { font-size: 16px; }
-.task-editor { max-height: 80dvh; padding: 16px 14px calc(14px + env(safe-area-inset-bottom)); }
-.editor-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
-.editor-head strong { color: var(--sq-navy); font-size: 18px; }
+.composer :deep(.van-field__control) { font-size: 17px; }
+.task-editor { max-height: 80dvh; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+.editor-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.editor-head strong { color: var(--sq-navy); font-size: 20px; }
 .editor-head p { margin: 4px 0 0; color: var(--sq-text-secondary); font-size: var(--sq-text-sm); line-height: 1.5; }
 .editor-head .nav-link { color: var(--sq-primary); }
-.editor-footer { margin-top: 14px; }
+.editor-footer { margin-top: 16px; }
 </style>

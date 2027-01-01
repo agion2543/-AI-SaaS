@@ -199,19 +199,19 @@ onUnmounted(stopPolling)
 
 <style scoped>
 .subscription-pay-page { min-height: 100vh; color: #18313c; background: #f4f7f8; }
-.page-content { display: grid; gap: 14px; max-width: 580px; margin: 0 auto; padding: 14px 14px calc(92px + env(safe-area-inset-bottom)); }
+.page-content { display: grid; gap: 16px; max-width: 580px; margin: 0 auto; padding: 16px 16px calc(96px + env(safe-area-inset-bottom)); }
 .amount-card { display: grid; justify-items: center; gap: 8px; padding: 24px 20px; border-radius: 12px; color: #fff; background: #1d4ed8; text-align: center; }
 .amount-card .eyebrow { color: #bfdbfe; font-size: 12px; font-weight: 800; letter-spacing: .12em; }
-.amount-card strong { font-size: 36px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.amount-card strong { font-size: 24px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .amount-card p { margin: 0; color: rgba(255,255,255,.86); font-size: 12px; word-break: break-all; }
 .state-card { display: grid; gap: 12px; padding: 16px; border: 1px solid #e2ebec; border-radius: 12px; background: #fff; }
 .state-card h2 { margin: 0; font-size: 17px; }
-.state-card p { margin: 0; color: #6d8188; font-size: 13px; line-height: 1.65; }
+.state-card p { margin: 0; color: #6d8188; font-size: 14px; line-height: 1.65; }
 .success-card { border-color: #cce8df; background: #f0faf6; }
-.qr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.qr-item { display: grid; justify-items: center; gap: 8px; min-height: 170px; padding: 12px 8px; border: 1px solid #e2e8f0; border-radius: 12px; color: #475569; font-size: 13px; text-align: center; }
+.qr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.qr-item { display: grid; justify-items: center; gap: 8px; min-height: 170px; padding: 12px 8px; border: 1px solid #e2e8f0; border-radius: 12px; color: #475569; font-size: 14px; text-align: center; }
 .qr-item img { width: 140px; height: 140px; object-fit: contain; }
 .qr-item span { align-self: center; color: #95a3a7; line-height: 1.5; }
-.waiting-note { margin: 0; padding: 12px; border-radius: 10px; background: #fff9ec; color: #826021; font-size: 13px; line-height: 1.6; text-align: center; }
+.waiting-note { margin: 0; padding: 12px; border-radius: 12px; background: #fff9ec; color: #826021; font-size: 14px; line-height: 1.6; text-align: center; }
 @media (max-width: 360px) { .qr-grid { grid-template-columns: 1fr; } }
 </style>

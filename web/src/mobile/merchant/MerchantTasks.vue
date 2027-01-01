@@ -315,47 +315,47 @@ onMounted(() => { load(); loadGoal(); loadExperiencePending() })
 </script>
 
 <style scoped>
-.merchant-tasks { min-height: 100dvh; background: var(--sq-page-bg); padding: 0 12px 84px; box-sizing: border-box; }
-.tasks-hero { display: flex; align-items: flex-start; justify-content: space-between; margin: 0 -12px 12px; padding: 18px 16px 22px; background: var(--sq-hero-gradient); color: var(--sq-card-bg); border-radius: 0 0 var(--sq-radius-hero-bottom) var(--sq-radius-hero-bottom); }
-.tasks-hero h1 { margin: 0; font-size: 26px; line-height: 1.2; }
-.tasks-hero p { margin: 5px 0 0; font-size: 12px; color: var(--sq-text-on-hero); }
+.merchant-tasks { min-height: 100dvh; background: var(--sq-page-bg); padding: 0 12px 88px; box-sizing: border-box; }
+.tasks-hero { display: flex; align-items: flex-start; justify-content: space-between; margin: 0 -12px 12px; padding: 20px 16px 24px; background: var(--sq-hero-gradient); color: var(--sq-card-bg); border-radius: 0 0 var(--sq-radius-hero-bottom) var(--sq-radius-hero-bottom); }
+.tasks-hero h1 { margin: 0; font-size: 24px; line-height: 1.2; }
+.tasks-hero p { margin: 4px 0 0; font-size: 12px; color: var(--sq-text-on-hero); }
 .hero-new { flex: none; padding: 8px 16px; border: 0; border-radius: 999px; background: var(--sq-card-bg); color: var(--sq-primary-dark); font-size: 14px; font-weight: 600; }
-.scope-note { margin: 0 2px 10px; color: var(--sq-text-secondary); font-size: 12px; line-height: 1.6; }
+.scope-note { margin: 0 4px 12px; color: var(--sq-text-secondary); font-size: 12px; line-height: 1.6; }
 .scope-note summary { color:var(--sq-primary-dark); cursor:pointer; width:fit-content; }
 .filters { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 999px; background: var(--sq-card-bg); box-shadow: var(--sq-shadow-card); }
-.filters button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: transparent; border-radius: 999px; padding: 10px 4px; color: var(--sq-text-secondary); font-size: 15px; }
+.filters button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; background: transparent; border-radius: 999px; padding: 12px 4px; color: var(--sq-text-secondary); font-size: 15px; }
 .filters button.active { background: var(--sq-primary); color: var(--sq-card-bg); font-weight: var(--sq-weight-medium); }
-.tab-count { min-width: 20px; padding: 1px 5px; border-radius: 999px; background: var(--sq-soft-blue-bg); color: var(--sq-primary); font-size: 12px; line-height: 1.4; }
+.tab-count { min-width: 20px; padding: 4px 4px; border-radius: 999px; background: var(--sq-soft-blue-bg); color: var(--sq-primary); font-size: 12px; line-height: 1.4; }
 .filters button.active .tab-count { background: var(--sq-card-bg); color: var(--sq-primary); }
 .card { display: flex; gap: 12px; }
 .experience-todo { margin-bottom: var(--sq-card-gap); }
-.task-icon { flex: none; width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; }
+.task-icon { flex: none; width: 46px; height: 46px; border-radius: 16px; display: grid; place-items: center; }
 .tone-blue { background: var(--sq-tone-blue-bg); color: var(--sq-primary); } .tone-purple { background: var(--sq-tone-purple-bg); color: var(--sq-tone-purple); } .tone-orange { background: var(--sq-tone-orange-bg); color: var(--sq-tone-orange); }
-.card-main { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.card-main { flex: 1; min-width: 0; display: grid; gap: 8px; }
 .card header { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
 .card header strong { font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; color: var(--sq-navy); }
-.card p { margin: 0; color: var(--sq-text-secondary); font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.card p { margin: 0; color: var(--sq-text-secondary); font-size: 14px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
 .card small { color: var(--sq-text-weak); font-size: 12px; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .card small.overdue { color: var(--sq-danger); font-weight: 600; }
-.review-result { padding:10px; border-radius:10px; background:var(--sq-success-bg); color:var(--sq-success); display:grid; gap:5px; }
-.review-result > strong { font-size:13px; }
-.review-result dl { margin:0; display:grid; gap:4px; }
-.review-result dl > div { display:flex; justify-content:space-between; gap:8px; font-size:12px; }
-.review-result dd { margin:0; overflow-wrap:anywhere; text-align:right; }
+.review-result { padding: 12px; border-radius: 12px; background:var(--sq-success-bg); color:var(--sq-success); display:grid; gap: 4px; }
+.review-result > strong { font-size: 14px; }
+.review-result dl { margin: 0; display:grid; gap: 4px; }
+.review-result dl > div { display:flex; justify-content:space-between; gap: 8px; font-size: 12px; }
+.review-result dd { margin: 0; overflow-wrap:anywhere; text-align:right; }
 .review-result small { color:var(--sq-success); }
-.goal-nums { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 18px; font-weight: 700; color: var(--sq-navy); font-variant-numeric: tabular-nums; }
-.goal-nums small { display: block; font-size: 11px; font-weight: 400; }
+.goal-nums { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 20px; font-weight: 700; color: var(--sq-navy); font-variant-numeric: tabular-nums; }
+.goal-nums small { display: block; font-size: 12px; font-weight: 400; }
 .goal-done { color: var(--sq-primary); } .goal-arrow { color: var(--sq-text-weak); font-size: 14px; } .goal-pct { margin-left: auto; }
 .goal-progress { height: 8px; border-radius: 999px; background: var(--sq-border); overflow: hidden; }
 .goal-progress i { display: block; height: 100%; border-radius: 999px; background: var(--sq-primary); }
-.due-clear { padding: 10px 16px 14px; }
-.review-fields { margin:8px 14px 14px; border:1px solid var(--sq-border); border-radius:12px; overflow:hidden; }
-.review-fields summary { padding:10px 12px; color:var(--sq-primary-dark); font-size:14px; cursor:pointer; background:var(--sq-soft-blue-bg); }
-.review-fields p { margin:8px 12px; color:var(--sq-text-secondary); font-size:12px; line-height:1.5; }
-.task-templates { padding:10px 14px; }
-.task-templates > span { color:var(--sq-text-secondary); font-size:12px; }
-.task-templates > div { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
-.task-templates button { border:1px solid var(--sq-soft-blue-border); border-radius:16px; padding:6px 10px; background:var(--sq-soft-blue-bg); color:var(--sq-primary-dark); font-size:12px; }
+.due-clear { padding: 12px 16px 16px; }
+.review-fields { margin: 8px 16px 16px; border:1px solid var(--sq-border); border-radius: 12px; overflow:hidden; }
+.review-fields summary { padding: 12px 12px; color:var(--sq-primary-dark); font-size: 14px; cursor:pointer; background:var(--sq-soft-blue-bg); }
+.review-fields p { margin: 8px 12px; color:var(--sq-text-secondary); font-size: 12px; line-height:1.5; }
+.task-templates { padding: 12px 16px; }
+.task-templates > span { color:var(--sq-text-secondary); font-size: 12px; }
+.task-templates > div { display:flex; flex-wrap:wrap; gap: 8px; margin-top: 8px; }
+.task-templates button { border:1px solid var(--sq-soft-blue-border); border-radius: 16px; padding: 8px 12px; background:var(--sq-soft-blue-bg); color:var(--sq-primary-dark); font-size: 12px; }
 .loading { text-align: center; padding: 40px; }
 </style>

@@ -131,14 +131,14 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.merchant-mine { min-height: calc(100vh - 50px); padding: 0 var(--sq-page-padding) 84px; background: linear-gradient(180deg, var(--sq-tone-blue-bg) 0, var(--sq-soft-blue-bg) 220px, var(--sq-page-bg) 380px); color: var(--sq-text); box-sizing: border-box; font-family: var(--sq-font-family); }
+.merchant-mine { min-height: calc(100vh - 50px); padding: 0 var(--sq-page-padding) 88px; background: linear-gradient(180deg, var(--sq-tone-blue-bg) 0, var(--sq-soft-blue-bg) 220px, var(--sq-page-bg) 380px); color: var(--sq-text); box-sizing: border-box; font-family: var(--sq-font-family); }
 .mine-hero { display: flex; align-items: center; justify-content: space-between; margin: 0 calc(-1 * var(--sq-page-padding)) var(--sq-card-gap); padding: var(--sq-space-4) var(--sq-page-padding) 32px; background: var(--sq-hero-gradient); color: #fff; border-radius: 0 0 var(--sq-radius-hero-bottom) var(--sq-radius-hero-bottom); }
 .mine-hero h1 { margin: 0; font-size: var(--sq-font-display); line-height: var(--sq-leading-display); font-weight: var(--sq-weight-medium); }
 .hero-gear { width: var(--sq-touch-min); height: var(--sq-touch-min); border: 0; border-radius: 50%; background: var(--sq-glass-on-hero); color: #fff; display: grid; place-items: center; }
 .identity-card { display: flex; align-items: center; gap: var(--sq-space-3); margin-top: -24px; padding: var(--sq-card-padding); border-radius: var(--sq-radius-card); background: var(--sq-brief-gradient); color: #fff; box-shadow: var(--sq-shadow-raised); }
 .mine-copy { flex: 1; min-width: 0; }
 .mine-copy h2 { margin: 0; overflow: hidden; font-size: var(--sq-font-section); line-height: var(--sq-leading-section); font-weight: var(--sq-weight-medium); text-overflow: ellipsis; white-space: nowrap; }
-.plan-tag { font-size: var(--sq-font-caption); font-weight: var(--sq-weight-medium); padding: 2px var(--sq-space-2); border-radius: var(--sq-radius-pill); background: var(--sq-glass-on-hero); vertical-align: 2px; }
+.plan-tag { font-size: var(--sq-font-caption); font-weight: var(--sq-weight-medium); padding: 4px var(--sq-space-2); border-radius: var(--sq-radius-pill); background: var(--sq-glass-on-hero); vertical-align: 2px; }
 .mine-copy p { margin: var(--sq-space-1) 0 0; color: rgba(255,255,255,.88); font-size: var(--sq-font-caption); line-height: var(--sq-leading-caption); }
 .identity-sub { color: rgba(255,255,255,.72) !important; }
 .identity-card .van-button { flex: none; min-height: var(--sq-touch-min); background: var(--sq-glass-on-hero); color: #fff; border-color: rgba(255,255,255,.45); }
@@ -155,10 +155,10 @@ onMounted(async () => {
 .row-item:last-child { border-bottom: 0; }
 .row-item:active { background: var(--sq-soft-blue-bg); }
 .row-icon { flex: none; width: 40px; height: 40px; border-radius: var(--sq-radius-control); display: grid; place-items: center; }
-.row-copy { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.row-copy { flex: 1; min-width: 0; display: grid; gap: 4px; }
 .row-copy strong { font-size: var(--sq-font-body); line-height: var(--sq-leading-body); font-weight: var(--sq-weight-medium); }
 .row-copy small { color: var(--sq-text-secondary); font-size: var(--sq-font-caption); line-height: var(--sq-leading-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row-badge { flex: none; padding: 2px var(--sq-space-2); border-radius: var(--sq-radius-pill); background: var(--sq-soft-blue-bg); color: var(--sq-primary-dark); font-size: var(--sq-font-caption); }
+.row-badge { flex: none; padding: 4px var(--sq-space-2); border-radius: var(--sq-radius-pill); background: var(--sq-soft-blue-bg); color: var(--sq-primary-dark); font-size: var(--sq-font-caption); }
 .row-arrow { color: var(--sq-text-weak); }
 .tone-blue { background: var(--sq-tone-blue-bg); color: var(--sq-primary); } .tone-cyan { background: var(--sq-tone-cyan-bg); color: var(--sq-tone-cyan); }
 .tone-green { background: var(--sq-tone-green-bg); color: var(--sq-success); } .tone-orange { background: var(--sq-tone-orange-bg); color: var(--sq-tone-orange); }

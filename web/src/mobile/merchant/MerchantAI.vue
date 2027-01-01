@@ -172,41 +172,41 @@ onBeforeUnmount(() => { aiRequestSeq += 1; aiGuard.release(); aiBusy.value = fal
 <style scoped>
 .merchant-ai { min-height: 100vh; background: #f7f8fa; padding: 12px 12px 24px; box-sizing: border-box; }
 .disclaimer-spacing { margin-bottom: 12px; }
-.entry-actions { display: flex; gap: 10px; margin-bottom: 12px; }
+.entry-actions { display: flex; gap: 12px; margin-bottom: 12px; }
 .entry-actions .van-button { flex: 1; }
-.intro, .card { background: #fff; border-radius: 12px; padding: 14px; margin-bottom: 12px; display: grid; gap: 8px; }
-.intro p, .card p { margin: 0; color: #334155; font-size: 13px; line-height: 1.7; }
+.intro, .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 12px; display: grid; gap: 8px; }
+.intro p, .card p { margin: 0; color: #334155; font-size: 14px; line-height: 1.7; }
 .card header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .card small, .note { color: #64748b; font-size: 12px; line-height: 1.6; }
-.actions { display: flex; gap: 10px; }
+.actions { display: flex; gap: 12px; }
 .loading { text-align: center; padding: 40px; }
-.section-title { font-size: 15px; font-weight: 600; margin: 4px 2px 10px; }
-.note { margin: 0 2px; }
-.campaign-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
-.campaign-head small { color: #94a3b8; font-size: 11px; white-space: nowrap; }
-.playbooks { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.section-title { font-size: 15px; font-weight: 600; margin: 4px 4px 12px; }
+.note { margin: 0 4px; }
+.campaign-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.campaign-head small { color: #94a3b8; font-size: 12px; white-space: nowrap; }
+.playbooks { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
 .playbooks::-webkit-scrollbar { display: none; }
-.playbooks button { flex: 0 0 auto; border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 999px; padding: 7px 12px; color: #334155; font-size: 13px; }
+.playbooks button { flex: 0 0 auto; border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 999px; padding: 8px 12px; color: #334155; font-size: 14px; }
 .playbooks button.active { border-color: #2563eb; background: #2563eb; color: #fff; }
-.plan { display: grid; gap: 10px; border-top: 1px solid #e2e8f0; padding-top: 12px; }
+.plan { display: grid; gap: 12px; border-top: 1px solid #e2e8f0; padding-top: 12px; }
 .plan header { display: flex; gap: 8px; align-items: center; }
 .plan header strong { font-size: 17px; }
-.audience { color: #64748b !important; font-size: 13px; }
-.offer { display: grid; gap: 2px; background: #eff6ff; color: #1d4ed8; border-radius: 12px; padding: 12px; font-size: 20px; font-weight: 700; }
+.audience { color: #64748b !important; font-size: 14px; }
+.offer { display: grid; gap: 4px; background: #eff6ff; color: #1d4ed8; border-radius: 12px; padding: 12px; font-size: 20px; font-weight: 700; }
 .offer small { color: #64748b; font-size: 12px; font-weight: 400; }
 .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
-.steps li { display: grid; gap: 6px; justify-items: center; text-align: center; color: #334155; font-size: 12px; line-height: 1.4; }
+.steps li { display: grid; gap: 8px; justify-items: center; text-align: center; color: #334155; font-size: 12px; line-height: 1.4; }
 .steps span { width: 22px; height: 22px; border-radius: 50%; background: #2563eb; color: #fff; display: grid; place-items: center; font-size: 12px; }
 .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.metrics div { display: grid; gap: 2px; text-align: center; background: #f8fafc; border-radius: 10px; padding: 9px 2px; }
+.metrics div { display: grid; gap: 4px; text-align: center; background: #f8fafc; border-radius: 12px; padding: 8px 4px; }
 .metrics strong { font-size: 15px; }
-.metrics small { color: #94a3b8; font-size: 11px; }
+.metrics small { color: #94a3b8; font-size: 12px; }
 .poster { display: grid; gap: 4px; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 12px; }
 .poster small { color: #94a3b8; }
-.poster span { color: #64748b; font-size: 13px; }
+.poster span { color: #64748b; font-size: 14px; }
 .poster .van-button { justify-self: start; margin-top: 4px; }
 .plan .actions .van-button { flex: 1; }
-.detail { border-top: 1px solid #f1f5f9; padding-top: 8px; color: #475569; font-size: 13px; line-height: 1.6; }
+.detail { border-top: 1px solid #f1f5f9; padding-top: 8px; color: #475569; font-size: 14px; line-height: 1.6; }
 .detail summary { color: #2563eb; cursor: pointer; }
 .check { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; }
 </style>

@@ -436,7 +436,7 @@ onUnmounted(() => {
   background: var(--sq-page-bg);
   padding-bottom: calc(80px + env(safe-area-inset-bottom));
 }
-.confirm-empty { margin-top: 90px; }
+.confirm-empty { margin-top: 88px; }
 .confirm-group { margin-top: 8px; }
 .customer-order-confirm :deep(.van-cell-group--inset) { border-radius: var(--sq-radius-control); }
 .customer-order-confirm :deep(.van-cell) { padding-top: 8px; padding-bottom: 8px; }
@@ -445,11 +445,11 @@ onUnmounted(() => {
 .confirm-stepper :deep(.van-stepper__input) { background: transparent; font-weight: var(--sq-weight-medium); }
 .confirm-group-title { font-size: 15px; font-weight: 600; color: var(--sq-text); }
 .remark-group :deep(.van-field) { scroll-margin-bottom: 120px; }
-.coupon-collapse { margin: 10px 12px 0; border-radius: var(--sq-radius-control); overflow: hidden; }
+.coupon-collapse { margin: 12px 12px 0; border-radius: var(--sq-radius-control); overflow: hidden; }
 .coupon-collapse :deep(.van-collapse-item__content) { padding: 0; background: var(--sq-page-bg); }
 .coupon-collapse :deep(.coupon-panel) { margin: 0; border: 0; border-radius: 0; }
 .coupon-collapse-title { font-size: 15px; color: var(--sq-text); }
-.coupon-collapse-title em { margin-left: 6px; font-style: normal; font-size: 12px; color: var(--sq-text-weak); }
+.coupon-collapse-title em { margin-left: 8px; font-style: normal; font-size: 12px; color: var(--sq-text-weak); }
 .customer-order-confirm :deep(.van-submit-bar) { bottom: var(--kb-offset, 0px); padding-bottom: env(safe-area-inset-bottom); }
 .customer-order-confirm :deep(.van-submit-bar__price) { color: var(--sq-price); font-weight: 700; }
 .customer-order-confirm :deep(.van-submit-bar__button) { height: 48px; background: var(--sq-primary); border-color: var(--sq-primary); }
@@ -480,11 +480,11 @@ onUnmounted(() => {
   color: var(--sq-price);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .payment-boundary-note {
-  margin: 10px 16px 0;
+  margin: 12px 16px 0;
   padding: 8px 12px;
   border-radius: var(--sq-radius-control);
   background: var(--sq-warning-bg);
@@ -507,6 +507,6 @@ onUnmounted(() => {
   align-items: center;
   margin-bottom: 16px;
   font-weight: 600;
-  font-size: 16px;
+  font-size: 17px;
 }
 </style>

@@ -276,7 +276,7 @@ onMounted(loadMerchantInfo)
 .merchant-settings {
   min-height: 100vh;
   background: linear-gradient(180deg, var(--sq-tone-blue-bg) 0, var(--sq-soft-blue-bg) 160px, var(--sq-page-bg) 300px);
-  padding-bottom: 76px;
+  padding-bottom: 80px;
 }
 
 .user-section {

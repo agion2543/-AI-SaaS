@@ -29,14 +29,14 @@ defineProps({
 defineEmits(['click'])
 </script>
 <style scoped>
-.sq-order-card { padding: 11px 12px 10px; border: 1px solid var(--sq-border); border-radius: var(--sq-radius-card); background: var(--sq-card-bg); box-shadow: var(--sq-shadow-card); color: var(--sq-text); box-sizing: border-box; cursor: pointer; }
+.sq-order-card { padding: 12px 12px 12px; border: 1px solid var(--sq-border); border-radius: var(--sq-radius-card); background: var(--sq-card-bg); box-shadow: var(--sq-shadow-card); color: var(--sq-text); box-sizing: border-box; cursor: pointer; }
 .sq-order-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .sq-order-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--sq-text-base); }
 .sq-order-amount { margin-left: auto; flex: none; color: var(--sq-text-secondary); font-size: var(--sq-text-sm); font-variant-numeric: tabular-nums; }
 .sq-order-amount strong { font-size: var(--sq-text-card-title); color: var(--sq-text); }
-.sq-order-summary { margin: 7px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--sq-text-md); color: var(--sq-text-secondary); }
-.sq-order-meta { display: flex; gap: 10px; margin-top: 6px; font-size: var(--sq-text-sm); color: var(--sq-text-weak); white-space: nowrap; overflow: hidden; }
-.sq-order-refund { margin: 5px 0 0; text-align: right; font-size: var(--sq-text-sm); color: var(--sq-warning); }
-.sq-order-card :deep(.sq-order-actions) { margin-top: 9px; }
-.sq-order-hint { margin: 7px 0 0; font-size: var(--sq-text-sm); line-height: 1.5; color: var(--sq-warning-strong); }
+.sq-order-summary { margin: 8px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--sq-text-md); color: var(--sq-text-secondary); }
+.sq-order-meta { display: flex; gap: 12px; margin-top: 8px; font-size: var(--sq-text-sm); color: var(--sq-text-weak); white-space: nowrap; overflow: hidden; }
+.sq-order-refund { margin: 4px 0 0; text-align: right; font-size: var(--sq-text-sm); color: var(--sq-warning); }
+.sq-order-card :deep(.sq-order-actions) { margin-top: 8px; }
+.sq-order-hint { margin: 8px 0 0; font-size: var(--sq-text-sm); line-height: 1.5; color: var(--sq-warning-strong); }
 </style>

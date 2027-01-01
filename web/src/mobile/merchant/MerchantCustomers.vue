@@ -268,7 +268,7 @@ onMounted(async () => {
 <style scoped>
 .merchant-customers {
   min-height: 100vh;
-  padding-bottom: 76px;
+  padding-bottom: 80px;
   background: #f7f8fa;
 }
 
@@ -284,7 +284,7 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 10px 16px 0;
+  margin: 12px 16px 0;
   color: #64747a;
   font-size: 12px;
 }

@@ -250,7 +250,7 @@ onMounted(() => {
 }
 
 .empty-stores {
-  padding: 60px 0;
+  padding: 64px 0;
 }
 
 .store-item {
@@ -281,7 +281,7 @@ onMounted(() => {
 }
 
 .stat-value {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: bold;
   color: #333;
 }
@@ -306,7 +306,7 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 16px;
+  font-size: 17px;
   font-weight: bold;
   margin-bottom: 16px;
 }

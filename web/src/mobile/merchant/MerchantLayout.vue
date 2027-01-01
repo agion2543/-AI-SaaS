@@ -197,7 +197,7 @@ onBeforeUnmount(() => window.clearInterval(maintenanceNoticeTimer))
 .expired-readonly-banner {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 12px;
   margin: 12px 12px 0;
   padding: 12px;
   border: 1px solid #f3dfb8;
@@ -207,7 +207,7 @@ onBeforeUnmount(() => window.clearInterval(maintenanceNoticeTimer))
   font-size: 12px;
   line-height: 1.6;
 }
-.staff-status-notice-offset { margin-top: 58px; }
+.staff-status-notice-offset { margin-top: 56px; }
 .expired-readonly-banner span { flex: 1; }
 .expired-readonly-banner .van-button { flex: none; }
 .maintenance-notice {
@@ -228,12 +228,12 @@ onBeforeUnmount(() => window.clearInterval(maintenanceNoticeTimer))
   font-size: 14px;
 }
 .notice-heading :deep(.van-icon) {
-  margin-top: 2px;
+  margin-top: 4px;
   flex: 0 0 auto;
 }
 .maintenance-notice p {
   margin: 4px 0 0;
   overflow-wrap: anywhere;
 }
-.renewal-close{border:0;background:transparent;font-size:18px;color:#64748b}
+.renewal-close{border:0;background:transparent;font-size: 20px;color:#64748b}
 </style>

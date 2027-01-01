@@ -57,8 +57,8 @@ function previewPlatform(platform) { events.value.push(platform.label + ' 模拟
 </script>
 
 <style scoped>
-.preview{display:grid;grid-template-columns:minmax(230px,330px) minmax(0,520px);gap:16px;justify-content:center;background:#e7eef9;min-height:100vh;padding:16px;box-sizing:border-box;color:#172b4d}
-aside{align-self:start;background:white;border-radius:16px;padding:16px;display:grid;gap:12px}
-h1,h2,p,ul{margin:0}p,li,label{font-size:14px;line-height:1.6}fieldset{display:grid;gap:6px;border:1px solid #d6e0ef;border-radius:10px}select,button{font:inherit;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:white}select{display:block;width:100%}
-@media(max-width:700px){.preview{grid-template-columns:1fr;padding:8px}}
+.preview{display:grid;grid-template-columns:minmax(230px,330px) minmax(0,520px);gap: 16px;justify-content:center;background:#e7eef9;min-height:100vh;padding: 16px;box-sizing:border-box;color:#172b4d}
+aside{align-self:start;background:white;border-radius: 16px;padding: 16px;display:grid;gap: 12px}
+h1,h2,p,ul{margin: 0}p,li,label{font-size: 14px;line-height:1.6}fieldset{display:grid;gap: 8px;border:1px solid #d6e0ef;border-radius: 10px}select,button{font:inherit;padding: 8px;border:1px solid #cbd5e1;border-radius: 8px;background:white}select{display:block;width:100%}
+@media(max-width:700px){.preview{grid-template-columns:1fr;padding: 8px}}
 </style>

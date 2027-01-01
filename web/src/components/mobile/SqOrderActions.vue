@@ -22,7 +22,7 @@ defineEmits(['action'])
 <style scoped>
 .sq-order-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .sq-order-actions.stack { flex-direction: column; flex-wrap: nowrap; justify-content: stretch; }
-.sq-order-action { min-height: var(--sq-touch-min); padding: 0 14px; border-radius: var(--sq-radius-control); border: 1px solid transparent; font-size: var(--sq-text-base); font-weight: var(--sq-weight-medium); cursor: pointer; background: var(--sq-card-bg); color: var(--sq-text); }
+.sq-order-action { min-height: var(--sq-touch-min); padding: 0 16px; border-radius: var(--sq-radius-control); border: 1px solid transparent; font-size: var(--sq-text-base); font-weight: var(--sq-weight-medium); cursor: pointer; background: var(--sq-card-bg); color: var(--sq-text); }
 .sq-order-action.block { width: 100%; min-height: var(--sq-button-height); }
 .sq-order-action.primary { background: var(--sq-primary); color: var(--sq-card-bg); }
 .sq-order-action.success { background: var(--sq-success); color: var(--sq-card-bg); }

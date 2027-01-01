@@ -106,9 +106,9 @@ onMounted(loadStaff)
 
 <style scoped>
 .staff-page { min-height: 100vh; padding: 12px 0 88px; background: #f7f8fa; box-sizing: border-box; }
-.page-note { margin: 0 14px 12px; color: #64748b; font-size: 12px; line-height: 1.6; }
+.page-note { margin: 0 16px 12px; color: #64748b; font-size: 12px; line-height: 1.6; }
 .state-card { margin: 0 12px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
-.state-card h2 { margin: 0 0 8px; font-size: 16px; }
-.state-card p { margin: 0; color: #64748b; font-size: 13px; line-height: 1.65; }
+.state-card h2 { margin: 0 0 8px; font-size: 17px; }
+.state-card p { margin: 0; color: #64748b; font-size: 14px; line-height: 1.65; }
 .section { margin-top: 4px; }
 </style>

@@ -36,12 +36,12 @@ const defaultAvatar = computed(() => merchantAvatarDataUri('商擎'))
 
 <style scoped>
 .about-page { min-height: 100vh; padding: 12px 12px 88px; background: #f7f8fa; box-sizing: border-box; }
-.about-card { padding: 28px 20px 20px; border-radius: 14px; background: #fff; text-align: center; }
-.about-card h1 { margin: 16px 0 6px; font-size: 19px; }
-.about-card .version { margin: 0 0 18px; color: #999; }
+.about-card { padding: 32px 20px 20px; border-radius: 16px; background: #fff; text-align: center; }
+.about-card h1 { margin: 16px 0 8px; font-size: 20px; }
+.about-card .version { margin: 0 0 20px; color: #999; }
 .about-card p { margin: 0 0 12px; color: #666; font-size: 14px; line-height: 1.8; text-align: left; }
-.about-card h2 { margin: 18px 0 10px; font-size: 16px; text-align: left; }
+.about-card h2 { margin: 20px 0 12px; font-size: 17px; text-align: left; }
 .about-card ul { margin: 0; padding-left: 20px; color: #666; text-align: left; }
 .about-card li { margin-bottom: 8px; }
-.link-card { margin-top: 12px; border-radius: 14px; background: #fff; overflow: hidden; }
+.link-card { margin-top: 12px; border-radius: 16px; background: #fff; overflow: hidden; }
 </style>

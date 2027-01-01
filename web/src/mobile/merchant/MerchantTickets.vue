@@ -165,7 +165,7 @@ const formatTime = (value) => value ? String(value).replace('T', ' ').slice(0, 1
 <style scoped>
 .merchant-tickets {
   min-height: 100vh;
-  padding: 12px 0 76px;
+  padding: 12px 0 80px;
   background: #f7f8fa;
 }
 
@@ -214,7 +214,7 @@ const formatTime = (value) => value ? String(value).replace('T', ' ').slice(0, 1
 .ticket-reply {
   margin-top: 8px;
   color: #323233;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
 }
 
@@ -226,7 +226,7 @@ const formatTime = (value) => value ? String(value).replace('T', ' ').slice(0, 1
 
 .ticket-detail h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 600;
   line-height: 1.5;
 }

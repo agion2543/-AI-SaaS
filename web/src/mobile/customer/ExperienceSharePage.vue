@@ -63,10 +63,10 @@ watch(() => route.params.storeId, load, { immediate: true })
 
 <style scoped>
 .page{min-height:100dvh;background:var(--sq-page-bg)}
-.loading{max-width:520px;margin:0 auto;padding:14px;display:grid;gap:12px;color:var(--sq-text-secondary);font-size:var(--sq-text-md)}
-.skeleton{border-radius:var(--sq-radius-card);background:var(--sq-soft-blue-border)}
+.loading{max-width:520px;margin: 0 auto;padding: 16px;display:grid;gap: 12px;color:var(--sq-text-secondary);font-size: var(--sq-text-md)}
+.skeleton{border-radius: var(--sq-radius-card);background:var(--sq-soft-blue-border)}
 .skeleton.head{height:104px;background:var(--sq-hero-gradient);opacity:.85}
 .skeleton.line{height:56px}.skeleton.short{width:60%}
-.message{max-width:520px;margin:0 auto;padding:28px 20px;color:var(--sq-text);display:grid;gap:10px}
-.message h2{margin:0;font-size:var(--sq-text-emphasis)}
+.message{max-width:520px;margin: 0 auto;padding: 32px 20px;color:var(--sq-text);display:grid;gap: 10px}
+.message h2{margin: 0;font-size: var(--sq-text-emphasis)}
 </style>

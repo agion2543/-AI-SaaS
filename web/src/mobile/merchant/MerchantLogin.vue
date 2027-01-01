@@ -393,7 +393,7 @@ async function onResetPassword() {
 
 .login-bg {
   background: #2563eb;
-  padding: 60px 20px 40px;
+  padding: 64px 20px 40px;
   color: white;
 }
 
@@ -433,7 +433,7 @@ async function onResetPassword() {
 }
 
 .form-submit {
-  padding: 28px 16px 0;
+  padding: 32px 16px 0;
 }
 
 .form-links {
@@ -459,7 +459,7 @@ async function onResetPassword() {
 .forgot-popup h3 {
   text-align: center;
   margin: 0 0 16px;
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .forgot-submit {

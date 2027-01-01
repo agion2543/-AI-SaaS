@@ -572,17 +572,17 @@ onBeforeUnmount(() => detailRefresher.stop())
 }
 
 .merchant-order-detail :deep(.van-cell-group--inset) {
-  margin: 0 10px;
+  margin: 0 12px;
   border-radius: 12px;
   overflow: hidden;
 }
 
 .merchant-order-detail :deep(.van-cell-group__title) {
-  padding: 12px 12px 6px;
+  padding: 12px 12px 8px;
 }
 
 .merchant-order-detail :deep(.van-cell) {
-  padding: 10px 12px;
+  padding: 12px 12px;
 }
 
 .loading-container {
@@ -595,8 +595,8 @@ onBeforeUnmount(() => detailRefresher.stop())
 .order-status {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 10px 10px 0;
+  gap: 12px;
+  margin: 12px 12px 0;
   padding: 12px;
   border: 1px solid #dce8f5;
   border-radius: 12px;
@@ -610,7 +610,7 @@ onBeforeUnmount(() => detailRefresher.stop())
 }
 
 .status-icon :deep(.van-icon) {
-  font-size: 22px;
+  font-size: 24px;
 }
 
 .status-pending {
@@ -647,12 +647,12 @@ onBeforeUnmount(() => detailRefresher.stop())
 }
 
 .payment-confirmation-note {
-  margin: 10px 10px 0;
-  padding: 10px 12px;
+  margin: 12px 12px 0;
+  padding: 12px 12px;
   border-radius: 12px;
   background: #fffbeb;
   color: #92400e;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
 }
 
@@ -695,7 +695,7 @@ onBeforeUnmount(() => detailRefresher.stop())
   bottom: 0;
   z-index: 10;
   margin-top: 12px;
-  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
   background: var(--sq-card-bg);
   border-top: 1px solid var(--sq-border);
   box-shadow: var(--sq-shadow-card);
@@ -713,33 +713,33 @@ onBeforeUnmount(() => detailRefresher.stop())
 }
 
 .manual-refund-popup {
-  padding: 14px 12px calc(20px + env(safe-area-inset-bottom));
+  padding: 16px 12px calc(20px + env(safe-area-inset-bottom));
   display: grid;
-  gap: 10px;
+  gap: 12px;
 }
 
 .manual-refund-title {
   margin: 0;
-  font-size: 16px;
+  font-size: 17px;
   text-align: center;
 }
 
 .manual-refund-warning {
   margin: 0;
-  padding: 10px 12px;
+  padding: 12px 12px;
   border-radius: 12px;
   background: #fffbeb;
   color: #92400e;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
 }
 
 .manual-refund-submit {
   min-height: 44px;
 }
-.detail-stale{display:flex;justify-content:space-between;gap:10px;margin:10px 10px 0;padding:9px 12px;border-radius:12px;background:#fffbeb;color:#92400e;font-size:12px}
+.detail-stale{display:flex;justify-content:space-between;gap: 12px;margin: 12px 12px 0;padding: 8px 12px;border-radius: 12px;background:#fffbeb;color:#92400e;font-size: 12px}
 .detail-stale button{border:0;background:none;color:#2563eb}
-.detail-error{padding:0 16px 24px}
+.detail-error{padding: 0 16px 24px}
 .amount-value { color:#334155; font-variant-numeric:tabular-nums; }
 .payment-method-cell :deep(.van-cell__value) { min-width:0; overflow-wrap:anywhere; word-break:break-word; }
 .merchant-order-detail :deep(.van-cell__value) { min-width:0; overflow-wrap:anywhere; }

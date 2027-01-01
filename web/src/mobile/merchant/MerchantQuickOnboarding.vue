@@ -233,37 +233,37 @@ onMounted(async () => {
 
 <style scoped>
 .quick-onboarding-mobile { min-height: 100vh; padding: 12px 12px 88px; background: #f7f8fa; }
-.summary-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
+.summary-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
 .summary-card.ready { background: #f0fdf4; }
-.summary-card span { color: #646566; font-size: 13px; }
-.summary-card strong { display: block; margin: 6px 0; font-size: 30px; line-height: 1; }
-.summary-card p { margin: 0; color: #646566; font-size: 13px; line-height: 1.6; }
+.summary-card span { color: #646566; font-size: 14px; }
+.summary-card strong { display: block; margin: 8px 0; font-size: 24px; line-height: 1; }
+.summary-card p { margin: 0; color: #646566; font-size: 14px; line-height: 1.6; }
 .summary-meta { grid-column: 1 / -1; }
 .retry-link { border: 0; background: transparent; color: #2563eb; font: inherit; }
-.wizard-card { display: grid; gap: 14px; margin-top: 14px; padding: 14px; border-radius: 12px; background: #fff; }
-.wizard-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.wizard-card { display: grid; gap: 16px; margin-top: 16px; padding: 16px; border-radius: 12px; background: #fff; }
+.wizard-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .wizard-head h2 { margin: 0 0 4px; font-size: 17px; }
-.wizard-head p { margin: 0; color: #646566; font-size: 13px; line-height: 1.5; }
-.wizard-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
-.wizard-steps li { display: grid; justify-items: center; gap: 3px; text-align: center; color: #969799; }
-.wizard-steps li span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #eef2f7; font-size: 13px; }
+.wizard-head p { margin: 0; color: #646566; font-size: 14px; line-height: 1.5; }
+.wizard-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.wizard-steps li { display: grid; justify-items: center; gap: 4px; text-align: center; color: #969799; }
+.wizard-steps li span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #eef2f7; font-size: 14px; }
 .wizard-steps li.done { color: #16a34a; }
 .wizard-steps li.done span { background: #dcfce7; }
 .wizard-steps li.current { color: #2563eb; }
 .wizard-steps li.current span { background: #2563eb; color: #fff; }
 .wizard-steps strong { font-size: 12px; }
-.wizard-steps small { font-size: 11px; }
-.checklist-section { display: grid; gap: 10px; margin-top: 18px; }
+.wizard-steps small { font-size: 12px; }
+.checklist-section { display: grid; gap: 12px; margin-top: 20px; }
 .checklist-section h2, .config-card h2 { margin: 0; font-size: 17px; }
-.check-card, .config-card { display: grid; gap: 10px; padding: 14px; border-radius: 12px; background: #fff; }
+.check-card, .config-card { display: grid; gap: 12px; padding: 16px; border-radius: 12px; background: #fff; }
 .check-card.done { outline: 1px solid #bbf7d0; }
-.check-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.check-card p, .config-card p { margin: 0; color: #646566; font-size: 13px; line-height: 1.6; }
+.check-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.check-card p, .config-card p { margin: 0; color: #646566; font-size: 14px; line-height: 1.6; }
 .check-card :deep(.van-button) { justify-self: start; }
-.config-card { margin-top: 18px; scroll-margin-top: 56px; }
+.config-card { margin-top: 20px; scroll-margin-top: 56px; }
 .store-select { width: 100%; border: 0; background: transparent; font: inherit; }
-.upload-row { display: flex; align-items: center; gap: 10px; padding: 0 16px; color: #646566; font-size: 12px; }
+.upload-row { display: flex; align-items: center; gap: 12px; padding: 0 16px; color: #646566; font-size: 12px; }
 .readonly-note { color: #8a5b13 !important; }
-.config-loading { color: #646566; font-size: 13px; }
-.payment-state{display:flex;gap:8px;align-items:flex-start;margin:10px 0;padding:10px 12px;border-radius:10px;background:#f1f5f9;color:#334155}.payment-state strong{white-space:nowrap}
+.config-loading { color: #646566; font-size: 14px; }
+.payment-state{display:flex;gap: 8px;align-items:flex-start;margin: 12px 0;padding: 12px 12px;border-radius: 12px;background:#f1f5f9;color:#334155}.payment-state strong{white-space:nowrap}
 </style>

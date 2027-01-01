@@ -133,14 +133,14 @@ onBeforeUnmount(() => window.clearTimeout(timer))
 
 <style scoped>
 .coupon-panel { margin: 12px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; box-sizing: border-box; }
-.coupon-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.coupon-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .coupon-head strong { display: block; font-size: 15px; color: #172033; }
-.coupon-head span { display: block; margin-top: 3px; font-size: 12px; line-height: 1.45; color: #7a8494; }
+.coupon-head span { display: block; margin-top: 4px; font-size: 12px; line-height: 1.45; color: #7a8494; }
 .coupon-panel :deep(.van-cell) { padding: 8px 0; }
 .coupon-note { margin: 4px 0 0; font-size: 12px; line-height: 1.55; color: #7a8494; }
-.coupon-state { margin: 10px 0 0; padding: 10px; border-radius: 10px; background: #f6f8fb; font-size: 13px; line-height: 1.5; color: #5b6472; }
-.coupon-list { display: grid; gap: 8px; margin-top: 10px; }
-.coupon-item { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; padding: 10px; border: 1px solid #dbeafe; border-radius: 12px; background: #f8fbff; text-align: left; box-sizing: border-box; }
+.coupon-state { margin: 12px 0 0; padding: 12px; border-radius: 12px; background: #f6f8fb; font-size: 14px; line-height: 1.5; color: #5b6472; }
+.coupon-list { display: grid; gap: 8px; margin-top: 12px; }
+.coupon-item { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; padding: 12px; border: 1px solid #dbeafe; border-radius: 12px; background: #f8fbff; text-align: left; box-sizing: border-box; }
 .coupon-item.selected { border-color: #2563eb; background: #eff6ff; }
 .coupon-item.disabled { opacity: .58; background: #f7f8fa; border-color: #e5e7eb; }
 .coupon-value { font-size: 20px; font-weight: 700; color: #dc2626; font-variant-numeric: tabular-nums; }
@@ -148,7 +148,7 @@ onBeforeUnmount(() => window.clearTimeout(timer))
 .coupon-copy strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .coupon-copy small { display:block; line-height:1.45; }
 .coupon-copy strong { font-size: 14px; color: #172033; }
-.coupon-copy small { margin-top: 3px; font-size: 12px; color: #7a8494; }
+.coupon-copy small { margin-top: 4px; font-size: 12px; color: #7a8494; }
 .coupon-action { font-size: 12px; font-weight: 600; color: #2563eb; }
 .coupon-item.disabled .coupon-action { color: #9aa3af; }
 .clear-coupon { justify-self: end; border: 0; background: transparent; color: #7a8494; font-size: 12px; }

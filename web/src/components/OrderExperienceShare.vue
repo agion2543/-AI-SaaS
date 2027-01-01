@@ -61,7 +61,7 @@ watch(() => props.storeId, async (id) => {
 </script>
 
 <style scoped>
-.entry{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;padding:12px 14px;border:1px solid var(--sq-border);border-radius:var(--sq-radius-control);background:var(--sq-card-bg);color:var(--sq-text)}
-.entry p{margin:4px 0 0;color:var(--sq-text-secondary);font-size:12px}
-.share-popup{max-height:92dvh;overflow:auto;border-radius:var(--sq-radius-card-lg) var(--sq-radius-card-lg) 0 0}.popup-close{position:sticky;top:0;z-index:2;display:flex;justify-content:flex-end;padding:6px 10px 0;background:var(--sq-page-bg)}.popup-close button{border:0;background:transparent;color:var(--sq-primary-dark);min-width:var(--sq-touch-min);min-height:var(--sq-touch-min);font:inherit;font-size:var(--sq-text-base)}
+.entry{display:flex;align-items:center;justify-content:space-between;gap: 12px;margin-top: 8px;padding: 12px 16px;border:1px solid var(--sq-border);border-radius: var(--sq-radius-control);background:var(--sq-card-bg);color:var(--sq-text)}
+.entry p{margin: 4px 0 0;color:var(--sq-text-secondary);font-size: 12px}
+.share-popup{max-height:92dvh;overflow:auto;border-radius: var(--sq-radius-card-lg) var(--sq-radius-card-lg) 0 0}.popup-close{position:sticky;top:0;z-index:2;display:flex;justify-content:flex-end;padding: 8px 12px 0;background:var(--sq-page-bg)}.popup-close button{border:0;background:transparent;color:var(--sq-primary-dark);min-width:var(--sq-touch-min);min-height:var(--sq-touch-min);font:inherit;font-size: var(--sq-text-base)}
 </style>

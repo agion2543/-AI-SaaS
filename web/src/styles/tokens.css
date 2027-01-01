@@ -143,3 +143,4 @@
   --van-field-label-color: var(--sq-text);
   --van-field-input-text-color: var(--sq-text);
 }
+:root{--sq-motion-fast:150ms;--sq-motion:200ms;--sq-motion-slow:250ms;--sq-ease:cubic-bezier(.2,0,0,1)}

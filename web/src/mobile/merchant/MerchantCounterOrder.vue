@@ -226,7 +226,7 @@ onMounted(load)
 .search-empty button { flex: none; min-height: var(--sq-touch-min); padding: 0 var(--sq-space-3); border: 0; background: none; color: var(--sq-primary-dark); font-size: var(--sq-font-secondary); font-weight: var(--sq-weight-medium); }
 .product { display: flex; align-items: center; gap: var(--sq-space-3); min-height: var(--sq-row-min-height); padding: var(--sq-space-2) 0; border-top: 1px solid var(--sq-border-soft); }
 .product img, .thumb { width: 52px; height: 52px; border-radius: var(--sq-radius-control); object-fit: cover; background: var(--sq-page-bg); display: grid; place-items: center; font-size: 24px; }
-.product-info { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.product-info { flex: 1; min-width: 0; display: grid; gap: 4px; }
 .product-info strong { font-size: var(--sq-font-body); line-height: var(--sq-leading-body); font-weight: var(--sq-weight-medium); }
 .product-info span { color: var(--sq-price); font-size: var(--sq-font-secondary); font-weight: var(--sq-weight-medium); font-variant-numeric: tabular-nums; }
 .bar { position: fixed; left: var(--sq-page-padding); right: var(--sq-page-padding); bottom: calc(64px + env(safe-area-inset-bottom, 0px)); z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: var(--sq-space-3); background: var(--sq-navy); color: #fff; border-radius: var(--sq-radius-card); padding: var(--sq-space-3) var(--sq-card-padding); box-shadow: var(--sq-shadow-raised); }
@@ -235,7 +235,7 @@ onMounted(load)
 .bar button, .primary { border: 0; border-radius: var(--sq-radius-control); background: var(--sq-primary); color: #fff; min-height: var(--sq-button-height); padding: 0 var(--sq-space-5); font-size: var(--sq-font-body); font-weight: var(--sq-weight-medium); }
 .bar button:disabled { opacity: .45; }
 .pay-card { text-align: center; margin-top: var(--sq-space-3); }
-.amount { font-size: 32px; line-height: 40px; font-weight: var(--sq-weight-medium); color: var(--sq-navy); margin: var(--sq-space-2) 0; font-variant-numeric: tabular-nums; }
+.amount { font-size: 24px; line-height: 40px; font-weight: var(--sq-weight-medium); color: var(--sq-navy); margin: var(--sq-space-2) 0; font-variant-numeric: tabular-nums; }
 .qr-slot img { width: 220px; height: 220px; object-fit: contain; }
 .primary { width: 100%; margin-top: var(--sq-space-3); }
 .ghost { width: 100%; margin-top: var(--sq-space-2); min-height: var(--sq-button-height); border-radius: var(--sq-radius-control); border: 1px solid var(--sq-border); background: var(--sq-card-bg); color: var(--sq-text); font-size: var(--sq-font-body); }

@@ -111,3 +111,23 @@ test('zhongcaoka ui polish: touch targets, selected states, brand scope', () => 
   assert.match(merchant, /complete-track/)
   assert.ok(!merchant.includes('--brand'))
 })
+
+test('ui batch6 walkthrough: mobile spacing/font/radius on design grid', () => {
+  const dirs = ['../mobile/merchant/', '../mobile/customer/', '../components/mobile/']
+  const spacing = new Set([0,4,8,12,16,20,24,32,40,48,56,64,72,80,84,88,96,104,112,120])
+  const fonts = new Set([12,14,15,17,20,24])
+  for (const d of dirs) {
+    const dir = new URL(d, import.meta.url)
+    for (const f of readdirSync(dir).filter(x => x.endsWith('.vue'))) {
+      const src = readFileSync(new URL(f, dir), 'utf8')
+      for (const m of src.matchAll(/(font-size|padding(?:-\w+)?|margin(?:-\w+)?|gap|row-gap|column-gap)\s*:\s*([^;{}]+);/g)) {
+        for (const n of m[2].matchAll(/(\d+(?:\.\d+)?)px/g)) {
+          const v = Number(n[1])
+          assert.ok(m[1] === 'font-size' ? fonts.has(v) : spacing.has(v), `${f} ${m[1]} ${v}px off grid`)
+        }
+      }
+    }
+  }
+  assert.ok(mobileCss.includes('prefers-reduced-motion'))
+  assert.ok(mobileCss.includes('input,textarea,select{font-size: 16px}'))
+})
