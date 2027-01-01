@@ -164,11 +164,11 @@ const groups = computed(() => isStaff ? [
 // Batch H: tile subtitles/tints mirror the reference layout; wording only
 // describes what each existing page actually does.
 const TILE_META = {
-  '订单': ['接单 · 处理', 'blue'], '代客点单': ['代下单', 'green'], '商品': ['上下架', 'purple'],
-  '桌台': ['桌台管理', 'cyan'], '顾客': ['名单记录', 'pink'],
-  '优惠券': ['发放核销', 'orange'], '优惠券核销': ['扫码核销', 'orange'],
-  '团购营销': ['渠道入口', 'green'], '营销工具': ['活动复盘', 'indigo'],
-  '财务': ['汇总对账', 'yellow'],
+  '订单': ['接单 · 处理', 'blue'], '代客点单': ['代下单 · 收款', 'green'], '商品': ['管理 · 上下架', 'purple'],
+  '桌台': ['查看 · 管理', 'cyan'], '顾客': ['名单 · 记录', 'pink'],
+  '优惠券': ['发放 · 核销', 'orange'], '优惠券核销': ['扫码 · 核销', 'orange'],
+  '团购营销': ['渠道 · 入口', 'green'], '营销工具': ['活动方案 · 复盘', 'indigo'],
+  '财务': ['汇总 · 对账', 'yellow'],
 }
 const tileDesc = (title) => TILE_META[title]?.[0] || ''
 const tileTone = (title) => `tone-${TILE_META[title]?.[1] || 'blue'}`

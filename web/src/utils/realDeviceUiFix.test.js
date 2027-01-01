@@ -19,19 +19,22 @@ test('real-device fix: no horizontal overflow at 360/390', () => {
   assert.match(share, /coupon-fields/)
 })
 
-test('real-device fix: compact hero, light metrics, thin funnel, brand grid', () => {
+test('real-device fix: deployed deep-blue metrics restored, only overflow guards kept', () => {
   const share = read('../mobile/merchant/MerchantExperienceShare.vue')
-  assert.match(share, /\.hero\{padding:12px 16px 16px;/)
-  assert.match(share, /\.hero h1\{font-size:20px;/)
-  assert.ok(!/\.metrics\.today \.sq-metric\{background:var\(--sq-hero-gradient\)\}/.test(share.split('真机修复')[1] || ''))
-  for (const tone of ['metric-tone-0','metric-tone-1','metric-tone-2','metric-tone-3']) assert.ok(share.includes(tone), tone)
-  assert.match(share, /\.metrics \.sq-metric strong\{color:var\(--sq-navy\);font-size:24px;/)
-  assert.match(share, /\.funnel-bar\{height:6px;/)
-  assert.match(share, /\.complete-track\{height:6px;/)
+  // 已部署 90b5537 今日指标深蓝块（用户真机截图）必须保留
+  assert.match(share, /\.metrics\.today \.sq-metric\{background:var\(--sq-hero-gradient\)\}/)
+  assert.match(share, /\.metrics\.today \.sq-metric strong\{color:white;font-size: 24px\}/)
+  // 52e627d 浅底改色已撤销：无 tone 类、无浅底覆盖、无压缩顶区/细漏斗
+  assert.ok(!share.includes('metric-tone-'))
+  const guard = share.split('比例修复')[1] || ''
+  assert.ok(!/background|color:|border-top|box-shadow/.test(guard), 'overflow guard must not recolor')
+  assert.ok(!/\.hero\{padding:12px/.test(share))
+  assert.ok(!/\.funnel-bar\{height:6px/.test(share))
   assert.match(share, /\.swatches\{display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/)
-  // 已真机可见入口保留
+  const ops = read('../mobile/merchant/MerchantOperations.vue')
+  assert.match(ops, /代下单 · 收款/)
+  assert.match(ops, /管理 · 上下架/)
   const home = read('../mobile/merchant/MerchantHome.vue')
   assert.match(home, /data-testid="home-experience-summary"/)
-  assert.match(opsGrowth(), /种草卡配置与统计/)
-  function opsGrowth(){ return read('../mobile/merchant/MerchantOperations.vue') }
+  assert.match(ops, /种草卡配置与统计/)
 })
