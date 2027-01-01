@@ -27,6 +27,7 @@
         <p class="hint">长按识别二维码添加门店微信。</p>
       </div>
       <p v-if="wifiText" class="wifi-text" role="status">{{ wifiText }}</p>
+      <p v-if="entryMessage" role="status" class="copy-message ok">{{ entryMessage }}</p>
       <div v-if="couponOffer" class="coupon-card">
         <strong>{{ couponOffer.title || '门店优惠券' }} · ¥{{ formatPrice(couponOffer.amount) }}</strong>
         <span>{{ couponOffer.threshold ? '满 ¥' + formatPrice(couponOffer.threshold) + ' 可用 · ' : '无门槛 · ' }}{{ couponOffer.valid_days }} 天内有效</span>
@@ -97,27 +98,57 @@
             已选 {{ selectedCount }} 份<template v-if="selectedTotalCents !== null"> · 合计 ¥{{ formatPrice(selectedTotalCents) }}</template>
           </p>
         </template>
-        <button class="primary" :disabled="!selectedCount" @click="step = 1">填写真实感受</button>
+        <button class="primary" :disabled="!selectedCount" @click="step = 1">记录体验</button>
       </div>
-      <div v-else-if="step === 1" class="content">
-        <h3>你的感受怎么样？</h3>
-        <p class="hint">可以选择不同感受，也可以自行填写。中性或不满意的感受同样可以如实记录。</p>
-        <div class="chips">
-          <button v-for="feeling in feelings" :key="feeling" :class="{ selected: selectedFeelings.includes(feeling) }" :aria-pressed="selectedFeelings.includes(feeling)" @click="toggleFeeling(feeling)">{{ selectedFeelings.includes(feeling) ? '✓ ' : '' }}{{ feeling }}</button>
+      <div v-else-if="step === 1 || step === 2" class="content">
+        <p class="question-no">第 {{ step }} 问 · {{ step === 1 ? '体验一' : '体验二' }}</p>
+        <h3>{{ step === 1 ? '这次体验怎么样？' : '再补充一个真实感受' }}</h3>
+        <p class="hint">选一个方面，按真实感受选关键词。中性或不满意的感受同样可以如实记录。{{ step === 2 ? '选与上一问不同的方面，记录更完整。' : '' }}</p>
+        <div class="dim-head">
+          <span>选择体验方面</span>
+          <button class="mini-link" @click="rotateDimensions(step)">换一组分类</button>
         </div>
-        <textarea v-model="ownWords" maxlength="500" placeholder="补充你的真实感受（选填）" aria-label="补充真实感受"></textarea>
-        <button class="primary" :disabled="!selectedFeelings.length && !ownWords.trim()" @click="makeDraft">整理可编辑草稿</button>
+        <div class="dim-tabs">
+          <button v-for="dim in visibleDimensions(step)" :key="dim.key" :class="{ selected: questionDim(step) === dim.key }" :aria-pressed="questionDim(step) === dim.key" @click="setQuestionDim(step, dim.key)">{{ dim.label }}</button>
+        </div>
+        <div class="dim-body">
+          <div class="dim-title">
+            <strong>{{ currentDimension(step).label }}</strong>
+            <span>{{ currentDimension(step).max === 1 ? '仅选 1 项' : '最多选 ' + currentDimension(step).max + ' 项' }}</span>
+          </div>
+          <p class="hint">{{ currentDimension(step).hint }}。</p>
+          <div class="keyword-grid">
+            <button v-for="keyword in currentDimension(step).keywords" :key="keyword" :class="{ selected: questionSelected(step).includes(keyword) }" :aria-pressed="questionSelected(step).includes(keyword)" @click="toggleKeyword(step, keyword)">{{ questionSelected(step).includes(keyword) ? '✓ ' : '' }}{{ keyword }}</button>
+          </div>
+          <p v-if="limitMessage" role="status" class="copy-message">{{ limitMessage }}</p>
+        </div>
+        <p class="summary">当前分类：{{ currentDimension(step).label }} · 已选 {{ questionSelected(step).length }}/{{ currentDimension(step).max }} 项<template v-if="questionSelected(step).length">（{{ questionSelected(step).join('、') }}）</template></p>
+        <textarea v-if="step === 2" v-model="ownWords" maxlength="500" placeholder="补充你的真实感受（选填）" aria-label="补充真实感受"></textarea>
+        <button v-if="step === 1" class="primary" :disabled="!questionSelected(1).length" @click="step = 2">下一步</button>
+        <button v-else class="primary" :disabled="!questionSelected(2).length && !ownWords.trim()" @click="makeDraft">整理可编辑草稿</button>
       </div>
       <div v-else class="content">
         <h3>核对并编辑草稿</h3>
         <textarea ref="draftTextarea" v-model="draft" maxlength="1000" aria-label="体验分享草稿"></textarea>
         <p class="draft-count">{{ draft.length }}/1000</p>
-        <p class="hint">发布时可以配上照片，效果更真实。</p>
+        <div class="photo-guide">
+          <strong>配图提示</strong>
+          <p class="hint">发布时用你自己拍的照片配图更真实，照片不用上传到这里，直接在发布的应用里添加。</p>
+          <div v-if="chosenImages.length" class="photo-row">
+            <img v-for="(src, i) in chosenImages" :key="i" :src="src" alt="已选菜品图" loading="lazy" @error="onImageError" />
+          </div>
+          <p v-if="chosenImages.length" class="hint">上面是已选菜品的门店图，可作参考；优先用你实拍的照片。</p>
+        </div>
         <button class="primary" :disabled="!draft.trim()" @click="copyDraft">复制草稿</button>
         <p v-if="copyMessage" role="status" class="copy-message" :class="{ ok: copyOk }">{{ copyMessage }}</p>
         <div v-if="platforms.length" class="platforms">
-          <span class="platforms-label">前往平台</span>
-          <button v-for="platform in platforms" :key="platform.key" :disabled="!draft.trim()" @click="openPlatform(platform)">{{ platform.label }} ›</button>
+          <span class="platforms-label">选择平台（点击先复制草稿，再打开平台）</span>
+          <div class="platform-grid">
+            <button v-for="platform in platforms" :key="platform.key" class="platform-card" :disabled="!draft.trim()" @click="openPlatform(platform)">
+              <i aria-hidden="true">{{ platformMark(platform.key) }}</i><span>{{ platform.label }}</span>
+            </button>
+          </div>
+          <p class="hint">是否发布、发布到哪里由你决定，这里只帮你整理和复制文字。</p>
         </div>
         <p v-else class="hint">门店暂未配置分享平台入口，可复制草稿后发布。</p>
         <button class="primary" @click="finish">完成</button>
@@ -144,6 +175,8 @@ import { safeBrandColor } from '@/utils/experienceBrand'
 import SqStepper from '@/components/mobile/SqStepper.vue'
 import SqState from '@/components/mobile/SqState.vue'
 import { claimExperienceCoupon, submitExperienceFeedback } from '@/api/modules'
+import { EXPERIENCE_DIMENSIONS, dimensionByKey, toggleDimensionKeyword } from '@/utils/experienceDimensions'
+import { platformMarks } from '@/utils/experienceShareClient'
 
 const props = defineProps({
   storeName: { type: String, default: '' },
@@ -162,12 +195,41 @@ const props = defineProps({
   couponOffer: { type: Object, default: null },
 })
 const emit = defineEmits(['event', 'open-platform', 'close'])
-const steps = ['选择菜品', '记录感受', '整理草稿']
-const feelings = ['口味满意', '口味一般', '口味偏淡', '出餐较快', '等待较久', '服务友好', '环境舒适']
+const steps = ['吃了什么', '体验一', '体验二', '整理草稿']
 const step = ref(0)
 const selectedItems = ref(props.source === 'self_selected' ? [] : props.items.map((_, index) => index))
 const quantities = ref({})
-const selectedFeelings = ref([])
+const questionDims = ref({ 1: 'taste', 2: 'environment' })
+const questionSelections = ref({ 1: [], 2: [] })
+const dimWindowStart = ref({ 1: 0, 2: 0 })
+const limitMessage = ref('')
+function questionDim(stepNo) { return questionDims.value[stepNo] }
+function currentDimension(stepNo) { return dimensionByKey(questionDims.value[stepNo]) }
+function questionSelected(stepNo) { return questionSelections.value[stepNo] }
+function visibleDimensions(stepNo) {
+  const other = questionDims.value[stepNo === 1 ? 2 : 1]
+  const pool = EXPERIENCE_DIMENSIONS.filter(d => d.key !== other)
+  const start = dimWindowStart.value[stepNo] % pool.length
+  const rotated = [...pool.slice(start), ...pool.slice(0, start)]
+  const visible = rotated.slice(0, 4)
+  if (!visible.some(d => d.key === questionDims.value[stepNo])) visible[3] = dimensionByKey(questionDims.value[stepNo])
+  return visible
+}
+function rotateDimensions(stepNo) { dimWindowStart.value = { ...dimWindowStart.value, [stepNo]: dimWindowStart.value[stepNo] + 4 } }
+function setQuestionDim(stepNo, key) {
+  if (questionDims.value[stepNo] === key) return
+  questionDims.value = { ...questionDims.value, [stepNo]: key }
+  questionSelections.value = { ...questionSelections.value, [stepNo]: [] }
+  limitMessage.value = ''
+}
+function toggleKeyword(stepNo, keyword) {
+  const next = toggleDimensionKeyword(currentDimension(stepNo), questionSelections.value[stepNo], keyword)
+  if (next === null) { limitMessage.value = '这个分类最多选 ' + currentDimension(stepNo).max + ' 项，先取消一项再选。'; return }
+  limitMessage.value = ''
+  questionSelections.value = { ...questionSelections.value, [stepNo]: next }
+}
+const chosenImages = computed(() => chosenItems.value.map(entry => entry.item.image_url).filter(Boolean).slice(0, 4))
+function platformMark(key) { return platformMarks[key] || '去' }
 const ownWords = ref('')
 const draft = ref('')
 const copyMessage = ref('')
@@ -215,18 +277,13 @@ const selectedTotalCents = computed(() => {
   return total
 })
 function onImageError(event) { event.target.src = DEFAULT_PRODUCT_IMAGE }
-function toggleFeeling(feeling) {
-  selectedFeelings.value = selectedFeelings.value.includes(feeling)
-    ? selectedFeelings.value.filter(item => item !== feeling)
-    : [...selectedFeelings.value, feeling]
-}
 function makeDraft() {
   draft.value = makeExperienceDraft(
     chosenItems.value.map(entry => ({ ...entry.item, quantity: entry.quantity })),
-    selectedFeelings.value,
+    [...questionSelections.value[1], ...questionSelections.value[2]],
     ownWords.value,
   )
-  step.value = 2
+  step.value = 3
   emit('event', { type: 'draft_prepared' })
 }
 async function copyDraft() {
@@ -239,11 +296,13 @@ async function copyDraft() {
     }
     copyOk.value = true
     copyMessage.value = '草稿已复制，可以粘贴到你选择的地方。'
+    return true
   } catch {
     const el = draftTextarea.value
     if (el) { el.focus(); el.select() }
     copyOk.value = false
     copyMessage.value = '已选中全文，请点系统菜单里的「复制」。'
+    return false
   }
 }
 function legacyCopy(text) {
@@ -258,7 +317,9 @@ function legacyCopy(text) {
   el.value = original
   return ok
 }
-function openPlatform(platform) {
+async function openPlatform(platform) {
+  const copied = await copyDraft()
+  if (!copied) { copyMessage.value = '复制失败，先手动复制草稿再打开平台，避免进去粘贴为空。'; return }
   emit('event', { type: 'platform_clicked', platformKey: platform.key })
   emit('open-platform', platform)
 }
@@ -266,12 +327,26 @@ const entryLabels = { group_buy: '团购入口', wechat: '加微信', member: '�
 const entryHints = { group_buy: '查看门店团购', wechat: '添加门店微信', member: '会员权益与活动', wifi: '查看 WiFi 信息', order: '打开点单入口' }
 const wechatQr = ref('')
 const wifiText = ref('')
+const entryMessage = ref('')
+async function copyText(text, okMessage) {
+  try {
+    if (window.isSecureContext && navigator.clipboard?.writeText) await navigator.clipboard.writeText(text)
+    else {
+      const el = document.createElement('textarea')
+      el.value = text; document.body.appendChild(el); el.select()
+      const ok = document.execCommand('copy'); el.remove()
+      if (!ok) throw new Error('copy unavailable')
+    }
+    entryMessage.value = okMessage
+  } catch { entryMessage.value = '复制失败，请长按号码手动复制：' + text }
+}
 function entryLabel(key) { return entryLabels[key] || '门店入口' }
-function entryHint(entry) { return entry.key === 'wifi' && entry.text ? '点击查看' : (entryHints[entry.key] || '') }
+function entryHint(entry) { if (entry.key === 'wifi' && entry.text) return '点击查看'; if (entry.key === 'wechat' && entry.text) return '点击复制微信号'; return entryHints[entry.key] || '' }
 function openEntry(entry) {
   emit('event', { type: 'entry_clicked', platformKey: entry.key })
   if (entry.key === 'wifi') { wifiText.value = entry.text || ''; return }
-  if (entry.key === 'wechat' && entry.image_url && !entry.url) { wechatQr.value = wechatQr.value ? '' : entry.image_url; return }
+  if (entry.key === 'wechat' && entry.text && !entry.url && !entry.image_url) { void copyText(entry.text, '微信号已复制，去微信搜索添加即可。'); return }
+  if (entry.key === 'wechat' && entry.image_url && !entry.url) { wechatQr.value = wechatQr.value ? '' : entry.image_url; if (entry.text) void copyText(entry.text, '微信号已复制，也可长按二维码识别。'); return }
   if (entry.url) window.open(entry.url, '_blank', 'noopener,noreferrer')
 }
 const claimPhone = ref('')
@@ -360,6 +435,23 @@ function finish() {
 .pick{display:flex;align-items:center;gap:6px;color:var(--sq-text-secondary);min-height:44px;padding:0 4px}.pick input{width:22px;height:22px}
 .summary{font-size:13px;color:var(--sq-text);background:var(--sq-page-bg);border-radius:var(--sq-radius-control);padding:9px 12px}
 .chips,.platforms,.footer{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.question-no{font-size:12px;color:var(--sq-text-secondary)}
+.dim-head{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--sq-text-secondary)}
+.mini-link{border:0;padding:6px 2px;min-height:44px;color:var(--sq-primary-dark);font-weight:600}
+.dim-tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
+.dim-tabs button{flex:0 0 auto;border-radius:999px;padding:10px 16px}
+.dim-body{display:grid;gap:10px}
+.dim-title{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.dim-title span{font-size:12px;color:var(--sq-primary-dark);background:var(--sq-soft-blue-bg);padding:4px 10px;border-radius:999px}
+.keyword-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.keyword-grid button{min-height:48px;border-radius:var(--sq-radius-control);font-weight:600}
+.photo-guide{display:grid;gap:8px;padding:12px;border:1px dashed var(--sq-soft-blue-border);border-radius:var(--sq-radius-card)}
+.photo-row{display:flex;gap:8px}
+.photo-row img{width:56px;height:56px;border-radius:var(--sq-radius-control);object-fit:cover}
+.platform-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:100%}
+.platform-card{display:grid;justify-items:center;gap:6px;padding:14px 6px;border-radius:var(--sq-radius-card)}
+.platform-card i{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:12px;background:var(--sq-navy);color:white;font-style:normal;font-weight:700}
+.platform-card span{font-size:13px;font-weight:600;color:var(--sq-text)}
 .platforms-label{flex:1 1 100%;font-size:13px;color:var(--sq-text-secondary)}
 .platforms button{min-height:44px;padding:10px 16px;font-weight:600}
 button{font:inherit;cursor:pointer;border:1px solid var(--sq-soft-blue-border);background:var(--sq-card-bg);color:var(--sq-primary-dark);padding:10px 14px;border-radius:var(--sq-radius-control);min-height:44px;-webkit-tap-highlight-color:transparent;touch-action:manipulation}

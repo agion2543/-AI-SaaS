@@ -1,6 +1,7 @@
 import { recordPublicExperienceEvent } from '@/api/modules'
 
-const labels = { douyin: '抖音', meituan: '美团', dianping: '大众点评', red: '小红书' }
+const labels = { dianping: '大众点评', douyin: '抖音', red: '小红书', meituan: '美团', kuaishou: '快手', gaode: '高德地图' }
+export const platformMarks = { dianping: '评', douyin: '抖', red: '红', meituan: '团', kuaishou: '快', gaode: '高' }
 export function experiencePlatforms(platforms = []) {
   return (Array.isArray(platforms) ? platforms : [])
     .filter(p => labels[p.key] && /^https?:\/\//i.test(p.url || ''))

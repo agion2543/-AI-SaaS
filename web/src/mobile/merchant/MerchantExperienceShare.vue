@@ -119,7 +119,8 @@
                 </label>
                 <button v-if="entries.wechat.image_url" class="mini" @click="entries.wechat.image_url = ''">移除二维码</button>
               </div>
-              <p class="hint">加微信可填链接、传二维码，或两者都填。</p>
+              <input v-model.trim="entries.wechat.text" type="text" maxlength="40" placeholder="微信号（选填，顾客点击复制）" aria-label="微信号" />
+              <p class="hint">加微信可填链接、传二维码、填微信号，或组合填写。</p>
             </template>
           </template>
         </div>
@@ -272,8 +273,9 @@ watch(deskUrl, async (url) => {
   } catch { /* link remains available */ }
 })
 const definitions = [
-  { key: 'douyin', label: '抖音' }, { key: 'meituan', label: '美团' },
-  { key: 'dianping', label: '大众点评' }, { key: 'red', label: '小红书' },
+  { key: 'dianping', label: '大众点评' }, { key: 'douyin', label: '抖音' },
+  { key: 'red', label: '小红书' }, { key: 'meituan', label: '美团' },
+  { key: 'kuaishou', label: '快手' }, { key: 'gaode', label: '高德地图' },
 ]
 const emptyPlatforms = () => definitions.map(p => ({ ...p, selected: false, url: '', linkType: 'store' }))
 const previewUrl = platform => extractPlatformUrl(platform.url)
@@ -467,8 +469,8 @@ async function save() {
     } else if (def.key === 'wechat') {
       const url = entry.url ? extractPlatformUrl(entry.url) : ''
       if (entry.url && !url) { saveMessage.value = '加微信链接里没找到网址，请粘贴完整链接后重试。'; return }
-      if (!url && !entry.image_url) { saveMessage.value = '加微信入口请填写链接或上传二维码。'; return }
-      entryPayload.push({ key: 'wechat', url, image_url: entry.image_url })
+      if (!url && !entry.image_url && !entry.text) { saveMessage.value = '加微信入口请填写链接、上传二维码或填写微信号。'; return }
+      entryPayload.push({ key: 'wechat', url, image_url: entry.image_url, text: entry.text })
     } else {
       const url = extractPlatformUrl(entry.url)
       if (!url) { saveMessage.value = `「${def.label}」链接里没找到网址，请粘贴完整链接后重试。`; return }

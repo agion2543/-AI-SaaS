@@ -120,7 +120,7 @@ func (ctl *ExperienceShareController) SaveConfig(c *gin.Context) {
 		utils.Error(c, http.StatusBadRequest, "门店不可用")
 		return
 	}
-	allowed := map[string]bool{"douyin": true, "meituan": true, "dianping": true, "red": true}
+	allowed := map[string]bool{"douyin": true, "meituan": true, "dianping": true, "red": true, "kuaishou": true, "gaode": true}
 	linkTypes := map[string]bool{"profile": true, "store": true, "group_buy": true}
 	seen := map[string]bool{}
 	for i := range req.Platforms {
@@ -466,10 +466,12 @@ func validateExperienceEntries(raw []model.ExperienceEntry) ([]model.ExperienceE
 					return nil, "微信二维码图片地址无效"
 				}
 			}
-			if e.URL == "" && e.ImageURL == "" {
-				return nil, "加微信入口请填写链接或上传二维码"
+			if len([]rune(e.Text)) > 40 {
+				return nil, "微信号不能超过 40 字"
 			}
-			e.Text = ""
+			if e.URL == "" && e.ImageURL == "" && e.Text == "" {
+				return nil, "加微信入口请填写链接、上传二维码或填写微信号"
+			}
 		default:
 			e.URL = extractPlatformURL(e.URL)
 			if e.URL == "" || len(e.URL) > 1000 {
