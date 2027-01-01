@@ -129,7 +129,7 @@ func (ctl *ExperienceShareController) SaveConfig(c *gin.Context) {
 		return
 	}
 	if req.CouponEnabled && ctl.isZhongcaokaMerchant(merchantID) {
-		utils.Error(c, http.StatusForbidden, "种草卡独立版不含商擎优惠券抵扣与核销，请使用商家自定奖励")
+		utils.Error(c, http.StatusForbidden, "种草卡独立版不含商擎优惠券抵扣与核销，奖励活动请商家线下自行说明")
 		return
 	}
 	allowed := map[string]bool{"douyin": true, "meituan": true, "dianping": true, "red": true, "kuaishou": true, "gaode": true}
@@ -172,8 +172,8 @@ func (ctl *ExperienceShareController) SaveConfig(c *gin.Context) {
 		return
 	}
 	config := model.ExperienceShareConfig{StoreID: req.StoreID, MerchantID: merchantID, Enabled: req.Enabled, Platforms: req.Platforms, LogoURL: logoURL, Intro: intro, BrandColor: brandColor, OrderEntryURL: orderEntryURL, Entries: entries, CouponEnabled: req.CouponEnabled, CouponTitle: couponTitle, CouponAmount: couponAmount, CouponThreshold: couponThreshold, CouponValidDays: couponValidDays, UpdatedAt: time.Now()}
-	// Lock the same config row reward-claim creation locks (rev4.1 §6):
-	// closing the config and creating a claim serialize on this row.
+	// Serialize config saves on the config row lock so concurrent
+	// saves cannot silently overwrite each other.
 	for attempt := 0; attempt < 3; attempt++ {
 		err = ctl.db.Transaction(func(tx *gorm.DB) error {
 			query := tx

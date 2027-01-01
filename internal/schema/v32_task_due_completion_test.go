@@ -19,7 +19,7 @@ func TestTaskDueCompletionV32Definition(t *testing.T) {
 			t.Fatalf("v32 statements missing %q", want)
 		}
 	}
-	if LatestVersion != ExperienceRewardV38Version {
+	if LatestVersion != ExperienceFeedbackV37Version {
 		t.Fatalf("LatestVersion = %q", LatestVersion)
 	}
 }

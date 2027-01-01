@@ -24,7 +24,6 @@
       @open-platform="actions.openPlatform"
       @close="goStore"
     />
-    <ExperienceRewardCustomer v-if="config" :store-id="config.store_id" />
   </div>
 </template>
 
@@ -32,7 +31,6 @@
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CustomerExperienceShare from '@/components/CustomerExperienceShare.vue'
-import ExperienceRewardCustomer from '@/components/ExperienceRewardCustomer.vue'
 import SqState from '@/components/mobile/SqState.vue'
 import { fetchPublicExperienceShare } from '@/api/modules'
 import { createExperienceActions, experiencePlatforms } from '@/utils/experienceShareClient'

@@ -10,7 +10,7 @@ import (
 func TestValidateAllowsDevelopmentDefaults(t *testing.T) {
 	cfg := &Config{
 		AppEnv:                         "development",
-		DevPasswordResetEnabled:        true,
+			DevPasswordResetEnabled:         true,
 		JWTSecret:                      "replace-with-a-very-strong-secret",
 		AESSecret:                      "0123456789abcdef0123456789abcdef",
 		MySQLDSN:                       "root:123456@tcp(127.0.0.1:3306)/saas_billing",
@@ -27,7 +27,7 @@ func TestValidateRequiresExactly32AESSecretBytesInEveryEnvironment(t *testing.T)
 		t.Run(strconv.Itoa(size), func(t *testing.T) {
 			cfg := &Config{
 				AppEnv:                         "development",
-				DevPasswordResetEnabled:        true,
+			DevPasswordResetEnabled:         true,
 				AESSecret:                      strings.Repeat("a", size),
 				OTPSendRateLimitPerIPPerMinute: DefaultOTPSendRateLimitPerIPPerMinute,
 			}
@@ -152,7 +152,7 @@ func TestValidateRejectsInvalidOrWildcardTrustedProxies(t *testing.T) {
 		t.Run(proxy, func(t *testing.T) {
 			cfg := &Config{
 				AppEnv:                         "development",
-				DevPasswordResetEnabled:        true,
+			DevPasswordResetEnabled:         true,
 				AESSecret:                      "0123456789abcdef0123456789abcdef",
 				OTPSendRateLimitPerIPPerMinute: DefaultOTPSendRateLimitPerIPPerMinute,
 				TrustedProxies:                 []string{proxy},
@@ -299,14 +299,12 @@ func TestValidateProductionAllowsMissingInitialPasswordUntilBootstrap(t *testing
 
 func validProductionConfig() *Config {
 	return &Config{
-		AppEnv:                             "production",
-		JWTSecret:                          "generated-jwt-secret-with-at-least-32-characters-2026",
-		AESSecret:                          "1234567890abcdef0123456789abcdef",
-		InitialAdminPass:                   "distinct-Strong-Admin-Password-2026!",
-		MySQLDSN:                           "saas_user:randomized-database-password@tcp(mysql:3306)/saas_billing?charset=utf8mb4",
-		OTPSendRateLimitPerIPPerMinute:     DefaultOTPSendRateLimitPerIPPerMinute,
-		ExperienceRewardTokenKeys:          "1:AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=",
-		ExperienceRewardTokenKeyCurrentVer: 1,
+		AppEnv:                         "production",
+		JWTSecret:                      "generated-jwt-secret-with-at-least-32-characters-2026",
+		AESSecret:                      "1234567890abcdef0123456789abcdef",
+		InitialAdminPass:               "distinct-Strong-Admin-Password-2026!",
+		MySQLDSN:                       "saas_user:randomized-database-password@tcp(mysql:3306)/saas_billing?charset=utf8mb4",
+		OTPSendRateLimitPerIPPerMinute: DefaultOTPSendRateLimitPerIPPerMinute,
 	}
 }
 
@@ -351,19 +349,5 @@ func TestValidateSMSProviderConfig(t *testing.T) {
 	unknown.SMSProvider = "carrier-pigeon"
 	if err := unknown.Validate(); err == nil {
 		t.Fatal("unknown SMS provider must be rejected")
-	}
-}
-
-func TestValidateRewardTokenKeysRequiredInProduction(t *testing.T) {
-	cfg := validProductionConfig()
-	cfg.ExperienceRewardTokenKeys = ""
-	cfg.ExperienceRewardTokenKeyCurrentVer = 0
-	if err := cfg.Validate(); err == nil {
-		t.Fatal("production without reward token keys accepted")
-	}
-	cfg = validProductionConfig()
-	cfg.ExperienceRewardTokenKeys = "1:not-base64!!"
-	if err := cfg.Validate(); err == nil {
-		t.Fatal("malformed reward token keys accepted")
 	}
 }

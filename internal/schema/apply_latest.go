@@ -13,7 +13,7 @@ import (
 // LatestVersion is the newest managed schema version ApplyLatest can
 // install. Keep it in step with the last entry of the steps list in
 // ApplyLatest so operator output never prints a stale version.
-const LatestVersion = ExperienceRewardV38Version
+const LatestVersion = ExperienceFeedbackV37Version
 
 // ApplyLatest installs v1 into a genuinely empty schema, then appends the
 // subscription manual-review v2, administrator auth-version v3, phone OTP
@@ -38,7 +38,7 @@ const LatestVersion = ExperienceRewardV38Version
 // and payment mark events v28 (append-only marked/rejected/confirmed
 // events plus order cycle projection), partner feedback tickets v30
 // merchant monthly goals v31, task due/completion v32 and payment
-// account-type/evidence v33, experience-share v34 and experience storefront fields v35 and experience hub v36 and experience feedback v37 and experience reward v38 migrations.
+// account-type/evidence v33, experience-share v34 and experience storefront fields v35 and experience hub v36 and experience feedback v37 migrations.
 // Existing schemas are accepted only when they are exact
 // managed versions; legacy and unknown databases stay fail-closed.
 func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
@@ -83,7 +83,6 @@ func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
 		{ExperienceStorefrontV35Version, ApplyExperienceStorefrontV35},
 		{ExperienceHubV36Version, ApplyExperienceHubV36},
 		{ExperienceFeedbackV37Version, ApplyExperienceFeedbackV37},
-		{ExperienceRewardV38Version, ApplyExperienceRewardV38},
 	}
 	continueFrom := func(version string, prior Result) (Result, error) {
 		current := -1
@@ -123,7 +122,6 @@ func ApplyLatest(ctx context.Context, db *sql.DB) (Result, error) {
 	// source schema before it can write, so failed probes leave the database
 	// untouched; a successful probe is then advanced through every later step.
 	probes := []migrationStep{
-		{ExperienceRewardV38Version, ApplyExperienceRewardV38},
 		{ExperienceFeedbackV37Version, ApplyExperienceFeedbackV37},
 		{ExperienceHubV36Version, ApplyExperienceHubV36},
 		{ExperienceStorefrontV35Version, ApplyExperienceStorefrontV35},

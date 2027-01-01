@@ -125,7 +125,7 @@
             </template>
           </template>
         </div>
-        <h2>领券福利（选填）</h2>
+        <template v-if="!zhongcaokaOnly"><h2>领券福利（选填）</h2>
         <label class="toggle"><input v-model="couponEnabled" type="checkbox" /> 开启顾客领券</label>
         <template v-if="couponEnabled">
           <label class="field">券名称<input v-model.trim="couponTitle" type="text" maxlength="60" placeholder="如：到店立减券" /></label>
@@ -135,7 +135,7 @@
             <label class="field">有效天数<input v-model.number="couponValidDays" type="number" min="1" max="365" inputmode="numeric" /></label>
           </div>
           <SqNoticeBanner>口径：领券是到店福利，与分享体验完全分开，不绑评价。使用商擎点单的门店，顾客下单可用手机号查券抵扣；使用外部收银系统的门店，这里只登记领取，顾客到店出示券码后由商家手动核对确认，不与外部系统自动核销。</SqNoticeBanner>
-        </template>
+        </template></template>
         <SqButton block :disabled="saving" @click="save">{{ saving ? '保存中…' : '保存配置' }}</SqButton>
         <p v-if="saveMessage" role="status" class="hint">{{ saveMessage }}</p>
       </section>
@@ -165,17 +165,15 @@
         </template>
       </section>
 
-      <ExperienceRewardMerchant v-if="tab === 'reward' && storeId" :key="storeId" :store-id="Number(storeId)" />
-
       <!-- 分享统计 -->
       <section v-if="tab === 'stats'" class="panel">
-        <h2>券码手动核销确认</h2>
+        <template v-if="!zhongcaokaOnly"><h2>券码手动核销确认</h2>
         <p class="hint">顾客到店出示券码后输入确认。商擎点单门店也可在订单中用券；外部收银门店以此处手动确认为准。</p>
         <div class="dates">
           <label class="field">券码<input v-model.trim="redeemCode" type="text" placeholder="如 ZC1A2B3C4D5E6F" aria-label="券码" /></label>
         </div>
         <button class="link-button" :disabled="redeeming || !redeemCode" @click="redeemCoupon">{{ redeeming ? '确认中…' : '确认核销' }}</button>
-        <p v-if="redeemMessage" role="status" class="hint">{{ redeemMessage }}</p>
+        <p v-if="redeemMessage" role="status" class="hint">{{ redeemMessage }}</p></template>
         <h2>分享统计</h2>
         <div class="dates">
           <label class="field">开始日期<input v-model="startDate" type="date" /></label>
@@ -251,7 +249,6 @@ import SqTopBar from '@/components/mobile/SqTopBar.vue'
 import { useRoute, useRouter } from 'vue-router'
 import QRCode from 'qrcode'
 import ExperienceOrderConnection from '@/components/ExperienceOrderConnection.vue'
-import ExperienceRewardMerchant from '@/components/ExperienceRewardMerchant.vue'
 import { previousExperiencePeriod, experienceCountChange } from '@/utils/experienceShareReview'
 import { EXPERIENCE_METRICS, metricTotal, sourceTotals, dailySeries, configCompleteness, splitEventType, funnelStages, formatRate } from '@/utils/experienceStats'
 import { fetchExperienceShareConfig, saveExperienceShareConfig, fetchExperienceShareStats, uploadMerchantProductImage, redeemExperienceCoupon, fetchExperienceFeedbacks, updateExperienceFeedbackStatus } from '@/api/modules'
@@ -261,13 +258,16 @@ import SqState from '@/components/mobile/SqState.vue'
 import SqButton from '@/components/mobile/SqButton.vue'
 import SqNoticeBanner from '@/components/mobile/SqNoticeBanner.vue'
 import { extractPlatformUrl } from '@/utils/experiencePlatformUrl'
+import { isZhongcaokaOnly } from '@/utils/productLine'
+import { mobileSubscriptionMerchant } from '@/utils/mobileMerchantSubscription'
 const router = useRouter()
+const zhongcaokaOnly = computed(() => isZhongcaokaOnly(mobileSubscriptionMerchant.value))
 const tabs = [
   { key: 'overview', label: '概览' }, { key: 'config', label: '门店与链接' },
-  { key: 'material', label: '桌牌物料' }, { key: 'reward', label: '奖励兑换' }, { key: 'stats', label: '分享统计' }, { key: 'feedback', label: '私下反馈' },
+  { key: 'material', label: '桌牌物料' }, { key: 'stats', label: '分享统计' }, { key: 'feedback', label: '私下反馈' },
 ]
 const route = useRoute()
-const tab = ref(['overview','config','material','reward','stats','feedback'].includes(route.query.tab) ? route.query.tab : 'overview')
+const tab = ref(['overview','config','material','stats','feedback'].includes(route.query.tab) ? route.query.tab : 'overview')
 const stores = ref([]); const storeId = ref(0)
 const enabled = ref(false); const savedEnabled = ref(false)
 const qrImage = ref('')
@@ -492,7 +492,7 @@ async function save() {
   if (enabled.value && !selected.length && !entryPayload.length && !couponEnabled.value) { saveMessage.value = '开启时至少配置一个平台、多入口或领券。'; return }
   saving.value = true; saveMessage.value = ''
   try {
-    const res = await saveExperienceShareConfig({ store_id: storeId.value, enabled: enabled.value, platforms: selected, logo_url: logoUrl.value, intro: intro.value, brand_color: brandColor.value, order_entry_url: orderEntryUrl.value ? extractPlatformUrl(orderEntryUrl.value) : '', entries: entryPayload, coupon_enabled: couponEnabled.value, coupon_title: couponTitle.value, coupon_amount: Math.round(couponAmountYuan.value * 100), coupon_threshold: Math.round(couponThresholdYuan.value * 100), coupon_valid_days: couponValidDays.value })
+    const res = await saveExperienceShareConfig({ store_id: storeId.value, enabled: enabled.value, platforms: selected, logo_url: logoUrl.value, intro: intro.value, brand_color: brandColor.value, order_entry_url: orderEntryUrl.value ? extractPlatformUrl(orderEntryUrl.value) : '', entries: entryPayload, coupon_enabled: zhongcaokaOnly.value ? false : couponEnabled.value, coupon_title: couponTitle.value, coupon_amount: Math.round(couponAmountYuan.value * 100), coupon_threshold: Math.round(couponThresholdYuan.value * 100), coupon_valid_days: couponValidDays.value })
     applyConfig(res?.data?.config)
     saveMessage.value = '配置已保存。'
     void loadOverview()

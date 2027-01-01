@@ -10,8 +10,6 @@ import (
 	"strings"
 
 	"github.com/joho/godotenv"
-
-	"go-web-gin-health/internal/utils"
 )
 
 const DefaultOTPSendRateLimitPerIPPerMinute = 10
@@ -81,10 +79,6 @@ type Config struct {
 	// SHA-256 hex digest. Empty disables the partner redeem endpoint.
 	PartnerFeedbackPartnerID    string
 	PartnerFeedbackAPIKeySHA256 string
-	// Experience reward claim-token keys: version->Base64(32-byte key)
-	// mapping plus current version. Never reuse AES_SECRET.
-	ExperienceRewardTokenKeys          string
-	ExperienceRewardTokenKeyCurrentVer int
 }
 
 func Load() (*Config, error) {
@@ -95,55 +89,53 @@ func Load() (*Config, error) {
 	// path. AutoMigrate is an explicit opt-in only (DB_AUTO_MIGRATE=true)
 	// for throwaway local experiments, never for a shared or deployed DB.
 	cfg := &Config{
-		AppName:                            getEnv("APP_NAME", "SaaS Billing Platform"),
-		AppEnv:                             getEnv("APP_ENV", "development"),
-		DevPasswordResetEnabled:            strings.EqualFold(strings.TrimSpace(os.Getenv("APP_ENV")), "development"),
-		AppHost:                            getEnv("APP_HOST", "0.0.0.0"),
-		AppPort:                            getEnv("APP_PORT", "8080"),
-		AppURL:                             getEnv("APP_URL", "http://localhost:8080"),
-		JWTSecret:                          getEnv("JWT_SECRET", "replace-with-a-very-strong-secret"),
-		AESSecret:                          getEnv("AES_SECRET", "0123456789abcdef0123456789abcdef"),
-		InitialAdminUser:                   getEnv("INITIAL_ADMIN_USERNAME", "admin"),
-		InitialAdminPass:                   getEnv("INITIAL_ADMIN_PASSWORD", ""),
-		RateLimitPerMinute:                 getEnvAsInt("RATE_LIMIT_PER_MINUTE", 120),
-		OTPSendRateLimitPerIPPerMinute:     getEnvAsInt("OTP_SEND_RATE_LIMIT_PER_IP_PER_MINUTE", DefaultOTPSendRateLimitPerIPPerMinute),
-		SMSProvider:                        strings.ToLower(strings.TrimSpace(getEnv("SMS_PROVIDER", ""))),
-		AliyunPNVSAccessKeyID:              strings.TrimSpace(getEnv("ALIYUN_PNVS_ACCESS_KEY_ID", "")),
-		AliyunPNVSAccessKeySecret:          strings.TrimSpace(getEnv("ALIYUN_PNVS_ACCESS_KEY_SECRET", "")),
-		AliyunPNVSSignName:                 strings.TrimSpace(getEnv("ALIYUN_PNVS_SIGN_NAME", "")),
-		AliyunPNVSTemplateCode:             strings.TrimSpace(getEnv("ALIYUN_PNVS_TEMPLATE_CODE", "")),
-		AliyunPNVSSchemeName:               strings.TrimSpace(getEnv("ALIYUN_PNVS_SCHEME_NAME", "")),
-		AliyunPNVSEndpoint:                 strings.TrimSpace(getEnv("ALIYUN_PNVS_ENDPOINT", "dypnsapi.aliyuncs.com")),
-		SMSTimeoutSeconds:                  getEnvAsInt("SMS_TIMEOUT_SECONDS", 10),
-		TrustedProxies:                     parseTrustedProxyList(getEnv("TRUSTED_PROXIES", "")),
-		MySQLDSN:                           getEnv("MYSQL_DSN", "root:123456@tcp(127.0.0.1:3306)/saas_billing?charset=utf8mb4&parseTime=True&loc=Local"),
-		DBAutoMigrate:                      getEnvAsBool("DB_AUTO_MIGRATE", false),
-		InitialDataSeedEnabled:             getEnvAsBool("INITIAL_DATA_SEED_ENABLED", true),
-		FrontendURL:                        getEnv("FRONTEND_URL", "http://localhost:5173"),
-		AlipaySandbox:                      getEnvAsBool("ALIPAY_SANDBOX", true),
-		AlipayAppID:                        getEnv("ALIPAY_APP_ID", ""),
-		AlipayPrivateKey:                   normalizePEM(getEnv("ALIPAY_APP_PRIVATE_KEY", "")),
-		AlipayPublicKey:                    normalizePEM(getEnv("ALIPAY_PUBLIC_KEY", "")),
-		AlipayNotifyURL:                    getEnv("ALIPAY_NOTIFY_URL", "http://localhost:8080/api/v1/payments/callback/alipay"),
-		AlipayReturnURL:                    getEnv("ALIPAY_RETURN_URL", "http://localhost:5173/payment/return"),
-		AIEnabled:                          getEnvAsBool("AI_ENABLED", false),
-		AIProvider:                         getEnv("AI_PROVIDER", ""),
-		AIBaseURL:                          strings.TrimRight(getEnv("AI_BASE_URL", ""), "/"),
-		AIAPIKey:                           getEnv("AI_API_KEY", ""),
-		AIModel:                            getEnv("AI_MODEL", "deepseek-chat"),
-		AITimeoutSeconds:                   getEnvAsInt("AI_TIMEOUT_SECONDS", 45),
-		SlowRequestThresholdMS:             getEnvAsInt("SLOW_REQUEST_THRESHOLD_MS", 1000),
-		OpsBackupManifestPath:              getEnv("OPS_BACKUP_MANIFEST_PATH", "/var/backups/shangqing/backup-manifest-latest.txt"),
-		OpsRestoreDrillPath:                getEnv("OPS_RESTORE_DRILL_PATH", "/var/lib/shangqing-ops/restore-drill-latest.txt"),
-		OpsHealthStatePath:                 getEnv("OPS_HEALTH_STATE_PATH", "/var/lib/shangqing-ops/health-state"),
-		OpsAlertActivePath:                 getEnv("OPS_ALERT_ACTIVE_PATH", "/var/lib/shangqing-ops/ALERT"),
-		OpsFailsafeStatusPath:              getEnv("OPS_FAILSAFE_STATUS_PATH", "/var/lib/shangqing-ops/backup-failsafe-status"),
-		WechatMPAppID:                      getEnv("WECHAT_MP_APP_ID", ""),
-		WechatMPAppSecret:                  getEnv("WECHAT_MP_APP_SECRET", ""),
-		PartnerFeedbackPartnerID:           strings.TrimSpace(getEnv("PARTNER_FEEDBACK_PARTNER_ID", "")),
-		PartnerFeedbackAPIKeySHA256:        strings.ToLower(strings.TrimSpace(getEnv("PARTNER_FEEDBACK_API_KEY_SHA256", ""))),
-		ExperienceRewardTokenKeys:          os.Getenv("EXPERIENCE_REWARD_TOKEN_KEYS"),
-		ExperienceRewardTokenKeyCurrentVer: getEnvAsInt("EXPERIENCE_REWARD_TOKEN_KEY_CURRENT_VERSION", 0),
+		AppName:                        getEnv("APP_NAME", "SaaS Billing Platform"),
+		AppEnv:                         getEnv("APP_ENV", "development"),
+		DevPasswordResetEnabled:        strings.EqualFold(strings.TrimSpace(os.Getenv("APP_ENV")), "development"),
+		AppHost:                        getEnv("APP_HOST", "0.0.0.0"),
+		AppPort:                        getEnv("APP_PORT", "8080"),
+		AppURL:                         getEnv("APP_URL", "http://localhost:8080"),
+		JWTSecret:                      getEnv("JWT_SECRET", "replace-with-a-very-strong-secret"),
+		AESSecret:                      getEnv("AES_SECRET", "0123456789abcdef0123456789abcdef"),
+		InitialAdminUser:               getEnv("INITIAL_ADMIN_USERNAME", "admin"),
+		InitialAdminPass:               getEnv("INITIAL_ADMIN_PASSWORD", ""),
+		RateLimitPerMinute:             getEnvAsInt("RATE_LIMIT_PER_MINUTE", 120),
+		OTPSendRateLimitPerIPPerMinute: getEnvAsInt("OTP_SEND_RATE_LIMIT_PER_IP_PER_MINUTE", DefaultOTPSendRateLimitPerIPPerMinute),
+		SMSProvider:                    strings.ToLower(strings.TrimSpace(getEnv("SMS_PROVIDER", ""))),
+		AliyunPNVSAccessKeyID:          strings.TrimSpace(getEnv("ALIYUN_PNVS_ACCESS_KEY_ID", "")),
+		AliyunPNVSAccessKeySecret:      strings.TrimSpace(getEnv("ALIYUN_PNVS_ACCESS_KEY_SECRET", "")),
+		AliyunPNVSSignName:             strings.TrimSpace(getEnv("ALIYUN_PNVS_SIGN_NAME", "")),
+		AliyunPNVSTemplateCode:         strings.TrimSpace(getEnv("ALIYUN_PNVS_TEMPLATE_CODE", "")),
+		AliyunPNVSSchemeName:           strings.TrimSpace(getEnv("ALIYUN_PNVS_SCHEME_NAME", "")),
+		AliyunPNVSEndpoint:             strings.TrimSpace(getEnv("ALIYUN_PNVS_ENDPOINT", "dypnsapi.aliyuncs.com")),
+		SMSTimeoutSeconds:              getEnvAsInt("SMS_TIMEOUT_SECONDS", 10),
+		TrustedProxies:                 parseTrustedProxyList(getEnv("TRUSTED_PROXIES", "")),
+		MySQLDSN:                       getEnv("MYSQL_DSN", "root:123456@tcp(127.0.0.1:3306)/saas_billing?charset=utf8mb4&parseTime=True&loc=Local"),
+		DBAutoMigrate:                  getEnvAsBool("DB_AUTO_MIGRATE", false),
+		InitialDataSeedEnabled:         getEnvAsBool("INITIAL_DATA_SEED_ENABLED", true),
+		FrontendURL:                    getEnv("FRONTEND_URL", "http://localhost:5173"),
+		AlipaySandbox:                  getEnvAsBool("ALIPAY_SANDBOX", true),
+		AlipayAppID:                    getEnv("ALIPAY_APP_ID", ""),
+		AlipayPrivateKey:               normalizePEM(getEnv("ALIPAY_APP_PRIVATE_KEY", "")),
+		AlipayPublicKey:                normalizePEM(getEnv("ALIPAY_PUBLIC_KEY", "")),
+		AlipayNotifyURL:                getEnv("ALIPAY_NOTIFY_URL", "http://localhost:8080/api/v1/payments/callback/alipay"),
+		AlipayReturnURL:                getEnv("ALIPAY_RETURN_URL", "http://localhost:5173/payment/return"),
+		AIEnabled:                      getEnvAsBool("AI_ENABLED", false),
+		AIProvider:                     getEnv("AI_PROVIDER", ""),
+		AIBaseURL:                      strings.TrimRight(getEnv("AI_BASE_URL", ""), "/"),
+		AIAPIKey:                       getEnv("AI_API_KEY", ""),
+		AIModel:                        getEnv("AI_MODEL", "deepseek-chat"),
+		AITimeoutSeconds:               getEnvAsInt("AI_TIMEOUT_SECONDS", 45),
+		SlowRequestThresholdMS:         getEnvAsInt("SLOW_REQUEST_THRESHOLD_MS", 1000),
+		OpsBackupManifestPath:          getEnv("OPS_BACKUP_MANIFEST_PATH", "/var/backups/shangqing/backup-manifest-latest.txt"),
+		OpsRestoreDrillPath:            getEnv("OPS_RESTORE_DRILL_PATH", "/var/lib/shangqing-ops/restore-drill-latest.txt"),
+		OpsHealthStatePath:             getEnv("OPS_HEALTH_STATE_PATH", "/var/lib/shangqing-ops/health-state"),
+		OpsAlertActivePath:             getEnv("OPS_ALERT_ACTIVE_PATH", "/var/lib/shangqing-ops/ALERT"),
+		OpsFailsafeStatusPath:          getEnv("OPS_FAILSAFE_STATUS_PATH", "/var/lib/shangqing-ops/backup-failsafe-status"),
+		WechatMPAppID:                  getEnv("WECHAT_MP_APP_ID", ""),
+		WechatMPAppSecret:              getEnv("WECHAT_MP_APP_SECRET", ""),
+		PartnerFeedbackPartnerID:       strings.TrimSpace(getEnv("PARTNER_FEEDBACK_PARTNER_ID", "")),
+		PartnerFeedbackAPIKeySHA256:    strings.ToLower(strings.TrimSpace(getEnv("PARTNER_FEEDBACK_API_KEY_SHA256", ""))),
 	}
 
 	if err := cfg.Validate(); err != nil {
@@ -167,9 +159,6 @@ func (c *Config) Validate() error {
 		return errors.New("OTP_SEND_RATE_LIMIT_PER_IP_PER_MINUTE must be at least 1")
 	}
 	if err := c.validateSMS(); err != nil {
-		return err
-	}
-	if err := c.validateRewardTokenKeys(); err != nil {
 		return err
 	}
 	frontendURL, err := url.Parse(strings.TrimSpace(c.FrontendURL))
@@ -319,19 +308,4 @@ func getEnvAsBool(key string, fallback bool) bool {
 
 func normalizePEM(value string) string {
 	return strings.ReplaceAll(value, "\\n", "\n")
-}
-
-// validateRewardTokenKeys checks only the configured mapping itself at
-// startup. Historical ciphertext versions missing from the mapping are
-// checked after DB connection and only disable credential recovery for
-// that version. Outside explicit development the mapping is required.
-func (c *Config) validateRewardTokenKeys() error {
-	if strings.TrimSpace(c.ExperienceRewardTokenKeys) == "" && c.ExperienceRewardTokenKeyCurrentVer == 0 {
-		if c.DevPasswordResetEnabled {
-			return nil
-		}
-		return errors.New("unsafe production configuration: EXPERIENCE_REWARD_TOKEN_KEYS and EXPERIENCE_REWARD_TOKEN_KEY_CURRENT_VERSION are required")
-	}
-	_, err := utils.ParseRewardTokenKeys(c.ExperienceRewardTokenKeys, c.ExperienceRewardTokenKeyCurrentVer)
-	return err
 }
