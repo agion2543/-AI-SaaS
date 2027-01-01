@@ -67,9 +67,8 @@ test('ui batch3 chat bubbles have no role labels, customer facade tokenised', ()
     assert.ok(!/#[0-9a-fA-F]{6}\b/.test(src), name + ' scattered hex')
     assert.ok((src.match(/var\(--sq-/g) || []).length >= 15, name + ' token refs')
   }
-  // 大厂对照：点单门面浅底白卡，深蓝只做点缀；品牌色不进点单页
-  assert.match(pages.store, /\.store-hero \{[\s\S]*?background: var\(--sq-card-bg\)/)
-  assert.ok(!pages.store.includes('--sq-hero-gradient'))
+  // 点单门面深蓝品牌头；品牌色不进点单页
+  assert.match(pages.store, /store-hero[\s\S]*--sq-hero-gradient/)
   assert.ok(!pages.store.includes('brand_color') && !pages.store.includes('--brand'))
   // 确认页可改量（本地保存 + 桌台共享同步），孤儿购物车路由合并入确认页
   assert.match(pages.confirm, /updateItemCount/)
@@ -105,8 +104,8 @@ test('zhongcaoka ui polish: touch targets, selected states, brand scope', () => 
   assert.match(customer, /\.dim-tabs button\.selected\{background:var\(--sq-navy\)/)
   assert.match(customer, /\.platform-card\[data-platform=red\] i/)
   assert.match(customer, /aria-current="step === index \? 'step' : undefined"/)
-  // 大厂对照：品牌色只在门店标记与主按钮，不铺欢迎区、不扩散到维度/平台/轻入口
-  assert.equal((customer.match(/var\(--brand/g) || []).length, 3)
+  // 品牌色只在欢迎区与主按钮，不扩散到维度/平台/轻入口
+  assert.equal((customer.match(/var\(--brand/g) || []).length, 4)
   assert.match(merchant, /\.tabs\{position:sticky/)
   assert.match(merchant, /\.mini,\.link-button\{min-height:44px/)
   assert.match(merchant, /complete-track/)

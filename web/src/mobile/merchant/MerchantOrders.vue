@@ -464,8 +464,8 @@ onBeforeUnmount(() => {
 .merchant-orders :deep(.orders-tabs) { position: sticky; top: 46px; z-index: 20; background: var(--sq-card-bg); box-shadow: 0 1px 0 var(--sq-border-soft); }
 .merchant-orders :deep(.orders-tabs .van-tabs__wrap) { background: var(--sq-card-bg); }
 .empty-orders { padding: 64px 0; }
-.order-card { margin: 12px 16px 0; }
-.new-order-banner{display:block;width:calc(100% - 32px);margin: 12px 16px 0;padding: 12px;border:1px solid var(--sq-soft-blue-border);border-radius: var(--sq-radius-control);background:var(--sq-soft-blue-bg);color:var(--sq-primary-dark);font-size: 14px}
+.order-card { margin: 12px 12px 0; }
+.new-order-banner{display:block;width:calc(100% - 24px);margin: 12px 12px 0;padding: 12px;border:1px solid var(--sq-soft-blue-border);border-radius: var(--sq-radius-control);background:var(--sq-soft-blue-bg);color:var(--sq-primary-dark);font-size: 13px}
 .list-stale{display:flex;justify-content:space-between;gap: 12px;margin: 12px 12px 0;padding: 8px 12px;border-radius: var(--sq-radius-control);background:var(--sq-warning-bg);color:var(--sq-warning-strong);font-size: 12px}
 .list-stale button{border:0;background:none;color:var(--sq-primary)}
 .refund-content {

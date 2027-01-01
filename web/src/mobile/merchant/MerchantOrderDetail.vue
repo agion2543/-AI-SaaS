@@ -566,16 +566,14 @@ onBeforeUnmount(() => detailRefresher.stop())
 <style scoped>
 .merchant-order-detail {
   min-height: 100vh;
-  background: var(--sq-page-bg);
-  color: var(--sq-text);
+  background: #f5f7fa;
+  color: #0f172a;
   padding-bottom: 24px;
 }
 
 .merchant-order-detail :deep(.van-cell-group--inset) {
-  margin: 0 16px;
-  border: 1px solid var(--sq-border-soft);
-  border-radius: var(--sq-radius-card);
-  box-shadow: var(--sq-shadow-card);
+  margin: 0 12px;
+  border-radius: 12px;
   overflow: hidden;
 }
 
@@ -598,13 +596,12 @@ onBeforeUnmount(() => detailRefresher.stop())
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 12px 16px 0;
-  padding: 16px;
-  border: 1px solid var(--sq-border);
-  border-radius: var(--sq-radius-card);
-  background: var(--sq-card-bg);
-  color: var(--sq-text);
-  box-shadow: var(--sq-shadow-card);
+  margin: 12px 12px 0;
+  padding: 12px;
+  border: 1px solid #dce8f5;
+  border-radius: 12px;
+  background: #fff;
+  color: #0f172a;
 }
 
 .status-icon {

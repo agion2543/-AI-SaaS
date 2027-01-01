@@ -400,13 +400,13 @@ function finish() {
 
 <style scoped>
 .experience-share{max-width:520px;margin: 0 auto;padding: 16px 16px calc(20px + env(safe-area-inset-bottom));color:var(--sq-text);background:var(--sq-page-bg);min-height:100dvh;box-sizing:border-box}
-.welcome{display:flex;gap: 16px;align-items:flex-start;padding: 20px;border:1px solid var(--sq-border-soft);border-radius: var(--sq-radius-card-lg);background:var(--sq-card-bg);color:var(--sq-navy);box-shadow:var(--sq-shadow-card)}
+.welcome{display:flex;gap: 16px;align-items:flex-start;padding: 20px 20px;border-radius: var(--sq-radius-card-lg);background:linear-gradient(135deg,var(--brand,var(--sq-navy)),var(--sq-navy));color:white;box-shadow:var(--sq-shadow-card)}
 .store-logo{flex:0 0 auto;width:52px;height:52px;border-radius: var(--sq-radius-card);object-fit:cover;background:var(--sq-card-bg)}
 .order-entry{display:inline-flex;align-items:center;min-height:44px;margin-top: 12px;padding: 8px 16px;border:1px solid rgba(255,255,255,.75);border-radius: 999px;color:white;text-decoration:none;font-size: 14px;font-weight:600}
-.store-mark{flex:0 0 auto;width:52px;height:52px;border-radius: var(--sq-radius-card);background:var(--brand,var(--sq-navy));color:#fff;display:flex;align-items:center;justify-content:center;font-size: 24px;font-weight:700}
-.store-meta{min-width:0}.welcome small{color:var(--sq-text-weak)}h2,h3,h4,p{margin: 0}h2{margin: 4px 0 8px;font-size: 24px;line-height:1.25;word-break:break-word}
-.store-sub{display:flex;flex-wrap:wrap;gap: 4px 12px;font-size: 12px;color:var(--sq-text-weak);margin-bottom: 6px}
-.welcome-note{font-size: 14px;line-height:1.6;color:var(--sq-text-secondary)}
+.store-mark{flex:0 0 auto;width:52px;height:52px;border-radius: var(--sq-radius-card);background:var(--sq-card-bg);color:var(--brand,var(--sq-navy));display:flex;align-items:center;justify-content:center;font-size: 24px;font-weight:700}
+.store-meta{min-width:0}.welcome small{color:var(--sq-text-on-hero)}h2,h3,h4,p{margin: 0}h2{margin: 4px 0 8px;font-size: 24px;line-height:1.25;word-break:break-word}
+.store-sub{display:flex;flex-wrap:wrap;gap: 4px 12px;font-size: 12px;color:var(--sq-text-on-hero);margin-bottom: 6px}
+.welcome-note{font-size: 14px;line-height:1.6;color:var(--sq-text-on-hero)}
 .hub{display:grid;gap: 12px;margin-top: 12px}
 .entry-grid{display:grid;grid-template-columns:1fr 1fr;gap: 10px}
 .entry-card{display:grid;gap: 4px;text-align:left;padding: 16px;border-radius: var(--sq-radius-card);background:var(--sq-card-bg);box-shadow:var(--sq-shadow-card)}
@@ -454,7 +454,7 @@ function finish() {
 .photo-row img{width:56px;height:56px;border-radius: var(--sq-radius-control);object-fit:cover}
 .platform-grid{display:grid;grid-template-columns:repeat(3,1fr);gap: 12px;width:100%}
 .platform-card{display:grid;justify-items:center;gap: 8px;padding: 16px 8px;border-radius: var(--sq-radius-card)}
-.platform-card i{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius: 12px;background:var(--sq-soft-blue-bg);color:var(--sq-primary-dark);font-style:normal;font-weight:700}
+.platform-card i{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius: 12px;background:var(--sq-navy);color:white;font-style:normal;font-weight:700}
 .platform-card span{font-size: 14px;font-weight:600;color:var(--sq-text)}
 .platforms-label{flex:1 1 100%;font-size: 14px;color:var(--sq-text-secondary)}
 .platforms button{min-height:44px;padding: 12px 16px;font-weight:600}
@@ -470,18 +470,18 @@ textarea{width:100%;box-sizing:border-box;min-height:104px;padding: 12px;border:
 /* 种草卡 UI 打磨：层级、触控与选中态；品牌色仍只作用欢迎区和主按钮 */
 .experience-share{font-family:var(--sq-font-family);letter-spacing:.01em}
 .welcome{position:relative;overflow:hidden;border-radius: var(--sq-radius-card-lg);box-shadow:var(--sq-shadow-raised)}
-.welcome::after{display:none}
-.store-logo,.store-mark{position:relative;z-index:1;border:1px solid var(--sq-border-soft)}
+.welcome::after{content:"";position:absolute;right:-52px;top:-64px;width:150px;height:150px;border:26px solid var(--sq-glass-on-hero);border-radius: 50%;pointer-events:none}
+.store-logo,.store-mark{position:relative;z-index:1;border:2px solid var(--sq-glass-on-hero)}
 .store-meta{position:relative;z-index:1}
 .welcome small{font-size: var(--sq-text-sm);font-weight:var(--sq-weight-medium);letter-spacing:.08em}
 h2{font-size: var(--sq-text-hero);letter-spacing:.01em}
 .entry-card{grid-template-columns:40px minmax(0,1fr) 14px;align-items:center;min-height:68px;border:1px solid var(--sq-border);transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
 .entry-card:active{transform:scale(.985)}
-.entry-card i{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius: 12px;background:var(--sq-soft-blue-bg);color:var(--sq-primary-dark);font-style:normal;font-size: 15px;font-weight:var(--sq-weight-bold)}
-.entry-card[data-entry=wechat] i{background:var(--sq-success-bg);color:var(--sq-success)}
-.entry-card[data-entry=group_buy] i{background:var(--sq-tone-orange-bg);color:var(--sq-tone-orange)}
-.entry-card[data-entry=member] i{background:var(--sq-tone-purple-bg);color:var(--sq-tone-purple)}
-.entry-card[data-entry=wifi] i{background:var(--sq-tone-cyan-bg);color:var(--sq-tone-cyan);font-size: 13px}
+.entry-card i{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius: 12px;background:var(--sq-navy);color:white;font-style:normal;font-size: 15px;font-weight:var(--sq-weight-bold)}
+.entry-card[data-entry=wechat] i{background:var(--sq-success)}
+.entry-card[data-entry=group_buy] i{background:var(--sq-tone-orange)}
+.entry-card[data-entry=member] i{background:var(--sq-tone-purple)}
+.entry-card[data-entry=wifi] i{background:var(--sq-tone-cyan);font-size: 13px}
 .entry-copy{display:grid;gap: 4px;min-width:0}.entry-copy small{font-size: var(--sq-text-sm);color:var(--sq-text-secondary);line-height:1.35}
 .entry-card b{color:var(--sq-text-weak);font-size: 20px;font-weight:400}
 .coupon-card{position:relative;border-style:dashed;box-shadow:var(--sq-shadow-card)}

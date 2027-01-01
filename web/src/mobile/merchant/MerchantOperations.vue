@@ -247,11 +247,11 @@ onMounted(() => { loadOverview(); loadTables(); loadExperienceSummary() })
 
 <style scoped>
 /* UI 批2：与助手首页共用令牌与 SqCard，去手写卡与死样式。 */
-.operations-page { width: 100%; max-width: 100%; overflow-x: clip; min-height: calc(100dvh - 50px); padding: 0 var(--sq-page-padding) 80px; box-sizing: border-box; background: var(--sq-page-bg); color: var(--sq-text); }
-.ops-hero { position: relative; display: flex; align-items: flex-start; justify-content: space-between; margin: 0 calc(-1 * var(--sq-page-padding)) var(--sq-card-gap); padding: 16px 16px 20px; border-bottom: 1px solid var(--sq-border-soft); border-radius: 0 0 var(--sq-radius-card) var(--sq-radius-card); background: var(--sq-card-bg); color: var(--sq-navy); }
+.operations-page { width: 100%; max-width: 100%; overflow-x: clip; min-height: calc(100dvh - 50px); padding: 0 var(--sq-page-padding) 80px; box-sizing: border-box; background: linear-gradient(180deg, var(--sq-soft-blue-bg) 0, var(--sq-page-bg) 320px); color: var(--sq-text); }
+.ops-hero { position: relative; display: flex; align-items: flex-start; justify-content: space-between; margin: 0 calc(-1 * var(--sq-page-padding)) var(--sq-card-gap); padding: 16px 16px 24px; border-radius: 0 0 var(--sq-radius-hero-bottom) var(--sq-radius-hero-bottom); background: var(--sq-hero-gradient); color: #fff; }
 .ops-hero h1 { margin: 0; font-size: var(--sq-text-hero); line-height: 1.2; }
-.ops-hero p { margin: 4px 0 0; color: var(--sq-text-secondary); font-size: var(--sq-text-sm); }
-.hero-bell { position: absolute; top: 12px; right: 16px; display: grid; place-items: center; width: var(--sq-touch-min); height: var(--sq-touch-min); border: 0; border-radius: 50%; background: var(--sq-soft-blue-bg); color: var(--sq-primary-dark); }
+.ops-hero p { margin: 4px 0 0; color: var(--sq-text-on-hero); font-size: var(--sq-text-sm); }
+.hero-bell { position: absolute; top: 12px; right: 16px; display: grid; place-items: center; width: var(--sq-touch-min); height: var(--sq-touch-min); border: 0; border-radius: 50%; background: rgba(255, 255, 255, .16); color: #fff; }
 #ops-overview { margin-top: -8px; }
 .ops-head { display: flex; align-items: center; gap: 8px; }
 .ops-head h2 { display: flex; flex: 1; min-width: 0; align-items: center; gap: 8px; margin: 0; color: var(--sq-navy); font-size: 17px; }
@@ -296,11 +296,11 @@ onMounted(() => { loadOverview(); loadTables(); loadExperienceSummary() })
 .tone-pink { background: var(--sq-tone-pink-bg); color: var(--sq-tone-pink); }
 .tone-orange { background: var(--sq-tone-orange-bg); color: var(--sq-tone-orange); }
 .tone-green { background: var(--sq-tone-green-bg); color: var(--sq-success); }
-.tone-indigo { background: var(--sq-tone-indigo-bg); color: var(--sq-tone-indigo); }
+.tone-indigo { background: var(--sq-tone-indigo-bg); color: #fff; }
 .tone-yellow { background: var(--sq-tone-yellow-bg); color: var(--sq-tone-yellow); }
-.growth-entry { border-color: var(--sq-border); background: var(--sq-card-bg); }
+.growth-entry { border-color: var(--sq-soft-blue-border); background: linear-gradient(125deg, var(--sq-card-bg), var(--sq-soft-blue-bg)); }
 .growth-entry-head { display: flex; align-items: center; gap: 12px; }
-.growth-entry-icon { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: var(--sq-radius-card); background: var(--sq-tone-indigo-bg); color: var(--sq-tone-indigo); }
+.growth-entry-icon { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: var(--sq-radius-card); background: var(--sq-tone-indigo-bg); color: #fff; }
 .growth-entry h2 { margin: 0; color: var(--sq-navy); font-size: var(--sq-text-emphasis); }
 .growth-entry p { margin: 4px 0 0; color: var(--sq-text-secondary); font-size: var(--sq-text-sm); line-height: 1.5; }
 .growth-entry-actions { display: grid; gap: 8px; margin-top: 12px; }
@@ -308,12 +308,11 @@ onMounted(() => { loadOverview(); loadTables(); loadExperienceSummary() })
 .growth-entry-actions button span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .exp-line { display:block; margin-top: 4px; color:var(--sq-text-secondary); font-size: var(--sq-text-xs); }
 .growth-entry-actions button:active { background: var(--sq-soft-blue-bg); }
-.analysis-card { display: flex; align-items: center; gap: 12px; width: 100%; margin-bottom: var(--sq-card-gap); padding: 16px; border: 1px solid var(--sq-border); border-radius: var(--sq-radius-card); background: var(--sq-card-bg); color: var(--sq-text); text-align: left; box-shadow: var(--sq-shadow-card); transition: transform var(--sq-motion) var(--sq-ease), background var(--sq-motion) var(--sq-ease); }
-.analysis-card:active { transform: scale(.99); background: var(--sq-soft-blue-bg); }
-.analysis-icon { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--sq-radius-control); background: var(--sq-soft-blue-bg); color: var(--sq-primary-dark); }
+.analysis-card { display: flex; align-items: center; gap: 12px; width: 100%; margin-bottom: var(--sq-card-gap); padding: 16px 16px; border: 0; border-radius: var(--sq-radius-card-lg); background: var(--sq-hero-gradient); color: #fff; text-align: left; box-shadow: 0 8px 20px rgba(21, 89, 199, .28); }
+.analysis-icon { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: var(--sq-radius-card); background: rgba(255, 255, 255, .16); }
 .analysis-copy { flex: 1; display: grid; gap: 4px; min-width: 0; }
 .analysis-copy strong { font-size: var(--sq-text-emphasis); }
-.analysis-copy em { padding: 4px 8px; border-radius: var(--sq-radius-pill); background: var(--sq-soft-blue-bg); color: var(--sq-primary-dark); font-size: var(--sq-text-xs); font-style: normal; vertical-align: 2px; }
-.analysis-copy small { color: var(--sq-text-secondary); font-size: var(--sq-text-sm); }
-.analysis-cta { flex: none; padding: 8px 12px; border-radius: var(--sq-radius-pill); background: var(--sq-primary); color: var(--sq-card-bg); font-size: var(--sq-text-md); font-weight: var(--sq-weight-medium); }
+.analysis-copy em { padding: 4px 8px; border-radius: var(--sq-radius-pill); background: rgba(255, 255, 255, .2); font-size: var(--sq-text-xs); font-style: normal; vertical-align: 2px; }
+.analysis-copy small { color: var(--sq-text-on-hero); font-size: var(--sq-text-sm); }
+.analysis-cta { flex: none; padding: 8px 12px; border-radius: var(--sq-radius-pill); background: var(--sq-card-bg); color: var(--sq-primary-dark); font-size: var(--sq-text-md); font-weight: var(--sq-weight-medium); }
 </style>

@@ -39,7 +39,7 @@
   --sq-tone-pink-bg: #fce7f3; --sq-tone-pink: #db2777;
   --sq-tone-orange-bg: #ffedd5; --sq-tone-orange: #ea580c;
   --sq-tone-green-bg: #dcfce7;
-  --sq-tone-indigo-bg: #e0e7ff; --sq-tone-indigo: #4f46e5;
+  --sq-tone-indigo-bg: linear-gradient(135deg, #3b82f6, #8b5cf6);
   --sq-tone-yellow-bg: #fef9c3; --sq-tone-yellow: #ca8a04;
   /* 字体 */
   --sq-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
@@ -91,8 +91,8 @@
   --sq-radius-popup: 20px;
   --sq-radius-pill: 999px;
   --sq-radius-hero-bottom: 20px;
-  --sq-shadow-card: 0 1px 2px rgba(15, 39, 71, 0.04), 0 4px 12px rgba(15, 39, 71, 0.04);
-  --sq-shadow-raised: 0 2px 4px rgba(15, 39, 71, 0.05), 0 8px 20px rgba(15, 39, 71, 0.07);
+  --sq-shadow-card: 0 6px 18px rgba(15, 42, 107, 0.06);
+  --sq-shadow-raised: 0 10px 24px rgba(15, 42, 107, 0.14);
   --sq-focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.18);
   --sq-navy-soft: #16365f;
   --sq-glass-on-hero: rgba(255, 255, 255, 0.14);
