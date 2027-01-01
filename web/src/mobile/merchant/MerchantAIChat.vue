@@ -15,7 +15,6 @@
     <div ref="listRef" class="messages">
       <van-empty v-if="!messages.length" description="问问今天的经营情况，或点上方快捷问题" />
       <article v-for="(msg, index) in messages" :key="index" class="bubble" :class="msg.role">
-        <small>{{ msg.role === 'user' ? '我' : 'AI经营助手' }}</small>
         <p>{{ msg.content }}</p>
         <small v-if="msg.asOf" class="as-of">数据时点 {{ msg.asOf }} · 系统记录</small>
         <div v-if="msg.role === 'assistant'" class="bubble-actions">
@@ -25,7 +24,7 @@
           <van-button v-if="msg.savedTaskId" size="mini" plain @click="router.push('/m/merchant/tasks')">去任务中心</van-button>
         </div>
       </article>
-      <div v-if="sending" class="bubble assistant"><small>AI经营助手</small><p>正在看系统记录并整理…</p></div>
+      <div v-if="sending" class="bubble assistant"><p>正在看系统记录并整理…</p></div>
       <div v-if="errorText" class="error-card" role="alert">
         <p>{{ errorText }}</p>
         <van-button v-if="lastPayload" size="small" type="primary" :loading="sending" @click="retryLast">使用原编号确认结果</van-button>
@@ -201,10 +200,9 @@ async function saveEditedTask() {
 .quick button { flex: 0 0 auto; min-height: var(--sq-touch-min); padding: 7px 12px; border: 1px solid var(--sq-soft-blue-border); border-radius: var(--sq-radius-pill); background: var(--sq-soft-blue-bg); color: var(--sq-primary-dark); font-size: var(--sq-text-md); }
 .messages { display: grid; align-content: start; gap: 10px; }
 .bubble { display: grid; gap: 5px; justify-self: start; max-width: 92%; padding: 10px 12px; border-radius: var(--sq-radius-card); background: var(--sq-card-bg); }
-.bubble.assistant { border: 1px solid var(--sq-soft-blue-border); box-shadow: var(--sq-shadow-card); }
-.bubble.user { justify-self: end; background: var(--sq-primary); color: #fff; }
-.bubble small { color: var(--sq-text-weak); font-size: var(--sq-text-xs); }
-.bubble.user small { color: var(--sq-text-on-hero); }
+.bubble.assistant { border-top-left-radius: 6px; border: 1px solid var(--sq-soft-blue-border); box-shadow: var(--sq-shadow-card); }
+.bubble.user { justify-self: end; border-top-right-radius: 6px; background: var(--sq-primary); color: #fff; }
+.bubble .as-of { color: var(--sq-text-weak); font-size: var(--sq-text-xs); }
 .bubble p { margin: 0; overflow-wrap: anywhere; font-size: var(--sq-text-base); line-height: 1.65; white-space: pre-wrap; }
 .bubble-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .error-card { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--sq-warning-bg); border-radius: var(--sq-radius-control); background: var(--sq-warning-bg); }

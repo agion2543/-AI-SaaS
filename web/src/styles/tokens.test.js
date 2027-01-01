@@ -50,3 +50,31 @@ test('ui batch2 pages use tokens and sq components, no near-blue scatter', () =>
   assert.match(pages.shareCustomer, /--brand,var\(--sq-navy\)/)
   assert.match(pages.shareCustomer, /--brand,var\(--sq-primary\)/)
 })
+
+test('ui batch3 chat bubbles have no role labels, customer facade tokenised', () => {
+  const chat = readFileSync(new URL('../mobile/merchant/MerchantAIChat.vue', import.meta.url), 'utf8')
+  // 用户真机反馈：气泡靠左右与颜色区分，不显示“我/AI经营助手”标签
+  assert.ok(!chat.includes("msg.role === 'user' ? '我'"))
+  assert.ok(!/<small>AI经营助手<\/small>/.test(chat))
+  assert.match(chat, /\.bubble\.user \{ justify-self: end;/)
+  assert.ok(chat.includes('数据时点') && chat.includes('整理为任务'))
+  const pages = {
+    store: readFileSync(new URL('../mobile/customer/CustomerStore.vue', import.meta.url), 'utf8'),
+    confirm: readFileSync(new URL('../mobile/customer/CustomerOrderConfirm.vue', import.meta.url), 'utf8'),
+    status: readFileSync(new URL('../mobile/customer/CustomerOrderStatus.vue', import.meta.url), 'utf8'),
+  }
+  for (const [name, src] of Object.entries(pages)) {
+    assert.ok(!/#[0-9a-fA-F]{6}\b/.test(src), name + ' scattered hex')
+    assert.ok((src.match(/var\(--sq-/g) || []).length >= 15, name + ' token refs')
+  }
+  // 点单门面深蓝品牌头；品牌色不进点单页
+  assert.match(pages.store, /store-hero[\s\S]*--sq-hero-gradient/)
+  assert.ok(!pages.store.includes('brand_color') && !pages.store.includes('--brand'))
+  // 确认页可改量（本地保存 + 桌台共享同步），孤儿购物车路由合并入确认页
+  assert.match(pages.confirm, /updateItemCount/)
+  assert.match(pages.confirm, /saveCustomerCart\(storeId, cart\.value\)/)
+  assert.match(pages.confirm, /updateCustomerTableCartItem/)
+  const router = readFileSync(new URL('../router/mobile.js', import.meta.url), 'utf8')
+  assert.match(router, /\/m\/cart\/:storeId'.*redirect.*\/m\/order\/confirm/s)
+  assert.ok(!router.includes("import('../mobile/customer/CustomerCart.vue')"))
+})

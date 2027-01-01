@@ -35,9 +35,22 @@
           :key="item.id"
           :title="item.name"
           :label="orderItemLabel(item)"
+          class="confirm-item"
         >
           <template #value>
-            <span class="item-price">¥{{ formatPrice(getProductUnitPrice(item, item.count) * item.count) }}</span>
+            <div class="confirm-item-side">
+              <span class="item-price">¥{{ formatPrice(getProductUnitPrice(item, item.count) * item.count) }}</span>
+              <van-stepper
+                :model-value="item.count"
+                class="confirm-stepper"
+                button-size="44px"
+                input-width="36px"
+                :min="0"
+                :disabled="submitting || (isTableMode && tableLocked) || !!activeMaintenancePlan"
+                :aria-label="`调整${item.name}数量`"
+                @change="(val) => updateItemCount(item, val)"
+              />
+            </div>
           </template>
         </van-cell>
       </van-cell-group>
@@ -107,13 +120,13 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast } from 'vant'
-import { fetchCustomerStore, fetchCustomerStoreProducts, createCustomerStoreOrder, recoverCustomerStoreOrder, fetchCustomerTableSession, checkoutCustomerTableSession, fetchPublicMaintenanceStatus } from '@/api/modules'
+import { fetchCustomerStore, fetchCustomerStoreProducts, createCustomerStoreOrder, recoverCustomerStoreOrder, fetchCustomerTableSession, checkoutCustomerTableSession, updateCustomerTableCartItem, fetchPublicMaintenanceStatus } from '@/api/modules'
 import CustomerCouponPanel from './CustomerCouponPanel.vue'
 import { mobileCustomerOrderAccessPath, saveCustomerOrderAccessToken } from '@/utils/customerOrderAccess'
 import { clearCustomerOrderAttempt, getOrCreateCustomerOrderAttempt, readCustomerOrderAttempt } from '@/utils/customerOrderAttempt'
 import { buildCustomerOrderPayload, customerResponseList, isDevMockPaymentFlagEnabled, isValidCustomerPhone } from '@/utils/mobileCustomerOrder'
 import { describeProductPricing, getMinimumOrderQuantity, getProductUnitPrice } from '@/utils/productPricing'
-import { loadCustomerCart } from '@/utils/customerCart'
+import { loadCustomerCart, saveCustomerCart } from '@/utils/customerCart'
 import { readSavedCustomerPhone } from '@/utils/customerCoupons'
 import { DEFAULT_PRODUCT_IMAGE } from '@/utils/defaultProductImage'
 import { maintenanceBlockText } from '@/utils/maintenance'
@@ -178,7 +191,7 @@ const minimumOrderIssue = computed(() => {
   const invalid = cartItems.value.find(isMOQInvalid)
   if (!invalid) return ''
   const minimum = getMinimumOrderQuantity(invalid)
-  return `${invalid.name} 最低起订量为 ${minimum}${invalid.sales_unit || '件'}，请返回购物车调整`
+  return `${invalid.name} 最低起订量为 ${minimum}${invalid.sales_unit || '件'}，请在本页调整数量`
 })
 
 const discountBreakdown = computed(() => promotionBreakdown(promotions.value, originalPrice.value, selectedCoupon.value?.value || 0))
@@ -215,6 +228,33 @@ function syncKeyboardOffset() {
 function loadCart() {
   if (isTableMode) return
   cart.value = loadCustomerCart(storeId)
+}
+
+let cartWriteChain = Promise.resolve()
+function updateItemCount(item, value) {
+  // 批3：确认页直接改量（原孤儿购物车页能力并入）。金额/优惠仍由既有 computed 重算，
+  // 提交 payload 不变；桌台共享购物车走既有 session 接口串行同步，失败回拉快照。
+  const minimum = getMinimumOrderQuantity(item)
+  let quantity = Number(value) || 0
+  if (quantity > 0 && quantity < minimum) {
+    quantity = minimum
+    showToast(`最低起订量为 ${minimum}${item.sales_unit || '件'}`)
+  }
+  if (quantity > 0) cart.value[item.id] = quantity
+  else delete cart.value[item.id]
+  if (!isTableMode) { saveCustomerCart(storeId, cart.value); return }
+  cartWriteChain = cartWriteChain.then(async () => {
+    const res = await updateCustomerTableCartItem(tableSessionId, tableCode, { product_id: item.id, action: 'set', quantity })
+    const snapshot = res.data?.session
+    if (snapshot) cart.value = Object.fromEntries((snapshot.items || []).map(i => [String(i.product_id), Number(i.quantity)]))
+  }).catch(async (e) => {
+    showToast(e.response?.data?.message || '共享购物车更新失败')
+    try {
+      const res = await fetchCustomerTableSession(tableSessionId, tableCode)
+      const snapshot = res.data?.session
+      if (snapshot) cart.value = Object.fromEntries((snapshot.items || []).map(i => [String(i.product_id), Number(i.quantity)]))
+    } catch {}
+  })
 }
 
 
@@ -392,24 +432,27 @@ onUnmounted(() => {
 
 <style scoped>
 .customer-order-confirm {
-  min-height: 100vh;
-  background: #f6f8fb;
-  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  min-height: 100dvh;
+  background: var(--sq-page-bg);
+  padding-bottom: calc(80px + env(safe-area-inset-bottom));
 }
 .confirm-empty { margin-top: 90px; }
-.confirm-group { margin-top: 10px; }
-.customer-order-confirm :deep(.van-cell-group--inset) { border-radius: 12px; }
-.customer-order-confirm :deep(.van-cell) { padding-top: 10px; padding-bottom: 10px; }
-.confirm-group-title { font-size: 15px; font-weight: 600; color: #172033; }
+.confirm-group { margin-top: 8px; }
+.customer-order-confirm :deep(.van-cell-group--inset) { border-radius: var(--sq-radius-control); }
+.customer-order-confirm :deep(.van-cell) { padding-top: 8px; padding-bottom: 8px; }
+.confirm-item-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.confirm-stepper :deep(.van-stepper__minus), .confirm-stepper :deep(.van-stepper__plus) { border-radius: var(--sq-radius-control); background: var(--sq-soft-blue-bg); color: var(--sq-primary); }
+.confirm-stepper :deep(.van-stepper__input) { background: transparent; font-weight: var(--sq-weight-medium); }
+.confirm-group-title { font-size: 15px; font-weight: 600; color: var(--sq-text); }
 .remark-group :deep(.van-field) { scroll-margin-bottom: 120px; }
-.coupon-collapse { margin: 10px 12px 0; border-radius: 12px; overflow: hidden; }
-.coupon-collapse :deep(.van-collapse-item__content) { padding: 0; background: #f6f8fb; }
+.coupon-collapse { margin: 10px 12px 0; border-radius: var(--sq-radius-control); overflow: hidden; }
+.coupon-collapse :deep(.van-collapse-item__content) { padding: 0; background: var(--sq-page-bg); }
 .coupon-collapse :deep(.coupon-panel) { margin: 0; border: 0; border-radius: 0; }
-.coupon-collapse-title { font-size: 15px; color: #172033; }
-.coupon-collapse-title em { margin-left: 6px; font-style: normal; font-size: 12px; color: #94a3b8; }
+.coupon-collapse-title { font-size: 15px; color: var(--sq-text); }
+.coupon-collapse-title em { margin-left: 6px; font-style: normal; font-size: 12px; color: var(--sq-text-weak); }
 .customer-order-confirm :deep(.van-submit-bar) { bottom: var(--kb-offset, 0px); padding-bottom: env(safe-area-inset-bottom); }
-.customer-order-confirm :deep(.van-submit-bar__price) { color: #1d4ed8; font-weight: 700; }
-.customer-order-confirm :deep(.van-submit-bar__button) { height: 48px; background: #2563eb; border-color: #2563eb; }
+.customer-order-confirm :deep(.van-submit-bar__price) { color: var(--sq-price); font-weight: 700; }
+.customer-order-confirm :deep(.van-submit-bar__button) { height: 48px; background: var(--sq-primary); border-color: var(--sq-primary); }
 
 .loading-container {
   display: flex;
@@ -419,7 +462,7 @@ onUnmounted(() => {
 }
 
 .item-price {
-  color: #172033;
+  color: var(--sq-text);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -430,11 +473,11 @@ onUnmounted(() => {
 }
 
 .discount-price {
-  color: #07c160;
+  color: var(--sq-success);
 }
 
 .final-price {
-  color: #1d4ed8;
+  color: var(--sq-price);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   font-size: 18px;
@@ -443,9 +486,9 @@ onUnmounted(() => {
 .payment-boundary-note {
   margin: 10px 16px 0;
   padding: 8px 12px;
-  border-radius: 12px;
-  background: #fff7e8;
-  color: #8a5a00;
+  border-radius: var(--sq-radius-control);
+  background: var(--sq-warning-bg);
+  color: var(--sq-warning-strong);
   font-size: 12px;
   line-height: 1.55;
 }

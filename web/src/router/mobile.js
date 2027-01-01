@@ -38,7 +38,6 @@ const MerchantAbout = () => import('../mobile/merchant/MerchantAbout.vue')
 
 // 顾客端页面（无需登录）
 const CustomerStore = () => import('../mobile/customer/CustomerStore.vue')
-const CustomerCart = () => import('../mobile/customer/CustomerCart.vue')
 const CustomerOrderConfirm = () => import('../mobile/customer/CustomerOrderConfirm.vue')
 const CustomerOrderStatus = () => import('../mobile/customer/CustomerOrderStatus.vue')
 
@@ -93,7 +92,7 @@ const routes = [
 
   // ===== 顾客端移动端（扫码点单） =====
   { path: '/m/store/:storeId', component: CustomerStore, name: 'CustomerStore' },
-  { path: '/m/cart/:storeId', component: CustomerCart, name: 'CustomerCart' },
+  { path: '/m/cart/:storeId', name: 'CustomerCart', redirect: (to) => ({ path: '/m/order/confirm', query: { ...to.query, storeId: to.params.storeId } }) }, // 批3：孤儿购物车路由合并入确认页，旧链接兼容
   { path: '/m/order/confirm', component: CustomerOrderConfirm, name: 'CustomerOrderConfirm' },
   { path: '/m/order/:orderNo', component: CustomerOrderStatus, name: 'CustomerOrderStatus' },
   { path: '/m/experience/:storeId', component: () => import('../mobile/customer/ExperienceSharePage.vue'), name: 'CustomerExperienceShare' },
