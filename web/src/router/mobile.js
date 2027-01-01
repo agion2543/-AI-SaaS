@@ -4,6 +4,7 @@ import { fetchMerchantInfo, fetchMerchantSubscription } from '../api/modules'
 import { classifyMobileMerchantInfoError, setMobileMerchantSubscriptionError, setMobileMerchantSubscriptionMerchant } from '../utils/mobileMerchantSubscription'
 import { isMerchantRouteAllowedBySubscription } from '../utils/merchantSubscriptionState'
 import { normalizeLegacyMobileHashUrl } from '../utils/mobileEntry'
+import { isZhongcaokaOnly, zhongcaokaAllowedPaths } from '../utils/productLine'
 import { merchantMobileRole, merchantStaffMobileRouteDecision } from '../utils/merchantStaff'
 
 // 商家端页面（需要认证）
@@ -74,7 +75,7 @@ const routes = [
       { path: 'ai', component: MerchantAI, name: 'MerchantAI' },
       { path: 'ai/chat', component: MerchantAIChat, name: 'MerchantAIChat' },
       { path: 'tasks', component: MerchantTasks, name: 'MerchantTasks' },
-      { path: 'experience-share', component: MerchantExperienceShare, name: 'MerchantExperienceShare' },
+      { path: 'experience-share', component: MerchantExperienceShare, name: 'MerchantExperienceShare', meta: { allowBasicFree: true } },
       { path: 'settings', component: MerchantSettings, name: 'MerchantSettings', meta: { allowBasicFree: true, allowExpiredReadOnly: true } },
       { path: 'notifications', component: MerchantNotifications, name: 'MerchantNotifications', meta: { allowBasicFree: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
       { path: 'tickets', component: MerchantTickets, name: 'MerchantTickets', meta: { allowBasicFree: true, allowExpiredReadOnly: true, allowNoSubscription: true } },
@@ -174,6 +175,9 @@ router.beforeEach(async (to) => {
         const pendingAllowed = ['/m/merchant/home', '/m/merchant/mine', '/m/merchant/subscription', '/m/merchant/tickets', '/m/merchant/notifications']
         if (pendingAllowed.includes(to.path)) return true
         return { path: '/m/merchant/mine', query: { redirect: to.fullPath } }
+      }
+      if (isZhongcaokaOnly(merchant)) {
+        return zhongcaokaAllowedPaths.includes(to.path) ? true : { path: '/m/merchant/experience-share' }
       }
       if (isMerchantRouteAllowedBySubscription(state, to.meta)) return true
       return { path: '/m/merchant/subscription', query: { redirect: to.fullPath, state } }

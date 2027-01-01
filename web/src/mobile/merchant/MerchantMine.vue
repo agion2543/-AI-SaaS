@@ -8,15 +8,16 @@
     <section class="identity-card">
       <van-image round width="56" height="56" :src="merchant.avatar || defaultAvatar" />
       <div class="mine-copy">
-        <h2>{{ merchant.name || '商家' }} <span v-if="!isStaff" class="plan-tag">{{ isBasicFree ? '基础免费版' : '增长版' }}</span></h2>
+        <h2>{{ merchant.name || '商家' }} <span v-if="!isStaff" class="plan-tag">{{ zhongcaokaOnly ? '种草卡独立版' : isBasicFree ? '基础免费版' : '增长版' }}</span></h2>
         <p>{{ accountSummary }}</p>
         <p class="identity-sub">账号资料与门店身份</p>
       </div>
       <van-button v-if="!isStaff" size="small" plain type="primary" @click="router.push('/m/merchant/subscription')">
-        {{ isBasicFree ? '升级增长版' : '订阅 / 续费' }}
+        {{ zhongcaokaOnly ? '升级商擎' : isBasicFree ? '升级增长版' : '订阅 / 续费' }}
       </van-button>
     </section>
 
+    <section v-if="zhongcaokaOnly" class="layout-notice"><strong>升级商擎，数据保留</strong><span>餐品、顾客、券与反馈原地保留，种草码物料不变，开通点单与AI经营。</span></section>
     <section v-if="maintenanceNotice" class="layout-notice" role="status">
       <strong>{{ maintenanceNotice.title }}</strong><span>{{ maintenanceNotice.expected_impact }}</span>
     </section>
@@ -51,6 +52,7 @@ import { fetchMerchantInfo, fetchMerchantSubscription } from '@/api/modules'
 import { merchantAvatarDataUri } from '@/utils/merchantIdentity'
 import { isMerchantOnboardingRejected, isMerchantPending } from '@/utils/merchantOnboarding'
 import { mobileMerchantSubscriptionState, mobileSubscriptionState, setMobileMerchantSubscriptionError, setMobileMerchantSubscriptionMerchant } from '@/utils/mobileMerchantSubscription'
+import { isZhongcaokaOnly } from '@/utils/productLine'
 import { isMerchantStaffByToken, merchantStaffSubscriptionSummary } from '@/utils/merchantStaff'
 
 const router = useRouter()
@@ -60,6 +62,7 @@ const state = mobileSubscriptionState
 const layoutNotices = inject('merchantLayoutNotices', {})
 const maintenanceNotice = computed(() => layoutNotices.maintenanceNotice?.value || null)
 const defaultAvatar = computed(() => merchantAvatarDataUri(merchant.value.name))
+const zhongcaokaOnly = computed(() => isZhongcaokaOnly(merchant.value))
 const isBasicFree = computed(() => !isStaff && (state.value === 'free' || merchant.value.subscription_status === 'free'))
 const groups = computed(() => isStaff ? [
   { key: 'daily', title: '店员工作', layout: 'tiles', items: [
@@ -81,7 +84,7 @@ const groups = computed(() => isStaff ? [
     { key: 'quick-onboarding', title: '快速开通', desc: '门店 · 商品 · 桌台', icon: 'passed', tone: 'tone-green', to: '/m/merchant/quick-onboarding' }
   ] },
   { key: 'account', title: '账户与服务', layout: 'rows', items: [
-    { key: 'subscription', title: '订阅与版本', desc: '当前套餐、有效期、升级服务', icon: 'gem-o', tone: 'tone-yellow', badge: isBasicFree.value ? '基础免费版' : '增长版', to: '/m/merchant/subscription' },
+    { key: 'subscription', title: '订阅与版本', desc: '当前套餐、有效期、升级服务', icon: 'gem-o', tone: 'tone-yellow', badge: zhongcaokaOnly.value ? '种草卡独立版' : isBasicFree.value ? '基础免费版' : '增长版', to: '/m/merchant/subscription' },
     { key: 'payment', title: '收款配置', desc: '商家收款码状态与审核', icon: 'balance-o', tone: 'tone-blue', to: '/m/merchant/payment-config' },
     { key: 'account-settings', title: '账号与安全', desc: '商家名称、手机号、修改密码', icon: 'shield-o', tone: 'tone-purple', to: '/m/merchant/settings' }
   ] },
@@ -93,6 +96,7 @@ const groups = computed(() => isStaff ? [
 ])
 const accountSummary = computed(() => {
   if (isStaff) return merchantStaffSubscriptionSummary(merchant.value).summaryText
+  if (zhongcaokaOnly.value) return '种草卡独立版 · 评价宣传获客'
   if (isBasicFree.value) return '基础免费版 · 基础功能已开通'
   if (state.value === 'active') return '增长版服务中'
   if (state.value === 'expired') return '订阅已到期 · 在途订单可处理'

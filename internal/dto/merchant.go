@@ -10,6 +10,7 @@ type MerchantRegisterRequest struct {
 	ConfirmPassword  string `json:"confirm_password" binding:"required,min=6,max=72"`
 	AgreedTerms      bool   `json:"agreed_terms"`
 	AgreementVersion string `json:"agreement_version" binding:"max=64"`
+	ProductLine      string `json:"product_line" binding:"omitempty,oneof=shangqing zhongcaoka"`
 }
 
 type MerchantLoginRequest struct {

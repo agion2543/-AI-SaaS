@@ -130,11 +130,13 @@ func (s *MerchantService) Register(req dto.MerchantRegisterRequest, audit ...Aud
 		merchantRepo := repository.NewMerchantRepository(tx)
 		userRepo := repository.NewUserRepository(tx)
 
+		planName := model.MerchantBasicFreePlanName
+		if req.ProductLine == "zhongcaoka" { planName = model.MerchantZhongcaokaPlanName }
 		merchant = &model.Merchant{
 			Name:               req.Name,
 			ContactPhone:       req.ContactPhone,
 			Status:             "active",
-			SubscriptionPlan:   model.MerchantBasicFreePlanName,
+			SubscriptionPlan:   planName,
 			SubscriptionStatus: model.MerchantSubscriptionStatusFree,
 		}
 		if err := merchantRepo.Create(merchant); err != nil {
@@ -500,6 +502,8 @@ func (s *MerchantService) SubscriptionInfo(merchantID uint) (map[string]interfac
 		"plans":            plans,
 		"active":           active,
 		"basic_free":       merchant.IsBasicFree(),
+		"product_line":     merchant.ProductLine(),
+		"zhongcaoka_only":  merchant.IsZhongcaokaOnly(),
 		"growth_active":    active,
 		"platform_payment": s.platformSubscriptionPaymentConfig(),
 	}, nil

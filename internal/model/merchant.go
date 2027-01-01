@@ -28,15 +28,26 @@ type Merchant struct {
 const (
 	MerchantSubscriptionStatusFree = "free"
 	MerchantBasicFreePlanName      = "基础免费版"
+	MerchantZhongcaokaPlanName     = "种草卡独立版"
 )
 
 // IsBasicFree reports the self-service basic entitlement. It is deliberately
 // separate from a paid subscription: there is no expiry and it never unlocks
 // growth features by itself.
 func (m Merchant) IsBasicFree() bool {
-	return m.Status == "active" && m.SubscriptionStatus == MerchantSubscriptionStatusFree
+	return m.Status == "active" && m.SubscriptionStatus == MerchantSubscriptionStatusFree && m.SubscriptionPlan != MerchantZhongcaokaPlanName
 }
 
+// IsZhongcaokaOnly: independent 种草卡 product line (评价宣传获客 only).
+// Same account/store/product/customer base as 商擎; plan name is the marker,
+// upgrading to a growth plan keeps all data and unlocks ordering/AI.
+func (m Merchant) IsZhongcaokaOnly() bool {
+	return m.Status == "active" && m.SubscriptionPlan == MerchantZhongcaokaPlanName
+}
+func (m Merchant) ProductLine() string {
+	if m.IsZhongcaokaOnly() { return "zhongcaoka" }
+	return "shangqing"
+}
 func (m Merchant) HasActiveSubscriptionAt(now time.Time) bool {
 	if m.SubscriptionStatus != "active" {
 		return false

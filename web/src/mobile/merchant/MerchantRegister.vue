@@ -10,6 +10,10 @@
 
     <!-- 注册表单 -->
     <div class="register-form">
+      <div class="product-choice" role="radiogroup" aria-label="选择产品">
+        <button type="button" :class="{active:form.productLine==='shangqing'}" @click="form.productLine='shangqing'"><strong>商擎经营版</strong><span>扫码点单 + AI经营助手</span></button>
+        <button type="button" :class="{active:form.productLine==='zhongcaoka'}" @click="form.productLine='zhongcaoka'"><strong>种草卡独立版</strong><span>评价宣传获客，不换收银系统</span></button>
+      </div>
       <van-form @submit="onSubmit">
         <van-cell-group inset>
           <van-field
@@ -145,7 +149,8 @@ const form = ref({
   code: '',
   name: '',
   password: '',
-  confirmPassword: ''
+  confirmPassword: '',
+  productLine: 'shangqing'
 })
 
 const registerLoading = ref(false)
@@ -218,6 +223,7 @@ async function onSubmit() {
       password: form.value.password,
       confirm_password: form.value.confirmPassword,
       agreed_terms: agreedTerms.value,
+      product_line: form.value.productLine,
       agreement_version: LEGAL_DOCS_VERSION
     })
 
@@ -324,4 +330,5 @@ async function onSubmit() {
   line-height: 1.8;
   color: #666;
 }
+.product-choice{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 16px 12px}.product-choice button{min-height:64px;border:1px solid var(--sq-border,#e5e7eb);border-radius:16px;background:#fff;text-align:left;padding:12px}.product-choice button.active{border-color:#123a6d;background:#eef4ff}.product-choice strong{display:block;font-size:15px}.product-choice span{font-size:12px;color:#667085}
 </style>

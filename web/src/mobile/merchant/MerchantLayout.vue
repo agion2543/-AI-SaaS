@@ -32,15 +32,15 @@
       placeholder
       safe-area-inset-bottom
     >
-      <van-tabbar-item to="/m/merchant/home" icon="chat-o">
-        助手
-      </van-tabbar-item>
-      <van-tabbar-item to="/m/merchant/operations" icon="shop-o">
-        经营
-      </van-tabbar-item>
-      <van-tabbar-item :to="isStaff ? '/m/merchant/orders' : '/m/merchant/tasks'" icon="todo-list-o" :badge="(isStaff ? orderAlertBadgeText : taskBadgeText) || undefined">
-        {{ isStaff ? '订单' : '任务' }}
-      </van-tabbar-item>
+      <template v-if="zhongcaokaOnly">
+        <van-tabbar-item to="/m/merchant/experience-share" icon="like-o">种草卡</van-tabbar-item>
+        <van-tabbar-item to="/m/merchant/products" icon="goods-collect-o">餐品</van-tabbar-item>
+      </template>
+      <template v-else>
+      <van-tabbar-item to="/m/merchant/home" icon="chat-o">助手</van-tabbar-item>
+      <van-tabbar-item to="/m/merchant/operations" icon="shop-o">经营</van-tabbar-item>
+      <van-tabbar-item :to="isStaff ? '/m/merchant/orders' : '/m/merchant/tasks'" icon="todo-list-o" :badge="(isStaff ? orderAlertBadgeText : taskBadgeText) || undefined">{{ isStaff ? '订单' : '任务' }}</van-tabbar-item>
+      </template>
       <van-tabbar-item to="/m/merchant/mine" icon="manager-o" :badge="notificationBadge || undefined">
         我的
       </van-tabbar-item>
@@ -62,6 +62,7 @@ import { merchantNotificationBadge, unreadMerchantNotificationCount } from '../.
 import { aiTaskBadgeText } from '../../utils/aiTaskCenter'
 import { watch } from 'vue'
 import LegalReconsentGate from '../../components/LegalReconsentGate.vue'
+import { isZhongcaokaOnly } from '../../utils/productLine'
 import { renewalHookFromMerchant, hookDismissedRecently, dismissGrowthHook } from '../../utils/growthHook'
 
 const route = useRoute()
@@ -107,6 +108,7 @@ const renewalDismissed = ref(false)
 const renewalHook = computed(() => { const hook = !isStaff ? renewalHookFromMerchant(mobileSubscriptionMerchant.value || {}) : null; return hook && !renewalDismissed.value && !hookDismissedRecently(window.localStorage, hook.source, Date.now(), 3) ? hook : null })
 const openRenewalHook = () => { if (renewalHook.value) recordMerchantAnalyticsEvent('hook_click', renewalHook.value.source); router.push({ path: '/m/merchant/subscription', query: { source: renewalHook.value?.source || 'renewal_expired' } }) }
 const closeRenewalHook = () => { if (!renewalHook.value) return; dismissGrowthHook(window.localStorage, renewalHook.value.source); recordMerchantAnalyticsEvent('hook_dismiss', renewalHook.value.source); renewalDismissed.value = true }
+const zhongcaokaOnly = computed(() => isZhongcaokaOnly(mobileSubscriptionMerchant.value))
 const activeTab = computed(() => getMerchantMobileActiveTab(route.path))
 const orderAlertsEnabled = computed(() => {
   return shouldPollMerchantOrderAlerts({

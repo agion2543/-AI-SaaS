@@ -1,0 +1,2 @@
+export const isZhongcaokaOnly = (merchant) => merchant?.subscription_plan === '种草卡独立版'
+export const zhongcaokaAllowedPaths = ['/m/merchant/experience-share','/m/merchant/products','/m/merchant/stores','/m/merchant/mine','/m/merchant/settings','/m/merchant/subscription','/m/merchant/subscription/pay','/m/merchant/notifications','/m/merchant/tickets','/m/merchant/staff','/m/merchant/about','/m/merchant/authorization']
