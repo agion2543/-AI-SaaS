@@ -91,8 +91,8 @@ test('A-4 PC sidebar renders registry groups, dashboard first, service centre, n
   assert.deepEqual(groups[0].entries.map((e) => e.id), ['dashboard'])
   assert.deepEqual(groups[1].entries.map((e) => e.id), ['tableBoard', 'orders', 'coupons'])
   assert.deepEqual(groups[2].entries.map((e) => e.id), ['stores', 'quickOnboarding'])
-  assert.deepEqual(groups[3].entries.map((e) => e.id), ['customers', 'promotions', 'groupBuy', 'promotionCalculator'])
-  assert.deepEqual(groups[4].entries.map((e) => e.id), ['opsDashboard'])
+  assert.deepEqual(groups[3].entries.map((e) => e.id), ['customers', 'promotions', 'share', 'groupBuy', 'promotionCalculator'])
+  assert.deepEqual(groups[4].entries.map((e) => e.id), ['opsDashboard', 'ai'])
   assert.deepEqual(groups[5].entries.map((e) => e.id), ['finance'])
   assert.deepEqual(groups[6].entries.map((e) => e.id), ['announcements', 'tickets'])
   // Familiar sidebar wording kept, registry and sidebar unified.
@@ -102,7 +102,7 @@ test('A-4 PC sidebar renders registry groups, dashboard first, service centre, n
   assert.equal(titles.coupons, '券包 / 核销')
   assert.equal(titles.groupBuy, '外部团购跳转入口')
   // Drawer/deep-link entries never render in sidebar but stay routable.
-  for (const id of ['profile', 'paymentSettings', 'subscription', 'staff', 'notifications', 'share', 'ai']) {
+  for (const id of ['profile', 'paymentSettings', 'subscription', 'staff', 'notifications']) {
     assert.equal(merchantPcNavEntries.find((e) => e.id === id).sidebar === false || merchantPcNavEntries.find((e) => e.id === id).hidden, true, id)
     assert.ok(!groups.flatMap((g) => g.entries).some((e) => e.id === id), id)
   }

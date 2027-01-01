@@ -135,7 +135,6 @@ func autoMigrate(db *gorm.DB) error {
 		&model.MerchantMonthlyGoal{},
 		&model.ExperienceShareConfig{},
 		&model.ExperienceShareEvent{},
-		&model.ExperienceFeedback{},
 		&model.ExperienceOrderConnection{},
 		&model.ExperienceExternalOrder{},
 		&model.OrderItem{},

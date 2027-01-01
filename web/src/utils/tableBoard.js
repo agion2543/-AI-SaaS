@@ -13,16 +13,15 @@ export const TABLE_BOARD_STATUSES = [
 ]
 
 const STATUS_META = {
-  available: { label: '空闲', tone: 'available', category: '空闲', nextAction: '可接待新顾客扫码点单' },
-  reserved: { label: '已预订', tone: 'reserved', category: '已预订', nextAction: '顾客到店后开台点单' },
-  ordering: { label: '点单中', tone: 'ordering', category: '用餐中', nextAction: '顾客正在选购，等待提交订单' },
-  awaiting_payment: { label: '待付款', tone: 'payment', category: '用餐中', nextAction: '等待顾客完成付款' },
-  awaiting_payment_confirmation: { label: '待核对收款', tone: 'confirmation', category: '用餐中', nextAction: '先核对实际到账，再确认收款' },
-  awaiting_acceptance: { label: '待接单', tone: 'acceptance', category: '用餐中', nextAction: '尽快接单并安排出餐' },
-  preparing: { label: '制作中 / 待出餐', tone: 'preparing', category: '用餐中', nextAction: '出餐后标记完成，桌台转入就餐中' },
-  dining: { label: '就餐中', tone: 'dining', category: '用餐中', nextAction: '顾客离店后标记待清台' },
-  cleaning: { label: '待清台', tone: 'cleaning', category: '待清台', nextAction: '清理完成后释放桌台' },
-  exception: { label: '异常', tone: 'exception', category: '异常', nextAction: '查看订单并处理异常，确认后释放桌台' }
+  available: { label: '空闲', tone: 'available', nextAction: '可接待新顾客扫码点单' },
+  ordering: { label: '点单中', tone: 'ordering', nextAction: '顾客正在选购，等待提交订单' },
+  awaiting_payment: { label: '待付款', tone: 'payment', nextAction: '等待顾客完成付款' },
+  awaiting_payment_confirmation: { label: '待核对收款', tone: 'confirmation', nextAction: '先核对实际到账，再确认收款' },
+  awaiting_acceptance: { label: '待接单', tone: 'acceptance', nextAction: '尽快接单并安排出餐' },
+  preparing: { label: '制作中 / 待出餐', tone: 'preparing', nextAction: '出餐后标记完成，桌台转入就餐中' },
+  dining: { label: '就餐中', tone: 'dining', nextAction: '顾客离店后标记待清台' },
+  cleaning: { label: '待清台', tone: 'cleaning', nextAction: '清理完成后释放桌台' },
+  exception: { label: '异常', tone: 'exception', nextAction: '查看订单并处理异常，确认后释放桌台' }
 }
 
 export const tableBoardStatusMeta = (status, table = null) => {
@@ -31,7 +30,6 @@ export const tableBoardStatusMeta = (status, table = null) => {
     return {
       label: '异常',
       tone: 'exception',
-      category: '异常',
       nextAction: '状态无法识别，请查看订单并联系门店处理'
     }
   }
@@ -155,13 +153,3 @@ export const tableBoardActionLabel = (action, table = null) => {
     release_table: '释放桌台'
   }[action] || '处理'
 }
-
-// 五类桌台状态图例:颜色+文字双表达,不只靠颜色。已预订为视觉映射预留,
-// 当前无预约业务状态时不会有桌台落入该类,不伪造预约功能。
-export const TABLE_BOARD_LEGEND = [
-  { category: '空闲', tone: 'available', hint: '可接待扫码' },
-  { category: '已预订', tone: 'reserved', hint: '到店后开台' },
-  { category: '用餐中', tone: 'dining', hint: '含点单/待付款/制作' },
-  { category: '待清台', tone: 'cleaning', hint: '清理后释放' },
-  { category: '异常', tone: 'exception', hint: '需商家处理' }
-]

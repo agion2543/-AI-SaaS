@@ -495,7 +495,6 @@ onBeforeUnmount(() => {
 .tone-dining .status-pill { background: #dcfce7; color: #15803d; }
 .tone-cleaning .status-pill { background: #f1f5f9; color: #475569; }
 .tone-exception .status-pill { background: #fee2e2; color: #b91c1c; }
-.tone-reserved .status-pill { background: #dbeafe; color: #1e40af; }
 .table-card.tone-available { background: #f7fef9; }
 .table-card.tone-ordering { background: #f5f9ff; }
 .table-card.tone-payment, .table-card.tone-confirmation { background: #fffaf0; }
@@ -504,7 +503,6 @@ onBeforeUnmount(() => {
 .table-card.tone-dining { background: #f2fdf5; }
 .table-card.tone-cleaning { background: #f8fafc; }
 .table-card.tone-exception { background: #fff5f5; }
-.table-card.tone-reserved { background: #eff6ff; }
 .detail-sheet { max-height: 88vh; overflow-y: auto; padding: 16px 0 calc(16px + env(safe-area-inset-bottom)); }
 .detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 0 48px 12px 12px; }
 .detail-head h2 { margin: 0; font-size: 20px; }

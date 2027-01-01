@@ -172,37 +172,10 @@ func (ctl *ExperienceShareController) SaveConfig(c *gin.Context) {
 		return
 	}
 	config := model.ExperienceShareConfig{StoreID: req.StoreID, MerchantID: merchantID, Enabled: req.Enabled, Platforms: req.Platforms, LogoURL: logoURL, Intro: intro, BrandColor: brandColor, OrderEntryURL: orderEntryURL, Entries: entries, CouponEnabled: req.CouponEnabled, CouponTitle: couponTitle, CouponAmount: couponAmount, CouponThreshold: couponThreshold, CouponValidDays: couponValidDays, UpdatedAt: time.Now()}
-	// Serialize config saves on the config row lock so concurrent
-	// saves cannot silently overwrite each other.
-	for attempt := 0; attempt < 3; attempt++ {
-		err = ctl.db.Transaction(func(tx *gorm.DB) error {
-			query := tx
-			if tx.Dialector != nil && tx.Dialector.Name() == "mysql" {
-				query = tx.Clauses(clause.Locking{Strength: "UPDATE"})
-			}
-			var existing model.ExperienceShareConfig
-			ferr := query.Where("store_id = ?", req.StoreID).First(&existing).Error
-			if ferr == nil {
-				if existing.MerchantID != merchantID {
-					return errors.New("config belongs to another merchant")
-				}
-				return tx.Model(&model.ExperienceShareConfig{}).Where("store_id = ? AND merchant_id = ?", req.StoreID, merchantID).
-					Updates(map[string]interface{}{"enabled": config.Enabled, "platforms": config.Platforms, "logo_url": config.LogoURL, "intro": config.Intro, "brand_color": config.BrandColor, "order_entry_url": config.OrderEntryURL, "entries": config.Entries, "coupon_enabled": config.CouponEnabled, "coupon_title": config.CouponTitle, "coupon_amount": config.CouponAmount, "coupon_threshold": config.CouponThreshold, "coupon_valid_days": config.CouponValidDays, "updated_at": config.UpdatedAt}).Error
-			}
-			if !errors.Is(ferr, gorm.ErrRecordNotFound) {
-				return ferr
-			}
-			return tx.Create(&config).Error
-		})
-		if err == nil {
-			break
-		}
-		msg := err.Error()
-		if attempt < 2 && (containsAny(msg, "Duplicate entry", "unique constraint", "Deadlock", "1213", "1205")) {
-			continue
-		}
-		break
-	}
+	err = ctl.db.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "store_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"merchant_id", "enabled", "platforms", "logo_url", "intro", "brand_color", "order_entry_url", "entries", "coupon_enabled", "coupon_title", "coupon_amount", "coupon_threshold", "coupon_valid_days", "updated_at"}),
+	}).Create(&config).Error
 	if err != nil {
 		utils.Error(c, http.StatusInternalServerError, "配置保存失败")
 		return
@@ -948,13 +921,4 @@ func experienceFunnelFor(rows []struct {
 		prev = count
 	}
 	return out
-}
-
-func containsAny(s string, subs ...string) bool {
-	for _, sub := range subs {
-		if strings.Contains(s, sub) {
-			return true
-		}
-	}
-	return false
 }

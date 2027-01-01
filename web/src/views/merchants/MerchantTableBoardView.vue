@@ -84,11 +84,6 @@
         </div>
       </section>
 
-      <div class="status-legend" aria-label="桌台状态图例">
-        <span v-for="item in TABLE_BOARD_LEGEND" :key="item.category" class="legend-item" :class="`tone-${item.tone}`">
-          <i aria-hidden="true"></i>{{ item.category }}<small>{{ item.hint }}</small>
-        </span>
-      </div>
       <nav class="status-filters" aria-label="按桌台状态筛选">
         <button
           v-for="status in TABLE_BOARD_STATUSES"
@@ -356,7 +351,6 @@ import { merchantRoleFromToken, merchantSubscriptionAccessState } from '../../ut
 import { merchantPcActionVisibility } from '../../utils/merchantStaff'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import {
-  TABLE_BOARD_LEGEND,
   TABLE_BOARD_STATUSES,
   filterTableBoardTables,
   findNewTableBoardAttention,
@@ -762,22 +756,6 @@ onBeforeUnmount(() => {
 .tone-dining .status-pill { background: #dcfce7; color: #15803d; }
 .tone-cleaning .status-pill { background: #f1f5f9; color: #475569; }
 .tone-exception .status-pill { background: #fee2e2; color: #b91c1c; }
-.tone-reserved .status-pill { background: #dbeafe; color: #1e40af; }
-.status-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); font-size: 13px; }
-.legend-item { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
-.legend-item small { color: var(--muted); font-weight: 400; }
-.legend-item i { width: 12px; height: 12px; border-radius: 4px; }
-.legend-item.tone-available i { background: #10b981; }
-.legend-item.tone-reserved i { background: #2563eb; }
-.legend-item.tone-dining i { background: #f59e0b; }
-.legend-item.tone-cleaning i { background: #94a3b8; }
-.legend-item.tone-exception i { background: #dc2626; }
-.table-card { border-left: 5px solid var(--border); }
-.table-card.tone-available { background: #f7fef9; border-left-color: #10b981; }
-.table-card.tone-reserved { background: #eff6ff; border-left-color: #2563eb; }
-.table-card.tone-ordering, .table-card.tone-payment, .table-card.tone-confirmation, .table-card.tone-acceptance, .table-card.tone-preparing, .table-card.tone-dining { background: #fffaf0; border-left-color: #f59e0b; }
-.table-card.tone-cleaning { background: #f8fafc; border-left-color: #94a3b8; }
-.table-card.tone-exception { background: #fff5f5; border-left-color: #dc2626; }
 .table-card.tone-payment, .drawer-content { display: flex; flex-direction: column; gap: 18px; }
 .drawer-status { display: flex; justify-content: space-between; gap: 16px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: #f8fafc; }
 .drawer-status span { color: var(--muted); font-size: 12px; }

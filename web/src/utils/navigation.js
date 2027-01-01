@@ -67,7 +67,7 @@ export const merchantPcNavEntries = [
   { id: 'quickOnboarding', title: '快速开通', path: '/merchant/quick-onboarding', group: '门店与商品', order: 8, access: 'basic' },
   { id: 'customers', title: '顾客列表', path: '/merchant/customers', group: '顾客与营销', order: 9, access: 'growthReadOnly' },
   { id: 'promotions', title: '优惠活动', path: '/merchant/promotions', group: '顾客与营销', order: 10, access: 'growthReadOnly' },
-  { id: 'share', title: '裂变效果报告', path: '/merchant/share', group: '顾客与营销', order: 11, access: 'growthOnly', sidebar: false, highlight: '/merchant/share' }, // PC收敛:裂变/海报/文案在手机端,PC侧栏隐藏,深链保留
+  { id: 'share', title: '裂变效果报告', path: '/merchant/share', group: '顾客与营销', order: 11, access: 'growthOnly', highlight: '/merchant/share' },
   { id: 'shareOverview', title: '裂变效果 · 看数', path: '/merchant/share/overview', group: '顾客与营销', order: 12, access: 'growthOnly', hidden: true, highlight: '/merchant/share' },
   { id: 'shareSettings', title: '裂变效果 · 设置', path: '/merchant/share/settings', group: '顾客与营销', order: 13, access: 'growthOnly', hidden: true, highlight: '/merchant/share' },
   { id: 'shareReview', title: '裂变效果 · 复盘', path: '/merchant/share/review', group: '顾客与营销', order: 14, access: 'growthOnly', hidden: true, highlight: '/merchant/share' },
@@ -75,7 +75,7 @@ export const merchantPcNavEntries = [
   { id: 'promotionCalculator', title: '促销测算', path: '/merchant/promotion-calculator', group: '顾客与营销', order: 16, access: 'growthReadOnly' },
   { id: 'opsDashboard', title: '经营分析', path: '/merchant/ops-dashboard', group: '数据与 AI', order: 17, access: 'growthOnly' },
   { id: 'monthlyReview', title: '月度复盘', path: '/merchant/monthly-review', group: '数据与 AI', order: 18, access: 'growthOnly', hidden: true, highlight: '/merchant/ops-dashboard' },
-  { id: 'ai', title: '营销工具', path: '/merchant/ai', group: '数据与 AI', order: 19, access: 'growthOnly', sidebar: false }, // PC收敛:AI运营/海报/文案在手机助手,PC侧栏隐藏,深链保留
+  { id: 'ai', title: '营销工具', path: '/merchant/ai', group: '数据与 AI', order: 19, access: 'growthOnly' },
   { id: 'finance', title: '财务对账', path: '/merchant/finance', group: '财务', order: 20, access: 'growthReadOnly' },
   { id: 'announcements', title: '平台公告', path: '/merchant/announcements', group: '服务中心', order: 21, access: 'service' },
   { id: 'tickets', title: '我的工单', path: '/merchant/tickets', group: '服务中心', order: 22, access: 'service' },
