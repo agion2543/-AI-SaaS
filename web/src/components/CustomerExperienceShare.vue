@@ -17,9 +17,10 @@
     </header>
     <section v-if="entries.length || couponOffer" class="hub" aria-label="门店入口">
       <div v-if="entries.length" class="entry-grid">
-        <button v-for="entry in entries" :key="entry.key" class="entry-card" @click="openEntry(entry)">
-          <strong>{{ entryLabel(entry.key) }}</strong>
-          <span>{{ entryHint(entry) }}</span>
+        <button v-for="entry in entries" :key="entry.key" class="entry-card" :data-entry="entry.key" @click="openEntry(entry)">
+          <i aria-hidden="true">{{ entryMark(entry.key) }}</i>
+          <span class="entry-copy"><strong>{{ entryLabel(entry.key) }}</strong><small>{{ entryHint(entry) }}</small></span>
+          <b aria-hidden="true">›</b>
         </button>
       </div>
       <div v-if="wechatQr" class="wechat-qr">
@@ -47,7 +48,7 @@
     </section>
     <section v-if="storeId" class="feedback-card" aria-label="私下反馈">
       <button class="feedback-entry" @click="feedbackOpen = !feedbackOpen">
-        <strong>有意见先跟店里说</strong><span>{{ feedbackOpen ? '收起' : '直接反馈给门店 ›' }}</span>
+        <span class="feedback-copy"><i aria-hidden="true">话</i><strong>有意见先跟店里说</strong></span><span>{{ feedbackOpen ? '收起' : '直接反馈给门店 ›' }}</span>
       </button>
       <template v-if="feedbackOpen">
         <p class="hint">这里是与门店沟通的渠道，你的反馈只发给门店处理；是否在平台评价由你自行决定。</p>
@@ -72,7 +73,7 @@
     </section>
     <template v-if="!finished">
       <div class="progress" aria-label="分享步骤">
-        <span v-for="(label, index) in steps" :key="label" :class="{ current: step === index, passed: step > index }"><i>{{ step > index ? '✓' : index + 1 }}</i>{{ label }}</span>
+        <span v-for="(label, index) in steps" :key="label" :class="{ current: step === index, passed: step > index }" :aria-current="step === index ? 'step' : undefined"><i>{{ step > index ? '✓' : index + 1 }}</i><em>{{ label }}</em></span>
       </div>
       <div v-if="step === 0" class="content">
         <h3>选择本次体验的菜品</h3>
@@ -144,7 +145,7 @@
         <div v-if="platforms.length" class="platforms">
           <span class="platforms-label">选择平台（点击先复制草稿，再打开平台）</span>
           <div class="platform-grid">
-            <button v-for="platform in platforms" :key="platform.key" class="platform-card" :disabled="!draft.trim()" @click="openPlatform(platform)">
+            <button v-for="platform in platforms" :key="platform.key" class="platform-card" :data-platform="platform.key" :disabled="!draft.trim()" @click="openPlatform(platform)">
               <i aria-hidden="true">{{ platformMark(platform.key) }}</i><span>{{ platform.label }}</span>
             </button>
           </div>
@@ -158,7 +159,8 @@
         <button @click="finish">暂不分享</button>
       </div>
     </template>
-    <div v-else class="content" role="status">
+    <div v-else class="content finished-state" role="status">
+      <span class="finished-mark" aria-hidden="true">✓</span>
       <h3>体验分享已结束</h3>
       <p class="hint">你可以返回门店页面。</p>
       <button class="primary" @click="$emit('close')">返回</button>
@@ -340,6 +342,8 @@ async function copyText(text, okMessage) {
     entryMessage.value = okMessage
   } catch { entryMessage.value = '复制失败，请长按号码手动复制：' + text }
 }
+const entryMarks = { group_buy: '团', wechat: '微', member: '员', wifi: 'Wi', order: '单' }
+function entryMark(key) { return entryMarks[key] || '店' }
 function entryLabel(key) { return entryLabels[key] || '门店入口' }
 function entryHint(entry) { if (entry.key === 'wifi' && entry.text) return '点击查看'; if (entry.key === 'wechat' && entry.text) return '点击复制微信号'; return entryHints[entry.key] || '' }
 function openEntry(entry) {
@@ -462,6 +466,76 @@ button:disabled{opacity:.45;cursor:default}
 .copy-message{font-size:13px;color:var(--sq-warning)}.copy-message.ok{color:var(--sq-success)}
 textarea{width:100%;box-sizing:border-box;min-height:104px;padding:12px;border:1px solid var(--sq-input-border);border-radius:var(--sq-radius-control);font:inherit;font-size:16px;line-height:1.6;resize:vertical}
 .footer{justify-content:space-between;margin-top:12px}
+
+/* 种草卡 UI 打磨：层级、触控与选中态；品牌色仍只作用欢迎区和主按钮 */
+.experience-share{font-family:var(--sq-font-family);letter-spacing:.01em}
+.welcome{position:relative;overflow:hidden;border-radius:var(--sq-radius-card-lg);box-shadow:var(--sq-shadow-raised)}
+.welcome::after{content:"";position:absolute;right:-52px;top:-64px;width:150px;height:150px;border:26px solid var(--sq-glass-on-hero);border-radius:50%;pointer-events:none}
+.store-logo,.store-mark{position:relative;z-index:1;border:2px solid var(--sq-glass-on-hero)}
+.store-meta{position:relative;z-index:1}
+.welcome small{font-size:var(--sq-text-sm);font-weight:var(--sq-weight-medium);letter-spacing:.08em}
+h2{font-size:var(--sq-text-hero);letter-spacing:.01em}
+.entry-card{grid-template-columns:40px minmax(0,1fr) 14px;align-items:center;min-height:68px;border:1px solid var(--sq-border);transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+.entry-card:active{transform:scale(.985)}
+.entry-card i{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:13px;background:var(--sq-navy);color:white;font-style:normal;font-size:15px;font-weight:var(--sq-weight-bold)}
+.entry-card[data-entry=wechat] i{background:var(--sq-success)}
+.entry-card[data-entry=group_buy] i{background:var(--sq-tone-orange)}
+.entry-card[data-entry=member] i{background:var(--sq-tone-purple)}
+.entry-card[data-entry=wifi] i{background:var(--sq-tone-cyan);font-size:13px}
+.entry-copy{display:grid;gap:2px;min-width:0}.entry-copy small{font-size:var(--sq-text-sm);color:var(--sq-text-secondary);line-height:1.35}
+.entry-card b{color:var(--sq-text-weak);font-size:20px;font-weight:400}
+.coupon-card{position:relative;border-style:dashed;box-shadow:var(--sq-shadow-card)}
+.coupon-card strong{font-size:var(--sq-text-emphasis)}
+.feedback-card{box-shadow:var(--sq-shadow-card)}
+.feedback-copy{display:flex;align-items:center;gap:10px;min-width:0}
+.feedback-copy i{display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:36px;height:36px;border-radius:12px;background:var(--sq-soft-blue-bg);color:var(--sq-primary-dark);font-style:normal;font-weight:var(--sq-weight-bold)}
+.progress{position:relative;gap:6px;padding:6px;border:1px solid var(--sq-border);border-radius:var(--sq-radius-card);background:var(--sq-card-bg);box-shadow:var(--sq-shadow-card)}
+.progress span{min-height:44px;flex-direction:column;gap:3px;padding:6px 1px;border-radius:var(--sq-radius-control);background:transparent}
+.progress em{font-style:normal;line-height:1.15}
+.progress i{width:22px;height:22px;background:var(--sq-soft-blue-bg)}
+.progress .current{background:var(--sq-navy);box-shadow:var(--sq-shadow-raised)}
+.progress .current i{background:white;color:var(--sq-navy)}
+.progress .passed{background:var(--sq-soft-blue-bg)}
+.content{gap:14px;border-radius:var(--sq-radius-card-lg);padding:18px 16px}
+.content h3{font-size:var(--sq-text-page-title);line-height:1.3;color:var(--sq-navy);letter-spacing:.01em}
+.question-no{justify-self:start;padding:4px 10px;border-radius:var(--sq-radius-pill);background:var(--sq-soft-blue-bg);color:var(--sq-primary-dark);font-weight:var(--sq-weight-medium)}
+.dish{transition:border-color .18s ease,background .18s ease,box-shadow .18s ease}
+.dish.picked{box-shadow:var(--sq-focus-ring)}
+.dim-head{font-weight:var(--sq-weight-medium)}
+.dim-tabs{scrollbar-width:none;padding:4px;border-radius:var(--sq-radius-card);background:var(--sq-page-bg)}
+.dim-tabs::-webkit-scrollbar{display:none}
+.dim-tabs button{flex:1 1 0;min-width:0;padding:10px 6px;white-space:nowrap;min-height:44px;border-color:transparent;background:transparent;color:var(--sq-text-secondary);font-weight:var(--sq-weight-medium)}
+.dim-tabs button.selected{background:var(--sq-navy);border-color:var(--sq-navy);color:white;box-shadow:var(--sq-shadow-card)}
+.dim-body{padding:14px;border:1px solid var(--sq-border-soft);border-radius:var(--sq-radius-card);background:var(--sq-page-bg)}
+.dim-title strong{font-size:var(--sq-text-card-title);color:var(--sq-navy)}
+.keyword-grid button{min-height:52px;padding:10px 8px;background:var(--sq-card-bg);color:var(--sq-text);line-height:1.35;transition:border-color .18s ease,background .18s ease,box-shadow .18s ease,transform .18s ease}
+.keyword-grid button:active{transform:scale(.985)}
+.keyword-grid button.selected{background:var(--sq-primary);border-color:var(--sq-primary);color:white;box-shadow:var(--sq-shadow-raised)}
+.summary{border:1px solid var(--sq-border-soft);line-height:1.55}
+.chips button{min-height:44px;background:var(--sq-page-bg);color:var(--sq-text-secondary)}
+.chips button.selected{background:var(--sq-navy);border-color:var(--sq-navy);color:white}
+textarea,input{outline:none}
+textarea:focus,input:focus{border-color:var(--sq-primary);box-shadow:var(--sq-focus-ring)}
+button:focus-visible,a:focus-visible{outline:none;box-shadow:var(--sq-focus-ring)}
+.photo-guide{background:var(--sq-page-bg)}
+.photo-row img{border:1px solid var(--sq-border)}
+.platform-grid{gap:10px}
+.platform-card{min-height:88px;align-content:center;border:1px solid var(--sq-border);background:var(--sq-card-bg);box-shadow:var(--sq-shadow-card);transition:transform .18s ease,border-color .18s ease}
+.platform-card:active{transform:scale(.97)}
+.platform-card i{width:44px;height:44px;border-radius:14px;font-size:17px;box-shadow:var(--sq-shadow-card)}
+.platform-card[data-platform=dianping] i{background:var(--sq-tone-orange)}
+.platform-card[data-platform=douyin] i{background:var(--sq-text)}
+.platform-card[data-platform=red] i{background:var(--sq-tone-pink)}
+.platform-card[data-platform=meituan] i{background:var(--sq-tone-yellow)}
+.platform-card[data-platform=kuaishou] i{background:var(--sq-tone-orange)}
+.platform-card[data-platform=gaode] i{background:var(--sq-primary)}
+.primary{border-radius:14px;box-shadow:var(--sq-shadow-card)}
+.primary:not(:disabled):active{transform:scale(.99)}
+.footer button{min-height:44px;border-color:transparent;background:transparent;color:var(--sq-text-secondary)}
+.finished-state{justify-items:center;text-align:center;padding:28px 18px}
+.finished-mark{display:flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:50%;background:var(--sq-success-bg);color:var(--sq-success);font-size:26px;font-weight:var(--sq-weight-bold)}
+.finished-state .primary{width:100%}
+@media (prefers-reduced-motion:reduce){.entry-card,.dish,.keyword-grid button,.platform-card{transition:none}}
 @media (max-width:420px){
   .experience-share{padding:10px 10px calc(16px + env(safe-area-inset-bottom))}
   .welcome{padding:16px 14px;gap:12px}
@@ -470,6 +544,6 @@ textarea{width:100%;box-sizing:border-box;min-height:104px;padding:12px;border:1
   .content{padding:14px 12px}
   .dish{gap:10px;padding:10px 8px}
   .dish img{width:50px;height:50px}
-  .progress span{font-size:11px;padding:8px 0}
+  .progress span{font-size:11px;padding:6px 0}.content{padding:16px 12px}.entry-card{padding:12px 10px;gap:9px}
 }
 </style>

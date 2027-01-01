@@ -96,3 +96,18 @@ test('zhongcaoka polish: sq components, brand presets, no scattered hex on custo
   assert.ok(merchant.includes('平台跳转不代表发布、成交或新增收入'))
   assert.ok(customer.includes('中性或不满意的感受同样可以如实记录'))
 })
+
+test('zhongcaoka ui polish: touch targets, selected states, brand scope', () => {
+  const customer = readFileSync(new URL('../components/CustomerExperienceShare.vue', import.meta.url), 'utf8')
+  const merchant = readFileSync(new URL('../mobile/merchant/MerchantExperienceShare.vue', import.meta.url), 'utf8')
+  assert.match(customer, /\.keyword-grid button\{min-height:52px/)
+  assert.match(customer, /\.dim-tabs button\.selected\{background:var\(--sq-navy\)/)
+  assert.match(customer, /\.platform-card\[data-platform=red\] i/)
+  assert.match(customer, /aria-current="step === index \? 'step' : undefined"/)
+  // 品牌色只在欢迎区与主按钮，不扩散到维度/平台/轻入口
+  assert.equal((customer.match(/var\(--brand/g) || []).length, 4)
+  assert.match(merchant, /\.tabs\{position:sticky/)
+  assert.match(merchant, /\.mini,\.link-button\{min-height:44px/)
+  assert.match(merchant, /complete-track/)
+  assert.ok(!merchant.includes('--brand'))
+})

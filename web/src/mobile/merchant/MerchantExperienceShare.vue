@@ -11,7 +11,7 @@
       </label>
     </header>
     <nav class="tabs" role="tablist">
-      <button v-for="t in tabs" :key="t.key" role="tab" :aria-selected="tab === t.key" :class="{ active: tab === t.key }" @click="tab = t.key">{{ t.label }}</button>
+      <button v-for="t in tabs" :key="t.key" role="tab" :aria-selected="tab === t.key" :class="{ active: tab === t.key }" @click="tab = t.key">{{ t.label }}<b v-if="t.key === 'feedback' && pendingFeedback" aria-label="待处理反馈数">{{ pendingFeedback }}</b></button>
     </nav>
     <div v-if="loading" class="state-wrap"><SqState type="loading" text="正在读取配置…" /></div>
     <div v-else-if="loadError" class="state-wrap"><SqState type="error" text="配置读取失败，请重试。" @retry="loadConfig()" /></div>
@@ -21,7 +21,8 @@
       <!-- 概览 -->
       <section v-if="tab === 'overview'" class="panel">
         <div class="complete">
-          <div><strong>配置完成度 {{ completeness.percent }}%</strong>
+          <div class="complete-copy"><strong>配置完成度 {{ completeness.percent }}%</strong>
+            <span class="complete-track" aria-hidden="true"><i :style="{ width: completeness.percent + '%' }"></i></span>
             <p v-for="item in completeness.items" :key="item.key" class="hint">{{ item.done ? '✓' : '○' }} {{ item.label }}</p>
           </div>
           <button class="mini" @click="tab = 'config'">去配置</button>
@@ -58,7 +59,7 @@
         <h2>门店与平台链接</h2>
         <label class="toggle"><input v-model="enabled" type="checkbox" /> 开启本店种草卡</label>
         <p class="hint">勾选要展示的平台并填写对应门店页面地址，可粘贴带分享文字的链接。</p>
-        <div v-for="platform in platforms" :key="platform.key" class="platform">
+        <div v-for="platform in platforms" :key="platform.key" class="platform" :class="{ selected: platform.selected }">
           <label class="toggle"><input v-model="platform.selected" type="checkbox" /> {{ platform.label }}</label>
           <template v-if="platform.selected">
             <label class="field">入口类型
@@ -106,7 +107,7 @@
         <p class="hint">配置后顾客分享页会显示「去点单」入口，与分享流程分开。</p>
         <h2>一码多入口（选填）</h2>
         <p class="hint">顾客扫桌牌先看到这些入口，分享体验保留在下方。只填门店自己的链接。</p>
-        <div v-for="entry in entryDefs" :key="entry.key" class="platform">
+        <div v-for="entry in entryDefs" :key="entry.key" class="platform" :class="{ selected: entries[entry.key].selected }">
           <label class="toggle"><input v-model="entries[entry.key].selected" type="checkbox" /> {{ entry.label }}</label>
           <template v-if="entries[entry.key].selected">
             <input v-if="entry.key !== 'wifi'" v-model.trim="entries[entry.key].url" type="text" inputmode="url" :placeholder="entry.placeholder" :aria-label="entry.label + '链接'" />
@@ -158,7 +159,10 @@
             <a class="link-button" :href="deskUrl" target="_blank" rel="noopener noreferrer">预览顾客入口</a>
           </div>
         </template>
-        <p v-else class="hint">先在「门店与链接」开启种草卡并保存，桌牌入口生成后可制作物料。<button class="mini" @click="tab = 'config'">去开启</button></p>
+        <template v-else>
+          <SqState type="empty" text="先在「门店与链接」开启种草卡并保存，桌牌入口生成后可制作物料。" />
+          <button class="mini empty-action" @click="tab = 'config'">去开启</button>
+        </template>
       </section>
 
       <!-- 分享统计 -->
@@ -640,4 +644,61 @@ textarea{width:100%;box-sizing:border-box;border:1px solid var(--sq-input-border
 .swatches{display:flex;gap:8px;flex-wrap:wrap}
 .swatches button{width:52px;height:52px;border-radius:var(--sq-radius-control);border:2px solid transparent;color:white;font:inherit;font-size:11px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:5px;cursor:pointer}
 .swatches button.active{border-color:var(--sq-primary);outline:2px solid var(--sq-soft-blue-border)}
+
+/* 种草卡商家端 UI 打磨：深蓝令牌、页签层级与 44px 触控 */
+.experience-page{font-family:var(--sq-font-family);letter-spacing:.01em}
+.hero{padding:20px 18px 24px;border-radius:0 0 var(--sq-radius-hero-bottom) var(--sq-radius-hero-bottom);box-shadow:var(--sq-shadow-raised)}
+.hero small{font-size:var(--sq-text-sm);font-weight:var(--sq-weight-medium);letter-spacing:.08em}
+h1{font-size:var(--sq-text-hero);line-height:1.25}
+.hero p{color:var(--sq-text-on-hero);max-width:34em}
+.store-select select{min-height:44px;background:var(--sq-glass-on-hero);color:white;border:1px solid var(--sq-glass-on-hero)}
+.store-select select option{color:var(--sq-text)}
+.tabs{position:sticky;top:0;z-index:5;gap:4px;margin:12px 12px 0;padding:4px;border:1px solid var(--sq-border);border-radius:var(--sq-radius-card);background:var(--sq-card-bg);box-shadow:var(--sq-shadow-card);overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{position:relative;flex:1 1 0;min-width:0;min-height:44px;padding:0 2px;font-size:13px;white-space:nowrap;border:0;border-radius:var(--sq-radius-control);background:transparent;font-weight:var(--sq-weight-medium)}
+.tabs button.active{background:var(--sq-navy);color:white;box-shadow:var(--sq-shadow-card)}
+.tabs button b{position:absolute;top:2px;right:2px;display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:var(--sq-radius-pill);background:var(--sq-danger);color:white;font-size:11px;vertical-align:2px}
+.panel{gap:14px;padding:16px;border-radius:var(--sq-radius-card-lg)}
+.panel h2{display:flex;align-items:center;gap:8px;font-size:var(--sq-text-emphasis);color:var(--sq-navy);line-height:1.35}
+.panel h2::before{content:"";width:4px;height:18px;border-radius:var(--sq-radius-pill);background:var(--sq-primary)}
+.complete{align-items:flex-start;border:1px solid var(--sq-soft-blue-border)}
+.complete-copy{flex:1;min-width:0;display:grid;gap:6px}
+.complete-track{display:block;height:8px;overflow:hidden;border-radius:var(--sq-radius-pill);background:var(--sq-card-bg)}
+.complete-track i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--sq-primary),var(--sq-navy))}
+.metrics{gap:9px}
+.metrics .sq-metric{border:1px solid var(--sq-border-soft);border-radius:var(--sq-radius-card);padding:12px 8px}
+.metrics.today .sq-metric{border-color:transparent;box-shadow:var(--sq-shadow-card)}
+.trend{border:1px solid var(--sq-border-soft);border-radius:var(--sq-radius-card);background:var(--sq-page-bg);padding:12px 8px 8px}
+.bar{background:linear-gradient(180deg,var(--sq-primary),var(--sq-navy));border-radius:7px 7px 3px 3px}
+.source-row{border:1px solid var(--sq-border-soft);align-items:center}
+.platform{padding:12px;border-radius:var(--sq-radius-card);background:var(--sq-page-bg);transition:border-color .18s ease,background .18s ease,box-shadow .18s ease}
+.platform.selected{border-color:var(--sq-soft-blue-border);background:var(--sq-soft-blue-bg);box-shadow:var(--sq-shadow-card)}
+.toggle{font-weight:var(--sq-weight-medium);color:var(--sq-text)}
+.toggle input{width:20px;height:20px;accent-color:var(--sq-primary);flex:0 0 auto}
+.field{gap:7px;font-weight:var(--sq-weight-medium)}
+select,input[type=text],input[type=date],input[type=number]{min-height:48px;padding:10px 12px;font-size:16px;outline:none}
+textarea{padding:11px 12px;outline:none}
+select:focus,input:focus,textarea:focus{border-color:var(--sq-primary);box-shadow:var(--sq-focus-ring)}
+button:focus-visible,a:focus-visible{outline:none;box-shadow:var(--sq-focus-ring)}
+.logo-placeholder{background:var(--sq-navy);box-shadow:var(--sq-shadow-card)}
+.swatches button{min-width:52px;min-height:52px}
+.seg{padding:4px;border-radius:var(--sq-radius-card);background:var(--sq-page-bg)}
+.seg button{min-height:44px;border:0;background:transparent;font-weight:var(--sq-weight-medium)}
+.seg button.active{background:var(--sq-navy);color:white;box-shadow:var(--sq-shadow-card)}
+.material-preview{padding:8px;background:var(--sq-page-bg);box-shadow:var(--sq-shadow-raised)}
+.desk-qr{padding:10px;border:1px solid var(--sq-border);border-radius:var(--sq-radius-card);background:var(--sq-card-bg)}
+.mini,.link-button{min-height:44px;display:inline-flex;align-items:center;justify-content:center;font-weight:var(--sq-weight-medium)}
+.empty-action{justify-self:start}
+.feedback-alert{border-color:var(--sq-warning-bg);background:var(--sq-warning-bg);color:var(--sq-warning-strong);box-shadow:var(--sq-shadow-card)}
+.funnel{gap:10px;padding:14px;border:1px solid var(--sq-border-soft);border-radius:var(--sq-radius-card);background:var(--sq-page-bg)}
+.funnel-bar{height:16px;background:var(--sq-card-bg)}
+.funnel-bar i{background:linear-gradient(90deg,var(--sq-primary),var(--sq-navy))}
+.comparison{border:1px solid var(--sq-soft-blue-border);padding:12px}
+.feedback-item{border-radius:var(--sq-radius-card);background:var(--sq-card-bg);box-shadow:var(--sq-shadow-card)}
+.status-pill{font-weight:var(--sq-weight-medium)}
+.status-pill.pending{background:var(--sq-warning-bg);color:var(--sq-warning-strong)}
+.status-pill.processing{background:var(--sq-soft-blue-bg);color:var(--sq-primary-dark)}
+.status-pill.resolved{background:var(--sq-success-bg);color:var(--sq-success)}
+@media (max-width:420px){.panel{margin:10px;padding:14px 12px}.tabs{margin:10px 10px 0}.metrics{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}.metrics .sq-metric{padding:10px 3px}.hero{padding:18px 16px 22px}}
+@media (prefers-reduced-motion:reduce){.platform{transition:none}}
 </style>

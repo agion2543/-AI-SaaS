@@ -63,6 +63,10 @@
   --sq-radius-pill: 999px;
   --sq-radius-hero-bottom: 20px;
   --sq-shadow-card: 0 6px 18px rgba(15, 42, 107, 0.06);
+  --sq-shadow-raised: 0 10px 24px rgba(15, 42, 107, 0.14);
+  --sq-focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.18);
+  --sq-navy-soft: #16365f;
+  --sq-glass-on-hero: rgba(255, 255, 255, 0.14);
   --sq-touch-min: 44px;
   --sq-button-height: 48px;
   /* Vant 主题对齐令牌 */
