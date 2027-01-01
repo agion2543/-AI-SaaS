@@ -39,11 +39,7 @@
               <strong>{{ p.name }}</strong>
               <span>{{ formatCents(p.price) }}</span>
             </div>
-            <div class="stepper">
-              <button type="button" aria-label="减少" :disabled="!qty(p.id)" @click="changeQty(p.id, -1)">−</button>
-              <span>{{ qty(p.id) }}</span>
-              <button type="button" aria-label="增加" @click="changeQty(p.id, 1)">＋</button>
-            </div>
+            <SqStepper :model-value="qty(p.id)" @change="changeQty(p.id, $event)" />
           </div>
         </div>
       </section>
@@ -81,6 +77,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import SqStepper from '@/components/mobile/SqStepper.vue'
 import { useRouter } from 'vue-router'
 import {
   acceptMerchantOrder, completeMerchantOrder, confirmMerchantOrderPayment,
@@ -215,9 +212,6 @@ onMounted(load)
 .product img, .thumb { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; background: #eef2f7; display: grid; place-items: center; font-size: 24px; }
 .product-info { flex: 1; display: grid; gap: 2px; }
 .product-info span { color: #d97706; font-weight: 600; }
-.stepper { display: flex; align-items: center; gap: 10px; }
-.stepper button { width: 36px; height: 36px; border-radius: 50%; border: 1px solid #cbd5e1; background: #fff; font-size: 18px; }
-.stepper button:disabled { opacity: .35; }
 .bar { position: fixed; left: 12px; right: 12px; bottom: 64px; display: flex; align-items: center; justify-content: space-between; background: #12315e; color: #fff; border-radius: 16px; padding: 12px 16px; }
 .bar small { display: block; opacity: .8; }
 .bar strong { font-size: 20px; }

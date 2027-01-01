@@ -1,0 +1,71 @@
+/* 商擎 2.0 移动端设计令牌（UI 批1地基，2027-01-01）
+   唯一色值来源：新代码只引用 --sq-*，禁止新增散落近似色值。
+   品牌色边界：门店品牌色只作用顾客分享页与桌牌物料，不进本文件、不污染平台页。 */
+:root {
+  /* 色彩 */
+  --sq-primary: #2563eb;
+  --sq-primary-dark: #1d4ed8;
+  --sq-navy: #0f2747;
+  --sq-hero-gradient: linear-gradient(135deg, #071a4d, #0b2f7d 55%, #1557c8);
+  --sq-text: #172033;
+  --sq-text-secondary: #64748b;
+  --sq-text-weak: #94a3b8;
+  --sq-border: #e5eaf2;
+  --sq-page-bg: #f7f8fa;
+  --sq-card-bg: #ffffff;
+  --sq-soft-blue-bg: #eff6ff;
+  --sq-success: #16a34a;
+  --sq-success-bg: #f0fdf4;
+  --sq-warning: #b45309;
+  --sq-warning-bg: #fff7ed;
+  --sq-danger: #dc2626;
+  --sq-danger-bg: #fef2f2;
+  --sq-disabled: #c8cdd4;
+  --sq-price: var(--sq-primary-dark);
+  /* 字体 */
+  --sq-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --sq-text-xs: 11px;
+  --sq-text-sm: 12px;
+  --sq-text-md: 13px;
+  --sq-text-base: 14px;
+  --sq-text-card-title: 15px;
+  --sq-text-emphasis: 17px;
+  --sq-text-page-title: 20px;
+  --sq-text-hero: 26px;
+  --sq-weight-normal: 400;
+  --sq-weight-medium: 600;
+  --sq-weight-bold: 700;
+  --sq-line-height: 1.5;
+  /* 间距圆角阴影 */
+  --sq-page-padding: 12px;
+  --sq-card-padding: 14px;
+  --sq-card-gap: 12px;
+  --sq-radius-card: 16px;
+  --sq-radius-card-lg: 18px;
+  --sq-radius-control: 12px;
+  --sq-radius-pill: 999px;
+  --sq-radius-hero-bottom: 20px;
+  --sq-shadow-card: 0 6px 18px rgba(15, 42, 107, 0.06);
+  --sq-touch-min: 44px;
+  --sq-button-height: 48px;
+  /* Vant 主题对齐令牌 */
+  --van-primary-color: var(--sq-primary);
+  --van-success-color: var(--sq-success);
+  --van-warning-color: var(--sq-warning);
+  --van-danger-color: var(--sq-danger);
+  --van-text-color: var(--sq-text);
+  --van-text-color-2: var(--sq-text-secondary);
+  --van-text-color-3: var(--sq-text-weak);
+  --van-border-color: var(--sq-border);
+  --van-background: var(--sq-page-bg);
+  --van-background-2: var(--sq-card-bg);
+  --van-font-size-sm: var(--sq-text-sm);
+  --van-font-size-md: var(--sq-text-base);
+  --van-font-size-lg: var(--sq-text-card-title);
+  --van-radius-md: var(--sq-radius-control);
+  --van-radius-lg: var(--sq-radius-card);
+  --van-button-default-height: var(--sq-button-height);
+  --van-button-border-radius: var(--sq-radius-control);
+  --van-nav-bar-title-font-size: var(--sq-text-emphasis);
+  --van-tabbar-item-active-color: var(--sq-primary);
+}

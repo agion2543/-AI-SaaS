@@ -1,0 +1,22 @@
+<template>
+  <main class="sq-shell" :class="{ hero }">
+    <header v-if="title || $slots.header" class="sq-shell-head">
+      <slot name="header">
+        <div><h1>{{ title }}</h1><p v-if="subtitle">{{ subtitle }}</p></div>
+        <slot name="actions" />
+      </slot>
+    </header>
+    <slot />
+  </main>
+</template>
+<script setup>
+defineProps({ title: { type: String, default: '' }, subtitle: { type: String, default: '' }, hero: Boolean })
+</script>
+<style scoped>
+.sq-shell { padding: 0 var(--sq-page-padding) 76px; background: var(--sq-page-bg); min-height: 100dvh; box-sizing: border-box; color: var(--sq-text); font-family: var(--sq-font-family); }
+.sq-shell-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 4px 12px; }
+.sq-shell.hero .sq-shell-head { margin: 0 calc(-1 * var(--sq-page-padding)) 12px; padding: 16px 16px 22px; background: var(--sq-hero-gradient); color: #fff; border-radius: 0 0 var(--sq-radius-hero-bottom) var(--sq-radius-hero-bottom); }
+.sq-shell-head h1 { margin: 0; font-size: var(--sq-text-hero); line-height: 1.2; font-weight: var(--sq-weight-bold); }
+.sq-shell-head p { margin: 5px 0 0; font-size: var(--sq-text-sm); color: var(--sq-text-secondary); }
+.sq-shell.hero .sq-shell-head p { color: rgba(255,255,255,.82); }
+</style>

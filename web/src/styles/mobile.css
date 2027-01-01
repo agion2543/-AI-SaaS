@@ -1,10 +1,6 @@
 /* Mobile Global Styles */
 
-/* Vant 主题（UI 规范 §6 决定 3，已定）：只覆盖主色这一个变量，统一为 PC 端主色 #2563eb。
-   其余 Vant 默认主题不动；.text-primary 的 #1989fa 与移动登录页渐变不在此决定内，不动。 */
-:root {
-  --van-primary-color: #2563eb;
-}
+/* 设计令牌与 Vant 主题对齐见 tokens.css（UI 批1）；本文件只引用 --sq-*。 */
 
 /* Reset & Base */
 * {
@@ -16,10 +12,10 @@ html, body {
   margin: 0;
   padding: 0;
   height: 100%;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  font-family: var(--sq-font-family);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background: #f7f8fa;
+  background: var(--sq-page-bg);
 }
 
 /* Prevent overscroll */
@@ -44,14 +40,14 @@ body {
 /* App container */
 #app {
   min-height: 100vh;
-  background: #f7f8fa;
+  background: var(--sq-page-bg);
 }
 
 /* Mobile typography */
 body {
-  font-size: 14px;
-  line-height: 1.5;
-  color: #333;
+  font-size: var(--sq-text-base);
+  line-height: var(--sq-line-height);
+  color: var(--sq-text);
 }
 
 /* Remove default button styles */
@@ -112,19 +108,19 @@ a {
 }
 
 .text-primary {
-  color: #1989fa;
+  color: var(--sq-primary);
 }
 
 .text-success {
-  color: #07c160;
+  color: var(--sq-success);
 }
 
 .text-warning {
-  color: #ff976a;
+  color: var(--sq-warning);
 }
 
 .text-danger {
-  color: #ee0a24;
+  color: var(--sq-danger);
 }
 
 /* Spacing utilities */
@@ -150,12 +146,12 @@ a {
 }
 
 .rounded-lg {
-  border-radius: 12px;
+  border-radius: var(--sq-radius-control);
 }
 
 /* Card shadow */
 .shadow {
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--sq-shadow-card);
 }
 
 /* Animations */
@@ -210,7 +206,7 @@ a {
 
 .van-tabbar {
   background: white;
-  border-top: 1px solid #eee;
+  border-top: 1px solid var(--sq-border);
 }
 
 /* Ensure touch targets are large enough */
@@ -260,18 +256,18 @@ a {
 
 .empty-state-icon {
   font-size: 64px;
-  color: #ccc;
+  color: var(--sq-disabled);
   margin-bottom: 16px;
 }
 
 .empty-state-text {
   font-size: 14px;
-  color: #999;
+  color: var(--sq-text-weak);
 }
 
 /* Price display */
 .price {
-  color: #ee0a24;
+  color: var(--sq-price);
   font-weight: bold;
 }
 
@@ -289,18 +285,18 @@ a {
 }
 
 .status-pending {
-  background: #fff7e6;
-  color: #fa8c16;
+  background: var(--sq-warning-bg);
+  color: var(--sq-warning);
 }
 
 .status-success {
-  background: #e6f7ff;
-  color: #1890ff;
+  background: var(--sq-soft-blue-bg);
+  color: var(--sq-primary-dark);
 }
 
 .status-danger {
-  background: #fff1f0;
-  color: #ff4d4f;
+  background: var(--sq-danger-bg);
+  color: var(--sq-danger);
 }
 
 /* Bottom safe area */
@@ -315,7 +311,7 @@ a {
   left: 0;
   right: 0;
   background: white;
-  border-top: 1px solid #eee;
+  border-top: 1px solid var(--sq-border);
   padding: 8px 16px;
   padding-bottom: calc(8px + env(safe-area-inset-bottom));
   z-index: 100;
@@ -364,7 +360,7 @@ a {
 .motion-skeleton {
   position: relative;
   overflow: hidden;
-  background: #eef0f2;
+  background: var(--sq-page-bg);
   border-radius: 8px;
 }
 .motion-skeleton::after {

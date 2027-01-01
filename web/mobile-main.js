@@ -7,6 +7,7 @@ import Vant from 'vant'
 import 'vant/lib/index.css'
 
 // 导入移动端全局样式
+import './src/styles/tokens.css'
 import './src/styles/mobile.css'
 import './src/styles/main.css'
 
