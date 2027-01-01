@@ -28,21 +28,21 @@
       <van-button type="primary" size="small" @click="router.push('/m/merchant/ai/chat')">去问AI经营助手</van-button>
     </van-empty>
     <template v-else>
-      <article v-if="tab === 'processing' && monthlyGoal?.has_goal" class="card goal-card">
+      <SqCard v-if="tab === 'processing' && monthlyGoal?.has_goal" class="card goal-card">
         <span class="task-icon tone-blue"><van-icon name="aim" size="22" /></span>
         <div class="card-main">
-          <header><strong>本月营业额目标</strong><span class="status-pill processing">进行中</span></header>
+          <header><strong>本月营业额目标</strong><SqStatusPill tone="primary">进行中</SqStatusPill></header>
           <div class="goal-nums"><span>{{ formatCents(monthlyGoal.target_amount_cents) }}<small>目标</small></span><span class="goal-arrow">→</span><span class="goal-done">{{ formatCents(monthlyGoal.month_net_cents) }}<small>已完成（系统记录）</small></span><span class="goal-pct">{{ monthlyGoal.progress_percent }}%<small>完成进度</small></span></div>
           <div class="goal-progress" role="progressbar" :aria-valuenow="monthlyGoal.progress_percent" aria-valuemin="0" aria-valuemax="100"><i :style="{ width: goalProgressBarWidth(monthlyGoal.progress_percent) + '%' }"></i></div>
           <small>{{ monthlyGoal.remaining_cents > 0 ? `还差 ${formatCents(monthlyGoal.remaining_cents)}（按系统记录净额）` : '本月目标已达成（按系统记录）' }}</small>
         </div>
-      </article>
-      <article v-for="task in visibleTasks" :key="task.id" class="card">
+      </SqCard>
+      <SqCard v-for="task in visibleTasks" :key="task.id" class="card">
         <span class="task-icon" :class="taskTone(task)"><van-icon :name="taskIcon(task)" size="22" /></span>
         <div class="card-main">
         <header>
           <strong>{{ task.title }}</strong>
-          <span class="status-pill" :class="aiTaskTabKey(task.status)">{{ aiTaskStatusLabel(task.status) }}</span>
+          <SqStatusPill :tone="taskPillTone(task.status)">{{ aiTaskStatusLabel(task.status) }}</SqStatusPill>
         </header>
         <p v-if="task.content_snapshot">{{ task.content_snapshot }}</p>
         <small>{{ aiTaskSourceLabel(task.source) }} · {{ formatTime(task.created_at) }}</small>
@@ -69,7 +69,7 @@
           <van-button v-if="aiTaskIsOpen(task.status)" size="small" plain @click="openDueEditor(task)">{{ task.due_at ? '改截止' : '设截止' }}</van-button>
         </div>
         </div>
-      </article>
+      </SqCard>
     </template>
 
     <van-dialog v-model:show="showCreate" title="新建任务" show-cancel-button @confirm="createTask">
@@ -114,6 +114,8 @@ import { validatedMonthlyGoal, goalProgressBarWidth } from '@/utils/merchantGoal
 import { formatCents } from '@/utils/productPricing'
 import { buildGrowthTaskReview, parseGrowthTaskReview, editGrowthTaskReview } from '@/utils/growthTaskReview'
 import { GROWTH_PLANS, growthPlanContent } from '@/utils/growthPlans'
+import SqCard from '@/components/mobile/SqCard.vue'
+import SqStatusPill from '@/components/mobile/SqStatusPill.vue'
 
 const router = useRouter()
 const tasks = ref([])
@@ -180,6 +182,7 @@ const tabCounts = computed(() => Object.fromEntries(AI_TASK_TABS.map((t) => [t.k
 const emptyDescription = computed(() => ({ pending: '暂无待处理任务，可在 AI 对话里把建议存为任务', processing: '暂无进行中任务，在待处理里点「开始执行」后会出现在这里', done: '暂无已完成任务' }[tab.value]))
 const taskIcon = (task) => task.source === 'ai_chat' ? 'chat-o' : task.source === 'task_manual' ? 'edit' : 'bulb-o'
 const taskTone = (task) => task.source === 'ai_chat' ? 'tone-purple' : task.source === 'task_manual' ? 'tone-orange' : 'tone-blue'
+const taskPillTone = (status) => ({ processing: 'primary', done: 'success' }[aiTaskTabKey(status)] || 'warning')
 async function loadGoal() {
   try {
     const res = await fetchMerchantMonthlyGoal()
@@ -301,49 +304,46 @@ onMounted(() => { load(); loadGoal() })
 </script>
 
 <style scoped>
-.merchant-tasks { min-height: 100vh; background: linear-gradient(180deg, #dbeafe 0, #eef4ff 190px, #f5f7fa 330px); padding: 0 12px 84px; box-sizing: border-box; }
-.tasks-hero { display: flex; align-items: flex-start; justify-content: space-between; margin: 0 -12px 12px; padding: 18px 16px 22px; background: radial-gradient(ellipse at 95% -30%,#397ef4 0,transparent 48%),linear-gradient(135deg,#0b2a6b,#1559c7 70%,#2f7de1); color: #fff; border-radius: 0 0 24px 24px; }
+.merchant-tasks { min-height: 100dvh; background: var(--sq-page-bg); padding: 0 12px 84px; box-sizing: border-box; }
+.tasks-hero { display: flex; align-items: flex-start; justify-content: space-between; margin: 0 -12px 12px; padding: 18px 16px 22px; background: var(--sq-hero-gradient); color: var(--sq-card-bg); border-radius: 0 0 var(--sq-radius-hero-bottom) var(--sq-radius-hero-bottom); }
 .tasks-hero h1 { margin: 0; font-size: 26px; line-height: 1.2; }
-.tasks-hero p { margin: 5px 0 0; font-size: 12px; color: rgba(255,255,255,.85); }
-.hero-new { flex: none; padding: 8px 16px; border: 0; border-radius: 999px; background: #fff; color: #1559c7; font-size: 14px; font-weight: 600; }
-.scope-note { margin: 0 2px 10px; color: #64748b; font-size: 12px; line-height: 1.6; }
-.scope-note summary { color:#315ca8; cursor:pointer; width:fit-content; }
-.filters { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 999px; background: rgba(255,255,255,.75); box-shadow: 0 4px 14px rgba(15,42,107,.07); }
-.filters button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: transparent; border-radius: 999px; padding: 10px 4px; color: #475569; font-size: 15px; }
-.filters button.active { background: linear-gradient(90deg, #2563eb, #3b82f6); color: #fff; font-weight: 600; box-shadow: 0 4px 12px rgba(37,99,235,.35); }
-.tab-count { min-width: 20px; padding: 1px 5px; border-radius: 999px; background: rgba(37,99,235,.14); color: #2563eb; font-size: 12px; line-height: 1.4; }
-.filters button.active .tab-count { background: #fff; color: #2563eb; }
-.card { display: flex; gap: 12px; background: #fff; border: 1px solid #e5eaf2; border-radius: 18px; padding: 14px; margin-bottom: 10px; box-shadow: 0 6px 18px rgba(15,42,107,.06); }
+.tasks-hero p { margin: 5px 0 0; font-size: 12px; color: var(--sq-text-on-hero); }
+.hero-new { flex: none; padding: 8px 16px; border: 0; border-radius: 999px; background: var(--sq-card-bg); color: var(--sq-primary-dark); font-size: 14px; font-weight: 600; }
+.scope-note { margin: 0 2px 10px; color: var(--sq-text-secondary); font-size: 12px; line-height: 1.6; }
+.scope-note summary { color:var(--sq-primary-dark); cursor:pointer; width:fit-content; }
+.filters { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 999px; background: var(--sq-card-bg); box-shadow: var(--sq-shadow-card); }
+.filters button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: transparent; border-radius: 999px; padding: 10px 4px; color: var(--sq-text-secondary); font-size: 15px; }
+.filters button.active { background: var(--sq-primary); color: var(--sq-card-bg); font-weight: var(--sq-weight-medium); }
+.tab-count { min-width: 20px; padding: 1px 5px; border-radius: 999px; background: var(--sq-soft-blue-bg); color: var(--sq-primary); font-size: 12px; line-height: 1.4; }
+.filters button.active .tab-count { background: var(--sq-card-bg); color: var(--sq-primary); }
+.card { display: flex; gap: 12px; }
 .task-icon { flex: none; width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; }
-.tone-blue { background: #dbeafe; color: #2563eb; } .tone-purple { background: #ede9fe; color: #7c3aed; } .tone-orange { background: #ffedd5; color: #ea580c; }
+.tone-blue { background: var(--sq-tone-blue-bg); color: var(--sq-primary); } .tone-purple { background: var(--sq-tone-purple-bg); color: var(--sq-tone-purple); } .tone-orange { background: var(--sq-tone-orange-bg); color: var(--sq-tone-orange); }
 .card-main { flex: 1; min-width: 0; display: grid; gap: 6px; }
 .card header { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
-.card header strong { font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; color: #0f2a5c; }
-.status-pill { flex: none; padding: 3px 9px; border-radius: 999px; font-size: 11px; background: #fff7ed; color: #ea580c; }
-.status-pill.processing { background: #eff6ff; color: #2563eb; }
-.status-pill.done { background: #f0fdf4; color: #16a34a; }
-.card p { margin: 0; color: #475569; font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
-.card small { color: #94a3b8; font-size: 12px; }
+.card header strong { font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; color: var(--sq-navy); }
+.card p { margin: 0; color: var(--sq-text-secondary); font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.card small { color: var(--sq-text-weak); font-size: 12px; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-.card small.overdue { color: #dc2626; font-weight: 600; }
-.review-result { padding:10px; border-radius:10px; background:#f0fdf4; color:#166534; display:grid; gap:5px; }
+.card small.overdue { color: var(--sq-danger); font-weight: 600; }
+.review-result { padding:10px; border-radius:10px; background:var(--sq-success-bg); color:var(--sq-success); display:grid; gap:5px; }
 .review-result > strong { font-size:13px; }
 .review-result dl { margin:0; display:grid; gap:4px; }
 .review-result dl > div { display:flex; justify-content:space-between; gap:8px; font-size:12px; }
 .review-result dd { margin:0; overflow-wrap:anywhere; text-align:right; }
-.review-result small { color:#47745a; }
-.goal-nums { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 18px; font-weight: 700; color: #0f2a5c; font-variant-numeric: tabular-nums; }
+.review-result small { color:var(--sq-success); }
+.goal-nums { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 18px; font-weight: 700; color: var(--sq-navy); font-variant-numeric: tabular-nums; }
 .goal-nums small { display: block; font-size: 11px; font-weight: 400; }
-.goal-done { color: #2563eb; } .goal-arrow { color: #94a3b8; font-size: 14px; } .goal-pct { margin-left: auto; }
-.goal-progress { height: 8px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
-.goal-progress i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #2563eb, #38bdf8); }
+.goal-done { color: var(--sq-primary); } .goal-arrow { color: var(--sq-text-weak); font-size: 14px; } .goal-pct { margin-left: auto; }
+.goal-progress { height: 8px; border-radius: 999px; background: var(--sq-border); overflow: hidden; }
+.goal-progress i { display: block; height: 100%; border-radius: 999px; background: var(--sq-primary); }
 .due-clear { padding: 10px 16px 14px; }
-.review-fields { margin:8px 14px 14px; border:1px solid #dce6f5; border-radius:12px; overflow:hidden; }
-.review-fields summary { padding:10px 12px; color:#245ac2; font-size:14px; cursor:pointer; background:#f1f6ff; }
-.review-fields p { margin:8px 12px; color:#64748b; font-size:12px; line-height:1.5; }
+.review-fields { margin:8px 14px 14px; border:1px solid var(--sq-border); border-radius:12px; overflow:hidden; }
+.review-fields summary { padding:10px 12px; color:var(--sq-primary-dark); font-size:14px; cursor:pointer; background:var(--sq-soft-blue-bg); }
+.review-fields p { margin:8px 12px; color:var(--sq-text-secondary); font-size:12px; line-height:1.5; }
 .task-templates { padding:10px 14px; }
-.task-templates > span { color:#64748b; font-size:12px; }
+.task-templates > span { color:var(--sq-text-secondary); font-size:12px; }
 .task-templates > div { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
-.task-templates button { border:1px solid #d4e1fb; border-radius:16px; padding:6px 10px; background:#eff5ff; color:#245ac2; font-size:12px; }
+.task-templates button { border:1px solid var(--sq-soft-blue-border); border-radius:16px; padding:6px 10px; background:var(--sq-soft-blue-bg); color:var(--sq-primary-dark); font-size:12px; }
 .loading { text-align: center; padding: 40px; }
 </style>

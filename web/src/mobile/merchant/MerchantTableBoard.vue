@@ -7,27 +7,12 @@
     </van-nav-bar>
 
     <section class="board-controls">
-      <van-cell-group inset>
-        <van-cell
-          title="门店"
-          :value="selectedStore?.name || '暂无门店'"
-          is-link
-          :clickable="stores.length > 1"
-          @click="openStorePicker"
-        />
-        <van-cell title="自动刷新" :label="documentHidden ? '页面隐藏时暂停，返回后立即刷新' : '每 5 秒刷新一次'">
-          <template #value>
-            <span class="refresh-state"><i :class="{ paused: documentHidden }"></i>{{ lastUpdatedText || '尚未更新' }}</span>
-          </template>
-        </van-cell>
-        <van-cell title="新待处理提示音" label="默认关闭，与全局订单提示音共用开关">
-          <template #value>
-            <van-switch v-model="soundEnabled" size="20" aria-label="新待处理桌提示音开关" @change="handleSoundToggle" />
-          </template>
-        </van-cell>
-      </van-cell-group>
+      <button type="button" class="control-store" :disabled="stores.length <= 1" @click="openStorePicker">
+        <span class="control-label">门店</span><strong>{{ selectedStore?.name || '暂无门店' }}</strong><span v-if="stores.length > 1">›</span>
+      </button>
+      <span class="refresh-state"><i :class="{ paused: documentHidden }"></i>{{ documentHidden ? '已暂停' : '5秒刷新' }} · {{ lastUpdatedText || '尚未更新' }}</span>
+      <label class="control-sound">提示音<van-switch v-model="soundEnabled" size="20" aria-label="新待处理桌提示音开关" @change="handleSoundToggle" /></label>
     </section>
-
     <div v-if="storesLoading || loading" class="board-state" role="status" aria-label="正在加载桌台看板">
       <div v-for="index in 6" :key="index" class="motion-skeleton skeleton-card"></div>
     </div>
@@ -153,61 +138,7 @@
         </p>
 
         <div class="detail-actions">
-          <van-button
-            v-if="hasAction('confirm_payment')"
-            type="warning"
-            block
-            :disabled="!canWrite"
-            :loading="actionSaving === 'confirm_payment'"
-            @click="runOrderAction('confirm_payment')"
-          >已核对到账，确认收款</van-button>
-          <van-button
-            v-if="hasAction('accept_order')"
-            type="primary"
-            block
-            :disabled="!canWrite"
-            :loading="actionSaving === 'accept_order'"
-            @click="runOrderAction('accept_order')"
-          >接单</van-button>
-          <van-button
-            v-if="hasAction('complete_order')"
-            type="success"
-            block
-            :disabled="!canWrite"
-            :loading="actionSaving === 'complete_order'"
-            @click="runOrderAction('complete_order')"
-          >出餐完成，转入就餐中</van-button>
-          <van-button
-            v-if="hasAction('mark_left')"
-            type="primary"
-            block
-            :disabled="!canWrite"
-            :loading="actionSaving === 'mark_left'"
-            @click="runTableAction('mark_left')"
-          >顾客已离店，待清台</van-button>
-          <van-button
-            v-if="hasAction('finish_cleaning')"
-            type="success"
-            block
-            :disabled="!canWrite"
-            :loading="actionSaving === 'finish_cleaning'"
-            @click="runTableAction('finish_cleaning')"
-          >清台完成，释放桌台</van-button>
-          <van-button
-            v-if="hasAction('release_table')"
-            type="warning"
-            plain
-            block
-            :disabled="!canWrite"
-            :loading="actionSaving === 'release_table'"
-            @click="runTableAction('release_table')"
-          >{{ selectedTable.order_count ? '清空加菜购物车（不释放桌台）' : '释放桌台并清空购物车' }}</van-button>
-          <van-button
-            v-if="priorityOrder"
-            plain
-            block
-            @click="router.push(`/m/merchant/orders/${priorityOrder.id}`)"
-          >查看第{{ priorityOrder.round || 1 }}轮完整详情</van-button>
+          <SqOrderActions layout="stack" :actions="tableActions" @action="onTableAction" />
         </div>
       </div>
     </van-popup>
@@ -240,6 +171,7 @@ import {
   tableBoardStatusMeta
 } from '../../utils/tableBoard'
 import { readMerchantOrderAlertSoundPreference, writeMerchantOrderAlertSoundPreference } from '../../utils/merchantOrderAlerts'
+import SqOrderActions from '@/components/mobile/SqOrderActions.vue'
 
 const router = useRouter()
 const canWrite = computed(() => merchantMobileActionVisibility(merchantMobileRole(window.localStorage), mobileSubscriptionState.value).tableBoard.actions)
@@ -396,6 +328,25 @@ const closeDetail = () => {
 }
 const hasAction = (action) => (selectedTable.value?.actions || []).includes(action)
 
+// UI批4：桌台抽屉动作条件/文案与原模板一致。
+const tableActions = computed(() => {
+  const list = []
+  const add = (key, label, tone) => { if (hasAction(key)) list.push({ key, label, tone, disabled: !canWrite.value, loading: actionSaving.value === key }) }
+  add('confirm_payment', '已核对到账，确认收款', 'warning')
+  add('accept_order', '接单', 'primary')
+  add('complete_order', '出餐完成，转入就餐中', 'success')
+  add('mark_left', '顾客已离店，待清台', 'primary')
+  add('finish_cleaning', '清台完成，释放桌台', 'success')
+  if (hasAction('release_table')) list.push({ key: 'release_table', label: selectedTable.value.order_count ? '清空加菜购物车（不释放桌台）' : '释放桌台并清空购物车', tone: 'plain', disabled: !canWrite.value, loading: actionSaving.value === 'release_table' })
+  if (priorityOrder.value) list.push({ key: 'detail', label: `查看第${priorityOrder.value.round || 1}轮完整详情`, tone: 'plain' })
+  return list
+})
+function onTableAction(key) {
+  if (key === 'detail') return router.push(`/m/merchant/orders/${priorityOrder.value.id}`)
+  if (['confirm_payment', 'accept_order', 'complete_order'].includes(key)) return runOrderAction(key)
+  return runTableAction(key)
+}
+
 const runOrderAction = async (action) => {
   const table = selectedTable.value
   const order = priorityOrder.value
@@ -500,13 +451,16 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .merchant-table-board { min-height: 100vh; padding-bottom: 14px; background: #f5f7fa; color: #0f172a; }
-.board-controls { margin-top: 10px; }
+.board-controls { display: flex; align-items: center; gap: 10px; margin: 10px 10px 0; padding: 8px 12px; border: 1px solid var(--sq-border); border-radius: var(--sq-radius-card); background: var(--sq-card-bg); font-size: var(--sq-text-sm); }
+.control-store { display: inline-flex; align-items: center; gap: 6px; min-height: var(--sq-touch-min); padding: 0; border: 0; background: none; color: var(--sq-text); font-size: var(--sq-text-base); }
+.control-label { color: var(--sq-text-weak); font-size: var(--sq-text-sm); }
+.control-sound { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--sq-text-secondary); }
 .merchant-table-board :deep(.van-cell-group--inset) { margin: 0 10px; border-radius: 12px; overflow: hidden; }
 .merchant-table-board :deep(.van-cell-group__title) { padding: 12px 12px 6px; }
 .merchant-table-board :deep(.van-cell) { padding: 10px 12px; }
-.refresh-state { display: inline-flex; align-items: center; gap: 6px; color: #64748b; font-size: 12px; }
-.refresh-state i { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; }
-.refresh-state i.paused { background: #f97316; }
+.refresh-state { display: inline-flex; align-items: center; gap: 6px; color: var(--sq-text-secondary); font-size: var(--sq-text-sm); white-space: nowrap; }
+.refresh-state i { width: 8px; height: 8px; border-radius: 50%; background: var(--sq-success); }
+.refresh-state i.paused { background: var(--sq-tone-orange); }
 .board-state { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 10px; }
 .skeleton-card { height: 132px; border-radius: 12px; }
 .error-state p { max-width: 280px; margin: 0 0 14px; color: #64748b; line-height: 1.6; }

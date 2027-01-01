@@ -79,76 +79,9 @@
         </van-cell>
       </van-cell-group>
 
-      <!-- 操作按钮 -->
-      <div class="action-buttons">
-        <van-button
-          v-if="actions.orderDetail.confirmPayment && canConfirmMerchantPayment(order)"
-          type="warning"
-          block
-          :loading="orderGuard.busy(order.id)"
-          :disabled="orderGuard.busy(order.id)"
-          @click="confirmPayment"
-        >
-          核实到账后，确认收款
-        </van-button>
-        <van-button
-          v-if="actions.orderDetail.rejectPaymentMark && canRejectPaymentMark(order)"
-          type="danger"
-          plain
-          block
-          :disabled="orderGuard.busy(order.id)"
-          @click="showRejectMarkDialog = true"
-        >
-          未核实到账，退回核对
-        </van-button>
-        <van-button
-          v-if="actions.orderDetail.accept && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid || Number(order.total_amount ?? order.amount ?? 0) === 0)"
-          type="primary"
-          block
-          :loading="orderGuard.busy(order.id)"
-          :disabled="orderGuard.busy(order.id)"
-          @click="acceptOrder"
-        >
-          接单
-        </van-button>
-        <van-button
-          v-if="actions.orderDetail.reject && canRejectMerchantOrder(order)"
-          type="danger"
-          plain
-          block
-          :disabled="orderGuard.busy(order.id)"
-          @click="showRejectDialog = true"
-        >
-          拒单
-        </van-button>
-        <van-button
-          v-if="actions.orderDetail.complete && canCompleteMerchantOrder(order)"
-          type="success"
-          block
-          :loading="orderGuard.busy(order.id)"
-          :disabled="orderGuard.busy(order.id)"
-          @click="completeOrder"
-        >
-          完成订单
-        </van-button>
-        <van-button
-          v-if="actions.orderDetail.refund && canRefund"
-          type="warning"
-          block
-          @click="showRefundDialog = true"
-        >
-          处理退款
-        </van-button>
-        <van-button
-          v-if="actions.orderDetail.manualRefundRecord && canManualRefundRecord"
-          type="success"
-          plain
-          block
-          class="manual-refund-button"
-          @click="openManualRefundPopup"
-        >
-          线下已退款，登记
-        </van-button>
+      <!-- 操作按钮：吸底动作区（UI批4），可见条件与原模板逐项一致 -->
+      <div v-if="detailActions.length" class="action-buttons">
+        <SqOrderActions layout="stack" :actions="detailActions" @action="onDetailAction" />
         <p v-if="actions.orderDetail.manualRefundRecord && canManualRefundRecord" class="manual-refund-note">
           平台不退钱，商家线下退款后仅作登记。仅适用于顾客直接付给门店（商户收款码）的订单。
         </p>
@@ -276,6 +209,7 @@ import { merchantMobileActionVisibility, merchantMobileRole } from '@/utils/merc
 import { isContactableCustomerPhone } from '@/utils/customerPhone'
 import { canConfirmMerchantPayment, canRejectMerchantOrder, canCompleteMerchantOrder, canRejectPaymentMark, merchantConfirmPaymentHint, merchantConfirmPaymentDialog } from '@/utils/merchantConfirmPayment'
 import PaymentMarkRejectDialog from './PaymentMarkRejectDialog.vue'
+import SqOrderActions from '@/components/mobile/SqOrderActions.vue'
 import { classifyOrderLoadError, createForegroundRefresher } from '@/utils/merchantRefreshSync'
 
 const route = useRoute()
@@ -321,6 +255,23 @@ const manualRefundIdempotencyPayload = ref('')
 // 每操作一个独立 guard，互不阻塞；ref 同时驱动按钮 :loading。
 const busyOrderIds = ref(new Set())
 const orderGuard = createKeyedSubmitGuard(busyOrderIds)
+
+const detailActions = computed(() => {
+  if (!order.value) return []
+  const busy = orderGuard.busy(order.value.id)
+  const list = []
+  if (actions.value.orderDetail.confirmPayment && canConfirmMerchantPayment(order.value)) list.push({ key: 'confirmPayment', label: '核实到账后，确认收款', tone: 'warning', loading: busy, disabled: busy })
+  if (actions.value.orderDetail.rejectPaymentMark && canRejectPaymentMark(order.value)) list.push({ key: 'rejectMark', label: '未核实到账，退回核对', tone: 'danger', disabled: busy })
+  if (actions.value.orderDetail.accept && ['submitted', 'received'].includes(order.value.status) && (order.value.status === 'submitted' || isConfirmedPaid.value || Number(order.value.total_amount ?? order.value.amount ?? 0) === 0)) list.push({ key: 'accept', label: '接单', tone: 'primary', loading: busy, disabled: busy })
+  if (actions.value.orderDetail.reject && canRejectMerchantOrder(order.value)) list.push({ key: 'reject', label: '拒单', tone: 'danger', disabled: busy })
+  if (actions.value.orderDetail.complete && canCompleteMerchantOrder(order.value)) list.push({ key: 'complete', label: '完成订单', tone: 'success', loading: busy, disabled: busy })
+  if (actions.value.orderDetail.refund && canRefund.value) list.push({ key: 'refund', label: '处理退款', tone: 'warning' })
+  if (actions.value.orderDetail.manualRefundRecord && canManualRefundRecord.value) list.push({ key: 'manualRefund', label: '线下已退款，登记', tone: 'plain' })
+  return list
+})
+function onDetailAction(key) {
+  ({ confirmPayment, rejectMark: () => { showRejectMarkDialog.value = true }, accept: acceptOrder, reject: () => { showRejectDialog.value = true }, complete: completeOrder, refund: () => { showRefundDialog.value = true }, manualRefund: openManualRefundPopup }[key])?.()
+}
 
 const statusClass = computed(() => {
   const map = {
@@ -740,10 +691,14 @@ onBeforeUnmount(() => detailRefresher.stop())
 .receipt-price { color:#334155; font-weight:600; font-variant-numeric:tabular-nums; }
 
 .action-buttons {
-  padding: 12px 10px 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  margin-top: 12px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  background: var(--sq-card-bg);
+  border-top: 1px solid var(--sq-border);
+  box-shadow: var(--sq-shadow-card);
 }
 
 .manual-refund-button {

@@ -84,7 +84,7 @@ test('pages wire dialog-before-request, reject before-close, failure refresh', (
     assert.match(src, /showConfirmDialog\(merchantConfirmPaymentDialog/)
     assert.ok(src.indexOf('showConfirmDialog(merchantConfirmPaymentDialog') < src.indexOf('confirmMerchantOrderPayment('), 'dialog before API')
     assert.match(src, /:before-close="beforeRejectClose"/)
-    assert.match(src, /canRejectMerchantOrder\(order\)/)
+    assert.match(src, /canRejectMerchantOrder\(order(\.value)?\)/) // UI批4详情页数据驱动动作
     assert.match(src, /createKeyedSubmitGuard/)
     assert.doesNotMatch(src, /\['submitted', 'received', 'payment_confirming'\]\.includes\(order\.status\)"[^>]*>拒单/)
   }

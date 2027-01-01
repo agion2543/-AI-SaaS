@@ -85,19 +85,16 @@
         </div>
 
         <div v-if="pendingOrders.length && !canUseGrowth" class="pending-list">
-          <article v-for="order in pendingOrders" :key="order.id" class="pending-row" @click="viewOrder(order.id)">
-            <div class="pending-main">
-              <strong>{{ order.table_label || (order.table_no ? `${order.table_no}号桌` : '扫码订单') }}</strong>
-              <span>{{ getStatusText(order.status) }} · {{ order.items?.length || 0 }} 件</span>
-            </div>
-            <strong class="pending-amount">{{ formatCents(order.total_amount ?? order.amount ?? 0) }}</strong>
-            <div class="pending-actions" @click.stop>
-              <van-button v-if="canWrite && canConfirmMerchantPayment(order)" size="mini" type="warning" :loading="orderGuard.busy(order.id)" :disabled="orderGuard.busy(order.id)" @click="confirmPayment(order)">确认收款</van-button>
-              <button v-if="actions.orders.reject && canRejectMerchantOrder(order)" type="button" class="reject-link" :disabled="orderGuard.busy(order.id)" @click="rejectOrder(order.id)">拒单</button>
-              <van-button v-if="canWrite && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid(order) || Number(order.total_amount ?? order.amount ?? 0) === 0)" size="mini" type="primary" :loading="orderGuard.busy(order.id)" :disabled="orderGuard.busy(order.id)" @click="acceptOrder(order.id)">接单</van-button>
-              <van-icon v-if="!canWrite || (!canConfirmMerchantPayment(order) && !['submitted', 'received'].includes(order.status))" name="arrow" />
-            </div>
-          </article>
+          <SqOrderCard
+            v-for="order in pendingOrders" :key="order.id" class="pending-row"
+            :status-text="getStatusText(order.status)" status-tone="warning"
+            :title="order.table_label || (order.table_no ? `${order.table_no}号桌` : '扫码订单')"
+            :amount="formatCents(order.total_amount ?? order.amount ?? 0)"
+            :summary="`${order.items?.length || 0} 件`"
+            @click="viewOrder(order.id)"
+          >
+            <template #actions><SqOrderActions :actions="pendingActions(order)" @action="(key) => onPendingAction(order, key)" /></template>
+          </SqOrderCard>
         </div>
       </SqCard>
 
@@ -298,6 +295,8 @@ import { homeNextAction } from '@/utils/homeNextAction'
 import { merchantHomeOnboardingGuide } from '@/utils/merchantQuickOnboarding'
 import { parseGoalYuanToCents, goalYuanText, validatedMonthlyGoal, goalProgressBarWidth } from '@/utils/merchantGoal'
 import SqCard from '@/components/mobile/SqCard.vue'
+import SqOrderCard from '@/components/mobile/SqOrderCard.vue'
+import SqOrderActions from '@/components/mobile/SqOrderActions.vue'
 import SqStatusPill from '@/components/mobile/SqStatusPill.vue'
 import SqNoticeBanner from '@/components/mobile/SqNoticeBanner.vue'
 import { briefPendingText, decideTableOverview, greetingForHour, overviewScopeLabel, storeScopeCompleteness, storeTruncationText, tablePartialText, TABLE_STORE_CAP } from '@/utils/merchantHomeCredibility'
@@ -453,6 +452,20 @@ const homeEntries = computed(() => merchantMobileHomeEntries(subscriptionState.v
 const pendingOrders = computed(() => orders.value)
 
 const isConfirmedPaid = (order) => Boolean(order?.paid_at) && Number(order.total_amount ?? order.amount ?? 0) > 0
+
+// UI批4：首页待处理动作条件与原模板一致。
+function pendingActions(order) {
+  const busy = orderGuard.busy(order.id)
+  const list = []
+  if (canWrite.value && canConfirmMerchantPayment(order)) list.push({ key: 'confirmPayment', label: '确认收款', tone: 'warning', loading: busy, disabled: busy })
+  if (actions.value.orders.reject && canRejectMerchantOrder(order)) list.push({ key: 'reject', label: '拒单', tone: 'danger', disabled: busy })
+  if (canWrite.value && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid(order) || Number(order.total_amount ?? order.amount ?? 0) === 0)) list.push({ key: 'accept', label: '接单', tone: 'primary', loading: busy, disabled: busy })
+  if (!list.length) list.push({ key: 'detail', label: '查看 ›', tone: 'plain' })
+  return list
+}
+function onPendingAction(order, key) {
+  ({ confirmPayment: () => confirmPayment(order), reject: () => rejectOrder(order.id), accept: () => acceptOrder(order.id), detail: () => viewOrder(order.id) }[key])?.()
+}
 
 function getOrderType(status) {
   const typeMap = {

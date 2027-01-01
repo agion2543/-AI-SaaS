@@ -71,7 +71,7 @@ test('all three mobile pages use the shared judgement and original API', () => {
     home: readFileSync(new URL('../mobile/merchant/MerchantHome.vue', import.meta.url), 'utf8')
   }
   for (const [name, source] of Object.entries(pages)) {
-    assert.match(source, /canConfirmMerchantPayment\(order\)/, name)
+    assert.match(source, /canConfirmMerchantPayment\(order(\.value)?\)/, name) // UI批4详情页数据驱动动作
     assert.match(source, /confirmMerchantOrderPayment/, name)
     assert.doesNotMatch(source, /status === 'payment_confirming'"[^>]*>确认收款/, name)
   }

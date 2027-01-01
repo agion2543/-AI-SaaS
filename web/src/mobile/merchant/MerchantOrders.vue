@@ -40,34 +40,18 @@
         <van-empty :description="emptyOrdersDescription" />
       </div>
 
-      <article v-for="order in visibleOrders" :key="order.id" class="order-card" @click="viewOrderDetail(order.id)">
-        <div class="order-line order-line--head">
-          <div class="order-head-left">
-            <van-tag :type="getOrderType(order.status)">{{ getStatusText(order.status) }}</van-tag>
-            <strong>{{ orderLocation(order) }}</strong>
-          </div>
-          <span class="order-head-amount">{{ amountLabel(order) }} <strong>{{ formatCents(payable(order)) }}</strong></span>
-        </div>
-        <div class="order-line order-products">{{ productSummary(order) }}</div>
-        <div class="order-line order-meta">
-          <span>核对码 {{ checkCode(order) }}</span>
-          <span v-if="order.customer_phone">{{ order.customer_phone }}</span>
-          <span v-if="order.has_customer_note">有备注</span>
-          <time>{{ formatTime(order.created_at) }}</time>
-        </div>
-        <div v-if="Number(order.refunded_amount || 0) > 0" class="order-refund">已退款 {{ formatCents(order.refunded_amount) }}</div>
-        <div class="order-actions" @click.stop>
-          <van-button v-if="actions.orders.confirmPayment && canConfirmMerchantPayment(order) && !canConfirmPaymentAndComplete(order)" size="small" type="warning" :loading="orderGuard.busy(order.id)" :disabled="orderGuard.busy(order.id)" @click="confirmPayment(order)">确认收款</van-button>
-          <van-button v-if="actions.orders.confirmPayment && canConfirmPaymentAndComplete(order)" size="small" type="success" :loading="orderGuard.busy(order.id)" :disabled="orderGuard.busy(order.id)" @click="confirmPaymentAndComplete(order)">确认收款并完成</van-button>
-          <van-button v-if="actions.orders.rejectPaymentMark && canRejectPaymentMark(order)" size="small" type="danger" plain :disabled="orderGuard.busy(order.id)" @click="openRejectMark(order)">退回核对</van-button>
-          <van-button v-if="actions.orders.accept && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid(order) || payable(order) === 0)" size="small" type="primary" :loading="orderGuard.busy(order.id)" :disabled="orderGuard.busy(order.id)" @click="acceptOrder(order.id)">接单</van-button>
-          <van-button v-if="actions.orders.reject && canRejectMerchantOrder(order)" size="small" type="danger" plain :disabled="orderGuard.busy(order.id)" @click="showRejectDialog(order.id)">拒单</van-button>
-          <van-button v-if="actions.orders.complete && canCompleteMerchantOrder(order)" size="small" type="success" :loading="orderGuard.busy(order.id)" :disabled="orderGuard.busy(order.id)" @click="completeOrder(order.id)">完成</van-button>
-          <van-button v-if="actions.orders.refund && canRefund(order)" size="small" type="warning" @click="handleRefund(order)">处理退款</van-button>
-          <van-button size="small" plain @click="viewOrderDetail(order.id)">详情</van-button>
-        </div>
-        <p v-if="actions.orders.confirmPayment && canConfirmMerchantPayment(order)" class="confirm-payment-hint">{{ merchantConfirmPaymentHint(order) }}</p>
-      </article>
+      <SqOrderCard
+        v-for="order in visibleOrders" :key="order.id" class="order-card"
+        :status-text="getStatusText(order.status)" :status-tone="statusTone(order.status)"
+        :title="orderLocation(order)" :amount-label="amountLabel(order)" :amount="formatCents(payable(order))"
+        :summary="productSummary(order)"
+        :meta="[`核对码 ${checkCode(order)}`, ...(order.customer_phone ? [order.customer_phone] : []), ...(order.has_customer_note ? ['有备注'] : []), formatTime(order.created_at)]"
+        :refund-text="Number(order.refunded_amount || 0) > 0 ? `已退款 ${formatCents(order.refunded_amount)}` : ''"
+        :hint="actions.orders.confirmPayment && canConfirmMerchantPayment(order) ? merchantConfirmPaymentHint(order) : ''"
+        @click="viewOrderDetail(order.id)"
+      >
+        <template #actions><SqOrderActions :actions="orderActions(order)" @action="(key) => onOrderAction(order, key)" /></template>
+      </SqOrderCard>
     </van-list>
     </van-pull-refresh>
 
@@ -126,6 +110,8 @@ import { createMerchantOrderRequestCoordinator } from '@/utils/merchantOrderRequ
 import { merchantMobileActionVisibility, merchantMobileRole } from '@/utils/merchantStaff'
 import { canConfirmMerchantPayment, canConfirmPaymentAndComplete, canRejectMerchantOrder, canCompleteMerchantOrder, canRejectPaymentMark, merchantConfirmPaymentHint, merchantConfirmPaymentDialog } from '@/utils/merchantConfirmPayment'
 import PaymentMarkRejectDialog from './PaymentMarkRejectDialog.vue'
+import SqOrderCard from '@/components/mobile/SqOrderCard.vue'
+import SqOrderActions from '@/components/mobile/SqOrderActions.vue'
 import { createKeyedSubmitGuard } from '@/utils/submitGuard'
 import { createForegroundRefresher, createPullRefreshController, shouldShowNewOrderBanner } from '@/utils/merchantRefreshSync'
 import { merchantOrderTabParams, MERCHANT_ORDER_TAB_LABELS } from '@/utils/merchantOrderQuery'
@@ -177,6 +163,25 @@ const emptyOrdersDescription = computed(() => {
 })
 const isConfirmedPaid = (order) => Boolean(order?.paid_at) && Number(order.total_amount ?? order.amount ?? 0) > 0
 const canRefund = (order) => Boolean(order?.can_refund)
+
+const statusTone = (status) => ({ payment_confirming: 'warning', pending: 'warning', failed: 'danger', submitted: 'primary', received: 'primary', accepted: 'primary', preparing: 'primary', completed: 'success' }[status] || 'neutral')
+// UI批4：动作可见条件与原模板逐项一致，仅改为数据驱动渲染。
+function orderActions(order) {
+  const busy = orderGuard.busy(order.id)
+  const list = []
+  if (actions.value.orders.confirmPayment && canConfirmMerchantPayment(order) && !canConfirmPaymentAndComplete(order)) list.push({ key: 'confirmPayment', label: '确认收款', tone: 'warning', loading: busy, disabled: busy })
+  if (actions.value.orders.confirmPayment && canConfirmPaymentAndComplete(order)) list.push({ key: 'confirmPaymentAndComplete', label: '确认收款并完成', tone: 'success', loading: busy, disabled: busy })
+  if (actions.value.orders.rejectPaymentMark && canRejectPaymentMark(order)) list.push({ key: 'rejectMark', label: '退回核对', tone: 'danger', disabled: busy })
+  if (actions.value.orders.accept && ['submitted', 'received'].includes(order.status) && (order.status === 'submitted' || isConfirmedPaid(order) || payable(order) === 0)) list.push({ key: 'accept', label: '接单', tone: 'primary', loading: busy, disabled: busy })
+  if (actions.value.orders.reject && canRejectMerchantOrder(order)) list.push({ key: 'reject', label: '拒单', tone: 'danger', disabled: busy })
+  if (actions.value.orders.complete && canCompleteMerchantOrder(order)) list.push({ key: 'complete', label: '完成', tone: 'success', loading: busy, disabled: busy })
+  if (actions.value.orders.refund && canRefund(order)) list.push({ key: 'refund', label: '处理退款', tone: 'warning' })
+  list.push({ key: 'detail', label: '详情', tone: 'plain' })
+  return list
+}
+function onOrderAction(order, key) {
+  ({ confirmPayment: () => confirmPayment(order), confirmPaymentAndComplete: () => confirmPaymentAndComplete(order), rejectMark: () => openRejectMark(order), accept: () => acceptOrder(order.id), reject: () => showRejectDialog(order.id), complete: () => completeOrder(order.id), refund: () => handleRefund(order), detail: () => viewOrderDetail(order.id) }[key])?.()
+}
 
 
 const payable = (order) => Number(order?.total_amount ?? order?.amount ?? 0)
@@ -454,28 +459,15 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.merchant-orders { min-height: 100vh; background: #f5f7fa; padding-bottom: 20px; box-sizing: border-box; }
+.merchant-orders { min-height: 100dvh; background: var(--sq-page-bg); padding-bottom: 20px; box-sizing: border-box; }
 .merchant-orders :deep(.orders-nav .van-nav-bar) { z-index: 30; }
-.merchant-orders :deep(.orders-tabs) { position: sticky; top: 46px; z-index: 20; background: #fff; box-shadow: 0 1px 0 #edf0f4; }
-.merchant-orders :deep(.orders-tabs .van-tabs__wrap) { background: #fff; }
+.merchant-orders :deep(.orders-tabs) { position: sticky; top: 46px; z-index: 20; background: var(--sq-card-bg); box-shadow: 0 1px 0 var(--sq-border-soft); }
+.merchant-orders :deep(.orders-tabs .van-tabs__wrap) { background: var(--sq-card-bg); }
 .empty-orders { padding: 60px 0; }
-.order-card { margin: 10px 12px 0; padding: 11px 12px 10px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; box-shadow: none; box-sizing: border-box; }
-.order-line { display: flex; align-items: center; min-width: 0; }
-.order-line--head { justify-content: space-between; gap: 10px; }
-.order-head-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.order-head-left strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: #172033; }
-.order-line--head time { flex: 0 0 auto; font-size: 12px; color: #8a94a6; font-variant-numeric: tabular-nums; }
-.order-products { margin-top: 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: #475569; }
-.order-meta { gap: 10px; margin-top: 6px; font-size: 12px; color: #7a8494; white-space: nowrap; overflow: hidden; }
-.order-head-amount { margin-left: auto; color: #64748b; font-variant-numeric: tabular-nums; }
-.order-head-amount strong { font-size: 15px; color: #172033; }
-.order-refund { margin-top: 5px; text-align: right; font-size: 12px; color: #b45309; }
-.order-actions { display: flex; justify-content: flex-end; gap: 7px; flex-wrap: wrap; margin-top: 9px; }
-.order-actions :deep(.van-button) { min-width: 58px; height: 32px; min-height: 32px; padding: 0 11px; border-radius: 9px; }
-.confirm-payment-hint { margin: 7px 0 0; font-size: 12px; line-height: 1.5; color: #92400e; }
-.new-order-banner{display:block;width:calc(100% - 24px);margin:10px 12px 0;padding:10px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff;color:#1d4ed8;font-size:13px}
-.list-stale{display:flex;justify-content:space-between;gap:10px;margin:10px 12px 0;padding:9px 12px;border-radius:12px;background:#fffbeb;color:#92400e;font-size:12px}
-.list-stale button{border:0;background:none;color:#2563eb}
+.order-card { margin: 10px 12px 0; }
+.new-order-banner{display:block;width:calc(100% - 24px);margin:10px 12px 0;padding:10px;border:1px solid var(--sq-soft-blue-border);border-radius:var(--sq-radius-control);background:var(--sq-soft-blue-bg);color:var(--sq-primary-dark);font-size:13px}
+.list-stale{display:flex;justify-content:space-between;gap:10px;margin:10px 12px 0;padding:9px 12px;border-radius:var(--sq-radius-control);background:var(--sq-warning-bg);color:var(--sq-warning-strong);font-size:12px}
+.list-stale button{border:0;background:none;color:var(--sq-primary)}
 .refund-content {
   padding: 16px;
 }
