@@ -28,4 +28,19 @@ func TestMerchantOverviewSummaryTrendAndScope(t *testing.T) {
 	if _, err := s.MerchantOverview(1, OpsAnalyticsFilter{Period: "today", StoreID: other.ID}); !errors.Is(err, ErrStoreNotOwned) { t.Fatalf("cross-store err=%v", err) }
 	y, err := s.MerchantOverview(1, OpsAnalyticsFilter{Period: "yesterday", StoreID: store.ID})
 	if err != nil || y.Summary.Period != "yesterday" || y.Summary.TradeCents != 14000 { t.Fatalf("yesterday=%+v err=%v", y.Summary, err) }
+	// 经营数据页近30天走 custom：trend 须为所选范围逐日且与汇总对账。
+	today := opsBeijingDay(t, 0)
+	c, err := s.MerchantOverview(1, OpsAnalyticsFilter{Period: "custom", StoreID: store.ID,
+		StartDate: today.AddDate(0, 0, -29).Format("2006-01-02"), EndDate: today.Format("2006-01-02")})
+	if err != nil { t.Fatal(err) }
+	if len(c.Trend) != 30 { t.Fatalf("custom trend days=%d", len(c.Trend)) }
+	var trendTrade, trendOrders int64
+	for _, d := range c.Trend { trendTrade += d.TradeCents; trendOrders += d.OrderCount }
+	if trendTrade != c.Summary.TradeCents || trendOrders != c.Summary.OrderCount {
+		t.Fatalf("trend trade/orders %d/%d != summary %d/%d", trendTrade, trendOrders, c.Summary.TradeCents, c.Summary.OrderCount)
+	}
+	last := c.Trend[len(c.Trend)-1]
+	if last.Date != today.Format("2006-01-02") || last.TradeCents != 18000 || last.OrderCount != 3 || last.AvgOrderCent != 6000 {
+		t.Fatalf("last day=%+v", last)
+	}
 }

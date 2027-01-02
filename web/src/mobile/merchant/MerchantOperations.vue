@@ -32,12 +32,22 @@
           <span>系统记录净额 {{ formatCents(overview.summary.net_cents) }}（非渠道到账）</span>
         </div>
         <SqNoticeBanner icon="bulb-o"><strong>经营小提示：</strong>{{ opsTip }}</SqNoticeBanner>
-        <h3 class="ops-sub">近 7 日走势</h3>
-        <div class="ops-trend" aria-label="近七日系统确认交易走势">
-          <div v-for="d in trendBars" :key="d.date" class="ops-bar" :title="`${d.date} ${formatCents(d.trade_cents)}`">
-            <i :style="{ height: d.height + '%' }"></i><span>{{ d.date.slice(5) }}</span>
-          </div>
+        <div class="ops-trend-head">
+          <h3 class="ops-sub">近 7 日走势</h3>
+          <button type="button" class="text-link" @click="router.push('/m/merchant/business-data')">查经营数据 ›</button>
         </div>
+        <div class="ops-trend" role="group" aria-label="近七日系统确认交易走势，可点选">
+          <button v-for="d in trendBars" :key="d.date" type="button" class="ops-bar"
+            :class="{ selected: selectedTrendDate === d.date }" :aria-pressed="selectedTrendDate === d.date"
+            :aria-label="`${d.date} 系统确认交易 ${formatCents(d.trade_cents)}，有效订单 ${d.order_count} 单`"
+            @click="selectedTrendDate = d.date">
+            <em v-if="selectedTrendDate === d.date">{{ formatCents(d.trade_cents) }}</em>
+            <i :style="{ height: d.height + '%' }"></i><span>{{ d.date.slice(5) }}</span>
+          </button>
+        </div>
+        <p v-if="selectedTrendDay" class="ops-trend-detail" aria-live="polite">
+          {{ selectedTrendDay.date }} · 有效订单 {{ selectedTrendDay.order_count }} 单 · 系统确认交易 {{ formatCents(selectedTrendDay.trade_cents) }} · 客单价 {{ selectedTrendDay.order_count ? formatCents(selectedTrendDay.avg_order_cents) : '暂无' }}
+        </p>
         <p v-if="!trendHasData" class="ops-note">近 7 日暂无系统确认交易。</p>
       </template>
       <SqState v-else-if="!overviewError" type="loading" text="正在读取经营概览…" />
@@ -151,7 +161,8 @@ const groups = computed(() => isStaff ? [
     { title: '代客点单', icon: 'edit', to: '/m/merchant/counter-order' },
     { title: '商品', icon: 'shop-o', to: '/m/merchant/products' },
     { title: '桌台', icon: 'wap-home-o', to: '/m/merchant/table-board' },
-    { title: '顾客', icon: 'friends-o', to: '/m/merchant/customers' }
+    { title: '顾客', icon: 'friends-o', to: '/m/merchant/customers' },
+    { title: '经营数据', icon: 'bar-chart-o', to: '/m/merchant/business-data' }
   ] },
   { title: '营销与分析', items: [
     { title: '优惠券', icon: 'coupon-o', to: '/m/merchant/coupons' },
@@ -159,13 +170,13 @@ const groups = computed(() => isStaff ? [
     { title: '营销工具', icon: 'volume-o', to: '/m/merchant/ai' },
     { title: '财务', icon: 'balance-o', to: '/m/merchant/finance' }
   ] }
-].map(g => ({ ...g, items: g.items.filter(i => !isBasicFree.value || ['/m/merchant/orders','/m/merchant/counter-order','/m/merchant/products','/m/merchant/table-board'].includes(i.to)) })).filter(g => g.items.length))
+].map(g => ({ ...g, items: g.items.filter(i => !isBasicFree.value || ['/m/merchant/orders','/m/merchant/counter-order','/m/merchant/products','/m/merchant/table-board','/m/merchant/business-data'].includes(i.to)) })).filter(g => g.items.length))
 
 // Batch H: tile subtitles/tints mirror the reference layout; wording only
 // describes what each existing page actually does.
 const TILE_META = {
   '订单': ['接单 · 处理', 'blue'], '代客点单': ['代下单 · 收款', 'green'], '商品': ['管理 · 上下架', 'purple'],
-  '桌台': ['查看 · 管理', 'cyan'], '顾客': ['名单 · 记录', 'pink'],
+  '桌台': ['查看 · 管理', 'cyan'], '顾客': ['名单 · 记录', 'pink'], '经营数据': ['订单 · 金额', 'blue'],
   '优惠券': ['发放 · 核销', 'orange'], '优惠券核销': ['扫码 · 核销', 'orange'],
   '团购营销': ['渠道 · 入口', 'green'], '营销工具': ['活动方案 · 复盘', 'indigo'],
   '财务': ['汇总 · 对账', 'yellow'],
@@ -184,6 +195,8 @@ const trendBars = computed(() => {
   const max = Math.max(1, ...rows.map(d => Number(d.trade_cents || 0)))
   return rows.map(d => ({ ...d, height: Math.max(4, Math.round(Number(d.trade_cents || 0) / max * 100)) }))
 })
+const selectedTrendDate = ref('')
+const selectedTrendDay = computed(() => trendBars.value.find(d => d.date === selectedTrendDate.value) || null)
 // Rule-based tip from real overview facts only; no invented growth claims.
 const opsTip = computed(() => {
   const o = overview.value
@@ -206,6 +219,9 @@ async function loadOverview() {
     const data = res?.data || null
     if (!data || !overviewScopeMatches(data.summary, { period: requestPeriod, storeId: 0 })) throw new Error('经营概览响应范围无法确认')
     overview.value = data
+    if (!(data.trend || []).some(d => d.date === selectedTrendDate.value)) {
+      selectedTrendDate.value = data.trend?.[data.trend.length - 1]?.date || ''
+    }
     overviewError.value = ''
   } catch {
     if (!overviewGuard.isCurrent(token)) return
@@ -268,10 +284,15 @@ onMounted(() => { loadOverview(); loadTables(); loadExperienceSummary() })
 .ops-metrics > div + div { border-left: 1px solid var(--sq-border-soft); }
 .ops-secondary { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; color: var(--sq-text-secondary); font-size: var(--sq-text-sm); }
 .ops-sub { margin: 16px 0 0; color: var(--sq-navy); font-size: var(--sq-text-md); }
-.ops-trend { display: flex; align-items: flex-end; gap: 8px; height: 76px; margin-top: 12px; border-bottom: 1px solid var(--sq-border); }
-.ops-bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%; min-width: 0; color: var(--sq-text-weak); font-size: var(--sq-text-xs); }
+.ops-trend-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
+.ops-trend-head .text-link { padding-bottom: 0; }
+.ops-trend { display: flex; align-items: flex-end; gap: 8px; height: 92px; margin-top: 12px; border-bottom: 1px solid var(--sq-border); }
+.ops-bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--sq-text-weak); font-size: var(--sq-text-xs); }
+.ops-bar em { max-width: 100%; overflow: hidden; color: var(--sq-primary-dark); font-style: normal; font-weight: var(--sq-weight-medium); text-overflow: ellipsis; white-space: nowrap; }
 .ops-bar i { display: block; width: min(28px, 80%); border-radius: 4px 4px 0 0; background: var(--sq-trend-bar); }
-.ops-bar:last-child i { background: var(--sq-primary); }
+.ops-bar.selected i { background: var(--sq-primary); }
+.ops-bar.selected span { color: var(--sq-primary-dark); font-weight: var(--sq-weight-medium); }
+.ops-trend-detail { margin: 8px 0 0; color: var(--sq-text-secondary); font-size: var(--sq-text-sm); }
 .ops-reminders { margin: 4px 0 0; padding: 0; list-style: none; }
 .ops-reminders li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--sq-border-soft); }
 .ops-reminders li:last-child { border-bottom: 0; }

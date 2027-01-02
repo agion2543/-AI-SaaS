@@ -57,18 +57,25 @@ func (s *MerchantService) MerchantOverview(merchantID uint, f OpsAnalyticsFilter
 	if err != nil {
 		return nil, err
 	}
-	// Trend: 7 days ending at the selected range end.
-	endDay, err := time.ParseInLocation("2006-01-02", summary.EndDate, beijingTimeZone)
-	if err != nil {
-		return nil, err
-	}
-	trendRes, err := s.opsAnalytics(merchantID, OpsAnalyticsFilter{
-		Period: "custom", StoreID: f.StoreID,
-		StartDate: endDay.AddDate(0, 0, -6).Format("2006-01-02"),
-		EndDate:   summary.EndDate,
-	})
-	if err != nil {
-		return nil, err
+	// Trend: multi-day ranges (custom/week/month, e.g. the mobile 经营数据
+	// page's 近7天/近30天/自定义) return the full selected range day by day so
+	// every bar reconciles with the summary; single-day today/yesterday keep
+	// the 7 days ending at the selected day.
+	trend := summary.Daily
+	if summary.Period == "today" || summary.Period == "yesterday" {
+		endDay, err := time.ParseInLocation("2006-01-02", summary.EndDate, beijingTimeZone)
+		if err != nil {
+			return nil, err
+		}
+		trendRes, err := s.opsAnalytics(merchantID, OpsAnalyticsFilter{
+			Period: "custom", StoreID: f.StoreID,
+			StartDate: endDay.AddDate(0, 0, -6).Format("2006-01-02"),
+			EndDate:   summary.EndDate,
+		})
+		if err != nil {
+			return nil, err
+		}
+		trend = trendRes.Daily
 	}
 
 	ops := OverviewOperations{}
@@ -155,7 +162,7 @@ func (s *MerchantService) MerchantOverview(merchantID uint, f OpsAnalyticsFilter
 	}
 
 	return &MerchantOverview{
-		Summary: summary, Trend: trendRes.Daily, Operations: ops, Reminders: reminders, Recent: recent,
+		Summary: summary, Trend: trend, Operations: ops, Reminders: reminders, Recent: recent,
 		UpdatedAt:   time.Now().In(beijingTimeZone).Format("2006-01-02 15:04:05"),
 		Definitions: summary.Definitions,
 	}, nil
