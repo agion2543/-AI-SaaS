@@ -47,15 +47,22 @@ test('H5-1 status page separates customer mark, merchant confirmation and channe
   assert.doesNotMatch(status, /已到账|到账成功|付款成功/)
 })
 
-test('refund request is only a small after-sales entry at page bottom', () => {
+test('after-sales is only a small bottom entry to contact the merchant, no refund form', () => {
   assert.ok(!status.includes('需要退款？'))
   assert.ok(!status.includes('class="refund-request"'))
   assert.ok(status.indexOf('after-sales-entry') > status.indexOf('detail-collapse'))
   assert.ok(status.indexOf('after-sales-entry') > status.indexOf('分享本次消费体验'))
-  assert.match(status, /<button v-if="refundRequest\.can_request"[^>]*@click="showRefundRequest = true">申请售后<\/button>/)
+  assert.match(status, /<button v-if="refundRequest\.can_request"[^>]*@click="openAfterSalesContact">申请售后<\/button>/)
   assert.match(status, /\.after-sales-entry\{[^}]*font-size:12px/)
-  assert.ok(status.includes('requestCustomerRefund(orderNo.value'))
-  assert.ok(status.includes('title="申请退款"'))
+  // No customer refund-request form/submission; contact merchant by phone/WeChat only.
+  assert.ok(!status.includes('requestCustomerRefund'))
+  assert.ok(!status.includes('title="申请退款"'))
+  assert.ok(!status.includes('showRefundRequest'))
+  assert.ok(status.includes('title="联系商家处理售后"'))
+  assert.ok(status.includes('tel:${contactPhone}'))
+  assert.ok(status.includes('fetchPublicExperienceShare'))
+  assert.ok(status.includes('复制微信号'))
+  assert.ok(status.includes('由商家确认后线下或按原付款方式处理'))
 })
 
 test('H5-1 keeps Z-1 partner feedback wiring unchanged', () => {

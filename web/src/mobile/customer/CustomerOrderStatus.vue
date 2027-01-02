@@ -138,13 +138,13 @@
         </van-collapse-item>
       </van-collapse>
 
-      <!-- 售后只在页面底部留小字入口，不用卡片/红色按钮引导或造成误触；申请逻辑不变。 -->
+      <!-- 堂食售后弱化：底部小字入口只联系商家协商，不提供退款申请表单，避免引导/误触。 -->
       <section v-if="refundRequest.status !== 'none' || refundRequest.can_request" class="after-sales-entry" aria-label="订单售后">
         <div v-if="refundRequest.status !== 'none'" class="after-sales-status">
           <span>{{ refundRequestTitle }}</span>
           <p>{{ refundRequestDesc }}</p>
         </div>
-        <button v-if="refundRequest.can_request" type="button" :disabled="refundRequesting" @click="showRefundRequest = true">申请售后</button>
+        <button v-if="refundRequest.can_request" type="button" @click="openAfterSalesContact">申请售后</button>
       </section>
     </template>
 
@@ -157,10 +157,23 @@
 
     <section v-if="canCancelOrder" class="cancel-order-row"><span>暂不付款可取消，优惠券和桌台占用会释放。</span><van-button size="small" plain type="danger" :loading="cancelling" @click="cancelOrder">取消订单</van-button></section>
     <p v-else-if="order?.status === 'payment_confirming'" class="cancel-hint">已标记付款，不能直接取消；如需取消请联系商家核对。</p>
-    <van-dialog v-model:show="showRefundRequest" title="申请退款" show-cancel-button :before-close="beforeRefundRequestClose">
-      <div class="refund-request-form">
-        <p>申请金额 ¥{{ formatPrice(refundableAmount) }}（剩余可退金额）。提交只是通知商家处理，不代表已退款；商家确认后会通过原付款方式或线下与你处理。</p>
-        <van-field v-model="refundReason" type="textarea" rows="3" maxlength="255" show-word-limit placeholder="请填写原因，例如：菜品有问题 / 临时有事" />
+    <van-dialog v-model:show="showAfterSalesContact" title="联系商家处理售后" show-cancel-button cancel-button-text="关闭" :show-confirm-button="false">
+      <div class="after-sales-contact">
+        <p>堂食订单如有问题，请直接联系门店协商处理。如需退款，由商家确认后线下或按原付款方式处理。</p>
+        <div v-if="contactPhone" class="after-sales-contact-row">
+          <span>门店电话 {{ contactPhone }}</span>
+          <a :href="`tel:${contactPhone}`">拨打</a>
+        </div>
+        <p v-if="afterSalesWechatLoading" class="after-sales-contact-note">正在查看门店微信入口…</p>
+        <template v-else-if="afterSalesWechat">
+          <div v-if="afterSalesWechat.text" class="after-sales-contact-row">
+            <span>门店微信 {{ afterSalesWechat.text }}</span>
+            <button type="button" @click="copyAfterSalesWechat">复制微信号</button>
+          </div>
+          <img v-if="afterSalesWechat.image_url" class="after-sales-wechat-qr" :src="afterSalesWechat.image_url" alt="门店微信二维码，长按识别添加" />
+          <a v-if="afterSalesWechat.url" class="after-sales-wechat-link" :href="afterSalesWechat.url" target="_blank" rel="noopener noreferrer">打开加微信入口</a>
+        </template>
+        <p v-else-if="afterSalesWechatLoaded" class="after-sales-contact-note">商家未配置微信入口，可电话联系或到店处理。</p>
       </div>
     </van-dialog>
     <footer v-if="order" class="bottom-actions">
@@ -179,7 +192,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast, showConfirmDialog } from 'vant'
-import { cancelCustomerOrder, fetchCustomerOrder, requestCustomerRefund, issuePartnerFeedbackTicket, markCustomerOrderPaid, retryCustomerOrderPayment } from '@/api/modules'
+import { cancelCustomerOrder, fetchCustomerOrder, fetchPublicExperienceShare, issuePartnerFeedbackTicket, markCustomerOrderPaid, retryCustomerOrderPayment } from '@/api/modules'
 import { captureCustomerOrderAccessToken, getCustomerOrderAccessToken, mobileCustomerOrderAccessPath } from '@/utils/customerOrderAccess'
 import { isCustomerOrderPaid } from '@/utils/mobileCustomerOrder'
 import { customerOrderPollIntervalMs, isCustomerOrderStatusPollable } from '@/utils/customerOrderPolling'
@@ -201,9 +214,10 @@ const loadError = ref(false)
 const order = ref(null)
 const paying = ref(false)
 const cancelling = ref(false)
-const showRefundRequest = ref(false)
-const refundReason = ref('')
-const refundRequesting = ref(false)
+const showAfterSalesContact = ref(false)
+const afterSalesWechat = ref(null)
+const afterSalesWechatLoaded = ref(false)
+const afterSalesWechatLoading = ref(false)
 const paymentConfig = ref({})
 const checkoutExpiredLocally = ref(false)
 const expandedSections = ref([])
@@ -263,7 +277,6 @@ const showMerchantQrMissing = computed(() => {
 })
 const canInitiatePayment = computed(() => isUnpaidCheckout.value && !checkoutDeadlineReached.value && !isTableOrder.value)
 const refundRequest = computed(() => order.value?.refund_request || { status: 'none', can_request: false })
-const refundableAmount = computed(() => Math.max(0, payableAmount.value - Number(order.value?.refunded_amount || 0)))
 const refundRequestTitle = computed(() => ({
   pending: '退款申请待商家处理', processing: '退款处理中', recorded: '退款已登记', rejected: '退款申请已被商家拒绝'
 }[refundRequest.value.status] || '申请售后'))
@@ -273,7 +286,7 @@ const refundRequestDesc = computed(() => {
   if (r.status === 'processing') return '商家已开始处理退款，结果以实际到账或商家线下处理为准。'
   if (r.status === 'recorded') return '商家已登记退款处理，如未收到请联系门店核对。'
   if (r.status === 'rejected') return `商家拒绝原因：${r.handle_note || '-'}。订单与支付状态不变，如有异议请联系门店。`
-  return '商家已确认收款后可提交申请，提交不代表已退款。'
+  return '如有问题请联系门店协商处理。'
 })
 const canCancelOrder = computed(() => ['pending','failed'].includes(order.value?.status) && !order.value?.paid_at && !checkoutDeadlineReached.value)
 // Build-time configured partner entry; unset/invalid URL hides it (default off).
@@ -547,20 +560,35 @@ async function cancelOrder() {
   catch (e) { showFailToast(e.response?.data?.message || '取消失败，请联系商家'); await loadOrderData({ silent: true }) }
   finally { cancelling.value = false }
 }
-async function beforeRefundRequestClose(action) {
-  if (action !== 'confirm') return true
-  if (!refundReason.value.trim()) { showToast('请填写退款申请原因'); return false }
-  refundRequesting.value = true
+async function openAfterSalesContact() {
+  showAfterSalesContact.value = true
+  if (afterSalesWechatLoaded.value || afterSalesWechatLoading.value || !order.value?.store_id) return
+  afterSalesWechatLoading.value = true
   try {
-    const res = await requestCustomerRefund(orderNo.value, { reason: refundReason.value.trim() })
-    order.value = res.data.order || order.value
-    refundReason.value = ''
-    showSuccessToast('退款申请已提交给商家')
-    return true
-  } catch (e) {
-    showFailToast(e.response?.data?.message || '提交失败，请稍后再试')
-    return false
-  } finally { refundRequesting.value = false }
+    const res = await fetchPublicExperienceShare(Number(order.value.store_id))
+    const entries = res?.data?.entries || res?.entries || []
+    afterSalesWechat.value = entries.find(entry => entry?.key === 'wechat') || null
+  } catch {
+    // 种草卡未开启/未配置微信时只保留电话与到店处理，不报错打扰顾客。
+    afterSalesWechat.value = null
+  } finally {
+    afterSalesWechatLoading.value = false
+    afterSalesWechatLoaded.value = true
+  }
+}
+async function copyAfterSalesWechat() {
+  const text = afterSalesWechat.value?.text || ''
+  if (!text) return
+  try {
+    if (window.isSecureContext && navigator.clipboard?.writeText) await navigator.clipboard.writeText(text)
+    else {
+      const el = document.createElement('textarea')
+      el.value = text; document.body.appendChild(el); el.select()
+      const ok = document.execCommand('copy'); el.remove()
+      if (!ok) throw new Error('copy unavailable')
+    }
+    showToast('微信号已复制，去微信搜索添加即可')
+  } catch { showToast(`复制失败，请长按手动复制：${text}`) }
 }
 function continueAddDishes() {
   if (!tableAccess.value) return viewStore()
@@ -593,6 +621,9 @@ async function initializeOrder() {
   paying.value = false
   checkoutExpiredLocally.value = false
   expandedSections.value = []
+  showAfterSalesContact.value = false
+  afterSalesWechat.value = null
+  afterSalesWechatLoaded.value = false
   restorePaymentReturnPrompt()
   const accessToken = captureCustomerOrderAccessToken(orderNo.value, route)
   if (!accessToken) return loadOrderData()
@@ -663,7 +694,7 @@ onUnmounted(() => {
 .fee-row.discount { color: var(--sq-success); }
 .fee-row.total { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--sq-border-soft); color: var(--sq-text); font-size: 15px; }
 .fee-row.total strong { color: var(--sq-price); font-size: 20px; }
-.after-sales-entry{margin-top:16px;padding:8px 0 0;text-align:center;color:var(--sq-text-weak);font-size:12px}.after-sales-entry button{min-height:44px;padding:8px 12px;border:0;background:transparent;color:var(--sq-text-weak);font:inherit;text-decoration:underline;text-underline-offset:4px;cursor:pointer}.after-sales-entry button:disabled{color:var(--sq-disabled);cursor:default}.after-sales-status span{color:var(--sq-text-secondary)}.after-sales-status p{margin:4px 0 0;line-height:1.5}.refund-request-form{padding:12px 16px}.refund-request-form p{margin:0 0 8px;color:var(--sq-text-secondary);font-size:12px;line-height:1.6}
+.after-sales-entry{margin-top:16px;padding:8px 0 0;text-align:center;color:var(--sq-text-weak);font-size:12px}.after-sales-entry button{min-height:44px;padding:8px 12px;border:0;background:transparent;color:var(--sq-text-weak);font:inherit;text-decoration:underline;text-underline-offset:4px;cursor:pointer}.after-sales-entry button:disabled{color:var(--sq-disabled);cursor:default}.after-sales-status span{color:var(--sq-text-secondary)}.after-sales-status p{margin:4px 0 0;line-height:1.5}.after-sales-contact{padding:12px 16px;color:var(--sq-text-secondary);font-size:14px;line-height:1.6}.after-sales-contact p{margin:0 0 8px}.after-sales-contact-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0}.after-sales-contact-row a,.after-sales-contact-row button,.after-sales-wechat-link{color:var(--sq-primary);font:inherit}.after-sales-contact-row button{min-height:44px;padding:8px;border:0;background:transparent;cursor:pointer}.after-sales-contact-note{color:var(--sq-text-weak);font-size:12px}.after-sales-wechat-qr{display:block;width:min(220px,100%);margin:8px auto;border:1px solid var(--sq-border);border-radius:8px}.after-sales-wechat-link{display:inline-flex;align-items:center;min-height:44px}
 .partner-feedback-entry { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; padding: 12px 16px; border: 1px solid var(--sq-border); border-radius: var(--sq-radius-control); background: var(--sq-card-bg); }
 .partner-feedback-entry .van-button { min-height: 44px; min-width: 76px; border-radius: var(--sq-radius-control); }
 .partner-feedback-entry strong { font-size: 17px; color: var(--sq-text); }
