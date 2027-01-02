@@ -20,3 +20,12 @@ test('coupon scope distinguishes shangqing ordering from external cashier', () =
   assert.ok(merchant.includes('不与外部系统自动核销'))
   assert.ok(stats.includes('领券登记') && stats.includes('手动核销确认'))
 })
+
+test('standalone stats hide coupon metrics and register toast names chosen plan', () => {
+  assert.ok(merchant.includes('visibleExperienceMetrics(zhongcaokaOnly.value)'))
+  assert.ok(merchant.includes('funnelStages(rows.value, funnelSource.value, zhongcaokaOnly.value)'))
+  assert.ok(merchant.includes('v-if="!zhongcaokaOnly">；领券登记与核销确认分开计数'))
+  const register = readFileSync(new URL('../mobile/merchant/MerchantRegister.vue', import.meta.url), 'utf8')
+  assert.ok(register.includes('registerSuccessMessage(form.value.productLine)'))
+  assert.ok(!register.includes("showSuccessToast('基础免费版已开通"))
+})

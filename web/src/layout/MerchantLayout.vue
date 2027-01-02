@@ -174,6 +174,7 @@ import {
 import { fetchMerchantInfo, fetchMerchantMaintenanceNotice, fetchMerchantNotifications, recordMerchantAnalyticsEvent } from '../api/modules'
 import { useMerchantAuthStore } from '../stores/merchantAuth'
 import { expiredMerchantReadOnlyNotice, merchantRoleFromToken, merchantSubscriptionAccessState } from '../utils/merchantSubscriptionState'
+import { isZhongcaokaOnly } from '../utils/productLine'
 import { getMerchantPcActivePath, merchantPcActiveBanner, merchantPcSidebarGroups } from '../utils/navigation'
 import { shouldPollMerchantOrderAlerts } from '../utils/merchantOrderAlerts'
 import { useMerchantOrderAlerts } from '../utils/useMerchantOrderAlerts'
@@ -266,7 +267,7 @@ const activeBanner = computed(() => merchantPcActiveBanner({
   pendingOrders: orderAlertTotal.value > 0 && !navigationLocked.value && route.path !== '/merchant/dashboard',
   renewal: Boolean(renewalHook.value) && route.path !== '/merchant/subscription',
   expired: subscriptionExpired.value && route.path !== '/merchant/subscription',
-  basicFree: basicFree.value && route.path !== '/merchant/subscription' && route.path !== '/merchant/dashboard'
+  basicFree: basicFree.value && !isZhongcaokaOnly(merchant.value) && route.path !== '/merchant/subscription' && route.path !== '/merchant/dashboard'
 }))
 const routeViewKey = computed(() => route.fullPath)
 const activeMenuPath = computed(() => getMerchantPcActivePath(route.path))

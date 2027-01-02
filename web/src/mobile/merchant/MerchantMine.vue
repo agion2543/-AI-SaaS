@@ -106,6 +106,7 @@ const accountSummary = computed(() => {
 const onboardingValue = computed(() => {
   if (isMerchantOnboardingRejected(merchant.value)) return '历史待处理'
   if (isMerchantPending(merchant.value)) return '待平台处置'
+  if (zhongcaokaOnly.value) return '种草卡独立版'
   if (isBasicFree.value) return '基础免费版'
   return '正常'
 })

@@ -198,7 +198,7 @@
           <div class="seg">
             <button v-for="src in funnelSources" :key="src.key" :class="{ active: funnelSource === src.key }" @click="funnelSource = src.key">{{ src.label }}</button>
           </div>
-          <p class="hint">漏斗只统计已记录的操作次数：入口点击、平台跳转都是点击记录，不代表发布、成交或新增收入；领券登记与核销确认分开计数。</p>
+          <p class="hint">漏斗只统计已记录的操作次数：入口点击、平台跳转都是点击记录，不代表发布、成交或新增收入<template v-if="!zhongcaokaOnly">；领券登记与核销确认分开计数</template>。</p>
           <div v-if="previousRows !== null" class="comparison">
             <strong>与前一等长周期比较</strong>
             <p class="hint">{{ previousRange.start }} 至 {{ previousRange.end }}</p>
@@ -251,7 +251,7 @@ import { useRoute, useRouter } from 'vue-router'
 import QRCode from 'qrcode'
 import ExperienceOrderConnection from '@/components/ExperienceOrderConnection.vue'
 import { previousExperiencePeriod, experienceCountChange } from '@/utils/experienceShareReview'
-import { EXPERIENCE_METRICS, metricTotal, sourceTotals, dailySeries, configCompleteness, splitEventType, funnelStages, formatRate, experienceConclusion } from '@/utils/experienceStats'
+import { visibleExperienceMetrics, metricTotal, sourceTotals, dailySeries, configCompleteness, splitEventType, funnelStages, formatRate, experienceConclusion } from '@/utils/experienceStats'
 import { fetchExperienceShareConfig, saveExperienceShareConfig, fetchExperienceShareStats, uploadMerchantProductImage, redeemExperienceCoupon, fetchExperienceFeedbacks, updateExperienceFeedbackStatus } from '@/api/modules'
 import { safeBrandColor, normalizeBrandColor, BRAND_PRESETS } from '@/utils/experienceBrand'
 import SqMetric from '@/components/mobile/SqMetric.vue'
@@ -344,7 +344,7 @@ async function uploadLogo(event) {
 }
 const loading = ref(true); const loadError = ref(false)
 const saving = ref(false); const saveMessage = ref('')
-const metrics = EXPERIENCE_METRICS
+const metrics = computed(() => visibleExperienceMetrics(zhongcaokaOnly.value))
 const completeness = computed(() => configCompleteness({
   enabled: savedEnabled.value,
   platformCount: platforms.value.filter(p => p.selected && extractPlatformUrl(p.url)).length,
@@ -410,7 +410,7 @@ function applyConfig(config) {
 }
 const funnelSource = ref('')
 const funnelSources = [{ key: '', label: '全部来源' }, { key: 'table', label: '桌牌手动' }, { key: 'order', label: '商擎订单' }, { key: 'external', label: '外部订单' }]
-const funnel = computed(() => funnelStages(rows.value, funnelSource.value))
+const funnel = computed(() => funnelStages(rows.value, funnelSource.value, zhongcaokaOnly.value))
 const funnelWidth = stage => {
   const max = Math.max(1, ...funnel.value.map(x => x.count))
   return Math.max(2, Math.round(stage.count / max * 100))

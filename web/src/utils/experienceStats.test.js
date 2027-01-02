@@ -58,3 +58,31 @@ test('one-sentence conclusion stays within recorded-action calibre', async () =>
   assert.match(text, /不代表已发布/)
   assert.doesNotMatch(text, /好评|成交|收入增加/)
 })
+
+test('zhongcaoka standalone metrics and funnel hide coupon claim/redeem, shangqing keeps them', async () => {
+  const { visibleExperienceMetrics, EXPERIENCE_METRICS, experienceConclusion } = await import('./experienceStats.js')
+  const standaloneLabels = visibleExperienceMetrics(true).map(m => m.label)
+  assert.ok(!standaloneLabels.includes('领券登记'))
+  assert.ok(!standaloneLabels.includes('手动核销确认'))
+  assert.ok(standaloneLabels.includes('入口打开'))
+  assert.ok(standaloneLabels.includes('私下反馈'))
+  const shangqingLabels = visibleExperienceMetrics(false).map(m => m.label)
+  assert.ok(shangqingLabels.includes('领券登记'))
+  assert.ok(shangqingLabels.includes('手动核销确认'))
+  assert.equal(visibleExperienceMetrics().length, EXPERIENCE_METRICS.length)
+  const rows = [
+    { event_type: 'entry_viewed', count: 100 }, { event_type: 'draft_prepared', count: 20 },
+    { event_type: 'platform_clicked', count: 10 }, { event_type: 'coupon_claimed', count: 8 },
+    { event_type: 'coupon_redeemed', count: 4 }, { event_type: 'feedback_submitted', count: 2 },
+  ]
+  const standaloneFunnel = funnelStages(rows, '', true)
+  assert.deepEqual(standaloneFunnel.map(s => s.key),
+    ['entry_viewed', 'entry_clicked', 'draft_prepared', 'platform_clicked', 'feedback_submitted'])
+  // rate chain skips removed coupon stages: feedback compares to platform jump
+  assert.equal(Math.round(standaloneFunnel[4].rateFromPrevious), 20)
+  assert.deepEqual(funnelStages(rows).map(s => s.key),
+    ['entry_viewed', 'entry_clicked', 'draft_prepared', 'platform_clicked', 'coupon_claimed', 'coupon_redeemed', 'feedback_submitted'])
+  // conclusion layer never mentions coupon claim/redeem calibre
+  assert.doesNotMatch(experienceConclusion(rows), /领券|核销/)
+  assert.doesNotMatch(experienceConclusion([{ event_type: 'coupon_claimed', count: 3 }]), /领券|核销/)
+})

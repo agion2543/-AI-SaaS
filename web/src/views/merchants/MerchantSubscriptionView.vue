@@ -1,12 +1,12 @@
 <template>
     <div class="subscription-page">
       <PageHeader
-        :title="!hasLoaded ? '订阅状态暂不可用' : isActive ? '订阅续费与升级' : isBasicFree ? '基础免费版已开通，可升级增长版' : '开通商家工作台'"
-        :description="`${sourceCopy}基础版无到期日；增长版到期后按只读规则保留已开放数据。价格仍待真实商家验证，不是市场定价结论。`"
+        :title="!hasLoaded ? '订阅状态暂不可用' : isActive ? '订阅续费与升级' : zhongcaokaOnly ? '种草卡独立版已开通，可升级商擎' : isBasicFree ? '基础免费版已开通，可升级增长版' : '开通商家工作台'"
+        :description="zhongcaokaOnly ? `${sourceCopy}种草卡独立版无到期日；升级商擎时餐品、顾客、券与反馈原地保留，种草码物料不变。价格仍待真实商家验证，不是市场定价结论。` : `${sourceCopy}基础版无到期日；增长版到期后按只读规则保留已开放数据。价格仍待真实商家验证，不是市场定价结论。`"
       >
         <template #actions>
           <el-tag size="large" :type="!hasLoaded ? 'danger' : isActive || isBasicFree ? 'success' : isPaused ? 'warning' : 'danger'">
-            {{ !hasLoaded ? '加载失败' : isActive ? '增长版有效' : isBasicFree ? '基础免费版' : isPaused ? '订阅已暂停' : '订阅未开通或已过期' }}
+            {{ !hasLoaded ? '加载失败' : isActive ? '增长版有效' : zhongcaokaOnly ? '种草卡独立版' : isBasicFree ? '基础免费版' : isPaused ? '订阅已暂停' : '订阅未开通或已过期' }}
           </el-tag>
           <el-button v-if="isActive || isBasicFree" type="success" @click="enterWorkspace">进入工作台</el-button>
         </template>
@@ -166,6 +166,7 @@ import {
 } from '../../utils/merchantSubscriptionState'
 import { showAuthorizationOnPcSubscription } from '../../utils/merchantAuthorizationAccess'
 import { subscriptionSourceCopy } from '../../utils/growthHook'
+import { isZhongcaokaOnly } from '../../utils/productLine'
 import { resolveQrDisplayUrl } from '../../utils/qrImage.js'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import PageHeader from '../../components/design/PageHeader.vue'
@@ -213,6 +214,7 @@ const showAuthorizationEntry = computed(() => showAuthorizationOnPcSubscription(
 const merchantExpiry = computed(() => merchantSubscriptionExpiry(merchant.value))
 const isActive = computed(() => isMerchantSubscriptionActive(merchant.value))
 const isBasicFree = computed(() => isMerchantBasicFree(merchant.value))
+const zhongcaokaOnly = computed(() => isZhongcaokaOnly(merchant.value))
 const isPaused = computed(() => merchant.value.subscription_status === 'paused')
 const isPendingOnboarding = computed(() => merchant.value.status === 'pending')
 const pauseNotice = computed(() => merchant.value.subscription_pause_reason
@@ -221,6 +223,7 @@ const pauseNotice = computed(() => merchant.value.subscription_pause_reason
 const currentPlanName = computed(() => {
   const found = plans.value.find((item) => item.id === merchant.value.subscription_plan_id)
   if (found) return displayPlanName(found)
+  if (zhongcaokaOnly.value) return '种草卡独立版'
   if (isBasicFree.value) return '基础免费版'
   return merchant.value.subscription_plan ? displayPlanName({ name: merchant.value.subscription_plan }) : '未开通'
 })

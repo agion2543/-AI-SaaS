@@ -195,4 +195,10 @@ test('basic free can write basic business but cannot use growth features', () =>
     title: '基础免费版',
     hint: '基础经营功能可直接使用，增长功能升级后开放'
   })
+  // Standalone plan shares the 'free' status but must not read as basic free.
+  assert.deepEqual(merchantSubscriptionDisplayState(
+    { status: 'active', subscription_status: 'free', subscription_plan: '种草卡独立版' }, now), {
+    title: '种草卡独立版',
+    hint: '评价宣传获客，升级商擎后数据保留'
+  })
 })

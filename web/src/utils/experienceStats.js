@@ -15,6 +15,15 @@ export const EXPERIENCE_METRICS = [
   { key: 'coupon_redeemed', label: '手动核销确认' },
   { key: 'feedback_submitted', label: '私下反馈' },
 ]
+// Coupon claim/redeem belong to the Shangqing coupon system; the
+// zhongcaoka standalone plan has no coupon config or redemption
+// (backend rejects both), so its overview/stats must not show them.
+export const EXPERIENCE_COUPON_METRIC_KEYS = ['coupon_claimed', 'coupon_redeemed']
+export function visibleExperienceMetrics(zhongcaokaOnly = false) {
+  return zhongcaokaOnly
+    ? EXPERIENCE_METRICS.filter(m => !EXPERIENCE_COUPON_METRIC_KEYS.includes(m.key))
+    : EXPERIENCE_METRICS
+}
 export function splitEventType(eventType) {
   const t = String(eventType || '')
   if (t.startsWith('order_')) return { source: 'order', type: t.slice(6) }
@@ -66,10 +75,13 @@ export const EXPERIENCE_FUNNEL_STAGES = [
   { key: 'coupon_redeemed', label: '核销确认' },
   { key: 'feedback_submitted', label: '私下反馈' },
 ]
-export function funnelStages(rows, source = '') {
+export function funnelStages(rows, source = '', zhongcaokaOnly = false) {
   const mine = source ? (rows || []).filter(r => splitEventType(r.event_type).source === source) : (rows || [])
+  const stages = zhongcaokaOnly
+    ? EXPERIENCE_FUNNEL_STAGES.filter(s => !EXPERIENCE_COUPON_METRIC_KEYS.includes(s.key))
+    : EXPERIENCE_FUNNEL_STAGES
   let first = 0; let prev = 0
-  return EXPERIENCE_FUNNEL_STAGES.map((stage, i) => {
+  return stages.map((stage, i) => {
     const count = metricTotal(mine, stage.key)
     if (i === 0) first = count
     const out = { ...stage, count,

@@ -7,7 +7,7 @@
         <span class="eyebrow">商家服务状态</span>
         <h1>{{ stateTitle }}</h1>
         <p>{{ stateDescription }}</p>
-        <div v-if="state === 'free'" class="expiry-line">基础免费版无到期日；增长功能升级后开放。</div>
+        <div v-if="state === 'free'" class="expiry-line">{{ zhongcaokaOnly ? '种草卡独立版无到期日；升级商擎后开通点单与AI经营。' : '基础免费版无到期日；增长功能升级后开放。' }}</div>
         <div v-else-if="merchant.subscription_expire_at || merchant.subscription_expired_at" class="expiry-line">
           当前到期时间：{{ formatDate(merchant.subscription_expire_at || merchant.subscription_expired_at) }}
         </div>
@@ -64,8 +64,8 @@
         <section v-if="state === 'free'" class="state-card active-note" role="status">
           <van-icon name="checked" />
           <div>
-            <strong>基础免费版已开通</strong>
-            <p>{{ sourceCopy }}</p><p>基础版无到期日；增长版到期后按只读规则保留已开放数据，不自动删除。价格仍待真实商家验证，不是市场定价结论。</p>
+            <strong>{{ zhongcaokaOnly ? '种草卡独立版已开通' : '基础免费版已开通' }}</strong>
+            <p>{{ sourceCopy }}</p><p v-if="zhongcaokaOnly">种草卡独立版无到期日；升级商擎时餐品、顾客、券与反馈原地保留，种草码物料不变。价格仍待真实商家验证，不是市场定价结论。</p><p v-else>基础版无到期日；增长版到期后按只读规则保留已开放数据，不自动删除。价格仍待真实商家验证，不是市场定价结论。</p>
           </div>
         </section>
 
@@ -170,6 +170,7 @@ import { showAuthorizationOnMobileSubscription } from '@/utils/merchantAuthoriza
 import AuthorizationPanel from '@/components/AuthorizationPanel.vue'
 import { isMerchantOnboardingRejected } from '@/utils/merchantOnboarding'
 import { subscriptionSourceCopy } from '@/utils/growthHook'
+import { isZhongcaokaOnly } from '@/utils/productLine'
 
 const router = useRouter()
 const route = useRoute()
@@ -192,13 +193,16 @@ const showAuthorizationEntry = computed(() => showAuthorizationOnMobileSubscript
   state: state.value
 }))
 const isRejected = computed(() => isMerchantOnboardingRejected(merchant.value))
+// Standalone plan shares the 'free' subscription status; plan name
+// decides the copy so it never reads as the basic free plan.
+const zhongcaokaOnly = computed(() => isZhongcaokaOnly(merchant.value))
 const stateTitle = computed(() => ({
-  loading: '正在核对状态', active: '增长版服务正常', free: '基础免费版已开通', expired: '订阅已到期', paused: '业务访问已锁定', pending: '历史待处理账号', unknown: '订阅状态待确认', error: '暂时无法确认状态'
+  loading: '正在核对状态', active: '增长版服务正常', free: zhongcaokaOnly.value ? '种草卡独立版已开通' : '基础免费版已开通', expired: '订阅已到期', paused: '业务访问已锁定', pending: '历史待处理账号', unknown: '订阅状态待确认', error: '暂时无法确认状态'
 }[state.value] || '订阅状态待确认'))
 const stateDescription = computed(() => ({
   loading: '正在向服务端读取最新订阅记录。',
   active: '服务端订阅记录显示当前有效。',
-  free: '基础经营功能可直接使用，无需等待审核；增长功能升级后开放。',
+  free: zhongcaokaOnly.value ? '评价宣传获客功能可直接使用，无需等待审核；升级商擎后开通点单与AI经营。' : '基础经营功能可直接使用，无需等待审核；增长功能升级后开放。',
   expired: '订阅已到期；可处理在途订单并只读查看历史数据，新增配置与 AI 功能需续费后恢复。',
   paused: '平台暂停期间，经营数据读取和业务操作均被锁定。',
   unknown: '无法从服务端确认订阅状态，经营功能将保持关闭。',

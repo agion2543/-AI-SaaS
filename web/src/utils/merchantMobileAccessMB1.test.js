@@ -178,6 +178,10 @@ test('M-B1 follow-up staff summary copy: pending/error never 未开通套餐 or 
   assert.doesNotMatch(merchantStaffSubscriptionSummary({}, now).summaryText, /未开通/)
   assert.match(merchantStaffSubscriptionSummary({ status: 'active', subscription_status: 'active', subscription_plan: 'month', subscription_expire_at: future }, now).summaryText, /服务中/)
   assert.match(merchantStaffSubscriptionSummary({ status: 'active', subscription_status: 'free' }, now).summaryText, /基础免费版/)
+  const standaloneStaff = merchantStaffSubscriptionSummary(
+    { status: 'active', subscription_status: 'free', subscription_plan: '种草卡独立版' }, now)
+  assert.equal(standaloneStaff.planText, '种草卡独立版')
+  assert.doesNotMatch(standaloneStaff.summaryText, /基础免费版/)
 })
 
 test('M-B1 follow-up guard splits auth failure from network error and layout retries /info', () => {

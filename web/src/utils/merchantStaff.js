@@ -1,4 +1,5 @@
 import { merchantRoleFromToken, merchantSubscriptionAccessState } from './merchantSubscriptionState.js'
+import { isZhongcaokaOnly } from './productLine.js'
 
 export const merchantProfileRole = (storage) => {
   try {
@@ -83,6 +84,7 @@ export const merchantStaffPCAllowed = (path) => (
 )
 
 const staffSubscriptionPlanText = (merchant) => {
+  if (isZhongcaokaOnly(merchant)) return '种草卡独立版'
   if (merchant?.subscription_status === 'free') return '基础免费版'
   const plan = String(merchant?.subscription_plan || '').trim()
   if (!plan || plan === 'none') return '未开通套餐'

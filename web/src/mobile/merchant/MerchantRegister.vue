@@ -141,6 +141,7 @@ import { useSmsCountdown } from '@/utils/useSmsCountdown'
 import { isValidMerchantPhone, sanitizeMerchantPhone } from '@/utils/phone'
 import { smsSentMessage } from '@/utils/smsDelivery'
 import { LEGAL_DOCS_VERSION } from '@/utils/legalDocs'
+import { registerSuccessMessage } from '@/utils/productLine'
 
 const router = useRouter()
 
@@ -227,7 +228,7 @@ async function onSubmit() {
       agreement_version: LEGAL_DOCS_VERSION
     })
 
-    showSuccessToast('基础免费版已开通，正在进入工作台')
+    showSuccessToast(registerSuccessMessage(form.value.productLine))
 
     // 注册成功后自动保存 token 并跳转
     localStorage.setItem('merchant_token', res.data.token)

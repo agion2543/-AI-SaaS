@@ -1,3 +1,5 @@
+import { isZhongcaokaOnly } from './productLine.js'
+
 export const merchantSubscriptionExpiry = (merchant = {}) =>
   merchant.subscription_expire_at || merchant.subscription_expired_at || null
 
@@ -58,6 +60,9 @@ export const merchantSubscriptionDisplayState = (merchant = {}, now = Date.now()
   const expiresAt = expiry ? new Date(expiry).getTime() : 0
 
   if (status === 'free' && !['pending', 'suspended', 'inactive'].includes(merchant.status)) {
+    if (isZhongcaokaOnly(merchant)) {
+      return { title: '种草卡独立版', hint: '评价宣传获客，升级商擎后数据保留' }
+    }
     return { title: '基础免费版', hint: '基础经营功能可直接使用，增长功能升级后开放' }
   }
   if (status === 'paused') {

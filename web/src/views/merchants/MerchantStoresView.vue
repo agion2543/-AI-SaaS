@@ -2,7 +2,7 @@
   <div class="stores-page">
     <PageHeader
       title="门店管理"
-      :description="isBasicFree ? '基础免费版支持 1 家启用门店；多门店属于增长版。' : canWrite ? '维护门店信息、营业状态、营业时间和扫码点单入口。' : '订阅到期后仅可查看门店信息和已有商品，门店与桌位设置需续费后恢复。'"
+      :description="zhongcaokaOnly ? '维护门店信息与营业状态，种草卡桌牌入口在移动端种草卡页配置。' : isBasicFree ? '基础免费版支持 1 家启用门店；多门店属于增长版。' : canWrite ? '维护门店信息、营业状态、营业时间和扫码点单入口。' : '订阅到期后仅可查看门店信息和已有商品，门店与桌位设置需续费后恢复。'"
     >
       <template #actions>
         <el-button v-if="canWrite" type="primary" @click="openCreate">新增门店</el-button>
@@ -194,6 +194,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMerchantAuthStore } from '../../stores/merchantAuth'
 import { merchantCanWriteBusiness, merchantSubscriptionAccessState } from '../../utils/merchantSubscriptionState'
+import { isZhongcaokaOnly } from '../../utils/productLine'
 import { sanitizeMerchantPhone } from '../../utils/phone'
 import PageHeader from '../../components/design/PageHeader.vue'
 import QRCode from 'qrcode'
@@ -204,6 +205,7 @@ const router = useRouter()
 const authStore = useMerchantAuthStore()
 const canWrite = computed(() => merchantCanWriteBusiness(authStore.merchant || {}))
 const isBasicFree = computed(() => merchantSubscriptionAccessState(authStore.merchant || {}) === 'free')
+const zhongcaokaOnly = computed(() => isZhongcaokaOnly(authStore.merchant || {}))
 const stores = ref([])
 const hasLoaded = ref(false)
 const loading = ref(false)
