@@ -6,7 +6,7 @@
       left-arrow
       fixed
       placeholder
-      @click-left="router.back()"
+      @click-left="router.push('/m/merchant/orders')"
     />
 
     <!-- 加载状态 -->
@@ -423,7 +423,7 @@ async function beforeRejectClose(action) {
       await loadOrder({ silent: true }); orderAlerts?.refresh?.()
     }
   })
-  if (ok) { orderAlerts?.refresh?.(); router.back() }
+  if (ok) { orderAlerts?.refresh?.(); router.push('/m/merchant/orders') }
   return true
 }
 
@@ -554,7 +554,7 @@ async function doRefund() {
       return
     }
     orderAlerts?.refresh?.()
-    router.back()
+    router.push('/m/merchant/orders')
   } catch (e) {
     const message = String(e.response?.data?.message || e.message || '')
     if (refundErrorClearsIdempotency(message)) {

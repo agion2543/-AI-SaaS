@@ -10,27 +10,19 @@
       @clear="reload"
     />
 
+    <section v-if="customerLoop" class="customer-summary" aria-label="顾客概览">
+      <button type="button" @click="setDormant('')"><strong>{{ customerLoop.segments.total }}</strong><span>全部顾客</span></button>
+      <button type="button" @click="setDormant('active')"><strong>{{ customerLoop.segments.active ?? (customerLoop.segments.total - customerLoop.segments.light - customerLoop.segments.medium - customerLoop.segments.deep) }}</strong><span>近期到店</span></button>
+      <button type="button" @click="setDormant('deep')"><strong>{{ customerLoop.segments.light + customerLoop.segments.medium + customerLoop.segments.deep }}</strong><span>沉睡顾客</span></button>
+    </section>
+
     <van-dropdown-menu>
       <van-dropdown-item v-model="filters.dormant_tier" :options="dormantOptions" @change="reload" />
       <van-dropdown-item v-model="filters.store_id" :options="storeOptions" @change="reload" />
       <van-dropdown-item v-model="filters.sort_by" :options="sortOptions" @change="reload" />
     </van-dropdown-menu>
 
-    <details class="customers-fold">
-      <summary>口径说明<span>展开</span></summary>
-      <p class="customers-hint">手机号仅展示打码；门店筛选只按顾客最新一单的门店；沉睡分层以后端返回为准（轻度 31–60 天、中度 61–90 天、重度 91 天以上未到店，30 天以内不沉睡）。只读列表，不做积分、储值与导出。</p>
-    </details>
 
-    <details v-if="customerLoop" class="customers-fold">
-      <summary>顾客经营闭环与按分层发券<span>{{ customerLoop.segments.total }} 人 · 展开</span></summary>
-      <van-cell-group inset class="loop-summary">
-        <van-cell title="顾客经营闭环" :value="`${customerLoop.segments.total} 人`" />
-        <van-cell title="沉睡顾客" :value="`轻 ${customerLoop.segments.light} · 中 ${customerLoop.segments.medium} · 深 ${customerLoop.segments.deep}`" />
-        <van-cell title="唤醒与优惠券" :label="`已自行联系 ${customerLoop.wake.executed} 次 · ${opsCouponRedemptionText(customerLoop.coupons)}`" />
-        <van-cell title="建议执行" :value="`已执行 ${customerLoop.suggestions.executed} 条`" />
-      </van-cell-group>
-      <CustomerSegmentCouponPanel />
-    </details>
 
     <div class="list-meta">
       <span>共 {{ total }} 位顾客</span>
@@ -63,6 +55,7 @@
           <van-cell>
             <template #title>
               <div class="customer-header">
+                <span class="customer-avatar" :class="`seg-${segmentTagType(row)}`" aria-hidden="true">{{ (row.customer_phone || '客').slice(-2) }}</span>
                 <span class="customer-phone">{{ row.customer_phone || '-' }}</span>
                 <van-tag :type="segmentTagType(row)">{{ opsCustomerSegmentLabel(row) }}</van-tag>
                 <van-tag v-if="row.ai_tag" size="mini" type="primary" plain>{{ row.ai_tag }}</van-tag>
@@ -74,8 +67,8 @@
                  这里只有 #label 时详情行会被整行丢弃，改用 #title 承载详情。 -->
             <template #title>
               <div class="customer-lines">
-                <span>{{ row.order_count || 0 }} 单 · 累计 {{ formatCents(row.total_amount) }}</span>
-                <span>上次到店 {{ formatTime(row.last_paid_at || row.last_order_at) }} · {{ row.store_name || '未知门店' }}</span>
+                <span><strong>{{ row.order_count || 0 }} 单</strong> · 累计 <strong>{{ formatCents(row.total_amount) }}</strong> · 客单 {{ row.order_count ? formatCents(Math.round((row.total_amount || 0) / row.order_count)) : '-' }}</span>
+                <span>上次到店 {{ relativeDays(row.last_paid_at || row.last_order_at) }}（{{ formatTime(row.last_paid_at || row.last_order_at) }}）· {{ row.store_name || '未知门店' }}</span>
                 <span v-if="row.ai_suggestion">{{ row.ai_suggestion }}</span>
               </div>
             </template>
@@ -94,6 +87,21 @@
         </van-cell-group>
       </div>
     </van-list>
+
+    <details class="customers-fold">
+      <summary>口径说明<span>展开</span></summary>
+      <p class="customers-hint">手机号仅展示打码；门店筛选只按顾客最新一单的门店；沉睡分层以后端返回为准（轻度 31–60 天、中度 61–90 天、重度 91 天以上未到店，30 天以内不沉睡）。只读列表，不做积分、储值与导出。</p>
+    </details>
+    <details v-if="customerLoop" class="customers-fold">
+      <summary>顾客经营闭环与按分层发券<span>{{ customerLoop.segments.total }} 人 · 展开</span></summary>
+      <van-cell-group inset class="loop-summary">
+        <van-cell title="顾客经营闭环" :value="`${customerLoop.segments.total} 人`" />
+        <van-cell title="沉睡顾客" :value="`轻 ${customerLoop.segments.light} · 中 ${customerLoop.segments.medium} · 深 ${customerLoop.segments.deep}`" />
+        <van-cell title="唤醒与优惠券" :label="`已自行联系 ${customerLoop.wake.executed} 次 · ${opsCouponRedemptionText(customerLoop.coupons)}`" />
+        <van-cell title="建议执行" :value="`已执行 ${customerLoop.suggestions.executed} 条`" />
+      </van-cell-group>
+      <CustomerSegmentCouponPanel />
+    </details>
 
     <van-dialog
       v-model:show="wakeDialogVisible"
@@ -218,6 +226,15 @@ async function loadCustomers() {
   }
 }
 
+const setDormant = (tier) => { filters.dormant_tier = tier; reload() }
+const relativeDays = (value) => {
+  if (!value) return '暂无记录'
+  const days = Math.floor((Date.now() - new Date(value).getTime()) / 86400000)
+  if (days <= 0) return '今天'
+  if (days === 1) return '昨天'
+  return `${days} 天前`
+}
+
 const reload = () => {
   page.value = 1
   finished.value = false
@@ -280,6 +297,14 @@ onMounted(async () => {
 }
 
 .loop-summary { margin: 12px 0; }
+.customer-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 16px 0; }
+.customer-summary button { display: grid; gap: 2px; padding: 12px 8px; border: 1px solid var(--sq-border); border-radius: var(--sq-radius-card); background: var(--sq-card-bg); color: var(--sq-text); }
+.customer-summary strong { font-size: 20px; color: var(--sq-primary-dark); font-variant-numeric: tabular-nums; }
+.customer-summary span { font-size: 12px; color: var(--sq-text-secondary); }
+.customer-avatar { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--sq-soft-blue-bg); color: var(--sq-primary-dark); font-size: 12px; font-weight: 700; flex: none; }
+.customer-avatar.seg-success { background: #dcfce7; color: #15803d; }
+.customer-avatar.seg-warning { background: #fef3c7; color: #b45309; }
+.customer-avatar.seg-danger { background: #fee2e2; color: #b91c1c; }
 .customers-fold { margin: 8px 16px 0; border: 1px solid var(--sq-border); border-radius: var(--sq-radius-control); background: var(--sq-card-bg); }
 .customers-fold summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 12px; color: var(--sq-text); font-size: 14px; font-weight: 600; cursor: pointer; list-style: none; }
 .customers-fold summary::-webkit-details-marker { display: none; }
@@ -314,7 +339,7 @@ onMounted(async () => {
 }
 
 .customer-item {
-  margin: 12px 0;
+  margin: 8px 0;
 }
 
 .customer-header {

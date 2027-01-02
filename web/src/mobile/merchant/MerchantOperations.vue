@@ -264,7 +264,7 @@ onMounted(() => { loadOverview(); loadTables(); loadExperienceSummary() })
 <style scoped>
 /* UI 批2：与助手首页共用令牌与 SqCard，去手写卡与死样式。 */
 .operations-page { width: 100%; max-width: 100%; overflow-x: clip; min-height: calc(100dvh - 50px); padding: 0 var(--sq-page-padding) 80px; box-sizing: border-box; background: linear-gradient(180deg, var(--sq-soft-blue-bg) 0, var(--sq-page-bg) 320px); color: var(--sq-text); }
-.ops-hero { position: relative; display: flex; align-items: flex-start; justify-content: space-between; margin: 0 calc(-1 * var(--sq-page-padding)) var(--sq-card-gap); padding: 16px 16px 24px; border-radius: 0 0 var(--sq-radius-hero-bottom) var(--sq-radius-hero-bottom); background: var(--sq-hero-gradient); color: #fff; }
+.ops-hero { position: relative; display: flex; align-items: flex-start; justify-content: space-between; margin: 0 calc(-1 * var(--sq-page-padding)) var(--sq-card-gap); padding: calc(12px + var(--sq-safe-top)) 16px 16px; border-radius: 0 0 var(--sq-radius-hero-bottom) var(--sq-radius-hero-bottom); background: var(--sq-hero-gradient); color: #fff; }
 .ops-hero h1 { margin: 0; font-size: var(--sq-text-hero); line-height: 1.2; }
 .ops-hero p { margin: 4px 0 0; color: var(--sq-text-on-hero); font-size: var(--sq-text-sm); }
 .hero-bell { position: absolute; top: 12px; right: 16px; display: grid; place-items: center; width: var(--sq-touch-min); height: var(--sq-touch-min); border: 0; border-radius: 50%; background: rgba(255, 255, 255, .16); color: #fff; }

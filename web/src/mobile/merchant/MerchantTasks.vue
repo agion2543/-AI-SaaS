@@ -316,7 +316,7 @@ onMounted(() => { load(); loadGoal(); loadExperiencePending() })
 
 <style scoped>
 .merchant-tasks { min-height: 100dvh; background: var(--sq-page-bg); padding: 0 12px 88px; box-sizing: border-box; }
-.tasks-hero { display: flex; align-items: flex-start; justify-content: space-between; margin: 0 -12px 12px; padding: 20px 16px 24px; background: var(--sq-hero-gradient); color: var(--sq-card-bg); border-radius: 0 0 var(--sq-radius-hero-bottom) var(--sq-radius-hero-bottom); }
+.tasks-hero { display: flex; align-items: flex-start; justify-content: space-between; margin: 0 -12px 12px; padding: calc(12px + var(--sq-safe-top)) 16px 16px; background: var(--sq-hero-gradient); color: var(--sq-card-bg); border-radius: 0 0 var(--sq-radius-hero-bottom) var(--sq-radius-hero-bottom); }
 .tasks-hero h1 { margin: 0; font-size: 24px; line-height: 1.2; }
 .tasks-hero p { margin: 4px 0 0; font-size: 12px; color: var(--sq-text-on-hero); }
 .hero-new { flex: none; padding: 8px 16px; border: 0; border-radius: 999px; background: var(--sq-card-bg); color: var(--sq-primary-dark); font-size: 14px; font-weight: 600; }

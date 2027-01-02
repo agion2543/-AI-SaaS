@@ -608,7 +608,7 @@ onMounted(() => loadConfig())
 
 <style scoped>
 .experience-page{min-height:100vh;background:var(--sq-page-bg);padding-bottom: 80px;color:var(--sq-text)}
-.hero{padding: 20px;background:var(--sq-hero-gradient);color:white}
+.hero{padding: 12px 16px;background:var(--sq-hero-gradient);color:white}
 h1,h2,p{margin: 0}h1{font-size: 24px;margin: 4px 0}h2{font-size: 17px;margin-top: 6px}.hero p,.hint{font-size: 14px;line-height:1.6}.hero small{color:var(--sq-text-on-hero)}
 .store-select{display:flex;align-items:center;gap: 8px;margin-top: 12px;font-size: 13px}
 .store-select select{flex:1;min-height:44px;border-radius: var(--sq-radius-control);border:0;padding: 8px;font:inherit;color:var(--sq-text)}

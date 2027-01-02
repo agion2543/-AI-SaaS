@@ -151,7 +151,7 @@ onMounted(async () => {
 
 <style scoped>
 .merchant-mine { min-height: calc(100vh - 50px); padding: 0 var(--sq-page-padding) 88px; background: linear-gradient(180deg, var(--sq-tone-blue-bg) 0, var(--sq-soft-blue-bg) 220px, var(--sq-page-bg) 380px); color: var(--sq-text); box-sizing: border-box; font-family: var(--sq-font-family); }
-.mine-hero { display: flex; align-items: center; justify-content: space-between; margin: 0 calc(-1 * var(--sq-page-padding)) var(--sq-card-gap); padding: var(--sq-space-3) var(--sq-page-padding) var(--sq-space-6); background: var(--sq-hero-gradient); color: #fff; border-radius: 0 0 var(--sq-radius-hero-bottom) var(--sq-radius-hero-bottom); }
+.mine-hero { display: flex; align-items: center; justify-content: space-between; margin: 0 calc(-1 * var(--sq-page-padding)) var(--sq-card-gap); padding: calc(var(--sq-space-3) + var(--sq-safe-top)) var(--sq-page-padding) var(--sq-space-4); background: var(--sq-hero-gradient); color: #fff; border-radius: 0 0 var(--sq-radius-hero-bottom) var(--sq-radius-hero-bottom); }
 .mine-hero h1 { margin: 0; font-size: var(--sq-font-display); line-height: var(--sq-leading-display); font-weight: var(--sq-weight-medium); }
 .hero-gear { width: var(--sq-touch-min); height: var(--sq-touch-min); border: 0; border-radius: 50%; background: var(--sq-glass-on-hero); color: #fff; display: grid; place-items: center; }
 .identity-card { display: flex; align-items: center; gap: var(--sq-space-3); margin-top: -24px; padding: var(--sq-card-padding); border-radius: var(--sq-radius-card); background: var(--sq-brief-gradient); color: #fff; box-shadow: var(--sq-shadow-raised); }

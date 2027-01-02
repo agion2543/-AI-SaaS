@@ -83,7 +83,7 @@ test('batch5 subpages use unified topbar, filter and store picker', () => {
   assert.match(pages.products, /label="商品状态筛选"/)
   assert.match(pages.products, /label="商品分类筛选"/)
   assert.match(pages.coupons, /label="奖励券状态筛选"/)
-  assert.match(pages.groupBuy, /back-to="\/m\/merchant\/home"/)
+  assert.doesNotMatch(pages.groupBuy, /back-to=/) // 返回按 route meta.parent 回经营
   assert.match(pages.groupBuy, /<SqStorePicker/)
   // 通知页新增统一返回顶栏
   assert.match(pages.notifications, /<SqTopBar title="站内通知" \/>/)

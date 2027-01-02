@@ -855,7 +855,7 @@ onMounted(async () => {
 /* UI 批2：单层样式，全部引用设计令牌；增长版紧凑首屏为唯一变体块。 */
 .merchant-home { min-height: calc(100dvh - 50px); padding: 12px 12px 72px; box-sizing: border-box; color: var(--sq-text); background: linear-gradient(180deg, var(--sq-soft-blue-border) 0, var(--sq-soft-blue-bg) 280px, var(--sq-page-bg) 520px); }
 .growth-home { padding: 8px 12px 120px; }
-.assistant-hero { position: relative; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: -12px -12px 0; padding: calc(20px + var(--sq-safe-top)) 16px 16px; border-radius: 0 0 24px 24px; background: radial-gradient(circle at 88% 8%, var(--sq-primary) 0, transparent 34%), var(--sq-hero-gradient); color: #fff; box-shadow: 0 14px 30px rgba(11, 47, 125, .22); }
+.assistant-hero { position: relative; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: -12px -12px 0; padding: calc(12px + var(--sq-safe-top)) 16px 12px; border-radius: 0 0 24px 24px; background: radial-gradient(circle at 88% 8%, var(--sq-primary) 0, transparent 34%), var(--sq-hero-gradient); color: #fff; box-shadow: 0 14px 30px rgba(11, 47, 125, .22); }
 .growth-home .assistant-hero { margin: -8px -12px 0; padding: calc(12px + var(--sq-safe-top)) 16px 8px; border-radius: 0 0 var(--sq-radius-hero-bottom) var(--sq-radius-hero-bottom); }
 .hero-glow { position: absolute; inset: auto -50px -90px auto; width: 220px; height: 220px; border: 28px solid rgba(147, 197, 253, .16); border-radius: 50%; }
 .hero-top { position: relative; z-index: 1; display: flex; width: 100%; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }

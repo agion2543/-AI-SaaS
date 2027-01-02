@@ -9,9 +9,11 @@
   </header>
 </template>
 <script setup>
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { mobileSubscriptionMerchant } from '../../utils/mobileMerchantSubscription'
+import { isZhongcaokaOnly, zhongcaokaAllowedPaths } from '../../utils/productLine'
 // 统一子页顶栏（设计标准 v1）：标题居中 17/600、返回触控 44、栏高 44；safe-area 由顶栏自身白底承接（--sq-safe-top），body 不垫白带。
-// backTo 指定时返回固定页（如团购回工作台），否则浏览器历史返回。
+// backTo 指定时返回固定页，否则按 route meta.parent 回一级菜单。
 const props = defineProps({
   title: { type: String, required: true },
   showBack: { type: Boolean, default: true },
@@ -19,9 +21,14 @@ const props = defineProps({
 })
 const emit = defineEmits(['back'])
 const router = useRouter()
+const route = useRoute()
 function goBack() {
   emit('back')
-  if (props.backTo) router.push(props.backTo)
+  // 二级页固定回一级菜单（route meta.parent），不依赖浏览器历史，
+  // 避免从经营进营销工具、返回却跳到助手。独立版 parent 不在白名单时回我的。
+  let target = props.backTo || route.meta.parent || ''
+  if (target && isZhongcaokaOnly(mobileSubscriptionMerchant.value) && !zhongcaokaAllowedPaths.includes(target)) target = '/m/merchant/mine'
+  if (target && target !== route.path) router.push(target)
   else router.back()
 }
 </script>

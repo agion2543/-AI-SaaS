@@ -1,6 +1,6 @@
 <template>
   <div class="merchant-table-board">
-    <van-nav-bar title="桌台看板" left-arrow fixed placeholder @click-left="router.back()">
+    <van-nav-bar title="桌台看板" left-arrow fixed placeholder @click-left="router.push('/m/merchant/operations')">
       <template #right>
         <van-button size="small" plain type="primary" :loading="loading || refreshing" @click="loadBoard({ manual: true })">刷新</van-button>
       </template>
@@ -11,6 +11,7 @@
         <span class="control-label">门店</span><strong>{{ selectedStore?.name || '暂无门店' }}</strong><span v-if="stores.length > 1">›</span>
       </button>
       <span class="refresh-state"><i :class="{ paused: documentHidden }"></i>{{ documentHidden ? '已暂停' : '5秒刷新' }} · {{ lastUpdatedText || '尚未更新' }}</span>
+      <van-button v-if="canWrite" size="small" type="primary" @click="openAddTable">+ 新增桌台</van-button>
       <label class="control-sound">提示音<van-switch v-model="soundEnabled" size="20" aria-label="新待处理桌提示音开关" @change="handleSoundToggle" /></label>
     </section>
     <div v-if="storesLoading || loading" class="board-state" role="status" aria-label="正在加载桌台看板">
@@ -48,7 +49,8 @@
       </div>
 
       <van-empty v-if="!board.tables?.length" description="当前门店尚未配置桌台">
-        <van-button type="primary" @click="router.push('/m/merchant/stores')">去配置桌台</van-button>
+        <van-button v-if="canWrite" type="primary" @click="openAddTable">新增桌台</van-button>
+        <van-button plain type="primary" @click="router.push('/m/merchant/stores')">去门店管理</van-button>
       </van-empty>
       <van-empty v-else-if="!visibleTables.length" :description="`当前没有${activeFilterLabel}桌台`" />
       <section v-else class="table-grid" aria-label="桌台列表">
@@ -84,6 +86,14 @@
         </button>
       </section>
     </template>
+
+    <van-dialog v-model:show="addTableVisible" title="新增桌台" show-cancel-button confirm-button-text="确认新增" :confirm-loading="addingTable" @confirm="confirmAddTable">
+      <div class="add-table-body">
+        <p>当前 {{ board.tables?.length || 0 }} 张桌台，本次新增后桌码自动生成，桌牌需重新打印新桌码。</p>
+        <van-stepper v-model="addTableCount" integer :min="1" :max="50" aria-label="新增桌台数量" />
+        <span>张</span>
+      </div>
+    </van-dialog>
 
     <van-popup v-model:show="storePickerVisible" position="bottom" round>
       <van-picker
@@ -154,6 +164,8 @@ import {
   completeMerchantOrder,
   confirmMerchantOrderPayment,
   fetchMerchantStores,
+  configureMerchantStoreTables,
+  fetchMerchantStoreTables,
   fetchMerchantTableBoard,
   transitionMerchantTableBoardAction
 } from '../../api/modules'
@@ -192,6 +204,9 @@ const storePickerVisible = ref(false)
 const selectedTableNo = ref(null)
 const detailVisible = ref(false)
 const actionSaving = ref('')
+const addTableVisible = ref(false)
+const addTableCount = ref(1)
+const addingTable = ref(false)
 let pollTimer = null
 let clockTimer = null
 let requestSequence = 0
@@ -421,6 +436,24 @@ const runTableAction = async (action) => {
   }
 }
 
+const openAddTable = () => { addTableCount.value = 1; addTableVisible.value = true }
+const confirmAddTable = async () => {
+  if (!selectedStoreId.value || addingTable.value) return
+  addingTable.value = true
+  try {
+    const current = await fetchMerchantStoreTables(selectedStoreId.value)
+    const count = Number(current.data?.table_count) || 0
+    const next = count + addTableCount.value
+    if (next > 300) { showFailToast('桌台总数不能超过 300 张'); return }
+    await configureMerchantStoreTables(selectedStoreId.value, { table_count: next, tables: [] })
+    addTableVisible.value = false
+    showSuccessToast(`已新增 ${addTableCount.value} 张桌台`)
+    await loadBoard()
+  } catch (error) {
+    showFailToast(errorMessage(error, '新增桌台失败，请重试。'))
+  } finally { addingTable.value = false }
+}
+
 const handleVisibilityChange = () => {
   documentHidden.value = document.hidden
   if (!document.hidden) {
@@ -486,23 +519,32 @@ onBeforeUnmount(() => {
 .table-pending { color: #b45309; font-size: 12px; font-weight: 700; }
 .table-order { overflow: hidden; color: #475569; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .table-order.muted { color: #94a3b8; }
-.tone-available .status-pill { background: #ecfdf5; color: #047857; }
-.tone-ordering .status-pill { background: #eff6ff; color: #1d4ed8; }
-.tone-payment .status-pill { background: #fff7ed; color: #c2410c; }
-.tone-confirmation .status-pill { background: #fef3c7; color: #b45309; }
-.tone-acceptance .status-pill { background: #e0e7ff; color: #4338ca; }
-.tone-preparing .status-pill { background: #e0f2fe; color: #0369a1; }
-.tone-dining .status-pill { background: #dcfce7; color: #15803d; }
-.tone-cleaning .status-pill { background: #f1f5f9; color: #475569; }
-.tone-exception .status-pill { background: #fee2e2; color: #b91c1c; }
-.table-card.tone-available { background: #f7fef9; }
-.table-card.tone-ordering { background: #f5f9ff; }
-.table-card.tone-payment, .table-card.tone-confirmation { background: #fffaf0; }
-.table-card.tone-acceptance { background: #f5f7ff; }
-.table-card.tone-preparing { background: #f0f9ff; }
-.table-card.tone-dining { background: #f2fdf5; }
-.table-card.tone-cleaning { background: #f8fafc; }
-.table-card.tone-exception { background: #fff5f5; }
+.status-pill { color: #fff; }
+.tone-available .status-pill { background: #059669; }
+.tone-ordering .status-pill { background: #2563eb; }
+.tone-payment .status-pill { background: #ea580c; }
+.tone-confirmation .status-pill { background: #d97706; }
+.tone-acceptance .status-pill { background: #4f46e5; }
+.tone-preparing .status-pill { background: #0284c7; }
+.tone-dining .status-pill { background: #16a34a; }
+.tone-cleaning .status-pill { background: #64748b; }
+.tone-exception .status-pill { background: #dc2626; }
+.table-card { border-left: 6px solid #cbd5e1; }
+.table-card.tone-available { background: #ecfdf5; border-color: #6ee7b7; border-left-color: #059669; }
+.table-card.tone-ordering { background: #eff6ff; border-color: #93c5fd; border-left-color: #2563eb; }
+.table-card.tone-payment { background: #fff7ed; border-color: #fdba74; border-left-color: #ea580c; }
+.table-card.tone-confirmation { background: #fffbeb; border-color: #fcd34d; border-left-color: #d97706; }
+.table-card.tone-acceptance { background: #eef2ff; border-color: #a5b4fc; border-left-color: #4f46e5; }
+.table-card.tone-preparing { background: #f0f9ff; border-color: #7dd3fc; border-left-color: #0284c7; }
+.table-card.tone-dining { background: #f0fdf4; border-color: #86efac; border-left-color: #16a34a; }
+.table-card.tone-cleaning { background: #f1f5f9; border-color: #cbd5e1; border-left-color: #64748b; }
+.table-card.tone-exception { background: #fef2f2; border-color: #fca5a5; border-left-color: #dc2626; }
+.status-filter.active.tone-available { border-color: #059669; background: #ecfdf5; color: #047857; }
+.status-filter.active.tone-dining { border-color: #16a34a; background: #f0fdf4; color: #15803d; }
+.status-filter.active.tone-payment, .status-filter.active.tone-confirmation { border-color: #ea580c; background: #fff7ed; color: #c2410c; }
+.status-filter.active.tone-exception { border-color: #dc2626; background: #fef2f2; color: #b91c1c; }
+.add-table-body { display: flex; align-items: center; gap: 8px; padding: 12px 16px 16px; }
+.add-table-body p { flex: 1; margin: 0; color: #64748b; font-size: 12px; line-height: 1.6; }
 .detail-sheet { max-height: 88vh; overflow-y: auto; padding: 16px 0 calc(16px + env(safe-area-inset-bottom)); }
 .detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 0 48px 12px 12px; }
 .detail-head h2 { margin: 0; font-size: 20px; }

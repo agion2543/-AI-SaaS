@@ -1,6 +1,6 @@
 <template>
   <div class="group-buy-mobile">
-    <SqTopBar title="团购渠道" back-to="/m/merchant/home">
+    <SqTopBar title="团购渠道">
       <template #right>
         <button type="button" class="refresh-action" @click="loadPage"><van-icon name="replay" />刷新</button>
       </template>

@@ -1,6 +1,6 @@
 <template>
   <div class="ai-chat">
-    <van-nav-bar title="AI经营助手" left-arrow fixed placeholder @click-left="router.back()">
+    <van-nav-bar title="AI经营助手" left-arrow fixed placeholder @click-left="router.push('/m/merchant/home')">
       <template #right>
         <button type="button" class="nav-link" @click="router.push('/m/merchant/tasks')">任务</button>
       </template>
@@ -203,7 +203,7 @@ async function saveEditedTask() {
 
 <style scoped>
 /* UI 批2：深蓝头与助手首页衔接，全部引用设计令牌。 */
-.ai-chat { display: flex; flex-direction: column; min-height: 100dvh; padding: 12px 12px 96px; box-sizing: border-box; background: var(--sq-page-bg); color: var(--sq-text); }
+.ai-chat { display: flex; flex-direction: column; min-height: 100dvh; padding: 0 12px 96px; box-sizing: border-box; background: var(--sq-page-bg); color: var(--sq-text); }
 .ai-chat :deep(.van-nav-bar) { background: var(--sq-hero-gradient); }
 .ai-chat :deep(.van-nav-bar__title) { color: #fff; font-weight: var(--sq-weight-medium); }
 .ai-chat :deep(.van-nav-bar .van-icon) { color: #fff; }
