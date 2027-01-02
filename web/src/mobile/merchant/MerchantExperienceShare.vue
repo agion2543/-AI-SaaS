@@ -655,7 +655,7 @@ textarea{width:100%;box-sizing:border-box;border:1px solid var(--sq-input-border
 
 /* 种草卡商家端 UI 打磨：深蓝令牌、页签层级与 44px 触控 */
 .experience-page{font-family:var(--sq-font-family);letter-spacing:.01em}
-.hero{padding: 20px 20px 24px;border-radius: 0 0 var(--sq-radius-hero-bottom) var(--sq-radius-hero-bottom);box-shadow:var(--sq-shadow-raised)}
+.hero{padding: 12px 16px 16px;border-radius: 0 0 var(--sq-radius-hero-bottom) var(--sq-radius-hero-bottom);box-shadow:var(--sq-shadow-raised)}
 .hero small{font-size: var(--sq-text-sm);font-weight:var(--sq-weight-medium);letter-spacing:.08em}
 h1{font-size: var(--sq-text-hero);line-height:1.25}
 .hero p{color:var(--sq-text-on-hero);max-width:34em}
@@ -707,7 +707,7 @@ button:focus-visible,a:focus-visible{outline:none;box-shadow:var(--sq-focus-ring
 .status-pill.pending{background:var(--sq-warning-bg);color:var(--sq-warning-strong)}
 .status-pill.processing{background:var(--sq-soft-blue-bg);color:var(--sq-primary-dark)}
 .status-pill.resolved{background:var(--sq-success-bg);color:var(--sq-success)}
-@media (max-width:420px){.panel{margin: 12px;padding: 12px}.tabs{margin: 8px 12px 0}.metrics{grid-template-columns:repeat(4,minmax(0,1fr));gap: 8px}.metrics .sq-metric{padding: 12px 0}.hero{padding: 12px 16px}.hero h1{font-size: 20px}.hero p{line-height:1.5}.store-select{margin-top: 8px}}
+@media (max-width:420px){.panel{margin: 12px;padding: 12px}.tabs{margin: 8px 12px 0}.metrics{grid-template-columns:repeat(4,minmax(0,1fr));gap: 8px}.metrics .sq-metric{padding: 12px 0}.hero{padding: 8px 16px 12px}.hero h1{font-size: var(--sq-font-section);margin: 0}.hero p{font-size: var(--sq-font-caption);line-height:1.45}.store-select{margin-top: 8px}}
 @media (prefers-reduced-motion:reduce){.platform{transition:none}}
 
 /* 比例修复（仅防横向溢出/宫格撑破，视觉沿用已部署 90b5537 深蓝现版） */

@@ -64,7 +64,21 @@ const maintenanceNotice = computed(() => layoutNotices.maintenanceNotice?.value 
 const defaultAvatar = computed(() => merchantAvatarDataUri(merchant.value.name))
 const zhongcaokaOnly = computed(() => isZhongcaokaOnly(merchant.value))
 const isBasicFree = computed(() => !isStaff && (state.value === 'free' || merchant.value.subscription_status === 'free'))
-const groups = computed(() => isStaff ? [
+const groups = computed(() => zhongcaokaOnly.value ? [
+  // 独立种草卡只留门店基础/订阅/账号，不搬 2.0 的员工、快速开通、收款配置。
+  { key: 'store', title: '门店基础', layout: 'rows', items: [
+    { key: 'stores', title: '门店管理', desc: merchant.value.name || '门店名称与基础信息', icon: 'shop-o', tone: 'tone-blue', to: '/m/merchant/stores' }
+  ] },
+  { key: 'account', title: '账户与服务', layout: 'rows', items: [
+    { key: 'subscription', title: '种草卡订阅', desc: '当前套餐、有效期、升级商擎', icon: 'gem-o', tone: 'tone-yellow', badge: '种草卡独立版', to: '/m/merchant/subscription' },
+    { key: 'account-settings', title: '账号与安全', desc: '商家名称、手机号、修改密码', icon: 'shield-o', tone: 'tone-purple', to: '/m/merchant/settings' }
+  ] },
+  { key: 'other', title: '其他', layout: 'rows', items: [
+    { key: 'notifications', title: '站内通知', desc: '系统消息', icon: 'bell', tone: 'tone-orange', to: '/m/merchant/notifications' },
+    { key: 'tickets', title: '意见反馈与帮助', desc: '我的工单与平台支持', icon: 'service-o', tone: 'tone-cyan', to: '/m/merchant/tickets' },
+    { key: 'about', title: '关于种草卡', desc: '版本信息与协议', icon: 'info-o', tone: 'tone-blue', to: '/m/merchant/about' }
+  ] }
+] : isStaff ? [
   { key: 'daily', title: '店员工作', layout: 'tiles', items: [
     { key: 'orders', title: '订单', desc: '接单 · 处理', icon: 'orders-o', tone: 'tone-blue', to: '/m/merchant/orders' },
     { key: 'tables', title: '桌台', desc: '查看 · 管理', icon: 'wap-home-o', tone: 'tone-cyan', to: '/m/merchant/table-board' },
@@ -137,7 +151,7 @@ onMounted(async () => {
 
 <style scoped>
 .merchant-mine { min-height: calc(100vh - 50px); padding: 0 var(--sq-page-padding) 88px; background: linear-gradient(180deg, var(--sq-tone-blue-bg) 0, var(--sq-soft-blue-bg) 220px, var(--sq-page-bg) 380px); color: var(--sq-text); box-sizing: border-box; font-family: var(--sq-font-family); }
-.mine-hero { display: flex; align-items: center; justify-content: space-between; margin: 0 calc(-1 * var(--sq-page-padding)) var(--sq-card-gap); padding: var(--sq-space-4) var(--sq-page-padding) 32px; background: var(--sq-hero-gradient); color: #fff; border-radius: 0 0 var(--sq-radius-hero-bottom) var(--sq-radius-hero-bottom); }
+.mine-hero { display: flex; align-items: center; justify-content: space-between; margin: 0 calc(-1 * var(--sq-page-padding)) var(--sq-card-gap); padding: var(--sq-space-3) var(--sq-page-padding) var(--sq-space-6); background: var(--sq-hero-gradient); color: #fff; border-radius: 0 0 var(--sq-radius-hero-bottom) var(--sq-radius-hero-bottom); }
 .mine-hero h1 { margin: 0; font-size: var(--sq-font-display); line-height: var(--sq-leading-display); font-weight: var(--sq-weight-medium); }
 .hero-gear { width: var(--sq-touch-min); height: var(--sq-touch-min); border: 0; border-radius: 50%; background: var(--sq-glass-on-hero); color: #fff; display: grid; place-items: center; }
 .identity-card { display: flex; align-items: center; gap: var(--sq-space-3); margin-top: -24px; padding: var(--sq-card-padding); border-radius: var(--sq-radius-card); background: var(--sq-brief-gradient); color: #fff; box-shadow: var(--sq-shadow-raised); }

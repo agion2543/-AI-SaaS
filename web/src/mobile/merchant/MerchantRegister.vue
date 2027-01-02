@@ -104,7 +104,7 @@
             <router-link to="/m/legal/privacy">《隐私政策》</router-link>、
             <router-link to="/m/legal/subscription-rules">《订阅服务规则》</router-link>、
             <router-link to="/m/legal/data-processing">《商家数据处理与委托协议》</router-link>，
-            知悉本平台提供 SaaS 软件工具服务，门店经营责任由我方自行承担。</span>
+            我们提供软件工具，帮你把门店经营管起来；你的门店与顾客数据归你所有，平台只按协议约定为你处理，随时可在设置里查看与管理。</span>
         </label>
 
         <div class="form-submit">
@@ -291,7 +291,7 @@ async function onSubmit() {
 }
 
 
-.terms-row{display:flex;gap: 8px;align-items:flex-start;margin: 16px 16px 0;color:#475569;font-size: 12px;line-height:1.6}.terms-row input{margin-top: 2px}.terms-row a{color:#2563eb;text-decoration:none}
+.terms-row{display:flex;gap: 8px;align-items:flex-start;margin: 16px 16px 0;padding: 8px 0;min-height:44px;box-sizing:border-box;color:#475569;font-size: 14px;line-height:1.6;cursor:pointer}.terms-row input{flex:none;width:20px;height:20px;margin: 0;accent-color:#2563eb}.terms-row a{color:#2563eb;text-decoration:none}
 .agreement {
   text-align: center;
   font-size: 12px;

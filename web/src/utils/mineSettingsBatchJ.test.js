@@ -17,7 +17,7 @@ test('batch J mine page groups real entries only', () => {
     assert.ok(mine.includes(path), path)
   }
   assert.doesNotMatch(mine, /quick-onboarding#payment/)
-  assert.equal((mine.match(/to: '\/m\/merchant\/settings'/g) || []).length, 2) // staff account-settings + owner 账号与安全
+  assert.equal((mine.match(/to: '\/m\/merchant\/settings'/g) || []).length, 3) // zhongcaoka + staff + owner 账号与安全
   assert.doesNotMatch(mine, /权限管理|Pro 版|专业版|共 6 人/)
 })
 

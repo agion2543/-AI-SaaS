@@ -48,7 +48,7 @@
     <div class="section">
       <van-cell-group inset title="通知与偏好">
         <van-cell title="浏览器通知" icon="bell" :label="notificationLabel" is-link @click="enableBrowserNotification" />
-        <van-cell title="订单提示音" label="页面打开时，新待处理订单播放提示音；非系统推送">
+        <van-cell v-if="!zhongcaokaOnly" title="订单提示音" label="页面打开时，新待处理订单播放提示音；非系统推送">
           <template #value>
             <van-switch v-model="orderAlertSoundEnabled" size="20" aria-label="订单提示音开关" @change="setOrderAlertSoundEnabled" />
           </template>
@@ -91,7 +91,7 @@
 
     <!-- 版本信息 -->
     <div class="version-info">
-      <span>商擎 AI 经营助手 · 让每一次经营决策更简单</span>
+      <span>{{ zhongcaokaOnly ? '种草卡 · 帮顾客把真实体验分享出去' : '商擎 AI 经营助手 · 让每一次经营决策更简单' }}</span>
     </div>
 
     <!-- 修改名称弹窗 -->
@@ -159,6 +159,7 @@ import { fetchMerchantInfo, updateMerchantInfo, changeMerchantPassword } from '@
 import { isMerchantStaffByToken } from '@/utils/merchantStaff'
 import { mobileSubscriptionState } from '@/utils/mobileMerchantSubscription'
 import { merchantSettingsAccess } from '@/utils/merchantSettingsAccess'
+import { isZhongcaokaOnly } from '@/utils/productLine'
 import { merchantAvatarDataUri } from '@/utils/merchantIdentity'
 import { readMerchantOrderAlertSoundPreference, writeMerchantOrderAlertSoundPreference } from '@/utils/merchantOrderAlerts'
 import DataExitRequestPanel from '@/components/DataExitRequestPanel.vue'
@@ -171,7 +172,9 @@ const isStaff = isMerchantStaffByToken(window.localStorage)
 // subscription state (refreshed by the route guard), never from the
 // forgeable localStorage profile. Expired admins keep account
 // self-service; management sections stay hidden and unrequested.
-const access = computed(() => merchantSettingsAccess(mobileSubscriptionState.value, isStaff))
+const zhongcaokaOnly = computed(() => isZhongcaokaOnly(merchantInfo.value))
+// 独立种草卡隐藏 2.0 的员工/收款/授权与订单提示音，只留账号与门店基础。
+const access = computed(() => { const a = merchantSettingsAccess(mobileSubscriptionState.value, isStaff); return zhongcaokaOnly.value ? { ...a, canManageStaff: false, showPaymentEntry: false, showAuthorizationPanel: false } : a })
 const notificationPermission = ref(typeof Notification === 'undefined' ? 'unsupported' : Notification.permission)
 const notificationLabel = computed(() => ({ granted: '已开启（页面打开时提醒，非系统推送）', denied: '已被浏览器拒绝，请在浏览器设置中开启', default: '点击主动开启（页面打开时提醒，非系统推送）', unsupported: '当前浏览器不支持' }[notificationPermission.value]))
 const enableBrowserNotification = async () => { if (typeof Notification === 'undefined') return showToast('当前浏览器不支持通知'); notificationPermission.value = await Notification.requestPermission(); showToast(notificationPermission.value === 'granted' ? '浏览器通知已开启' : '未开启浏览器通知') }
