@@ -17,13 +17,10 @@
         </div>
       </section>
 
-      <section class="scope-note" aria-label="数据范围说明">
-        <div class="note-icon">i</div>
-        <div>
-          <strong>点击不等于订单或收入</strong>
-          <p>这里只累计专属入口被打开的次数，重复打开会重复计数；不代表下单、付款或核销，也不记录顾客 IP、手机号或跨站标识。门店列表每次最多读取 100 家，超出部分不在此页显示。</p>
-        </div>
-      </section>
+      <details class="scope-note">
+        <summary><span class="note-icon">i</span><strong>点击不等于订单或收入</strong><span class="note-toggle">口径说明</span></summary>
+        <p>这里只累计专属入口被打开的次数，重复打开会重复计数；不代表下单、付款或核销，也不记录顾客 IP、手机号或跨站标识。门店列表每次最多读取 100 家，超出部分不在此页显示。</p>
+      </details>
 
       <section v-if="pageLoading" class="loading-panel">
         <van-loading type="spinner" color="#2563eb">正在读取门店与团购入口…</van-loading>
@@ -168,10 +165,10 @@
           </article>
         </section>
 
-        <footer v-if="selectedStore" class="capability-note">
-          <strong>功能范围</strong>
+        <details v-if="selectedStore" class="capability-note">
+          <summary><strong>功能范围</strong><span class="note-toggle">展开</span></summary>
           <p>当前只管理抖音、美团/大众点评官方链接，并统计跳转点击；不接入外部平台订单、支付、核销或收入数据。商家端目前提供当前审核状态与原因，不提供逐条审核历史。</p>
-        </footer>
+        </details>
       </template>
     </main>
   </div>
@@ -435,17 +432,20 @@ onMounted(loadPage)
 <style scoped>
 .group-buy-mobile { min-height: 100vh; background: #f4f7f8; color: #18313c; }
 .refresh-action { display: inline-flex; align-items: center; gap: var(--sq-space-1); padding: 0 var(--sq-space-2); border: 0; background: none; color: var(--sq-primary); font-size: var(--sq-font-secondary); }
-.page-content { display: grid; gap: 12px; padding: 16px 16px calc(96px + env(safe-area-inset-bottom)); }
-.hero-card { position: relative; overflow: hidden; padding: 24px 20px; border-radius: 12px; color: #fff; background: #1d4ed8; }
+.page-content { display: grid; gap: 12px; padding: 8px 16px calc(96px + env(safe-area-inset-bottom)); }
+.hero-card { position: relative; overflow: hidden; padding: 16px; border-radius: 12px; color: #fff; background: #1d4ed8; }
 .hero-kicker { color: #bfdbfe; font-size: 12px; font-weight: 600; }
-.hero-card h1 { position: relative; z-index: 1; margin: 8px 0; font-size: 24px; font-weight: 600; line-height: 1.3; }
+.hero-card h1 { position: relative; z-index: 1; margin: 4px 0; font-size: 20px; font-weight: 600; line-height: 1.3; }
 .hero-card p { position: relative; z-index: 1; max-width: 360px; margin: 0; color: rgba(255,255,255,.86); font-size: 14px; line-height: 1.65; }
-.hero-pills { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.hero-pills { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .hero-pills span { padding: 4px 8px; border: 1px solid rgba(191, 219, 254, .35); border-radius: 999px; color: #dbeafe; background: rgba(255, 255, 255, .08); font-size: 12px; }
-.scope-note { display: flex; align-items: flex-start; gap: 12px; padding: 16px; border: 1px solid #bfdbfe; border-radius: 12px; background: #eff6ff; }
+.scope-note { padding: 12px 16px; border: 1px solid #bfdbfe; border-radius: 12px; background: #eff6ff; }
+.scope-note summary, .capability-note summary { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; list-style: none; }
+.scope-note summary::-webkit-details-marker, .capability-note summary::-webkit-details-marker { display: none; }
+.note-toggle { margin-left: auto; color: #2563eb; font-size: 12px; flex: none; }
 .note-icon { display: grid; flex: 0 0 24px; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: #fff; background: #2563eb; font-size: 14px; font-weight: 600; }
-.scope-note strong { display: block; color: #1d4ed8; font-size: 14px; }
-.scope-note p { margin: 4px 0 0; color: #55736f; font-size: 12px; line-height: 1.6; }
+.scope-note strong { color: #1d4ed8; font-size: 14px; }
+.scope-note p { margin: 4px 0 0 32px; color: #55736f; font-size: 12px; line-height: 1.6; }
 .state-banner { display: flex; align-items: flex-start; gap: 8px; padding: 12px; border-radius: 12px; font-size: 12px; line-height: 1.5; }
 .loading-panel, .state-panel { display: grid; justify-items: center; gap: 8px; padding: 24px 20px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; text-align: center; }
 .loading-panel { min-height: 110px; place-content: center; }

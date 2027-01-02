@@ -25,9 +25,10 @@ const access = computed(() => merchantSettingsAccess(mobileSubscriptionState.val
 </script>
 
 <style scoped>
-.authorization-page { min-height: 100vh; padding: 12px 12px 88px; background: #f7f8fa; box-sizing: border-box; }
-.page-note { margin: 0 4px 4px; color: #64748b; font-size: 12px; line-height: 1.6; }
-.state-card { margin-top: 12px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
+.authorization-page { min-height: 100vh; padding: 0 0 88px; background: #f7f8fa; box-sizing: border-box; }
+.authorization-page > .auth-panel { margin: 8px 12px 0; }
+.page-note { margin: 12px 16px 4px; color: #64748b; font-size: 12px; line-height: 1.6; }
+.state-card { margin: 12px 12px 0; padding: 16px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
 .state-card h2 { margin: 0 0 8px; font-size: 17px; }
 .state-card p { margin: 0; color: #64748b; font-size: 14px; line-height: 1.65; }
 </style>

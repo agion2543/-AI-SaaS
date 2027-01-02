@@ -102,6 +102,9 @@
   --sq-row-min-height: 52px;
   --sq-input-height: 48px;
   --sq-topbar-height: 44px;
+  /* safe-area 唯一来源：顶栏/深蓝头自身背景承接，body 不再垫出白带；sticky 次级栏用 total 对齐 */
+  --sq-safe-top: env(safe-area-inset-top, 0px);
+  --sq-topbar-total: calc(var(--sq-topbar-height) + var(--sq-safe-top));
   /* Vant 主题对齐令牌 */
   --van-primary-color: var(--sq-primary);
   --van-success-color: var(--sq-success);

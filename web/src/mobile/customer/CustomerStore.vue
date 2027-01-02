@@ -560,7 +560,7 @@ onUnmounted(() => { if (tablePollTimer) window.clearInterval(tablePollTimer) })
   background: transparent;
   flex-shrink: 0;
   position: sticky;
-  top: 46px;
+  top: var(--sq-topbar-total);
 }
 .category-sidebar :deep(.van-sidebar-item) { padding: 12px 12px; font-size: 14px; color: var(--sq-text-secondary); background: transparent; }
 .category-sidebar :deep(.van-sidebar-item--select) { color: var(--sq-primary); font-weight: 700; background: var(--sq-card-bg); }

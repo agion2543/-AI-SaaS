@@ -15,6 +15,7 @@ const router = useRouter()
 </script>
 
 <style scoped>
-.payment-config-page { min-height: 100vh; padding: 12px 12px 88px; background: #f7f8fa; box-sizing: border-box; }
-.page-note { margin: 0 4px 12px; color: #64748b; font-size: 12px; line-height: 1.6; }
+.payment-config-page { min-height: 100vh; padding: 0 0 88px; background: #f7f8fa; box-sizing: border-box; }
+.payment-config-page > .config-card { margin: 0 12px; }
+.page-note { margin: 12px 16px; color: #64748b; font-size: 12px; line-height: 1.6; }
 </style>

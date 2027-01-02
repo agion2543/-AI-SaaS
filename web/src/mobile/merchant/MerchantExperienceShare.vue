@@ -661,7 +661,7 @@ h1{font-size: var(--sq-text-hero);line-height:1.25}
 .hero p{color:var(--sq-text-on-hero);max-width:34em}
 .store-select select{min-height:44px;background:var(--sq-glass-on-hero);color:white;border:1px solid var(--sq-glass-on-hero)}
 .store-select select option{color:var(--sq-text)}
-.tabs{position:sticky;top:var(--sq-topbar-height);z-index:5;gap: 4px;margin: 12px 12px 0;padding: 4px;border:1px solid var(--sq-border);border-radius: var(--sq-radius-card);background:var(--sq-card-bg);box-shadow:var(--sq-shadow-card);overflow-x:auto;scrollbar-width:none}
+.tabs{position:sticky;top:var(--sq-topbar-total);z-index:5;gap: 4px;margin: 12px 12px 0;padding: 4px;border:1px solid var(--sq-border);border-radius: var(--sq-radius-card);background:var(--sq-card-bg);box-shadow:var(--sq-shadow-card);overflow-x:auto;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
 .tabs button{position:relative;flex:1 1 0;min-width:0;min-height:44px;padding: 0;font-size:clamp(12px,3.3vw,14px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:0;border-radius: var(--sq-radius-control);background:transparent;font-weight:var(--sq-weight-medium)}
 .tabs button.active{background:var(--sq-navy);color:white;box-shadow:var(--sq-shadow-card)}

@@ -165,7 +165,7 @@ const formatTime = (value) => value ? String(value).replace('T', ' ').slice(0, 1
 <style scoped>
 .merchant-tickets {
   min-height: 100vh;
-  padding: 12px 0 80px;
+  padding: 0 0 80px;
   background: #f7f8fa;
 }
 

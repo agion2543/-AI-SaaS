@@ -303,7 +303,7 @@ const voidCoupon = (coupon) => actOnCoupon(coupon, 'void')
   font-size: var(--sq-font-caption);
 }
 
-.coupon-tabs { position: sticky; top: var(--sq-topbar-height); z-index: 20; background: var(--sq-page-bg); }
+.coupon-tabs { position: sticky; top: var(--sq-topbar-total); z-index: 20; background: var(--sq-page-bg); }
 
 .list-meta {
   margin: 12px 16px 0;

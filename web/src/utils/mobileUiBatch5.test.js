@@ -42,7 +42,7 @@ test('batch5 tokens calibrated to design standard v1', () => {
 
 test('batch5 shared topbar/filter/store-picker components', () => {
   const topbar = read('../components/mobile/SqTopBar.vue')
-  assert.match(topbar, /min-height: var\(--sq-topbar-height\)/)
+  assert.match(topbar, /min-height: var\(--sq-topbar-total\)/)
   assert.match(topbar, /\.sq-topbar-back \{[^}]*width: var\(--sq-touch-min\); height: var\(--sq-touch-min\)/)
   assert.match(topbar, /font-size: var\(--sq-font-section\)/)
   assert.match(topbar, /backTo/)

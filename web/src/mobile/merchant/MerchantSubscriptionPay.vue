@@ -1,6 +1,6 @@
 <template>
   <div class="subscription-pay-page">
-    <van-nav-bar title="订阅付款" left-arrow fixed placeholder @click-left="router.back()" />
+    <SqTopBar title="订阅付款" />
     <main class="page-content">
       <section v-if="loading" class="state-card" aria-live="polite">
         <van-loading type="spinner" color="#2563eb">正在读取付款单…</van-loading>
@@ -57,6 +57,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showFailToast, showSuccessToast } from 'vant'
+import SqTopBar from '@/components/mobile/SqTopBar.vue'
 import QRCode from 'qrcode'
 import {
   fetchMerchantSubscription,
@@ -199,8 +200,8 @@ onUnmounted(stopPolling)
 
 <style scoped>
 .subscription-pay-page { min-height: 100vh; color: #18313c; background: #f4f7f8; }
-.page-content { display: grid; gap: 16px; max-width: 580px; margin: 0 auto; padding: 16px 16px calc(96px + env(safe-area-inset-bottom)); }
-.amount-card { display: grid; justify-items: center; gap: 8px; padding: 24px 20px; border-radius: 12px; color: #fff; background: #1d4ed8; text-align: center; }
+.page-content { display: grid; gap: 12px; max-width: 580px; margin: 0 auto; padding: 8px 16px calc(96px + env(safe-area-inset-bottom)); }
+.amount-card { display: grid; justify-items: center; gap: 8px; padding: 16px; border-radius: 12px; color: #fff; background: #1d4ed8; text-align: center; }
 .amount-card .eyebrow { color: #bfdbfe; font-size: 12px; font-weight: 800; letter-spacing: .12em; }
 .amount-card strong { font-size: 24px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .amount-card p { margin: 0; color: rgba(255,255,255,.86); font-size: 12px; word-break: break-all; }

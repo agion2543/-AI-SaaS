@@ -1,21 +1,14 @@
 <template>
   <div class="merchant-orders">
     <!-- 顶部导航 -->
-    <van-nav-bar
-      class="orders-nav"
-      title="订单管理"
-      left-arrow
-      fixed
-      placeholder
-      @click-left="router.back()"
-    >
+    <SqTopBar title="订单管理">
       <template #right>
         <van-button v-if="canViewFinance" size="small" plain type="primary" @click="router.push('/m/merchant/finance')">订单汇总</van-button>
       </template>
-    </van-nav-bar>
+    </SqTopBar>
 
     <!-- 订单筛选 -->
-    <van-tabs v-model:active="activeTab" class="orders-tabs" sticky :offset-top="52">
+    <van-tabs v-model:active="activeTab" class="orders-tabs">
       <van-tab title="全部" name="all" />
       <van-tab title="待付款" name="pending_payment" />
       <van-tab title="待处理" name="pending" />
@@ -111,6 +104,7 @@ import { merchantMobileActionVisibility, merchantMobileRole } from '@/utils/merc
 import { canConfirmMerchantPayment, canConfirmPaymentAndComplete, canRejectMerchantOrder, canCompleteMerchantOrder, canRejectPaymentMark, merchantConfirmPaymentHint, merchantConfirmPaymentDialog } from '@/utils/merchantConfirmPayment'
 import PaymentMarkRejectDialog from './PaymentMarkRejectDialog.vue'
 import SqOrderCard from '@/components/mobile/SqOrderCard.vue'
+import SqTopBar from '@/components/mobile/SqTopBar.vue'
 import SqOrderActions from '@/components/mobile/SqOrderActions.vue'
 import { createKeyedSubmitGuard } from '@/utils/submitGuard'
 import { createForegroundRefresher, createPullRefreshController, shouldShowNewOrderBanner } from '@/utils/merchantRefreshSync'
@@ -460,8 +454,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .merchant-orders { min-height: 100dvh; background: var(--sq-page-bg); padding-bottom: 20px; box-sizing: border-box; }
-.merchant-orders :deep(.orders-nav .van-nav-bar) { z-index: 30; }
-.merchant-orders :deep(.orders-tabs) { position: sticky; top: 46px; z-index: 20; background: var(--sq-card-bg); box-shadow: 0 1px 0 var(--sq-border-soft); }
+/* 页签 CSS sticky 对齐顶栏总高（含 safe-area）；不用 van-tabs sticky 的 px offset，避免 52/46 与栏高 44 错位留缝 */
+.merchant-orders :deep(.orders-tabs) { position: sticky; top: var(--sq-topbar-total); z-index: 20; background: var(--sq-card-bg); box-shadow: 0 1px 0 var(--sq-border-soft); }
 .merchant-orders :deep(.orders-tabs .van-tabs__wrap) { background: var(--sq-card-bg); }
 .empty-orders { padding: 64px 0; }
 .order-card { margin: 12px 12px 0; }

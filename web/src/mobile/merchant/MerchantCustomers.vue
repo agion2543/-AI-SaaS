@@ -2,16 +2,7 @@
   <div class="merchant-customers">
     <SqTopBar title="顾客列表" />
 
-    <p class="customers-hint">手机号仅展示打码；门店筛选只按顾客最新一单的门店；沉睡分层以后端返回为准（轻度 31–60 天、中度 61–90 天、重度 91 天以上未到店，30 天以内不沉睡）。只读列表，不做积分、储值与导出。</p>
-
-    <van-cell-group v-if="customerLoop" inset class="loop-summary">
-<van-cell title="顾客经营闭环" :value="`${customerLoop.segments.total} 人`" />
-<van-cell title="沉睡顾客" :value="`轻 ${customerLoop.segments.light} · 中 ${customerLoop.segments.medium} · 深 ${customerLoop.segments.deep}`" />
-<van-cell title="唤醒与优惠券" :label="`已自行联系 ${customerLoop.wake.executed} 次 · ${opsCouponRedemptionText(customerLoop.coupons)}`" />
-<van-cell title="建议执行" :value="`已执行 ${customerLoop.suggestions.executed} 条`" />
-</van-cell-group>
-<CustomerSegmentCouponPanel v-if="customerLoop" />
-<van-search
+    <van-search
       v-model="filters.keyword"
       shape="round"
       placeholder="搜索手机号 / 最近门店名"
@@ -24,6 +15,22 @@
       <van-dropdown-item v-model="filters.store_id" :options="storeOptions" @change="reload" />
       <van-dropdown-item v-model="filters.sort_by" :options="sortOptions" @change="reload" />
     </van-dropdown-menu>
+
+    <details class="customers-fold">
+      <summary>口径说明<span>展开</span></summary>
+      <p class="customers-hint">手机号仅展示打码；门店筛选只按顾客最新一单的门店；沉睡分层以后端返回为准（轻度 31–60 天、中度 61–90 天、重度 91 天以上未到店，30 天以内不沉睡）。只读列表，不做积分、储值与导出。</p>
+    </details>
+
+    <details v-if="customerLoop" class="customers-fold">
+      <summary>顾客经营闭环与按分层发券<span>{{ customerLoop.segments.total }} 人 · 展开</span></summary>
+      <van-cell-group inset class="loop-summary">
+        <van-cell title="顾客经营闭环" :value="`${customerLoop.segments.total} 人`" />
+        <van-cell title="沉睡顾客" :value="`轻 ${customerLoop.segments.light} · 中 ${customerLoop.segments.medium} · 深 ${customerLoop.segments.deep}`" />
+        <van-cell title="唤醒与优惠券" :label="`已自行联系 ${customerLoop.wake.executed} 次 · ${opsCouponRedemptionText(customerLoop.coupons)}`" />
+        <van-cell title="建议执行" :value="`已执行 ${customerLoop.suggestions.executed} 条`" />
+      </van-cell-group>
+      <CustomerSegmentCouponPanel />
+    </details>
 
     <div class="list-meta">
       <span>共 {{ total }} 位顾客</span>
@@ -273,8 +280,12 @@ onMounted(async () => {
 }
 
 .loop-summary { margin: 12px 0; }
+.customers-fold { margin: 8px 16px 0; border: 1px solid var(--sq-border); border-radius: var(--sq-radius-control); background: var(--sq-card-bg); }
+.customers-fold summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 12px; color: var(--sq-text); font-size: 14px; font-weight: 600; cursor: pointer; list-style: none; }
+.customers-fold summary::-webkit-details-marker { display: none; }
+.customers-fold summary span { color: var(--sq-primary); font-size: 12px; font-weight: 400; flex: none; }
 .customers-hint {
-  margin: 12px 16px;
+  margin: 0 12px 12px;
   color: #7e8d94;
   font-size: 12px;
   line-height: 1.6;

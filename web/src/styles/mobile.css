@@ -33,15 +33,8 @@ body {
   overscroll-behavior-y: contain;
 }
 
-/* Safe area insets for notched devices */
-@supports (padding: max(0px)) {
-  body {
-    padding-top: max(0px, env(safe-area-inset-top));
-    padding-bottom: max(0px, env(safe-area-inset-bottom));
-    padding-left: max(0px, env(safe-area-inset-left));
-    padding-right: max(0px, env(safe-area-inset-right));
-  }
-}
+/* Safe area：body 不垫（垫了会在深蓝头上方留白带）；由 SqTopBar / van-nav-bar / 深蓝 hero
+   以自身背景承接 --sq-safe-top，底部由 tabbar 与各固定底栏承接 inset-bottom。 */
 
 /* App container */
 #app {
@@ -215,6 +208,7 @@ a {
 /* Vant overrides for mobile */
 .van-nav-bar {
   background: white;
+  padding-top: var(--sq-safe-top);
 }
 
 .van-tabbar {

@@ -170,7 +170,9 @@ onBeforeUnmount(() => { aiRequestSeq += 1; aiGuard.release(); aiBusy.value = fal
 </script>
 
 <style scoped>
-.merchant-ai { min-height: 100vh; background: #f7f8fa; padding: 12px 12px 24px; box-sizing: border-box; }
+.merchant-ai { min-height: 100vh; background: #f7f8fa; padding: 0 0 24px; box-sizing: border-box; }
+.merchant-ai > :not(.sq-topbar):not(.ai-first-notice) { margin-left: 12px; margin-right: 12px; }
+.merchant-ai > .entry-actions { margin-top: 12px; }
 .disclaimer-spacing { margin-bottom: 12px; }
 .entry-actions { display: flex; gap: 12px; margin-bottom: 12px; }
 .entry-actions .van-button { flex: 1; }

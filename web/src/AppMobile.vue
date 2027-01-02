@@ -21,11 +21,7 @@ html, body, #app {
   background: #f7f8fa;
 }
 
-/* 修复 iOS 安全区域 */
-body {
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-}
-
+/* safe-area 由顶栏/深蓝头自身背景承接（tokens --sq-safe-top），body 不垫白带。 */
 /* 隐藏桌面端元素 */
 .admin-sidebar,
 .admin-header,

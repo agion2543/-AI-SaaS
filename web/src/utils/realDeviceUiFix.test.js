@@ -46,10 +46,10 @@ test('real-device 100%: tabs/metrics fit 360 and 390 without stacking, top white
   const tokens = read('../styles/tokens.css')
   assert.match(tokens, /--sq-topbar-height: 44px/)
   const topbar = read('../components/mobile/SqTopBar.vue')
-  assert.ok(!topbar.includes('env(safe-area-inset-top'), 'no double safe-area padding in topbar')
+  assert.ok(!topbar.includes('env(safe-area-inset-top'), 'topbar uses --sq-safe-top token, not raw env')
   const share = read('../mobile/merchant/MerchantExperienceShare.vue')
   assert.match(share, /font-size:clamp\(12px,3\.3vw,14px\)/)
-  assert.match(share, /\.tabs\{position:sticky;top:var\(--sq-topbar-height\);/)
+  assert.match(share, /\.tabs\{position:sticky;top:var\(--sq-topbar-total\);/)
   assert.match(share, /:deep\(span\)/)
   // 算术验证：5页签最长5字；容器=视口-左右margin24，扣border2+padding8+gap16
   for (const vw of [360, 390]) {
@@ -59,5 +59,65 @@ test('real-device 100%: tabs/metrics fit 360 and 390 without stacking, top white
     // 4列指标最长6字12px；panel margin24+padding24+border2，gap24，格内padding横0
     const cell = (vw - 24 - 24 - 2 - 24) / 4
     assert.ok(cell >= 70, `${vw} metric cell ${cell}`)
+  }
+})
+
+test('audit6 A1: safe-area single source, no body white band', () => {
+  const tokens = read('../styles/tokens.css')
+  assert.match(tokens, /--sq-safe-top: env\(safe-area-inset-top, 0px\)/)
+  assert.match(tokens, /--sq-topbar-total: calc\(var\(--sq-topbar-height\) \+ var\(--sq-safe-top\)\)/)
+  const mobileCss = read('../styles/mobile.css')
+  assert.ok(!/body \{[^}]*padding-top: max\(0px, env\(safe-area-inset-top\)\)/s.test(mobileCss), 'body must not pad safe-top')
+  assert.match(mobileCss, /\.van-nav-bar \{[^}]*padding-top: var\(--sq-safe-top\)/s)
+  const app = read('../AppMobile.vue')
+  assert.ok(!app.includes('padding: env(safe-area-inset-top)'), 'no duplicate body safe padding')
+  const topbar = read('../components/mobile/SqTopBar.vue')
+  assert.match(topbar, /min-height: var\(--sq-topbar-total\); padding: var\(--sq-safe-top\)/)
+  const home = read('../mobile/merchant/MerchantHome.vue')
+  assert.match(home, /growth-home \.assistant-hero \{[^}]*padding: calc\(12px \+ var\(--sq-safe-top\)\)/)
+})
+
+test('audit6 A2/A3: group-buy and subscription-pay tops compressed, notes folded', () => {
+  const gb = read('../mobile/merchant/MerchantGroupBuy.vue')
+  assert.match(gb, /\.page-content \{[^}]*padding: 8px 16px/)
+  assert.match(gb, /<details class="scope-note">/)
+  assert.match(gb, /<details v-if="selectedStore" class="capability-note">/)
+  assert.ok(gb.includes('点击不等于订单或收入'), 'calibre text kept inside fold')
+  const pay = read('../mobile/merchant/MerchantSubscriptionPay.vue')
+  assert.match(pay, /<SqTopBar title="订阅付款" \/>/)
+  assert.ok(!pay.includes('van-nav-bar'))
+  assert.match(pay, /\.page-content \{[^}]*padding: 8px 16px/)
+})
+
+test('audit6 A4: six subpages root padding removed, topbar edge-to-edge', () => {
+  const roots = {
+    'MerchantAI.vue': /\.merchant-ai \{[^}]*padding: 0 0 24px;/,
+    'MerchantAbout.vue': /\.about-page \{[^}]*padding: 0 0 88px;/,
+    'MerchantAuthorization.vue': /\.authorization-page \{[^}]*padding: 0 0 88px;/,
+    'MerchantPaymentConfig.vue': /\.payment-config-page \{[^}]*padding: 0 0 88px;/,
+    'MerchantStaff.vue': /\.staff-page \{[^}]*padding: 0 0 88px;/,
+    'MerchantTickets.vue': /\.merchant-tickets \{[^}]*padding: 0 0 80px;/s,
+  }
+  for (const [file, re] of Object.entries(roots)) {
+    assert.match(read(`../mobile/merchant/${file}`), re, file)
+  }
+})
+
+test('audit6 C1: customers search first, calibre and coupon folded', () => {
+  const page = read('../mobile/merchant/MerchantCustomers.vue')
+  assert.ok(page.indexOf('<van-search') < page.indexOf('口径说明'), 'search above folds')
+  assert.ok(page.indexOf('<van-dropdown-menu>') < page.indexOf('customers-fold'), 'filters above folds')
+  assert.match(page, /<details class="customers-fold">\s*<summary>口径说明/)
+  assert.match(page, /<details v-if="customerLoop" class="customers-fold">/)
+  assert.ok(page.indexOf('CustomerSegmentCouponPanel') > page.indexOf('顾客经营闭环与按分层发券'))
+})
+
+test('audit6 B1: order tabs sticky aligned to topbar total, no px offset', () => {
+  const orders = read('../mobile/merchant/MerchantOrders.vue')
+  assert.match(orders, /<SqTopBar title="订单管理">/)
+  assert.ok(!orders.includes('offset-top'))
+  assert.match(orders, /\.orders-tabs\) \{ position: sticky; top: var\(--sq-topbar-total\);/)
+  for (const f of ['MerchantCoupons.vue', 'MerchantExperienceShare.vue']) {
+    assert.ok(read(`../mobile/merchant/${f}`).includes('top:var(--sq-topbar-total)') || read(`../mobile/merchant/${f}`).includes('top: var(--sq-topbar-total)'), f)
   }
 })

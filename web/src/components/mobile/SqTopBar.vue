@@ -10,7 +10,7 @@
 </template>
 <script setup>
 import { useRouter } from 'vue-router'
-// 统一子页顶栏（设计标准 v1）：标题居中 17/600、返回触控 44、栏高 44（真机反馈顶部白区过宽压缩；safe-area 由 body 统一垫，不再双垫）。
+// 统一子页顶栏（设计标准 v1）：标题居中 17/600、返回触控 44、栏高 44；safe-area 由顶栏自身白底承接（--sq-safe-top），body 不垫白带。
 // backTo 指定时返回固定页（如团购回工作台），否则浏览器历史返回。
 const props = defineProps({
   title: { type: String, required: true },
@@ -26,7 +26,7 @@ function goBack() {
 }
 </script>
 <style scoped>
-.sq-topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; min-height: var(--sq-topbar-height); padding: 0 var(--sq-space-2); background: var(--sq-card-bg); border-bottom: 1px solid var(--sq-border); color: var(--sq-text); font-family: var(--sq-font-family); box-sizing: border-box; }
+.sq-topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; min-height: var(--sq-topbar-total); padding: var(--sq-safe-top) var(--sq-space-2) 0; background: var(--sq-card-bg); border-bottom: 1px solid var(--sq-border); color: var(--sq-text); font-family: var(--sq-font-family); box-sizing: border-box; }
 .sq-topbar-back { flex: none; display: grid; place-items: center; width: var(--sq-touch-min); height: var(--sq-touch-min); border: 0; border-radius: var(--sq-radius-control); background: none; color: var(--sq-text); }
 .sq-topbar-back:active { background: var(--sq-soft-blue-bg); }
 .sq-topbar-side { flex: none; width: var(--sq-touch-min); }
