@@ -11,8 +11,12 @@
           :src="logoUrl"
           class="logo"
         />
-        <h1 class="app-name">商家管理系统</h1>
-        <p class="app-desc">本地生活商家 AI 运营 SaaS</p>
+        <h1 class="app-name">{{ productLine === 'zhongcaoka' ? '种草卡' : '商擎' }}</h1>
+        <p class="app-desc">{{ productLine === 'zhongcaoka' ? '评价宣传获客，不换收银系统' : '本地生活商家 AI 运营 SaaS' }}</p>
+        <div class="product-switch" role="tablist" aria-label="选择产品">
+          <button type="button" role="tab" :aria-selected="productLine === 'shangqing'" :class="{ active: productLine === 'shangqing' }" @click="productLine = 'shangqing'">商擎</button>
+          <button type="button" role="tab" :aria-selected="productLine === 'zhongcaoka'" :class="{ active: productLine === 'zhongcaoka' }" @click="productLine = 'zhongcaoka'">种草卡</button>
+        </div>
       </div>
     </div>
 
@@ -104,7 +108,7 @@
       </van-form>
 
       <div class="form-links">
-        <router-link to="/m/merchant/register" class="link-btn">
+        <router-link :to="{ path: '/m/merchant/register', query: { product: productLine } }" class="link-btn">
           还没有账号？<b>免费开通</b>
         </router-link>
         <a class="link-btn" @click.prevent="openForgotPopup">忘记密码</a>
@@ -213,6 +217,7 @@ const route = useRoute()
 const router = useRouter()
 
 const logoUrl = DEFAULT_MERCHANT_LOGO
+const productLine = ref(route.query.product === 'zhongcaoka' ? 'zhongcaoka' : 'shangqing')
 const loginLoading = ref(false)
 const loginMode = ref('password')
 const showLoginPassword = ref(false)
@@ -263,7 +268,7 @@ async function guideToRegister() {
       confirmButtonText: '去注册',
       cancelButtonText: '取消'
     })
-    router.push('/m/merchant/register')
+    router.push({ path: '/m/merchant/register', query: { product: productLine.value } })
   } catch {
     // 用户取消，不做任何事。
   }
@@ -319,7 +324,8 @@ async function onLogin() {
 
     showSuccessToast('登录成功')
 
-    const redirect = route.query.redirect || '/m/merchant/home'
+    const isZhongcaoka = res.data.merchant?.subscription_plan === '种草卡独立版'
+    const redirect = route.query.redirect || (isZhongcaoka ? '/m/merchant/experience-share' : '/m/merchant/home')
     router.replace(redirect)
   } catch (e) {
     const errMsg = e.response?.data?.message
@@ -425,6 +431,9 @@ async function onResetPassword() {
   min-height: calc(100vh - 200px);
 }
 
+.product-switch{display:flex;gap:8px;justify-content:center;margin-top:16px}
+.product-switch button{min-width:112px;min-height:44px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:transparent;color:white;font:inherit;font-weight:600}
+.product-switch button.active{background:white;color:#0f2747}
 .mode-switch {
   display: flex;
   justify-content: center;

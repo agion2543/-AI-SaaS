@@ -7,7 +7,7 @@
         <span class="eyebrow">商家服务状态</span>
         <h1>{{ stateTitle }}</h1>
         <p>{{ stateDescription }}</p>
-        <div v-if="state === 'free'" class="expiry-line">{{ zhongcaokaOnly ? '种草卡独立版无到期日；升级商擎后开通点单与AI经营。' : '基础免费版无到期日；增长功能升级后开放。' }}</div>
+        <div v-if="state === 'free'" class="expiry-line">{{ zhongcaokaOnly ? '种草卡 14 天免费试用，到期未续费顾客扫码只显示谢谢惠顾，配置保留暂停；升级商擎后开通点单与AI经营。' : '基础免费版无到期日；增长功能升级后开放。' }}</div>
         <div v-else-if="merchant.subscription_expire_at || merchant.subscription_expired_at" class="expiry-line">
           当前到期时间：{{ formatDate(merchant.subscription_expire_at || merchant.subscription_expired_at) }}
         </div>
@@ -65,7 +65,7 @@
           <van-icon name="checked" />
           <div>
             <strong>{{ zhongcaokaOnly ? '种草卡独立版已开通' : '基础免费版已开通' }}</strong>
-            <p>{{ sourceCopy }}</p><p v-if="zhongcaokaOnly">种草卡独立版无到期日；升级商擎时餐品、顾客、券与反馈原地保留，种草码物料不变。价格仍待真实商家验证，不是市场定价结论。</p><p v-else>基础版无到期日；增长版到期后按只读规则保留已开放数据，不自动删除。价格仍待真实商家验证，不是市场定价结论。</p>
+            <p>{{ sourceCopy }}</p><p v-if="zhongcaokaOnly">种草卡试用/订阅到期后分享暂停、配置保留，续费恢复；升级商擎时餐品、顾客、券与反馈原地保留，种草码物料不变。价格仍待真实商家验证，不是市场定价结论。</p><p v-else>基础版无到期日；增长版到期后按只读规则保留已开放数据，不自动删除。价格仍待真实商家验证，不是市场定价结论。</p>
           </div>
         </section>
 

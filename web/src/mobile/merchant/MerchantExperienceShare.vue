@@ -18,6 +18,12 @@
     <div v-else-if="!stores.length" class="state-wrap"><SqState type="empty" text="暂无门店，请先完成门店开通。" /></div>
 
     <template v-else>
+      <section v-if="paused" class="panel paused-panel" role="alert">
+        <strong>种草卡已到期，分享已暂停</strong>
+        <p class="hint">顾客扫码只显示「谢谢惠顾」，不再进入分享。你的配置、餐品与历史数据都保留，续费后自动恢复；到期期间不能修改配置或下载新物料。</p>
+        <button class="link-button" @click="router.push('/m/merchant/subscription')">去续费恢复</button>
+      </section>
+      <p v-else-if="access === 'trial'" class="hint trial-line">种草卡免费试用中{{ expireText }}，到期未续费顾客扫码将只显示谢谢惠顾。</p>
       <!-- 概览 -->
       <section v-if="tab === 'overview'" class="panel">
         <div class="complete">
@@ -136,7 +142,7 @@
           </div>
           <SqNoticeBanner>口径：领券是到店福利，与分享体验完全分开，不绑评价。使用商擎点单的门店，顾客下单可用手机号查券抵扣；使用外部收银系统的门店，这里只登记领取，顾客到店出示券码后由商家手动核对确认，不与外部系统自动核销。</SqNoticeBanner>
         </template></template>
-        <SqButton block :disabled="saving" @click="save">{{ saving ? '保存中…' : '保存配置' }}</SqButton>
+        <SqButton block :disabled="saving || paused" @click="save">{{ paused ? '已到期，续费后可修改' : saving ? '保存中…' : '保存配置' }}</SqButton>
         <p v-if="saveMessage" role="status" class="hint">{{ saveMessage }}</p>
       </section>
       <ExperienceOrderConnection v-if="tab === 'config' && storeId" :key="storeId" :store-id="Number(storeId)" />
@@ -145,13 +151,15 @@
       <section v-if="tab === 'material'" class="panel">
         <h2>桌牌物料</h2>
         <template v-if="savedEnabled && deskUrl">
-          <p class="hint">选择尺寸生成桌牌图，下载后打印摆放。支持读取网址的 NFC 标签也可写入同一链接。</p>
+          <p class="hint">统一样式模板：选尺寸生成本店桌牌图，下载 PNG 后自己去打印店制作摆放，平台不邮寄。建议哑膜/覆膜防油污；支持读取网址的 NFC 标签也可写入同一链接。</p>
           <div class="seg">
             <button :class="{ active: materialSize === 'desk' }" @click="materialSize = 'desk'">桌面立牌</button>
             <button :class="{ active: materialSize === 'counter' }" @click="materialSize = 'counter'">收银台立牌</button>
+            <button :class="{ active: materialSize === 'a5' }" @click="materialSize = 'a5'">A5 海报</button>
+            <button :class="{ active: materialSize === 'a4' }" @click="materialSize = 'a4'">A4 海报</button>
           </div>
           <canvas ref="materialCanvas" class="material-preview" aria-label="桌牌预览"></canvas>
-          <button class="link-button" :disabled="materialBusy" @click="downloadMaterial">{{ materialBusy ? '生成中…' : '下载桌牌图' }}</button>
+          <button class="link-button" :disabled="materialBusy || paused" @click="downloadMaterial">{{ paused ? '已到期，续费后下载' : materialBusy ? '生成中…' : '下载打印图' }}</button>
           <img v-if="qrImage" :src="qrImage" class="desk-qr" alt="本店种草卡二维码" />
           <input :value="deskUrl" readonly aria-label="桌牌链接" @focus="$event.target.select()" />
           <div class="row">
@@ -271,6 +279,8 @@ const tabs = [
 const route = useRoute()
 const tab = ref(['overview','config','material','stats','feedback'].includes(route.query.tab) ? route.query.tab : 'overview')
 const stores = ref([]); const storeId = ref(0)
+const access = ref(''); const paused = computed(() => access.value === 'expired'); const expireAt = ref('')
+const expireText = computed(() => expireAt.value ? '，到期 ' + String(expireAt.value).slice(0, 10) : '')
 const enabled = ref(false); const savedEnabled = ref(false)
 const qrImage = ref('')
 const deskUrl = computed(() => savedEnabled.value && storeId.value ? window.location.origin + '/m/experience/' + storeId.value : '')
@@ -452,6 +462,7 @@ async function loadConfig(id) {
   try {
     const res = await fetchExperienceShareConfig(id)
     if (version !== requestVersion) return
+    access.value = res?.data?.access || ''; expireAt.value = res?.data?.expire_at || ''
     stores.value = Array.isArray(res?.data?.stores) ? res.data.stores : []
     storeId.value = res?.data?.config?.store_id || 0
     applyConfig(res?.data?.config)
@@ -536,7 +547,8 @@ async function drawMaterial() {
   const canvas = materialCanvas.value
   if (!canvas || !qrImage.value) return
   const counter = materialSize.value === 'counter'
-  const W = counter ? 900 : 750, H = counter ? 720 : 1050
+  const sizes = { desk: [750, 1050], counter: [900, 720], a5: [1240, 1748], a4: [1748, 2480] }
+  const [W, H] = sizes[materialSize.value] || sizes.desk
   canvas.width = W; canvas.height = H
   const ctx = canvas.getContext('2d')
   const brand = safeBrandColor(savedBrand.value)
@@ -564,7 +576,7 @@ async function drawMaterial() {
   ctx.fillText(counter ? '扫码整理本次消费体验' : '吃得怎么样？扫码说说', W / 2, titleY + 56, W - pad * 4)
   const img = new Image()
   await new Promise(resolve => { img.onload = resolve; img.onerror = resolve; img.src = qrImage.value })
-  const qrSize = counter ? 320 : 480
+  const qrSize = Math.round(Math.min(W, H) * (counter ? 0.36 : 0.58))
   const qrY = titleY + 94
   ctx.drawImage(img, (W - qrSize) / 2, qrY, qrSize, qrSize)
   ctx.fillStyle = '#334155'; ctx.font = 'bold 32px sans-serif'
@@ -603,6 +615,8 @@ h1,h2,p{margin: 0}h1{font-size: 24px;margin: 4px 0}h2{font-size: 17px;margin-top
 .tabs{display:flex;gap: 8px;padding: 10px 12px 0}
 .tabs button{flex:1;padding: 0 4px;min-height:44px;border:1px solid var(--sq-border);background:var(--sq-card-bg);border-radius: var(--sq-radius-control);font:inherit;font-size: 14px;color:var(--sq-text-secondary)}
 .tabs button.active{background:var(--sq-primary);border-color:var(--sq-primary);color:white;font-weight:600}
+.paused-panel{border-color:var(--sq-warning,#b45309)}
+.trial-line{margin:12px 12px 0}
 .panel{margin: 12px;padding: 16px;border:1px solid var(--sq-border);border-radius: var(--sq-radius-card);background:var(--sq-card-bg);display:grid;gap: 12px;box-shadow:var(--sq-shadow-card)}
 .state-wrap{margin: 12px}.state-wrap .sq-state{margin-top: 0}
 .field{display:grid;gap: 4px;font-size: 14px;color:var(--sq-text-secondary)}.toggle{display:flex;align-items:center;gap: 8px;font-size: 15px;min-height:44px}

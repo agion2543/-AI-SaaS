@@ -44,6 +44,18 @@ func (ctl *ExperienceShareController) isZhongcaokaMerchant(merchantID uint) bool
 	return merchant.IsZhongcaokaOnly()
 }
 
+// zhongcaokaAccess loads the merchant and reports independent-line
+// trial/subscription access. Expired means the customer share page is
+// paused (thanks page) and merchant configuration is retained but
+// cannot be changed until renewal.
+func (ctl *ExperienceShareController) zhongcaokaAccess(merchantID uint) (model.Merchant, string) {
+	var merchant model.Merchant
+	if err := ctl.db.First(&merchant, merchantID).Error; err != nil {
+		return merchant, "not_applicable"
+	}
+	return merchant, merchant.ZhongcaokaAccessAt(time.Now())
+}
+
 func (ctl *ExperienceShareController) storeOwned(merchantID, storeID uint) (bool, error) {
 	var count int64
 	err := ctl.db.Model(&model.Store{}).Where("id = ? AND merchant_id = ?", storeID, merchantID).Count(&count).Error
@@ -92,7 +104,12 @@ func (ctl *ExperienceShareController) Config(c *gin.Context) {
 			return
 		}
 	}
-	utils.Success(c, gin.H{"stores": stores, "config": config})
+	merchant, access := ctl.zhongcaokaAccess(merchantID)
+	expireAt := merchant.SubscriptionExpireAt
+	if expireAt == nil {
+		expireAt = merchant.SubscriptionExpiredAt
+	}
+	utils.Success(c, gin.H{"stores": stores, "config": config, "access": access, "paused": access == "expired", "expire_at": expireAt})
 }
 
 func (ctl *ExperienceShareController) SaveConfig(c *gin.Context) {
@@ -126,6 +143,10 @@ func (ctl *ExperienceShareController) SaveConfig(c *gin.Context) {
 	owned, err := ctl.storeOwned(merchantID, req.StoreID)
 	if err != nil || !owned {
 		utils.Error(c, http.StatusBadRequest, "门店不可用")
+		return
+	}
+	if _, access := ctl.zhongcaokaAccess(merchantID); access == "expired" {
+		utils.Error(c, http.StatusForbidden, "种草卡试用或订阅已到期，配置已保留但暂停生效，续费后恢复")
 		return
 	}
 	if req.CouponEnabled && ctl.isZhongcaokaMerchant(merchantID) {
@@ -320,6 +341,10 @@ func (ctl *ExperienceShareController) PublicConfig(c *gin.Context) {
 		utils.Error(c, http.StatusNotFound, "门店不可用")
 		return
 	}
+	if _, access := ctl.zhongcaokaAccess(config.MerchantID); access == "expired" {
+		utils.Success(c, gin.H{"paused": true, "store_id": store.ID, "store_name": store.Name, "thanks_title": "谢谢惠顾", "thanks_message": "感谢您的光临，祝您用餐愉快。"})
+		return
+	}
 	items := []struct {
 		ID       uint   `json:"id"`
 		Name     string `json:"name"`
@@ -369,6 +394,10 @@ func (ctl *ExperienceShareController) PublicEvent(c *gin.Context) {
 	var config model.ExperienceShareConfig
 	if err := ctl.db.Where("store_id = ? AND enabled = ?", storeID, true).First(&config).Error; err != nil {
 		utils.Error(c, http.StatusNotFound, "分享入口暂不可用")
+		return
+	}
+	if _, access := ctl.zhongcaokaAccess(config.MerchantID); access == "expired" {
+		utils.Error(c, http.StatusForbidden, "谢谢惠顾，祝您用餐愉快")
 		return
 	}
 	if req.Type == "platform_clicked" || req.Type == "entry_clicked" {
@@ -750,6 +779,10 @@ func (ctl *ExperienceShareController) SubmitFeedback(c *gin.Context) {
 	var config model.ExperienceShareConfig
 	if err := ctl.db.Where("store_id = ? AND enabled = ?", storeID, true).First(&config).Error; err != nil {
 		utils.Error(c, http.StatusNotFound, "分享入口暂不可用")
+		return
+	}
+	if _, access := ctl.zhongcaokaAccess(config.MerchantID); access == "expired" {
+		utils.Error(c, http.StatusForbidden, "谢谢惠顾，祝您用餐愉快")
 		return
 	}
 	feedback := model.ExperienceFeedback{

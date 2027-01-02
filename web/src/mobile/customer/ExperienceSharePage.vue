@@ -5,6 +5,11 @@
       <h2>分享入口暂不可用</h2>
       <SqState type="error" text="门店可能尚未开启分享，请联系门店或稍后重试。" @retry="load" />
     </div>
+    <section v-else-if="config?.paused" class="thanks" aria-label="谢谢惠顾">
+      <small>{{ config.store_name }}</small>
+      <h1>{{ config.thanks_title || '谢谢惠顾' }}</h1>
+      <p>{{ config.thanks_message || '感谢您的光临，祝您用餐愉快。' }}</p>
+    </section>
     <CustomerExperienceShare
       v-else-if="config"
       :store-name="config.store_name"
@@ -49,7 +54,7 @@ async function load() {
   config.value = null
   try {
     const res = await fetchPublicExperienceShare(route.params.storeId, true)
-    if (current === version) { config.value = res?.data || null; if (config.value) void actions.recordEntry() }
+    if (current === version) { config.value = res?.data || null; if (config.value && !config.value.paused) void actions.recordEntry() }
     if (current === version && !config.value) error.value = true
   } catch {
     if (current === version) error.value = true
@@ -69,4 +74,8 @@ watch(() => route.params.storeId, load, { immediate: true })
 .skeleton.line{height:56px}.skeleton.short{width:60%}
 .message{max-width:520px;margin: 0 auto;padding: 32px 20px;color:var(--sq-text);display:grid;gap: 10px}
 .message h2{margin: 0;font-size: var(--sq-text-emphasis)}
+.thanks{max-width:520px;margin:0 auto;padding:32px 20px;box-sizing:border-box}
+.thanks small{color:var(--sq-text-secondary)}
+.thanks h1{margin:12px 0 8px;padding:32px 20px;border-radius:var(--sq-radius-card);background:var(--sq-hero-gradient);color:white;text-align:center;font-size:28px}
+.thanks p{margin:0;text-align:center;color:var(--sq-text-secondary);line-height:1.7}
 </style>

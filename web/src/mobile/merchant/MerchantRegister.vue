@@ -12,7 +12,7 @@
     <div class="register-form">
       <div class="product-choice" role="radiogroup" aria-label="选择产品">
         <button type="button" :class="{active:form.productLine==='shangqing'}" @click="form.productLine='shangqing'"><strong>商擎经营版</strong><span>扫码点单 + AI经营助手</span></button>
-        <button type="button" :class="{active:form.productLine==='zhongcaoka'}" @click="form.productLine='zhongcaoka'"><strong>种草卡独立版</strong><span>评价宣传获客，不换收银系统</span></button>
+        <button type="button" :class="{active:form.productLine==='zhongcaoka'}" @click="form.productLine='zhongcaoka'"><strong>种草卡独立版</strong><span>评价宣传获客，14 天免费试用</span></button>
       </div>
       <van-form @submit="onSubmit">
         <van-cell-group inset>
@@ -133,7 +133,7 @@
 
 <script setup>
 import { ref, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showFailToast } from 'vant'
 import { merchantRegister, sendMerchantRegisterSMSCode } from '@/api/modules'
 import { smsCooldownFromError } from '@/utils/smsCooldown'
@@ -144,6 +144,7 @@ import { LEGAL_DOCS_VERSION } from '@/utils/legalDocs'
 import { registerSuccessMessage } from '@/utils/productLine'
 
 const router = useRouter()
+const route = useRoute()
 
 const form = ref({
   phone: '',
@@ -151,7 +152,7 @@ const form = ref({
   name: '',
   password: '',
   confirmPassword: '',
-  productLine: 'shangqing'
+  productLine: route.query.product === 'zhongcaoka' ? 'zhongcaoka' : 'shangqing'
 })
 
 const registerLoading = ref(false)

@@ -29,6 +29,11 @@ const (
 	MerchantSubscriptionStatusFree = "free"
 	MerchantBasicFreePlanName      = "基础免费版"
 	MerchantZhongcaokaPlanName     = "种草卡独立版"
+	// ZhongcaokaTrialDays is the free trial for a newly registered
+	// independent 种草卡 merchant. After it ends without a paid
+	// subscription the customer share page pauses (thanks page) while
+	// merchant configuration is retained for renewal.
+	ZhongcaokaTrialDays = 14
 )
 
 // IsBasicFree reports the self-service basic entitlement. It is deliberately
@@ -44,8 +49,39 @@ func (m Merchant) IsBasicFree() bool {
 func (m Merchant) IsZhongcaokaOnly() bool {
 	return m.Status == "active" && m.SubscriptionPlan == MerchantZhongcaokaPlanName
 }
+
+// ZhongcaokaAccessAt reports trial/subscription access for the
+// independent product line: "trial" (free, before expiry), "active"
+// (paid or legacy account without an expiry), "expired" (trial or
+// subscription ended) or "not_applicable" for 商擎 merchants.
+func (m Merchant) ZhongcaokaAccessAt(now time.Time) string {
+	if !m.IsZhongcaokaOnly() {
+		return "not_applicable"
+	}
+	expireAt := m.SubscriptionExpireAt
+	if expireAt == nil {
+		expireAt = m.SubscriptionExpiredAt
+	}
+	if expireAt == nil {
+		return "active"
+	}
+	if !expireAt.After(now) {
+		return "expired"
+	}
+	if m.SubscriptionStatus == MerchantSubscriptionStatusFree {
+		return "trial"
+	}
+	return "active"
+}
+
+func (m Merchant) ZhongcaokaPausedAt(now time.Time) bool {
+	return m.ZhongcaokaAccessAt(now) == "expired"
+}
+
 func (m Merchant) ProductLine() string {
-	if m.IsZhongcaokaOnly() { return "zhongcaoka" }
+	if m.IsZhongcaokaOnly() {
+		return "zhongcaoka"
+	}
 	return "shangqing"
 }
 func (m Merchant) HasActiveSubscriptionAt(now time.Time) bool {

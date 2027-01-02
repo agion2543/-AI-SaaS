@@ -2,7 +2,7 @@
     <div class="subscription-page">
       <PageHeader
         :title="!hasLoaded ? '订阅状态暂不可用' : isActive ? '订阅续费与升级' : zhongcaokaOnly ? '种草卡独立版已开通，可升级商擎' : isBasicFree ? '基础免费版已开通，可升级增长版' : '开通商家工作台'"
-        :description="zhongcaokaOnly ? `${sourceCopy}种草卡独立版无到期日；升级商擎时餐品、顾客、券与反馈原地保留，种草码物料不变。价格仍待真实商家验证，不是市场定价结论。` : `${sourceCopy}基础版无到期日；增长版到期后按只读规则保留已开放数据。价格仍待真实商家验证，不是市场定价结论。`"
+        :description="zhongcaokaOnly ? `${sourceCopy}种草卡试用/订阅到期后分享暂停、配置保留，续费恢复；升级商擎时餐品、顾客、券与反馈原地保留，种草码物料不变。价格仍待真实商家验证，不是市场定价结论。` : `${sourceCopy}基础版无到期日；增长版到期后按只读规则保留已开放数据。价格仍待真实商家验证，不是市场定价结论。`"
       >
         <template #actions>
           <el-tag size="large" :type="!hasLoaded ? 'danger' : isActive || isBasicFree ? 'success' : isPaused ? 'warning' : 'danger'">

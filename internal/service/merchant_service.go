@@ -131,13 +131,20 @@ func (s *MerchantService) Register(req dto.MerchantRegisterRequest, audit ...Aud
 		userRepo := repository.NewUserRepository(tx)
 
 		planName := model.MerchantBasicFreePlanName
-		if req.ProductLine == "zhongcaoka" { planName = model.MerchantZhongcaokaPlanName }
+		var trialExpireAt *time.Time
+		if req.ProductLine == "zhongcaoka" {
+			planName = model.MerchantZhongcaokaPlanName
+			expire := time.Now().AddDate(0, 0, model.ZhongcaokaTrialDays)
+			trialExpireAt = &expire
+		}
 		merchant = &model.Merchant{
-			Name:               req.Name,
-			ContactPhone:       req.ContactPhone,
-			Status:             "active",
-			SubscriptionPlan:   planName,
-			SubscriptionStatus: model.MerchantSubscriptionStatusFree,
+			Name:                  req.Name,
+			ContactPhone:          req.ContactPhone,
+			Status:                "active",
+			SubscriptionPlan:      planName,
+			SubscriptionStatus:    model.MerchantSubscriptionStatusFree,
+			SubscriptionExpireAt:  trialExpireAt,
+			SubscriptionExpiredAt: trialExpireAt,
 		}
 		if err := merchantRepo.Create(merchant); err != nil {
 			return err
@@ -498,14 +505,15 @@ func (s *MerchantService) SubscriptionInfo(merchantID uint) (map[string]interfac
 	}
 	active := merchant.HasActiveSubscriptionAt(time.Now())
 	return map[string]interface{}{
-		"merchant":         merchant,
-		"plans":            plans,
-		"active":           active,
-		"basic_free":       merchant.IsBasicFree(),
-		"product_line":     merchant.ProductLine(),
-		"zhongcaoka_only":  merchant.IsZhongcaokaOnly(),
-		"growth_active":    active,
-		"platform_payment": s.platformSubscriptionPaymentConfig(),
+		"merchant":          merchant,
+		"plans":             plans,
+		"active":            active,
+		"basic_free":        merchant.IsBasicFree(),
+		"product_line":      merchant.ProductLine(),
+		"zhongcaoka_only":   merchant.IsZhongcaokaOnly(),
+		"zhongcaoka_access": merchant.ZhongcaokaAccessAt(time.Now()),
+		"growth_active":     active,
+		"platform_payment":  s.platformSubscriptionPaymentConfig(),
 	}, nil
 }
 
