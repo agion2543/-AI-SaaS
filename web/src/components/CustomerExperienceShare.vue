@@ -4,7 +4,7 @@
       <img v-if="logoUrl && !logoFailed" class="store-logo" :src="logoUrl" :alt="storeName || '门店 Logo'" @error="logoFailed = true" />
       <div v-else class="store-mark" aria-hidden="true">{{ storeInitial }}</div>
       <div class="store-meta">
-        <small>消费体验分享 · 自愿参与</small>
+        <small>消费体验分享</small>
         <h2>{{ storeName || '门店体验' }}</h2>
         <p v-if="storeAddress || businessHours" class="store-sub">
           <span v-if="businessHours">{{ businessHours }}</span>
