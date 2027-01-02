@@ -520,15 +520,17 @@ button:focus-visible,a:focus-visible{outline:none;box-shadow:var(--sq-focus-ring
 .photo-guide{background:var(--sq-page-bg)}
 .photo-row img{border:1px solid var(--sq-border)}
 .platform-grid{gap: 10px}
-.platform-card{min-height:88px;align-content:center;border:1px solid var(--sq-border);background:var(--sq-card-bg);box-shadow:var(--sq-shadow-card);transition:transform .18s ease,border-color .18s ease}
+.platform-card{min-height:96px;align-content:center;border:1px solid var(--sq-border);background:var(--sq-card-bg);box-shadow:var(--sq-shadow-card);transition:transform .18s ease,border-color .18s ease}
 .platform-card:active{transform:scale(.97)}
-.platform-card i{width:44px;height:44px;border-radius: 16px;font-size: 17px;box-shadow:var(--sq-shadow-card)}
-.platform-card[data-platform=dianping] i{background:var(--sq-tone-orange)}
-.platform-card[data-platform=douyin] i{background:var(--sq-text)}
-.platform-card[data-platform=red] i{background:var(--sq-tone-pink)}
-.platform-card[data-platform=meituan] i{background:var(--sq-tone-yellow)}
-.platform-card[data-platform=kuaishou] i{background:var(--sq-tone-orange)}
-.platform-card[data-platform=gaode] i{background:var(--sq-primary)}
+/* 平台入口应用图标风：品牌色渐变 squircle + 汉字标记 + 高光圆点，自绘不复制官方素材 */
+.platform-card i{position:relative;width:52px;height:52px;border-radius: 16px;font-size: 20px;box-shadow:var(--sq-shadow-raised),inset 0 1px 0 rgba(255,255,255,.35)}
+.platform-card i::after{content:"";position:absolute;right:6px;bottom:6px;width:8px;height:8px;border-radius: 50%;background:rgba(255,255,255,.55)}
+.platform-card[data-platform=dianping] i{background:linear-gradient(145deg,var(--sq-tone-orange),var(--sq-danger))}
+.platform-card[data-platform=douyin] i{background:linear-gradient(145deg,var(--sq-text),var(--sq-navy));box-shadow:var(--sq-shadow-raised),inset 0 1px 0 rgba(255,255,255,.35),-3px 3px 0 var(--sq-tone-cyan),3px -3px 0 var(--sq-tone-pink)}
+.platform-card[data-platform=red] i{background:linear-gradient(145deg,var(--sq-tone-pink),var(--sq-danger))}
+.platform-card[data-platform=meituan] i{background:linear-gradient(145deg,var(--sq-tone-yellow-bg),var(--sq-tone-yellow));color:var(--sq-text)}
+.platform-card[data-platform=kuaishou] i{background:linear-gradient(145deg,var(--sq-tone-yellow),var(--sq-tone-orange))}
+.platform-card[data-platform=gaode] i{background:linear-gradient(145deg,var(--sq-tone-cyan),var(--sq-primary))}
 .primary{border-radius: 16px;box-shadow:var(--sq-shadow-card)}
 .primary:not(:disabled):active{transform:scale(.99)}
 .footer button{min-height:44px;border-color:transparent;background:transparent;color:var(--sq-text-secondary)}

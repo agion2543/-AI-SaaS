@@ -23,7 +23,7 @@ test('batch5 tokens calibrated to design standard v1', () => {
   // 圆角卡16/控件12/标签8/弹窗20；触控44/主按钮48/行52
   for (const decl of ['--sq-radius-card: 16px', '--sq-radius-control: 12px', '--sq-radius-tag: 8px',
     '--sq-radius-popup: 20px', '--sq-touch-min: 44px', '--sq-button-height: 48px',
-    '--sq-row-min-height: 52px', '--sq-input-height: 48px', '--sq-topbar-height: 52px']) {
+    '--sq-row-min-height: 52px', '--sq-input-height: 48px', '--sq-topbar-height: 44px']) {
     assert.ok(tokens.includes(decl), decl)
   }
   // 两档字重；弱文字/成功色对比校准（小字 ≥4.5:1）

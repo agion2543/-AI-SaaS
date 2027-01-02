@@ -24,6 +24,9 @@ html, body {
 /* Prevent overscroll */
 html {
   overscroll-behavior: none;
+  /* 禁浏览器自动放大文字（真机100%文字堆叠根因之一），字号按设计px渲染 */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {

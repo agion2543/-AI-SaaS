@@ -60,7 +60,7 @@
         <label class="toggle"><input v-model="enabled" type="checkbox" /> 开启本店种草卡</label>
         <p class="hint">勾选要展示的平台并填写对应门店页面地址，可粘贴带分享文字的链接。</p>
         <div v-for="platform in platforms" :key="platform.key" class="platform" :class="{ selected: platform.selected }">
-          <label class="toggle"><input v-model="platform.selected" type="checkbox" /> {{ platform.label }}</label>
+          <label class="toggle"><input v-model="platform.selected" type="checkbox" /> <i class="platform-mark" :data-platform="platform.key" aria-hidden="true">{{ platformMark(platform.key) }}</i> {{ platform.label }}</label>
           <template v-if="platform.selected">
             <label class="field">入口类型
               <select v-model="platform.linkType">
@@ -259,6 +259,7 @@ import SqState from '@/components/mobile/SqState.vue'
 import SqButton from '@/components/mobile/SqButton.vue'
 import SqNoticeBanner from '@/components/mobile/SqNoticeBanner.vue'
 import { extractPlatformUrl } from '@/utils/experiencePlatformUrl'
+import { platformMarks } from '@/utils/experienceShareClient'
 import { isZhongcaokaOnly } from '@/utils/productLine'
 import { mobileSubscriptionMerchant } from '@/utils/mobileMerchantSubscription'
 const router = useRouter()
@@ -289,6 +290,7 @@ const definitions = [
 ]
 const emptyPlatforms = () => definitions.map(p => ({ ...p, selected: false, url: '', linkType: 'store' }))
 const previewUrl = platform => extractPlatformUrl(platform.url)
+const platformMark = key => platformMarks[key] || '去'
 const platforms = ref(emptyPlatforms())
 const logoUrl = ref(''); const intro = ref(''); const brandColor = ref(''); const orderEntryUrl = ref('')
 const entryDefs = [
@@ -610,8 +612,8 @@ select,input[type=text],input[type=date]{width:100%;box-sizing:border-box;border
 .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap: 8px}
 .metrics .sq-metric{background:var(--sq-soft-blue-bg);padding: 12px 8px;border-radius: var(--sq-radius-control);text-align:center}
 .metrics.today .sq-metric{background:var(--sq-hero-gradient)}
-.metrics.today .sq-metric span,.metrics.today .sq-metric small{color:var(--sq-text-on-hero)}
-.metrics.today .sq-metric strong{color:white;font-size: 24px}
+.metrics.today .sq-metric :deep(span),.metrics.today .sq-metric :deep(small){color:var(--sq-text-on-hero)}
+.metrics.today .sq-metric :deep(strong){color:white;font-size: 24px}
 .trend{display:flex;align-items:flex-end;gap: 8px;height:110px;padding: 8px 4px 0}
 .bar-wrap{flex:1;display:grid;justify-items:center;align-content:end;gap: 4px;height:100%}
 .bar{width:70%;background:var(--sq-primary);border-radius: 8px 8px 0 0;min-height:4px}
@@ -659,9 +661,9 @@ h1{font-size: var(--sq-text-hero);line-height:1.25}
 .hero p{color:var(--sq-text-on-hero);max-width:34em}
 .store-select select{min-height:44px;background:var(--sq-glass-on-hero);color:white;border:1px solid var(--sq-glass-on-hero)}
 .store-select select option{color:var(--sq-text)}
-.tabs{position:sticky;top:0;z-index:5;gap: 4px;margin: 12px 12px 0;padding: 4px;border:1px solid var(--sq-border);border-radius: var(--sq-radius-card);background:var(--sq-card-bg);box-shadow:var(--sq-shadow-card);overflow-x:auto;scrollbar-width:none}
+.tabs{position:sticky;top:var(--sq-topbar-height);z-index:5;gap: 4px;margin: 12px 12px 0;padding: 4px;border:1px solid var(--sq-border);border-radius: var(--sq-radius-card);background:var(--sq-card-bg);box-shadow:var(--sq-shadow-card);overflow-x:auto;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
-.tabs button{position:relative;flex:1 1 0;min-width:0;min-height:44px;padding: 0 4px;font-size: 14px;white-space:nowrap;border:0;border-radius: var(--sq-radius-control);background:transparent;font-weight:var(--sq-weight-medium)}
+.tabs button{position:relative;flex:1 1 0;min-width:0;min-height:44px;padding: 0;font-size:clamp(12px,3.3vw,14px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:0;border-radius: var(--sq-radius-control);background:transparent;font-weight:var(--sq-weight-medium)}
 .tabs button.active{background:var(--sq-navy);color:white;box-shadow:var(--sq-shadow-card)}
 .tabs button b{position:absolute;top:2px;right:2px;display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding: 0 4px;border-radius: var(--sq-radius-pill);background:var(--sq-danger);color:white;font-size: 12px;vertical-align:2px}
 .panel{gap: 16px;padding: 16px;border-radius: var(--sq-radius-card-lg)}
@@ -705,7 +707,7 @@ button:focus-visible,a:focus-visible{outline:none;box-shadow:var(--sq-focus-ring
 .status-pill.pending{background:var(--sq-warning-bg);color:var(--sq-warning-strong)}
 .status-pill.processing{background:var(--sq-soft-blue-bg);color:var(--sq-primary-dark)}
 .status-pill.resolved{background:var(--sq-success-bg);color:var(--sq-success)}
-@media (max-width:420px){.panel{margin: 12px;padding: 14px 12px}.tabs{margin: 10px 10px 0}.metrics{grid-template-columns:repeat(4,minmax(0,1fr));gap: 7px}.metrics .sq-metric{padding: 10px 3px}.hero{padding: 18px 16px 22px}}
+@media (max-width:420px){.panel{margin: 12px;padding: 12px}.tabs{margin: 8px 12px 0}.metrics{grid-template-columns:repeat(4,minmax(0,1fr));gap: 8px}.metrics .sq-metric{padding: 12px 0}.hero{padding: 12px 16px}.hero h1{font-size: 20px}.hero p{line-height:1.5}.store-select{margin-top: 8px}}
 @media (prefers-reduced-motion:reduce){.platform{transition:none}}
 
 /* 比例修复（仅防横向溢出/宫格撑破，视觉沿用已部署 90b5537 深蓝现版） */
@@ -726,7 +728,7 @@ input[type=number]{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
 .logo-actions{flex:1 1 auto;min-width:0}
 .metrics{grid-template-columns:repeat(4,minmax(0,1fr));width:100%;max-width:100%}
 .metrics .sq-metric{box-sizing:border-box;min-width:0}
-.metrics .sq-metric span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.metrics .sq-metric :deep(span){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .funnel-row{grid-template-columns:64px minmax(0,1fr) 36px}
 .swatches{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:100%;max-width:100%}
 .swatches button{box-sizing:border-box;width:100%;min-width:0}
@@ -736,4 +738,11 @@ input[type=number]{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
 .seg button{flex:1 1 0;min-width:0}
 .trend{box-sizing:border-box;width:100%;max-width:100%}
 .bar-wrap{min-width:0}
+.platform-mark{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius: 8px;background:var(--sq-navy);color:white;font-style:normal;font-weight:700;font-size: 14px;flex:0 0 auto;box-shadow:var(--sq-shadow-card)}
+.platform-mark[data-platform=dianping]{background:linear-gradient(145deg,var(--sq-tone-orange),var(--sq-danger))}
+.platform-mark[data-platform=douyin]{background:linear-gradient(145deg,var(--sq-text),var(--sq-navy))}
+.platform-mark[data-platform=red]{background:linear-gradient(145deg,var(--sq-tone-pink),var(--sq-danger))}
+.platform-mark[data-platform=meituan]{background:linear-gradient(145deg,var(--sq-tone-yellow-bg),var(--sq-tone-yellow));color:var(--sq-text)}
+.platform-mark[data-platform=kuaishou]{background:linear-gradient(145deg,var(--sq-tone-yellow),var(--sq-tone-orange))}
+.platform-mark[data-platform=gaode]{background:linear-gradient(145deg,var(--sq-tone-cyan),var(--sq-primary))}
 </style>

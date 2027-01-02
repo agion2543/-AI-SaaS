@@ -615,7 +615,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.cancel-order-row{display:flex;align-items:center;justify-content:space-between;gap: 12px;margin-top: 12px;padding: 12px 12px;border-radius: 12px;background:var(--sq-card-bg);color:var(--sq-text-secondary);font-size: 13px}.cancel-hint{margin: 12px 4px 0;color:var(--sq-warning);font-size: 13px}
+.cancel-order-row{display:flex;align-items:center;justify-content:space-between;gap: 12px;margin-top: 12px;padding: 12px 12px;border-radius: 12px;background:var(--sq-card-bg);color:var(--sq-text-secondary);font-size: 12px}.cancel-hint{margin: 12px 4px 0;color:var(--sq-warning);font-size: 12px}
 .customer-order-status { min-height: 100dvh; background: var(--sq-page-bg); padding: 8px 12px calc(80px + env(safe-area-inset-bottom)); color: var(--sq-text); box-sizing: border-box; }
 .loading-container { display: flex; align-items: center; justify-content: center; min-height: 50vh; }
 .compact-status-bar { padding: 12px 12px; border: 1px solid var(--sq-border); border-left: 4px solid var(--sq-primary); border-radius: var(--sq-radius-control); color: var(--sq-text); background: var(--sq-card-bg); }
@@ -662,7 +662,7 @@ onUnmounted(() => {
 .fee-row.discount { color: var(--sq-success); }
 .fee-row.total { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--sq-border-soft); color: var(--sq-text); font-size: 15px; }
 .fee-row.total strong { color: var(--sq-price); font-size: 20px; }
-.refund-request{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;padding:12px 16px;border:1px solid var(--sq-border);border-radius:var(--sq-radius-control);background:var(--sq-card-bg)}.refund-request strong{font-size:15px}.refund-request p{margin:4px 0 0;color:var(--sq-text-secondary);font-size:13px;line-height:1.5}.refund-request .van-button{min-height:44px;flex:none}.refund-request-form{padding:12px 16px}.refund-request-form p{margin:0 0 8px;color:var(--sq-text-secondary);font-size:13px;line-height:1.6}
+.refund-request{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;padding:12px 16px;border:1px solid var(--sq-border);border-radius:var(--sq-radius-control);background:var(--sq-card-bg)}.refund-request strong{font-size:15px}.refund-request p{margin:4px 0 0;color:var(--sq-text-secondary);font-size:12px;line-height:1.5}.refund-request .van-button{min-height:44px;flex:none}.refund-request-form{padding:12px 16px}.refund-request-form p{margin:0 0 8px;color:var(--sq-text-secondary);font-size:12px;line-height:1.6}
 .partner-feedback-entry { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; padding: 12px 16px; border: 1px solid var(--sq-border); border-radius: var(--sq-radius-control); background: var(--sq-card-bg); }
 .partner-feedback-entry .van-button { min-height: 44px; min-width: 76px; border-radius: var(--sq-radius-control); }
 .partner-feedback-entry strong { font-size: 17px; color: var(--sq-text); }

@@ -101,7 +101,7 @@
   --sq-button-height: 48px;
   --sq-row-min-height: 52px;
   --sq-input-height: 48px;
-  --sq-topbar-height: 52px;
+  --sq-topbar-height: 44px;
   /* Vant 主题对齐令牌 */
   --van-primary-color: var(--sq-primary);
   --van-success-color: var(--sq-success);

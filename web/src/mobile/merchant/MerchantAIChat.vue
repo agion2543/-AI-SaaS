@@ -220,7 +220,7 @@ async function saveEditedTask() {
 .bubble p { margin: 0; overflow-wrap: anywhere; font-size: var(--sq-text-base); line-height: 1.65; white-space: pre-wrap; }
 .suggested { display: grid; gap: 8px; margin-top: 8px; }
 .suggested small { color: var(--sq-text-weak); font-size: var(--sq-text-xs); }
-.suggested button { display: grid; gap: 2px; min-height: var(--sq-touch-min); padding: 8px 12px; border: 1px solid var(--sq-soft-blue-border); border-radius: var(--sq-radius-control); background: var(--sq-soft-blue-bg); color: var(--sq-primary-dark); font-size: var(--sq-text-md); text-align: left; }
+.suggested button { display: grid; gap: 4px; min-height: var(--sq-touch-min); padding: 8px 12px; border: 1px solid var(--sq-soft-blue-border); border-radius: var(--sq-radius-control); background: var(--sq-soft-blue-bg); color: var(--sq-primary-dark); font-size: var(--sq-text-md); text-align: left; }
 .suggested button span { color: var(--sq-text-secondary); font-size: var(--sq-text-sm); }
 .bubble-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .error-card { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--sq-warning-bg); border-radius: var(--sq-radius-control); background: var(--sq-warning-bg); }
