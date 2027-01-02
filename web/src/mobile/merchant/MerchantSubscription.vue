@@ -113,11 +113,16 @@
 
 
       <section v-if="subscriptionOrders.length" class="history-card">
-        <div>
-          <span class="eyebrow dark">订阅订单与凭证</span>
-          <h2>订单历史</h2>
-          <p>平台确认到账后，这里会展示核对凭证信息；标记付款不等于平台已确认到账。</p>
-        </div>
+        <button type="button" class="history-toggle" :aria-expanded="historyExpanded" @click="historyExpanded = !historyExpanded">
+          <span class="history-toggle-text">
+            <span class="eyebrow dark">订阅订单与凭证</span>
+            <span class="history-title">订单历史</span>
+            <span class="history-summary">共 {{ subscriptionOrders.length }} 笔<template v-if="pendingOrderCount"> · {{ pendingOrderCount }} 笔待付款/待确认</template>，点开查看凭证</span>
+          </span>
+          <van-icon :name="historyExpanded ? 'arrow-up' : 'arrow-down'" />
+        </button>
+        <template v-if="historyExpanded">
+        <p>平台确认到账后，这里会展示核对凭证信息；标记付款不等于平台已确认到账。</p>
         <article v-for="item in subscriptionOrders" :key="item.order_no" class="history-item">
           <div class="history-head">
             <strong>{{ item.plan_name || '增长版' }}</strong>
@@ -134,6 +139,7 @@
           <p v-else-if="item.marked_paid">已提交付款提醒，等待平台核对到账。</p>
           <van-button v-if="item.status === 'pending'" size="small" type="primary" plain @click="router.push({ path: '/m/merchant/subscription/pay', query: { order_no: item.order_no } })">{{ item.marked_paid ? '查看付款进度' : '去付款' }}</van-button>
         </article>
+        </template>
       </section>
 
       <section v-if="actions.canRenew" class="redeem-card">
@@ -184,6 +190,9 @@ const redeeming = ref(false)
 const resubmitting = ref(false)
 const cardCode = ref('')
 const subscriptionOrders = ref([])
+// 订单历史默认折叠（二级展开），首屏只留续费与状态；待付款笔数在折叠头明示不藏。
+const historyExpanded = ref(false)
+const pendingOrderCount = computed(() => subscriptionOrders.value.filter((item) => item.status === 'pending').length)
 const actions = computed(() => mobileSubscriptionActions(state.value))
 // M-C-B-PATCH-2B: narrow authorization entry only for pending/paused
 // (incl. suspended mapped to paused) admins; role from token claims,
@@ -326,13 +335,13 @@ onMounted(() => { recordMerchantAnalyticsEvent('subscription_page_view', String(
 
 <style scoped>
 .subscription-page { min-height: 100vh; color: #18313c; background: #f4f7f8; }
-.page-content { display: grid; gap: 16px; max-width: 580px; margin: 0 auto; padding: 16px 16px calc(96px + env(safe-area-inset-bottom)); }
-.hero-card { padding: 24px 20px; border-radius: 12px; color: #fff; background: #1d4ed8; }
+.page-content { display: grid; gap: 12px; max-width: 580px; margin: 0 auto; padding: 8px 16px calc(96px + env(safe-area-inset-bottom)); }
+.hero-card { padding: 16px; border-radius: 12px; color: #fff; background: #1d4ed8; }
 .hero-card.state-expired { background: #92400e; }
 .hero-card.state-paused, .hero-card.state-error, .hero-card.state-unknown { background: #991b1b; }
 .eyebrow { color: #bfdbfe; font-size: 12px; font-weight: 800; letter-spacing: .12em; }
 .eyebrow.dark { color: #2563eb; }
-.hero-card h1 { margin: 8px 0 8px; font-size: 24px; }
+.hero-card h1 { margin: 4px 0 4px; font-size: 24px; }
 .hero-card p { margin: 0; color: rgba(255,255,255,.86); font-size: 14px; line-height: 1.65; }
 .expiry-line { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.18); font-size: 12px; }
 .state-card, .plan-card, .redeem-card { padding: 16px; border: 1px solid #e2ebec; border-radius: 12px; background: #fff; }
@@ -366,7 +375,11 @@ onMounted(() => { recordMerchantAnalyticsEvent('subscription_page_view', String(
 .redeem-card .van-field { padding: 8px 0; }
 .workspace-button { margin-top: 4px; }
 .history-card { display: grid; gap: 12px; padding: 16px; border-radius: 12px; background: #fff; }
-.history-card h2 { margin: 4px 0; font-size: 17px; }
+.history-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; text-align: left; }
+.history-toggle-text { display: grid; gap: 4px; min-width: 0; }
+.history-title { font-size: 17px; font-weight: 700; }
+.history-summary { color: #646566; font-size: 12px; line-height: 1.5; }
+.history-toggle .van-icon { flex: 0 0 auto; color: #646566; }
 .history-card p { margin: 0; color: #646566; font-size: 14px; line-height: 1.6; }
 .history-item { display: grid; gap: 4px; padding: 12px; border: 1px solid #e5e7eb; border-radius: 12px; }
 .history-head { display: flex; align-items: center; justify-content: space-between; }
