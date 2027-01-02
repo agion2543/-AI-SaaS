@@ -47,6 +47,17 @@ test('H5-1 status page separates customer mark, merchant confirmation and channe
   assert.doesNotMatch(status, /已到账|到账成功|付款成功/)
 })
 
+test('refund request is only a small after-sales entry at page bottom', () => {
+  assert.ok(!status.includes('需要退款？'))
+  assert.ok(!status.includes('class="refund-request"'))
+  assert.ok(status.indexOf('after-sales-entry') > status.indexOf('detail-collapse'))
+  assert.ok(status.indexOf('after-sales-entry') > status.indexOf('分享本次消费体验'))
+  assert.match(status, /<button v-if="refundRequest\.can_request"[^>]*@click="showRefundRequest = true">申请售后<\/button>/)
+  assert.match(status, /\.after-sales-entry\{[^}]*font-size:12px/)
+  assert.ok(status.includes('requestCustomerRefund(orderNo.value'))
+  assert.ok(status.includes('title="申请退款"'))
+})
+
 test('H5-1 keeps Z-1 partner feedback wiring unchanged', () => {
   assert.ok(status.includes('showPartnerFeedbackEntry'))
   assert.ok(status.includes('VITE_PARTNER_FEEDBACK_URL'))

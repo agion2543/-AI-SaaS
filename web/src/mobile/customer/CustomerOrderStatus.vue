@@ -102,14 +102,6 @@
         <div class="fee-row total"><span>{{ isConfirmedPaid ? '实付金额' : '应付金额' }}</span><strong>¥{{ formatPrice(payableAmount) }}</strong></div>
       </section>
 
-      <section v-if="refundRequest.status !== 'none' || refundRequest.can_request" class="refund-request" aria-label="退款申请">
-        <div>
-          <strong>{{ refundRequestTitle }}</strong>
-          <p>{{ refundRequestDesc }}</p>
-        </div>
-        <van-button v-if="refundRequest.can_request" size="small" plain type="danger" :loading="refundRequesting" @click="showRefundRequest = true">申请退款</van-button>
-      </section>
-
       <OrderExperienceShare
         v-if="showLocalExperience && experienceItems.length"
         :key="order.order_no"
@@ -145,6 +137,15 @@
           </div>
         </van-collapse-item>
       </van-collapse>
+
+      <!-- 售后只在页面底部留小字入口，不用卡片/红色按钮引导或造成误触；申请逻辑不变。 -->
+      <section v-if="refundRequest.status !== 'none' || refundRequest.can_request" class="after-sales-entry" aria-label="订单售后">
+        <div v-if="refundRequest.status !== 'none'" class="after-sales-status">
+          <span>{{ refundRequestTitle }}</span>
+          <p>{{ refundRequestDesc }}</p>
+        </div>
+        <button v-if="refundRequest.can_request" type="button" :disabled="refundRequesting" @click="showRefundRequest = true">申请售后</button>
+      </section>
     </template>
 
     <van-empty v-else-if="loadError" description="订单加载失败">
@@ -265,7 +266,7 @@ const refundRequest = computed(() => order.value?.refund_request || { status: 'n
 const refundableAmount = computed(() => Math.max(0, payableAmount.value - Number(order.value?.refunded_amount || 0)))
 const refundRequestTitle = computed(() => ({
   pending: '退款申请待商家处理', processing: '退款处理中', recorded: '退款已登记', rejected: '退款申请已被商家拒绝'
-}[refundRequest.value.status] || '需要退款？'))
+}[refundRequest.value.status] || '申请售后'))
 const refundRequestDesc = computed(() => {
   const r = refundRequest.value
   if (r.status === 'pending') return `已申请 ¥${formatPrice(r.amount_cents)}，原因：${r.reason || '-'}。申请不代表已退款，请等待商家处理。`
@@ -662,7 +663,7 @@ onUnmounted(() => {
 .fee-row.discount { color: var(--sq-success); }
 .fee-row.total { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--sq-border-soft); color: var(--sq-text); font-size: 15px; }
 .fee-row.total strong { color: var(--sq-price); font-size: 20px; }
-.refund-request{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;padding:12px 16px;border:1px solid var(--sq-border);border-radius:var(--sq-radius-control);background:var(--sq-card-bg)}.refund-request strong{font-size:15px}.refund-request p{margin:4px 0 0;color:var(--sq-text-secondary);font-size:12px;line-height:1.5}.refund-request .van-button{min-height:44px;flex:none}.refund-request-form{padding:12px 16px}.refund-request-form p{margin:0 0 8px;color:var(--sq-text-secondary);font-size:12px;line-height:1.6}
+.after-sales-entry{margin-top:16px;padding:8px 0 0;text-align:center;color:var(--sq-text-weak);font-size:12px}.after-sales-entry button{min-height:44px;padding:8px 12px;border:0;background:transparent;color:var(--sq-text-weak);font:inherit;text-decoration:underline;text-underline-offset:4px;cursor:pointer}.after-sales-entry button:disabled{color:var(--sq-disabled);cursor:default}.after-sales-status span{color:var(--sq-text-secondary)}.after-sales-status p{margin:4px 0 0;line-height:1.5}.refund-request-form{padding:12px 16px}.refund-request-form p{margin:0 0 8px;color:var(--sq-text-secondary);font-size:12px;line-height:1.6}
 .partner-feedback-entry { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; padding: 12px 16px; border: 1px solid var(--sq-border); border-radius: var(--sq-radius-control); background: var(--sq-card-bg); }
 .partner-feedback-entry .van-button { min-height: 44px; min-width: 76px; border-radius: var(--sq-radius-control); }
 .partner-feedback-entry strong { font-size: 17px; color: var(--sq-text); }
