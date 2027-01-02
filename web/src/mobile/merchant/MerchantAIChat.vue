@@ -17,6 +17,12 @@
       <article v-for="(msg, index) in messages" :key="index" class="bubble" :class="msg.role">
         <p>{{ msg.content }}</p>
         <small v-if="msg.asOf" class="as-of">数据时点 {{ msg.asOf }} · 系统记录</small>
+        <div v-if="msg.role === 'assistant' && msg.suggestedTasks?.length" class="suggested">
+          <small>待你确认的任务草稿（不会自动执行）</small>
+          <button v-for="(t, ti) in msg.suggestedTasks" :key="ti" type="button" :disabled="!!msg.savedTaskId" @click="openSuggestedTask(msg, index, t)">
+            {{ t.title }}<span>{{ t.reason }}</span>
+          </button>
+        </div>
         <div v-if="msg.role === 'assistant'" class="bubble-actions">
           <van-button size="small" type="primary" plain :disabled="!!msg.savedTaskId" @click="openTaskEditor(msg, index)">
             {{ msg.savedTaskId ? '已存为任务' : '整理为任务' }}
@@ -75,7 +81,7 @@ import { aiTaskTitleFromAnswer } from '@/utils/aiTaskCenter'
 
 const router = useRouter()
 const route = useRoute()
-const quickQuestions = ['今天先处理什么？', '近7天经营怎么样？', '制定拉新计划', '规划老客回访', '优化商品组合']
+const quickQuestions = ['今天先处理什么？', '近7天经营怎么样？', '种草卡和待处理反馈怎么样？', '制定拉新计划', '规划老客回访']
 const messages = ref([])
 const draft = ref(typeof route.query.q === 'string' ? route.query.q.slice(0, 500) : '')
 const sending = ref(false)
@@ -115,6 +121,7 @@ async function requestAnswer(payload) {
       role: 'assistant',
       content: data.answer || '暂未生成回答，请稍后再试。',
       asOf: data.as_of ? String(data.as_of).replace('T', ' ').slice(0, 16) : '',
+      suggestedTasks: Array.isArray(data.suggested_tasks) ? data.suggested_tasks.slice(0, 3) : [],
     })
     lastPayload.value = null
   } catch (err) {
@@ -144,6 +151,13 @@ async function send(question) {
 async function retryLast() {
   if (!lastPayload.value || sending.value) return
   await requestAnswer(lastPayload.value)
+}
+
+function openSuggestedTask(msg, index, task) {
+  if (msg.savedTaskId || savingIndex.value >= 0) return
+  editingIndex.value = index
+  taskDraft.value = { title: String(task.title || '').slice(0, 200), content: String(task.content || '').slice(0, 2000), due: '' }
+  showTaskEditor.value = true
 }
 
 function openTaskEditor(msg, index) {
@@ -204,6 +218,10 @@ async function saveEditedTask() {
 .bubble.user { justify-self: end; border-top-right-radius: 6px; background: var(--sq-primary); color: #fff; }
 .bubble .as-of { color: var(--sq-text-weak); font-size: var(--sq-text-xs); }
 .bubble p { margin: 0; overflow-wrap: anywhere; font-size: var(--sq-text-base); line-height: 1.65; white-space: pre-wrap; }
+.suggested { display: grid; gap: 8px; margin-top: 8px; }
+.suggested small { color: var(--sq-text-weak); font-size: var(--sq-text-xs); }
+.suggested button { display: grid; gap: 2px; min-height: var(--sq-touch-min); padding: 8px 12px; border: 1px solid var(--sq-soft-blue-border); border-radius: var(--sq-radius-control); background: var(--sq-soft-blue-bg); color: var(--sq-primary-dark); font-size: var(--sq-text-md); text-align: left; }
+.suggested button span { color: var(--sq-text-secondary); font-size: var(--sq-text-sm); }
 .bubble-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .error-card { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--sq-warning-bg); border-radius: var(--sq-radius-control); background: var(--sq-warning-bg); }
 .error-card p { margin: 0; color: var(--sq-warning-strong); font-size: var(--sq-text-md); line-height: 1.6; }
